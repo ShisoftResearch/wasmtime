@@ -7,7 +7,10 @@ thesis, which cites the interfaces and their guarantees.
 
 The manuals describe the code at `9da5ed8d16` (2026-11-20), after the
 component-interface consolidation (`docs/shisoft/2026-11-19-interface-audit.md`,
-phases A and B). They cite files and item names rather than line numbers. Paths
+phases A and B); 0.1.1 and the visibility-state and addressing-bundle parts
+of M01 1.5 and M04 4.5 describe `refactor/components-generic-2026-11-21`, the
+first step of the generics phase. They cite files and item names rather than
+line numbers. Paths
 are relative to `crates/wasmtime/src/runtime/` unless they start with a crate
 or a top-level directory; `transaction/` is the runtime's transaction module.
 
@@ -36,6 +39,51 @@ configuration that asks for a component the build does not contain.
 Two runtime options sit beside the build choices: the collector of a checked
 store, and the GC call's `TransactionPersistentGcConfig` (`interleave_transactions`,
 `reclamation`). The matrix (0.3) checks them too.
+
+### 0.1.1 The component bundle of the transaction state
+
+The per-Store transaction state is generic over one bundle of components,
+`TransactionStateG<K: TransactionComponents>`
+(`transaction/components/bundle.rs`, `transaction/state.rs`):
+
+```rust
+pub(crate) trait TransactionComponents: 'static + Sized + Send + Sync + Default + Debug {
+    type Addressing: Addressing<Components = Self>;
+    type Visibility: Visibility;
+    type ConcurrencyControl: ConcurrencyControl + Default + Debug;
+    type LoggingScheme: LoggingScheme;
+}
+pub(crate) struct BuildComponents<A>(PhantomData<fn() -> A>); // A + the build's other Selected*
+pub(crate) type SelectedComponents = BuildComponents<SelectedAddressing>;
+pub(crate) type TransactionState = TransactionStateG<SelectedComponents>;
+```
+
+| State part | Type in `TransactionStateG<K>` | Component |
+| --- | --- | --- |
+| mutator, mode extension | `<K::Addressing as Addressing>::{Mutator, StateExt}` | addressing (M04 4.5) |
+| visibility runtime, active snapshot | `K::Visibility`, `<K::Visibility as Visibility>::Snapshot` | visibility (M01 1.5) |
+| per-variant visibility state | `VisibilityStateOf<K>` = `<K::Visibility as Visibility>::State<K::Addressing>`: `MvccState<A>` (terminal commit in flight) or zero-sized `SingleVersionState` | visibility |
+| the table mutator's read back-off | `ReadBackoffOf<K>` = `<K::Visibility as Visibility>::ReadBackoff`: `bool` or zero-sized `NoReadBackoff` (MVCC) | visibility |
+| local lock domain | `ConcurrencyControlStateG<K::ConcurrencyControl>` | concurrency control (M01 1.2) |
+| suspended workspaces | `TransactionWorkspace<K>` (the same visibility parts) | – |
+
+Each addressing mode names the bundle its hooks run in
+(`Addressing::Components`, `BuildComponents<Self>`), and the bundle names
+the mode back, so every addressing hook takes
+`TransactionStateG<Self::Components>` and state code generic over `K` passes
+itself to `K::Addressing`'s hooks (`state/mutator.rs`). The bundle is a type,
+never a value: dispatch stays static, and the selected bundle's state has the
+layout of the selected components only (a variant's state is zero-sized where
+the variant is not selected, const-asserted in `visibility.rs`).
+
+Where the generics stop. Code generic over the state (`Default`, the mutator
+boundary, `object_id_for_volatile_handle`) reads `K::…`. The state's own
+methods (`impl TransactionState`), the logging-scheme and version-store
+hooks, the libcall entry points (`vm/libcalls.rs`) and `Store` use the
+concrete `TransactionState` and the `Selected*` aliases: each runs one build's
+paths, and making them generic would move their code generation without
+making any choice selectable. The logging scheme is in the bundle for the
+state's type; its hooks still take `TransactionState`.
 
 ## 0.2 Selecting a build, and the cfg policy
 
@@ -77,7 +125,7 @@ builds (for example `vm/libcalls/mvcc_commit.rs`, `state/mvcc_commit.rs`,
 `state/control_capture/moving.rs`, `object_heap/direct_move.rs`,
 `state/parallel_snapshot/batching_experiment.rs`, `storage/optane.rs`),
 reached through the component's trait (`CommitDriver`,
-`Visibility::TerminalCommit`, `ObjectAccessAddressing`,
+`Visibility::State`, `ObjectAccessAddressing`,
 `Addressing::MovingEpoch`). A trait whose bodies need the selected state's
 own paths is implemented only for the selected type, in that mode's module
 (`CommitDriver`, `ObjectAccessAddressing`). Where both arms type-check in
@@ -87,21 +135,22 @@ instead of a cfg pair. A variant-only enum arm carries an associated type
 that has no value where the variant is not compiled in (the moving control
 records: `ControlPayload::Moving(MovingControl)`, `NoMovingControl` an empty
 enum), and variant-only state is an associated type that is zero-sized there
-(`CaptureMoves`: `NoCaptureMoves`), so the Zero layout and the accepted
-records do not change. A test function keeps its gate, so the test inventory
+(`CaptureMoves`: `NoCaptureMoves`; `Visibility::State`: `SingleVersionState`;
+`Visibility::ReadBackoff`: `NoReadBackoff`), so the Zero layout and the
+accepted records do not change. A test function keeps its gate, so the test inventory
 of every build is unchanged.
 
-Remaining non-test gates at `refactor/cfg-modules-2026-11-21` (lines matching
-`feature *= *"transaction-` under `crates/`, excluding `tests.rs`,
+Remaining non-test gates at `refactor/components-generic-2026-11-21` (lines
+matching `feature *= *"transaction-` under `crates/`, excluding `tests.rs`,
 `*_tests.rs`, `*_tests/`, `tests/` and `test_support.rs`; a line naming two
-groups counts in both). Total over all files 1327, non-test 910 (from 1421
-and 1003 at `468c6a2490`):
+groups counts in both). Total over all files 1309, non-test 892 (from 1327
+and 910 at `db8a3000ff`, 1421 and 1003 at `468c6a2490`):
 
 | Feature group | Non-test gates | What remains |
 | --- | --- | --- |
 | logging (`-undo`, `-redo`) | 36 | selection, const-assert pins in `version_store.rs`, test-only helpers in shared files |
 | concurrency control (`transaction-cc-*`) | 55 | selection, `compile_error!`, pins, inline tests of shared files |
-| `transaction-mvcc` | 256 | MVCC-only state, snapshot variants and benchmark counters in `state.rs`, `vm/libcalls.rs`, `region_runtime.rs`, `benchmark/storage.rs` (next phase: generic `TransactionStateG`) |
+| `transaction-mvcc` | 238 | the MVCC-only snapshot variants (`GlobalSnapshot`, `TableElementSnapshot`) and their match arms in `state.rs` and `vm/libcalls.rs` (kept: a variant arm can change discriminants and niches in hot code), MVCC-only functions and test helpers, `region_runtime.rs`, `benchmark/storage.rs`; the per-transaction MVCC state is `Visibility::State` (0.1.1) |
 | `transaction-address-offset` | 270 | offset-only state in `persist.rs` (owned by the shared-attach work), `vm/table.rs`, `state.rs`, `block_region.rs` (M04 4.9) |
 | `transaction-gc-offset-moving` | 196 | moving GC state machines in recovery (`semantic.rs`, `validation.rs`, `relocations.rs`), `control_retirement.rs`, `metadata.rs`, `state.rs` |
 | collector (`transaction-gc-*`) | 79 | parallel-snapshot and reference-collector code in shared GC files |

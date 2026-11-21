@@ -174,11 +174,13 @@ The caller computes it. The policy never reads storage.
 `concurrency/mod.rs`
 
 ```rust
-pub(crate) struct ConcurrencyControlState {
-    policy: SelectedConcurrencyControl,
+pub(crate) struct ConcurrencyControlStateG<C> {
+    policy: C,
     timestamps: Arc<TransactionTimestamps>,
     commit_certification: Arc<OptimisticCertificationAuthority>, // every build
 }
+pub(crate) type ConcurrencyControlState = ConcurrencyControlStateG<SelectedConcurrencyControl>;
+impl<C: ConcurrencyControl + Default> Default for ConcurrencyControlStateG<C>;
 impl ConcurrencyControlState {
     pub(crate) fn for_config(policy: TransactionConcurrencyPolicy) -> Result<Self>;
     pub(crate) fn sharing_certification(&self) -> Self;
@@ -192,6 +194,10 @@ impl ConcurrencyControlState {
 }
 ```
 
+- The transaction state holds `ConcurrencyControlStateG<K::ConcurrencyControl>`
+  of its component bundle (M00 0.1.1); the facade's methods are those of the
+  selected policy's domain, and the region runtime's lock authority uses the
+  alias.
 - `for_config` calls `ensure_compiled_for_build` and returns the default state.
 - `sharing_certification` returns an empty policy that shares the same certification authority. The lock authority builds its 64 granule shards this way (`region_runtime/lock_authority.rs`). So policy state is **per shard**, and certification is **per runtime**.
 - The facade also implements the trait by delegation (`concurrency/mod.rs`).
@@ -318,7 +324,8 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     const MULTIVERSION: bool;                 // derived: KIND == Mvcc (rules 1 and 3)
     const READ_WITNESSES: bool;               // derived: !MULTIVERSION (lock authority epochs)
     type Snapshot: core::fmt::Debug;
-    type TerminalCommit<A: Addressing>: TerminalCommitSlot; // () | Option<MvccTerminalCommitState<A>>
+    type State<A: Addressing>: VisibilityState; // SingleVersionState (zero-sized) | MvccState<A>
+    type ReadBackoff: ReadBackoff;              // bool | NoReadBackoff (zero-sized)
     fn begin_snapshot(&self) -> Result<Self::Snapshot>;
     fn snapshot_timestamp(snapshot: &Self::Snapshot) -> CommitTimestamp;
     fn finish_snapshot(&self, snapshot: Self::Snapshot) -> Result<()>;
@@ -351,7 +358,9 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
 ```
 
 Shared code reads `MULTIVERSION` (`state.rs` granule acquisition and read
-validation, `vm/libcalls.rs` published table writes) and calls the
+validation, `vm/libcalls.rs` published table writes and the tmemory access
+snapshot `collect_tmemory_snapshot`: current bytes with their versions
+registered, or the bytes visible at the snapshot) and calls the
 visibility's hooks instead of naming a visibility:
 
 - `READ_WITNESSES` (`!MULTIVERSION`): held lock-authority shards advance a
@@ -362,15 +371,27 @@ visibility's hooks instead of naming a visibility:
   certifies nothing unless `READ_WITNESSES`, and the table record cache and
   the offset direct reads (`state/table_mutator.rs`, `state/direct_chain_read.rs`)
   capture, revalidate and back off only under it. The table mutator's
-  `backoff` flag exists in every build and stays false under MVCC.
+  `backoff` flag and a suspended workspace's copy of it have type
+  `ReadBackoff`: `bool` for single-version, the zero-sized `NoReadBackoff`
+  (`mvcc/visibility.rs`, `is_set` always false) under MVCC, so MVCC builds
+  carry no flag. A const assert ties `READ_WITNESSES` to a non-zero size.
 - `MULTIVERSION` also selects the snapshot of an offset direct read
   (`direct_read_snapshot`, `u64::MAX` for single-version), the visible-history
   fallback of a direct read, the table cache's active-read check, and whether
   a GC install bumps single-version granule versions (`region_runtime.rs`).
-- `TerminalCommit<A>`: the state's slot for a terminal commit that outlives
-  the call that began it, moved with suspended workspaces; `()` for
-  single-version (no field cost), `Option<MvccTerminalCommitState<A>>` for
-  MVCC (`state/mvcc_commit.rs`). `TerminalCommitSlot::is_pending` reads it.
+- `State<A>`: what only this visibility keeps for a transaction, the field
+  `visibility_state` of the state and of each suspended workspace
+  (`VisibilityStateOf<K>`). Single-version keeps nothing:
+  `SingleVersionState` (`visibility/single_version.rs`) is zero-sized, its
+  hooks constant (a const assert checks the size). MVCC keeps
+  `MvccState<A>` (`state/mvcc_commit.rs`): the terminal commit that outlives
+  the call that began it (`terminal_commit: Option<MvccTerminalCommitState<A>>`)
+  and, in unit tests, the benchmark's terminal commit and its Store-level
+  counter. Shared code calls the `VisibilityState` hooks instead of naming
+  the fields: `terminal_commit_pending` (the unwind boundary keeps such a
+  workspace, `state/unwind.rs`), `ensure_no_terminal_commit`
+  (`ensure_active`), and `take_workspace` / `install_workspace` (suspend and
+  resume move the workspace part; Store-level parts stay).
 - `CommitDriver` (`vm/libcalls.rs`, implemented for `SelectedVisibility` in
   `vm/libcalls/single_version_commit.rs` and `vm/libcalls/mvcc_commit.rs`):
   `commit` runs `transaction.commit`; `terminal_commit_pending` (default
