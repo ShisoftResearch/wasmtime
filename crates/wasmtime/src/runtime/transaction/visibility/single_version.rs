@@ -9,6 +9,8 @@ use crate::prelude::*;
 pub(crate) struct SingleVersionVisibility;
 
 impl SingleVersionVisibility {
+    /// Test-only.
+    #[cfg(test)]
     pub(crate) const fn is_multiversion(&self) -> bool {
         false
     }
