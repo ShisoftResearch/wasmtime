@@ -2384,7 +2384,7 @@ impl StoreOpaque {
         } else {
             None
         };
-        use crate::runtime::transaction::{RecoveryAddressing, SelectedAddressing};
+        use crate::runtime::transaction::{RecoveryStaging, SelectedRecoveryStaging};
         let mut tmemory_version_floor = 0;
         let mut pending_undo_images = false;
         runtime.transition_to_recovered_persistent_storage(
@@ -2407,7 +2407,9 @@ impl StoreOpaque {
                                 "transaction log size changed while opening storage"
                             );
                             let recovered_install =
-                                SelectedAddressing::prepare_recovered_install(state, recovered)?;
+                                SelectedRecoveryStaging::prepare_recovered_install(
+                                    state, recovered,
+                                )?;
                             let mut recovered_object_table = ObjectTable::default();
                             let (allocation_frontier, version_floors) =
                                 recovered.committed_object_floors()?;
@@ -2509,7 +2511,7 @@ impl StoreOpaque {
                 // Leave scan callbacks/mapped read borrows before acquiring the
                 // mapping write lock. Complete all cells before live metadata
                 // or application admission can be installed.
-                SelectedAddressing::install_recovered_staging(
+                SelectedRecoveryStaging::install_recovered_staging(
                     recovered_install,
                     &runtime,
                     &recovery_runtime,

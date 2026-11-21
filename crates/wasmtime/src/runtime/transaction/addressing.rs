@@ -10,9 +10,9 @@
 //! | [`ReferenceAddressing`] | decode and encode reference words and durable root slots; resolve identities; the Store's extern bridge |
 //! | [`MutatorAddressing`] | the per-Store mutator's segment and workspace epoch |
 //! | [`ObjectAccessAddressing`] | object reads and writes through a reference word; the mode's read cache ahead of the canonical read |
-//! | [`RecoveryAddressing`] | staged install from a recovered region |
 //! | [`HomeAddressing`] | in-place object homes: which committed writes overwrite a home, and the mode's own check of a home overwrite |
 //! | [`GcRecordFormat`] (`addressing/gc_format.rs`, the provided type `Addressing::Gc`) | the durable GC record format: control-record identifiers, envelope size, survivor proofs, survivor witness framing |
+//! | [`RecoveryStaging`] (`addressing/recovery_staging.rs`, the provided type `Addressing::Recovery`) | staged install from a recovered region |
 //! | `MvccAddressing` (`addressing/mvcc.rs`, MVCC builds) | the native graph and committed targets of an MVCC commit, explicit durable extern bindings |
 //!
 //! `SelectedAddressing` picks the build's mode; dispatch is static.
@@ -27,7 +27,7 @@
 //! compile error naming the trait and component manual M04 4.10.
 
 use super::persist::{DurableSink, PendingCommitLogEntry, PendingPublication, StreamPublisher};
-use super::region_runtime::{PersistentGcRegionPermit, TransactionRegionRuntime};
+use super::region_runtime::TransactionRegionRuntime;
 use super::state::{PersistentRootDelta, TransactionStateG};
 use super::visibility::ReadBackoffOf;
 use super::{
@@ -39,13 +39,14 @@ use super::object_value::{ObjectRead, ObjectReadResult};
 use super::{ObjectValue, durable_ref::DurableExternIdentity};
 use crate::prelude::*;
 use crate::runtime::store::StoreOpaque;
-use crate::runtime::vm::RecoveredRegion;
 use wasmtime_environ::TransactionRefBits;
 
 mod gc_format;
 pub(crate) use gc_format::{
     GcRecordFormat, ObjectTableGcFormat, SelectedGcFormat, SelectedOffsetGcFormat,
 };
+mod recovery_staging;
+pub(crate) use recovery_staging::{NoRecoveryStaging, RecoveryStaging};
 
 // The hooks a mode needs only under the selected visibility. MVCC builds
 // compile `MvccAddressing` and require it of every mode; a single-version
@@ -104,14 +105,15 @@ pub(crate) enum RefClass {
 ///
 /// Provide a unit type that implements this trait and every sub-trait
 /// (`CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`,
-/// `RecoveryAddressing`, `HomeAddressing`, and `MvccAddressing` in MVCC
-/// builds); `ObjectAccessAddressing` is implemented only for the selected
+/// `HomeAddressing`, and `MvccAddressing` in MVCC builds);
+/// `ObjectAccessAddressing` is implemented only for the selected
 /// mode, in its own module. Assert the checklist beside the impl
 /// (`const _: () = assert_complete_addressing::<NewMode>();`,
 /// [`CompleteAddressing`]). Name `Components = BuildComponents<Self>`, a
-/// `HomeKey`, a GC record format `Gc` ([`GcRecordFormat`],
-/// `addressing/gc_format.rs`) and a `MovingEpoch` (`NoMovingEpoch` without
-/// one). Add a `TransactionAddressingMode` variant for `KIND` with the
+/// `HomeKey`, a recovery staging `Recovery` ([`RecoveryStaging`],
+/// `NoRecoveryStaging<Self>` without one), a GC record format `Gc`
+/// ([`GcRecordFormat`], `addressing/gc_format.rs`) and a `MovingEpoch`
+/// (`NoMovingEpoch` without one). Add a `TransactionAddressingMode` variant for `KIND` with the
 /// `const fn` mirrors of `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`,
 /// and the format's `GC_WITNESSES_SURVIVORS` and `GC_MOVING_EPOCH`
 /// (`components.rs`) and a reference ABI variant; the const asserts after
@@ -186,9 +188,12 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     type Targets;
     /// Chain publication plan handed to the stream publisher.
     type PublicationPlan: Send;
-    /// Recovery work staged inside scan recovery, before the Store takes its
-    /// runtime locks (the physical chain rebuild in offset addressing).
-    type RecoveredInstall: Send;
+    /// The recovery staging of this mode: what scan recovery stages from the
+    /// recovered region and installs after it (`addressing/recovery_staging.rs`).
+    /// A neighbouring protocol the mode parameterises, called through
+    /// `SelectedRecoveryStaging`; `NoRecoveryStaging<Self>` where the mode
+    /// stages nothing.
+    type Recovery: RecoveryStaging<Addressing = Self>;
     /// What names an in-place home in the version store: the object identity
     /// (object table) or the home record's location (offsets).
     type HomeKey: super::home_versions::HomeKey;
@@ -505,25 +510,6 @@ pub(crate) trait ObjectAccessAddressing: Addressing {
     ) -> Result<Option<ObjectReadResult>>;
 }
 
-/// The recovery side of an addressing mode: the mode's staged install from a
-/// recovered region.
-pub(crate) trait RecoveryAddressing: Addressing {
-    /// Stage mode-specific recovery from the recovered region, inside the
-    /// scan-recovery callback.
-    fn prepare_recovered_install(
-        state: &TransactionStateG<Self::Components>,
-        recovered: &RecoveredRegion,
-    ) -> Result<Self::RecoveredInstall>;
-    /// Apply staged recovery after leaving the scan callbacks and every mapped
-    /// read borrow, before live metadata is installed.
-    fn install_recovered_staging(
-        install: Self::RecoveredInstall,
-        runtime: &TransactionRegionRuntime,
-        staged: &TransactionRegionRuntime,
-        permit: &PersistentGcRegionPermit,
-    ) -> Result<()>;
-}
-
 /// How a control capture certifies a survivor whose current record has no
 /// committed certificate yet (the record is its ordinary publication).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -609,7 +595,7 @@ pub(crate) trait HomeAddressing: Addressing {
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a complete addressing mode",
     label = "a compiled addressing mode implements every sub-trait of `CompleteAddressing`",
-    note = "a mode implements `Addressing`, `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`, `RecoveryAddressing` and `HomeAddressing` (`transaction/addressing.rs`), and `MvccAddressing` in MVCC builds (`transaction/addressing/mvcc.rs`); the `help` above names the missing one",
+    note = "a mode implements `Addressing`, `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing` and `HomeAddressing` (`transaction/addressing.rs`), and `MvccAddressing` in MVCC builds (`transaction/addressing/mvcc.rs`); the `help` above names the missing one",
     note = "checklist: component manual M04 4.10, step 1"
 )]
 pub(crate) trait CompleteAddressing:
@@ -617,7 +603,6 @@ pub(crate) trait CompleteAddressing:
     + CommitAddressing
     + ReferenceAddressing
     + MutatorAddressing
-    + RecoveryAddressing
     + HomeAddressing
     + VisibilityAddressing
 {
@@ -628,7 +613,6 @@ impl<A> CompleteAddressing for A where
         + CommitAddressing
         + ReferenceAddressing
         + MutatorAddressing
-        + RecoveryAddressing
         + HomeAddressing
         + VisibilityAddressing
 {
@@ -663,7 +647,7 @@ impl Addressing for ObjectTableAddressing {
     type CommitAdmission = ();
     type Targets = ();
     type PublicationPlan = ();
-    type RecoveredInstall = ();
+    type Recovery = NoRecoveryStaging<Self>;
     type HomeKey = ObjectId;
     type Gc = ObjectTableGcFormat;
     type MovingEpoch = super::moving_epoch::NoMovingEpoch;
@@ -951,25 +935,6 @@ impl MutatorAddressing for ObjectTableAddressing {
     }
 }
 
-impl RecoveryAddressing for ObjectTableAddressing {
-    #[inline(always)]
-    fn prepare_recovered_install(
-        _state: &TransactionStateG<Self::Components>,
-        _recovered: &RecoveredRegion,
-    ) -> Result<()> {
-        Ok(())
-    }
-    #[inline(always)]
-    fn install_recovered_staging(
-        _install: (),
-        _runtime: &TransactionRegionRuntime,
-        _staged: &TransactionRegionRuntime,
-        _permit: &PersistentGcRegionPermit,
-    ) -> Result<()> {
-        Ok(())
-    }
-}
-
 // The build's addressing mode: one arm per mode, first match wins. The
 // object table is the default and is compiled into every build; a mode with
 // a feature of its own declares its module in its arm. A third mode adds an
@@ -993,6 +958,9 @@ const _: () = assert_selected_addressing::<SelectedAddressing>();
 
 /// The key the selected mode files in-place homes under.
 pub(crate) type SelectedHomeKey = <SelectedAddressing as Addressing>::HomeKey;
+
+/// The recovery staging of the selected mode.
+pub(crate) type SelectedRecoveryStaging = <SelectedAddressing as Addressing>::Recovery;
 
 // The selected addressing mode must be the one the build components report.
 const _: () = assert!(matches!(

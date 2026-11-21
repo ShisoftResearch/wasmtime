@@ -1,7 +1,9 @@
 //! Persistent-offset addressing (`PersistentOffset`): references name
 //! physical storage offsets with generations. Compiled only into
 //! `transaction-address-offset` builds, where it is `SelectedAddressing`.
+use super::super::region_runtime::PersistentGcRegionPermit;
 use super::*;
+use crate::runtime::vm::RecoveredRegion;
 
 /// Persistent-offset addressing: physical storage offsets with generations.
 #[derive(Debug)]
@@ -25,7 +27,7 @@ impl Addressing for PersistentOffset {
     type CommitAdmission = super::super::region_runtime::DirectChainPublicationGuard;
     type Targets = alloc::collections::BTreeMap<super::super::ObjectId, u64>;
     type PublicationPlan = super::super::persist::DirectPublicationPlan;
-    type RecoveredInstall = super::super::state::PreparedDirectChainInstall;
+    type Recovery = DirectRecoveryStaging;
     type HomeKey = super::super::home_versions::DirectHomeKey;
     type Gc = SelectedOffsetGcFormat;
     #[cfg(feature = "transaction-gc-offset-moving")]
@@ -484,17 +486,25 @@ impl ObjectAccessAddressing for PersistentOffset {
     }
 }
 
-impl RecoveryAddressing for PersistentOffset {
+/// The offsets' recovery staging (`Addressing::Recovery`): the physical chain
+/// index, rebuilt from the recovered region inside scan recovery and installed
+/// into the region runtime after it.
+pub(crate) struct DirectRecoveryStaging;
+
+impl RecoveryStaging for DirectRecoveryStaging {
+    type Addressing = PersistentOffset;
+    type Install = super::super::state::PreparedDirectChainInstall;
+
     #[inline]
     fn prepare_recovered_install(
-        state: &TransactionStateG<Self::Components>,
+        state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         recovered: &RecoveredRegion,
-    ) -> Result<Self::RecoveredInstall> {
+    ) -> Result<Self::Install> {
         state.prepare_recovered_direct_chain_install(recovered)
     }
     #[inline]
     fn install_recovered_staging(
-        install: Self::RecoveredInstall,
+        install: Self::Install,
         runtime: &TransactionRegionRuntime,
         staged: &TransactionRegionRuntime,
         permit: &PersistentGcRegionPermit,
