@@ -98,8 +98,9 @@ mod object_table;
 mod object_value;
 #[cfg(feature = "transaction")]
 pub(crate) use addressing::{
-    Addressing, CommitAddressing, MutatorAddressing, ObjectAccessAddressing, ObjectFieldRead,
-    RecoveryAddressing, ReferenceAddressing, RefClass, SelectedAddressing,
+    Addressing, CommitAddressing, GcRecordFormat, MutatorAddressing, ObjectAccessAddressing,
+    ObjectFieldRead, RecoveryAddressing, ReferenceAddressing, RefClass, SelectedAddressing,
+    SelectedGcFormat,
 };
 #[cfg(feature = "transaction-mvcc")]
 pub(crate) use addressing::MvccAddressing;

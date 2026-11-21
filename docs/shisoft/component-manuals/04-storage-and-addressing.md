@@ -183,8 +183,8 @@ pub(crate) fn persistence_mode(self) -> Result<PersistenceMode>; // FileBacked =
 Each native policy implements the private `PmemPolicy` trait (`AVAILABLE`,
 `preflight_path`, `validate_mapping`, `recovery_identity`) in its own module
 (`storage/optane.rs`, `storage/cxl.rs`), each gated once on its `mod` line.
-`SelectedOptane` and `SelectedCxl` name the policy, or `UnavailablePmem`, which
-refuses every check, where the feature is off; the methods above dispatch on
+`SelectedOptane` and `SelectedCxl` (one `cfg_select!` each) name the policy,
+or `UnavailablePmem`, which refuses every check, where the feature is off; the methods above dispatch on
 the enum to those aliases and carry no cfg.
 
 What each policy checks:
@@ -564,30 +564,47 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + Debug {
                                        // read by the compatibility matrix for Undo/Redo
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool; // an out-of-place version keeps the old one as a
                                        // superseded record snapshots read (offset; equals GC_CHAIN_MEMBERS)
-    const GC_SELECTION_MAGIC: &'static [u8; 8]; // durable format bytes, per mode
-    const GC_CERTIFICATE_MAGIC: &'static [u8; 8];
-    const GC_CLOSURE_TAG: &'static [u8];
-    const CONTROL_CLASS_COUNT: usize;  // 7 table, 12 offset
-    const GC_WITNESSES_SURVIVORS: bool; // the seal can certify a survivor where it lies (GCIP1): both modes
-    const GC_COPIES_SURVIVORS: bool;    // compacting cycles copy survivors (GCRL2): object table only
-    const GC_CHAIN_MEMBERS: bool;       // the seal carries physical version-chain members: offsets only
     const ROOT_SLOT_BYTES: usize;      // 8 table, 16 offset
     const EXCEPTION_PAYLOAD_CONVERTS: bool; // false table, true offset (below)
 
     type Components: TransactionComponents<Addressing = Self>;
                                        // the bundle the hooks run in: BuildComponents<Self>
                                        // (M00 0.1.1); every hook takes
-                                       // TransactionStateG<Self::Components>
-    type RefBits;
+                                       // TransactionStateG<Self::Components>. The bundle
+                                       // bounds its mode by MutatorAddressing, which generic
+                                       // state code (state/mutator.rs) calls
     type Mutator;                      // per-Store mutator state (offset: direct mutator)
     type StateExt;                     // extra fields of TransactionStateG<K>
     type PreparedCommit; type CommitAdmission; type Targets;
     type PublicationPlan; type RecoveredInstall;
     type HomeKey: HomeKey;             // version-store key: ObjectId (table),
                                        // DirectHomeKey, the home record's location (offset)
+    type Gc: GcRecordFormat;           // the durable GC record format (below):
+                                       // ObjectTableGcFormat, or the offsets' format of
+                                       // this build (SelectedOffsetGcFormat)
     type MovingEpoch: GcMovingEpoch;   // the GC moving epoch (below): NoMovingEpoch,
                                        // or OffsetMovingEpoch with transaction-gc-offset-moving
 }
+// The durable GC record format (`T/addressing/gc_format.rs`): a provided type
+// of the mode. The GC reads the selected one, `SelectedGcFormat =
+// <SelectedAddressing as Addressing>::Gc`. Every format type is compiled into
+// every build; a const assert checks that no two share a magic or digest domain.
+pub(crate) trait GcRecordFormat: 'static {
+    const GC_SELECTION_MAGIC: &'static [u8; 8]; // durable format bytes, per format
+    const GC_CERTIFICATE_MAGIC: &'static [u8; 8];
+    const GC_CLOSURE_TAG: &'static [u8];
+    const CONTROL_CLASS_COUNT: usize;   // 7 table, 12 offset
+    const GC_WITNESSES_SURVIVORS: bool; // the seal can certify a survivor where it lies (GCIP1): both modes
+    const GC_COPIES_SURVIVORS: bool;    // compacting cycles copy survivors (GCRL2): object table only
+    const GC_CHAIN_MEMBERS: bool;       // the seal carries physical version-chain members: offsets only
+    const GC_MOVING_EPOCH: bool;        // offsets with transaction-gc-offset-moving only
+}
+pub(crate) struct ObjectTableGcFormat;   // GCSL0004 / GCCR0004 / closure v4
+pub(crate) struct OffsetGcFormat;        // GCSL0008 / GCCR0008 / closure v8-chain-members
+pub(crate) struct OffsetMovingGcFormat;  // GCSL0009 / GCCR0009 / closure v9-normalized-members
+pub(crate) type SelectedOffsetGcFormat = /* cfg_select! on transaction-gc-offset-moving */;
+// PersistentOffset: type Gc = SelectedOffsetGcFormat;
+//                   RELOCATION = <SelectedOffsetGcFormat>::GC_MOVING_EPOCH
 // The GC moving epoch (`T/moving_epoch.rs`). Shared GC code reaches the
 // epoch's control records and its capture moves only through these types;
 // `NoMovingEpoch` (object table, offsets without the feature) has records
@@ -642,9 +659,21 @@ pub(crate) trait HomeAddressing: Addressing {
     // writes_home_in_place (which committed writes overwrite a home),
     // validate_home_frame (the mode's own check of a home overwrite)
 }
+// The checklist of a compiled mode, as one bound (no hooks, no code).
+// `VisibilityAddressing` is `MvccAddressing` in MVCC builds and an empty,
+// blanket-implemented trait otherwise.
+#[diagnostic::on_unimplemented(message = "`{Self}` is not a complete addressing mode", ...)]
+pub(crate) trait CompleteAddressing: Addressing + CommitAddressing
+    + ReferenceAddressing + MutatorAddressing + RecoveryAddressing
+    + HomeAddressing + VisibilityAddressing {}
+impl<A: /* the same bounds */> CompleteAddressing for A {}
+pub(crate) const fn assert_complete_addressing<A: CompleteAddressing>() {}
+pub(crate) const fn assert_selected_addressing<A: CompleteAddressing + ObjectAccessAddressing>() {}
+const _: () = assert_complete_addressing::<ObjectTableAddressing>(); // offset.rs: ::<PersistentOffset>
+const _: () = assert_selected_addressing::<SelectedAddressing>();
 // Shared, generic over the facts above (no cfg, no mode branch):
 pub(crate) const fn survivor_proof<A: Addressing>(r: TransactionGcReclamation) -> SurvivorProof;
-//   Witness if GC_WITNESSES_SURVIVORS && (!GC_COPIES_SURVIVORS || r == NonMoving), else Copy
+//   Witness if A::Gc's GC_WITNESSES_SURVIVORS && (!GC_COPIES_SURVIVORS || r == NonMoving), else Copy
 // transaction-mvcc only (addressing/mvcc.rs):
 pub(crate) trait MvccAddressing: CommitAddressing + ReferenceAddressing {
     // publishes_native_graph, committed_targets,
@@ -662,8 +691,11 @@ pub(crate) type TransactionState = TransactionStateG<SelectedComponents>; // sta
 These go through `A::...`:
 - the commit path, publication, recovery install, reference classification and
   the GC format bytes;
-- the collector contract (`collector.rs` reads `KIND`, `RELOCATION` and
-  `GC_MOVING_EPOCH` of `SelectedAddressing` and derives `MOVING`,
+- the GC record format (`A::Gc`, through `SelectedGcFormat`): the control
+  records' identifiers and envelope size (`persist/gc_control.rs`) and the
+  survivor-proof, chain-member and moving-epoch facts in the items below;
+- the collector contract (`collector.rs` reads `KIND` and `RELOCATION` of
+  `SelectedAddressing` and `GC_MOVING_EPOCH` of its format, and derives `MOVING`,
   `MOVING_EPOCH` and the manifest code from them, `manifest_code`);
 - the compatibility matrix (`MUTABLE_HOMES`, rule 2; `GC_WITNESSES_SURVIVORS`
   and `GC_MOVING_EPOCH`, rule 5), through the `TransactionAddressingMode`
@@ -699,6 +731,39 @@ Not everything mode-specific does yet: shared state code still has
 branches (below).
 
 The durable format bytes are pinned by golden tests in both builds.
+
+### Who owns each member
+
+`Addressing` is documented as what a persistent reference word denotes and
+how a read resolves it; in practice it also carries everything else that
+differs between a table and an offset build. The table says, for each
+member of the interface (the 8 traits of `addressing.rs` and
+`addressing/mvcc.rs`), whether it is about the word itself or belongs to a
+neighbouring protocol that the mode only parameterises. Only about a third
+is addressing proper. A third mode implements every row; the owner column
+says where to look for the contract, and which consumer calls the member.
+Source: the addressing interface study
+(`docs/shisoft/2026-11-21-addressing-interface-study/README.md`, 1.3), whose
+1.4 proposes one provided type per neighbouring row (the last column).
+
+| Owner | Members | Count | Consumers | Provided type proposed (1.4) |
+| --- | --- | --- | --- | --- |
+| **Addressing proper: facts about the word** | `KIND`, `RELOCATION`, `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`, `ROOT_SLOT_BYTES` | 5 consts | `components.rs` mirrors, compatibility matrix, recovery root decoding | stays on `Addressing` |
+| **Addressing proper: stateless codec** | `classify_ref`, `is_persistent_ref`, `names_no_object`, `encode_volatile`, `encode_extern`, `extern_bridge_handle`, `detached_volatile_handle` (`ReferenceAddressing`), `decode_root_slot` (`RecoveryAddressing`); the word is `wasmtime_environ::TransactionRefBits` (a cfg alias, `u64` or `u32`), not a member | 8 fns | `vm/libcalls.rs`, recovery | stays (a per-mode word newtype `type Ref` is after-freeze work) |
+| **Addressing proper: resolving a word against state** | `cached_identity`, `persistent_reference_for_object`, `object_id_for_ref`, `live_ref_value` | 4 fns | `vm/libcalls.rs`, `state.rs`, `promotion.rs` | stays |
+| **Addressing proper: reads and writes through a word** | all of `ObjectAccessAddressing` (selected mode only) | 5 fns | object builtins in `vm/libcalls.rs` | stays |
+| **Per-mode state** | types `Components`, `Mutator`, `StateExt` | 3 types | `TransactionStateG<K>` (M00 0.1.1) | stays |
+| **Mutator** | `MutatorAddressing` (two of its hooks serve `Visibility::ReadBackoff`) | 12 fns | `state/mutator.rs` | stays |
+| **Commit pipeline: the mode's staging** | all 14 of `CommitAddressing`; types `PreparedCommit`, `CommitAdmission`, `Targets`, `PublicationPlan`; 5 of `MvccAddressing` (`publishes_native_graph`, `committed_targets`, `rewrite_committed_table_value`, `quarantined_owner`, `stage_native_commit_history`) | 19 fns, 4 types | every commit: `vm/libcalls.rs`, `vm/libcalls/single_version_commit.rs`, `vm/libcalls/mvcc_commit.rs`, `state.rs` publish path | `type Commit: CommitStaging` |
+| **Store extern bridge and exception payloads** | the 8 `ReferenceAddressing` hooks that take `&mut StoreOpaque`; `EXCEPTION_PAYLOAD_CONVERTS`; `extern_durable_identity_for_native`, `extern_native_for_durable_identity` (`MvccAddressing`) | 10 fns, 1 const | `vm/libcalls.rs`, `vm/libcalls/mvcc_commit.rs`, `store.rs`, `store/gc.rs` | `type Externs: ExternBridge` |
+| **GC durable record format** | type `Gc` (`GcRecordFormat`: `GC_SELECTION_MAGIC`, `GC_CERTIFICATE_MAGIC`, `GC_CLOSURE_TAG`, `CONTROL_CLASS_COUNT`, `GC_WITNESSES_SURVIVORS`, `GC_COPIES_SURVIVORS`, `GC_CHAIN_MEMBERS`, `GC_MOVING_EPOCH`); type `MovingEpoch`; `validate_survivor_witness` (`RecoveryAddressing`) | 2 types (8 consts on the format), 1 fn | `persist/gc_control.rs`, `persist/gc_copy/`, `collector.rs`, `components/derived.rs`, `state/control_capture*.rs`, `direct_gc.rs` | `type Gc: GcRecordFormat` (done for the 8 consts; `MovingEpoch` and `validate_survivor_witness` after the freeze) |
+| **In-place homes** | `HomeAddressing`; type `HomeKey` | 3 fns, 1 type | version store (M06), commit paths under Undo/Redo | `type Homes: HomeFormat` |
+| **Recovery staging** | `prepare_recovered_install`, `install_recovered_staging`; type `RecoveredInstall` | 2 fns, 1 type | `store.rs` (open, recovery), `vm/memory/tmemory/recovery.rs` | `type Recovery: RecoveryStaging` |
+
+Rows marked "stays" are the word's own contract. A neighbouring row is still
+implemented on the mode type today; moving the commit, extern, home and
+recovery rows changes hot code and is after-freeze work that needs a Selene
+A/B (study 1.5).
 
 Codegen does not read the Cargo feature. `Tunables::transaction_addressing`
 (`environ/src/tunables.rs`) carries the mode:
@@ -1151,29 +1216,41 @@ sub-traits).
 1. **Mode type.** `T/addressing/<name>.rs`, declared in `T/addressing.rs`
    under the mode's feature with its `pub(crate) use` (as `offset.rs` is): a
    unit type implementing `Addressing` with every fact and associated type
-   (`Components = BuildComponents<Self>`, `RefBits`, `Mutator`, `StateExt`,
+   (`Components = BuildComponents<Self>`, `Mutator`, `StateExt`,
    `PreparedCommit`, `CommitAdmission`, `Targets`, `PublicationPlan`,
-   `RecoveredInstall`, `HomeKey`, `MovingEpoch`), and the sub-traits
+   `RecoveredInstall`, `HomeKey`, `Gc` (step 8), `MovingEpoch`), and the sub-traits
    `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`,
    `RecoveryAddressing`, `HomeAddressing`, `ObjectAccessAddressing` (only the
    selected mode implements it) and, for MVCC builds, `MvccAddressing` in
-   `T/addressing/mvcc.rs`.
+   `T/addressing/mvcc.rs`. Beside the `impl Addressing`, add
+   `const _: () = assert_complete_addressing::<NewMode>();`: the checklist
+   trait `CompleteAddressing` then reports a missing sub-trait as
+   "`NewMode` is not a complete addressing mode", with a note naming the
+   trait and this step. A call to `ObjectAccessAddressing` on a mode that
+   does not implement it reports "… has no object reads and writes
+   (`ObjectAccessAddressing`) in this build" with the files where the impl
+   goes.
 2. **Mode state.** The `Mutator` type (as `state/table_mutator.rs`,
    `state/direct_mutator.rs`) and the `StateExt` type, reached through the
    `MutatorAddressing` hooks from `T/state/mutator.rs`; a `HomeKey` impl
    (`T/home_versions.rs`: `ObjectId` names a home by identity,
    `DirectHomeKey` by its record); `NoMovingEpoch` or an epoch of its own
    (`T/moving_epoch.rs`, M03).
-3. **Selection.** `T/addressing.rs`: a `SelectedAddressing` alias line per
-   mode. The const asserts after it pin `KIND` to
+3. **Selection.** `T/addressing.rs`: an arm per mode in the `cfg_select!`
+   that defines `SelectedAddressing` (with the mode's `mod` and `use`
+   lines). First match wins, so a third mode also adds a first arm that
+   rejects two mode features with `compile_error!`, beside the `build.rs`
+   check of step 6. The const asserts after it pin `KIND` to
    `TransactionBuildComponents::compiled().addressing`, each fact to its
-   mirror, `OUT_OF_PLACE_HISTORY_IN_RECORDS == GC_CHAIN_MEMBERS`,
+   mirror, the checklist with `ObjectAccessAddressing`
+   (`assert_selected_addressing`), `OUT_OF_PLACE_HISTORY_IN_RECORDS == GC_CHAIN_MEMBERS`,
    `GC_WITNESSES_SURVIVORS || GC_COPIES_SURVIVORS` and the exception-payload
    fact to the codegen mirror: extend the `KIND` match.
    `SELECTED_IS_OFFSET` names the offset mode; shared code branches on it.
 4. **Public identity.** `T/components.rs`: a `TransactionAddressingMode`
    variant and its arms in `mutable_homes`, `out_of_place_history_in_records`,
-   `gc_witnesses_survivors`, `gc_moving_epoch` and `reference_abi`.
+   `gc_witnesses_survivors`, `gc_moving_epoch` (read from the mode's GC
+   format type, which every build compiles) and `reference_abi`.
    `TransactionBuildComponents::compiled` and `validate` read `KIND`: no
    edit.
 5. **Reference ABI in the compiler.** `crates/environ/src/tunables.rs`: a
@@ -1196,9 +1273,14 @@ sub-traits).
 7. **Const-assert pins.** `OFFSET_FEATURE` and the pins of
    `T/components/derived.rs`; `RECLAIM_NEEDS_QUIESCENCE` (`T/gc_step.rs`);
    the addressing pin of `T/components/tests.rs` (`identity_pins`).
-8. **Durable formats.** The mode's GC control identifiers
-   (`GC_SELECTION_MAGIC`, `GC_CERTIFICATE_MAGIC`, `GC_CLOSURE_TAG`,
-   `CONTROL_CLASS_COUNT`, `ROOT_SLOT_BYTES`) take values no other mode uses;
+8. **Durable formats.** A GC record format type in
+   `T/addressing/gc_format.rs` (`GcRecordFormat`, named as the mode's
+   `Addressing::Gc`) whose identifiers (`GC_SELECTION_MAGIC`,
+   `GC_CERTIFICATE_MAGIC`, `GC_CLOSURE_TAG`) no other format uses: add it to
+   the distinctness assertion there. Its `CONTROL_CLASS_COUNT` covers every
+   wire class its controls carry; `ROOT_SLOT_BYTES` (on `Addressing`) is a
+   durable fact too. A mode with two formats selects one in one place, as
+   `SelectedOffsetGcFormat` does;
    wire class 11 (chain members) is accepted only under the offset mode
    (`T/persist/gc_control.rs`, `ControlClass` decoding). Each collector needs
    a recovery code under the new mode: a column of `manifest_code`
@@ -1235,8 +1317,8 @@ must be named:
 1. **Policy.** `transaction/storage/<name>.rs`: a unit type implementing
    `PmemPolicy` (`AVAILABLE = true`, `preflight_path`, `validate_mapping`,
    `recovery_identity`), declared in `transaction/storage/mod.rs` under
-   `transaction-storage-<name>`, with a `Selected<Name>` alias pair (the
-   type, or `UnavailablePmem` without the feature). *Optional:* add the
+   `transaction-storage-<name>`, with a `Selected<Name>` alias in its own
+   `cfg_select!` (the type, or `UnavailablePmem` in the `_` arm). *Optional:* add the
    feature to the `cxl_topology` `mod` gate if the policy reads sysfs
    topology through it.
 2. **Backend enum.** `transaction/storage/mod.rs`: a

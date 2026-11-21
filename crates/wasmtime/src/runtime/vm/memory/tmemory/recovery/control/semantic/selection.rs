@@ -5,7 +5,7 @@ use super::super::super::committed_scan::RecoveryLogIndex;
 use super::super::inventory::PhysicalInventoryCursor;
 use super::*;
 use crate::runtime::transaction::durable_gc::ReadBudget;
-use crate::runtime::transaction::{Addressing, SelectedAddressing, SourcePreparation};
+use crate::runtime::transaction::{GcRecordFormat, SelectedGcFormat, SourcePreparation};
 
 /// Not public replay authority. Only SelectionClosure constructs a claim after
 /// selecting the actual seal and authenticating its exact carrier contract.
@@ -190,7 +190,8 @@ impl SelectedControlCursor {
     /// Moving selected-C graph/rebind validation is still synchronous. Owners
     /// must time that operation separately rather than charge one ranged unit.
     pub(crate) fn next_step_is_synchronous(&self) -> bool {
-        <SelectedAddressing as Addressing>::GC_MOVING_EPOCH && matches!(self.phase, Phase::Selected)
+        <SelectedGcFormat as GcRecordFormat>::GC_MOVING_EPOCH
+            && matches!(self.phase, Phase::Selected)
     }
 
     pub(crate) fn new(reader: GcPageReader, publisher: u32) -> Result<Self> {

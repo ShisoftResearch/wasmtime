@@ -531,8 +531,10 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
    `WAITS` on the impl; otherwise the runtime turns the wait into an abort.
 3. **Registration.** `concurrency/mod.rs`: `#[cfg(feature =
    "transaction-cc-<name>")] mod <name>;`, the `pub(crate) use` of the type,
-   the test-only re-export of the conflict kind, and a
-   `SelectedConcurrencyControl` alias line. `mod.rs` (the transaction
+   the test-only re-export of the conflict kind, and an arm of the
+   `cfg_select!` that defines `SelectedConcurrencyControl` (before its
+   `_ => compile_error!` arm, which rejects a build with no policy; `build.rs`
+   rejects zero or two first). `mod.rs` (the transaction
    module): the test-only `use concurrency::{<Name>, <Name>ConflictKindForTest}`.
 4. **Public identity.** `config.rs`: a `TransactionConcurrencyPolicy`
    variant (with a doc line) and its arms in the fact mirrors
@@ -619,8 +621,10 @@ and `region_runtime.rs`.
    snapshots (`home_version_snapshot_pin`, `attach_home_version_store`,
    `release_collapsed_home_chains`, `gc_cut_timestamp`, `gc_need_met`,
    `gc_barrier_available`, `forget_collected_object`, `note_gc_trace_slices`).
-2. **Selection.** `visibility.rs`: a `SelectedVisibility` alias line per
-   mode and the `mod single_version` gate. The const asserts there check
+2. **Selection.** `visibility.rs`: an arm per mode in the `cfg_select!`
+   that defines `SelectedVisibility` (first match wins, so a third mode
+   also adds a first arm rejecting two modes) and the `mod single_version`
+   gate. The const asserts there check
    `MULTIVERSION` against the mirror, pin `READ_WITNESSES` to
    `!cfg!(feature = "transaction-mvcc")`, and check the zero-sized state and
    back-off: extend the pin.
@@ -637,6 +641,9 @@ and `region_runtime.rs`.
    `single_version_commit.rs`, `mvcc_commit.rs`), declared in
    `crates/wasmtime/src/runtime/vm/libcalls.rs` under the mode's feature. A
    mode whose commits outlive the call overrides `terminal_commit_pending`.
+   A call on a visibility without one fails with "… has no commit driver in
+   this build" and notes naming these files (`#[diagnostic::on_unimplemented]`
+   on `CommitDriver`).
    Each logging scheme then needs its part of this commit (as
    `MvccCommitSequence` is for MVCC, `vm/libcalls/mvcc_commit/mvcc_commit_sequence/`).
 6. **GC admission.** A `state/gc_admission_<mode>.rs` defining

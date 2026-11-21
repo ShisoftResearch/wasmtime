@@ -392,18 +392,28 @@ const _: () = assert!(
         == <SelectedLoggingScheme as LoggingScheme>::ACCEPTS_REDO_RECORDS
 );
 
-/// The scheme compiled into this library.
-#[cfg(feature = "transaction-logging-undo")]
-pub(crate) type SelectedLoggingScheme = UndoLogging;
-/// The scheme compiled into this library.
-#[cfg(feature = "transaction-logging-redo")]
-pub(crate) type SelectedLoggingScheme = RedoLogging;
-/// The scheme compiled into this library.
-#[cfg(not(any(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-)))]
-pub(crate) type SelectedLoggingScheme = ZeroLogging;
+// The build's logging scheme: first match wins, so two schemes are rejected
+// in the first arm (as `build.rs` does); neither feature is Zero logging.
+cfg_select! {
+    all(feature = "transaction-logging-undo", feature = "transaction-logging-redo") => {
+        compile_error!(
+            "select at most one primary logging scheme: \
+             transaction-logging-undo or transaction-logging-redo"
+        );
+    }
+    feature = "transaction-logging-undo" => {
+        /// The scheme compiled into this library.
+        pub(crate) type SelectedLoggingScheme = UndoLogging;
+    }
+    feature = "transaction-logging-redo" => {
+        /// The scheme compiled into this library.
+        pub(crate) type SelectedLoggingScheme = RedoLogging;
+    }
+    _ => {
+        /// The scheme compiled into this library.
+        pub(crate) type SelectedLoggingScheme = ZeroLogging;
+    }
+}
 
 /// The primary durability logging scheme, selected when building Wasmtime.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]

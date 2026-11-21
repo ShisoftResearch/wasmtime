@@ -917,7 +917,7 @@ fn every_closed_resume_binds_both_data_floors_in_wire_and_closure() {
 #[test]
 fn selected_format_rejects_v3_envelopes_and_carriers_without_fallback() {
     let mut c = carriers()[0].encode().unwrap();
-    let expected_carrier = if <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH {
+    let expected_carrier = if <crate::runtime::transaction::SelectedGcFormat as crate::runtime::transaction::GcRecordFormat>::GC_MOVING_EPOCH {
         b"GCCR0009"
     } else if matches!(
         crate::TransactionBuildComponents::compiled().addressing,
@@ -932,7 +932,7 @@ fn selected_format_rejects_v3_envelopes_and_carriers_without_fallback() {
     assert!(ControlCarrier::decode(&c).is_err());
     let (e, _) = accumulate(carriers()).finish().unwrap();
     let mut bytes = e.encode().unwrap();
-    let expected_seal = if <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH {
+    let expected_seal = if <crate::runtime::transaction::SelectedGcFormat as crate::runtime::transaction::GcRecordFormat>::GC_MOVING_EPOCH {
         b"GCSL0009"
     } else if matches!(
         crate::TransactionBuildComponents::compiled().addressing,

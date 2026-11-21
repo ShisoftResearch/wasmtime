@@ -29,11 +29,11 @@ use crate::runtime::transaction::persist::{
     GcPageReader, GcValidatedObject, InitializedControlCapture, MAX_GC_COPY_INCREMENT,
 };
 use crate::runtime::transaction::moving_epoch::{CaptureMoves, SelectedCaptureMoves};
-use crate::runtime::transaction::{Addressing, SelectedAddressing};
+use crate::runtime::transaction::{GcRecordFormat, SelectedAddressing, SelectedGcFormat};
 use crate::runtime::vm::block_region::{CaptureBarrier, PreparationExclusion};
 
 /// The seal carries each survivor's physical version-chain members (offsets).
-const CHAIN_MEMBERS: bool = <SelectedAddressing as Addressing>::GC_CHAIN_MEMBERS;
+const CHAIN_MEMBERS: bool = <SelectedGcFormat as GcRecordFormat>::GC_CHAIN_MEMBERS;
 
 mod finalization;
 mod metadata;

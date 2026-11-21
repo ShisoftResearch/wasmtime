@@ -7875,7 +7875,7 @@ impl TransactionState {
         }
         match cycle.postmark {
             PagedPostmark::WholeDead => {
-                if <SelectedAddressing as Addressing>::GC_CHAIN_MEMBERS {
+                if <SelectedGcFormat as GcRecordFormat>::GC_CHAIN_MEMBERS {
                     // Native chain recovery still needs dead bodies to bind
                     // the old LP/control inventory during capture. Reclaim
                     // them only through ControlRetire after the replacement
@@ -8769,7 +8769,7 @@ impl TransactionState {
         recovery_report: &PersistentRecoveryGcReport,
     ) -> Result<PersistentObjectCompactionReport> {
         ensure!(
-            <SelectedAddressing as Addressing>::GC_COPIES_SURVIVORS,
+            <SelectedGcFormat as GcRecordFormat>::GC_COPIES_SURVIVORS,
             "direct-offset persistent GC is nonmoving; explicit object-table compaction is unsupported"
         );
         self.ensure_persistent_gc_inactive(

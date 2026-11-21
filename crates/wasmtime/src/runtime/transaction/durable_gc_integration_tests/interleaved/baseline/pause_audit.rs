@@ -236,7 +236,7 @@ fn measure_pause(
     let after_volatile = check_live(&mut store, &instance, root_slots, volatile_records)?;
 
     let config = TransactionPersistentGcConfig {
-        interleave_transactions: !<crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH,
+        interleave_transactions: !<crate::runtime::transaction::SelectedGcFormat as crate::runtime::transaction::GcRecordFormat>::GC_MOVING_EPOCH,
         slice_bytes: 4096,
         slice_work: 128,
         max_slices: Some(1),
@@ -344,7 +344,7 @@ fn measure_pause(
                 crate::TransactionBuildComponents::compiled().addressing,
                 crate::TransactionAddressingMode::PersistentOffset
             ),
-            "moving": <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH,
+            "moving": <crate::runtime::transaction::SelectedGcFormat as crate::runtime::transaction::GcRecordFormat>::GC_MOVING_EPOCH,
             "mvcc": matches!(
                 crate::TransactionBuildComponents::compiled().visibility,
                 crate::TransactionVisibilityMode::Mvcc

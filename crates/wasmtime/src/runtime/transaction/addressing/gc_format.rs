@@ -1,0 +1,181 @@
+//! The durable GC record format of an addressing mode (`Addressing::Gc`).
+//!
+//! The persistent GC writes control seals, carriers and copy certificates
+//! whose identifiers and shape depend on what a reference word names. These
+//! facts are not about the word itself: they are the GC's durable format,
+//! which the mode parameterises. A mode names its format as a provided type
+//! (`type Gc: GcRecordFormat`), and the GC code (`persist/gc_control.rs`,
+//! `persist/gc_copy/`, `collector.rs`, `components/derived.rs`,
+//! `state/control_capture.rs`) reads the selected one through
+//! [`SelectedGcFormat`].
+//!
+//! Every format type is compiled into every build, so the public mirrors in
+//! `components.rs` read the offset formats' values for builds without
+//! offsets. Offsets have two formats; `transaction-gc-offset-moving`
+//! selects between them in one place ([`SelectedOffsetGcFormat`]).
+
+use super::{Addressing, SelectedAddressing};
+
+/// The durable GC record format of an addressing mode: the identifiers of
+/// its control records, the size of a control envelope, and how a cycle
+/// certifies a survivor.
+///
+/// The identifiers are format identifiers: a format (or a format revision)
+/// that changes what a record means takes values no other format uses, so a
+/// store written under one never validates under another (asserted below
+/// for the formats this crate knows).
+///
+/// # Implementing
+///
+/// A new mode, or a new revision of a mode's records, adds a unit type here
+/// with fresh `GC_SELECTION_MAGIC`, `GC_CERTIFICATE_MAGIC` and
+/// `GC_CLOSURE_TAG` values, adds it to the distinctness assertion, and names
+/// it as its `Addressing::Gc`. Every format must certify survivors somehow
+/// (`GC_WITNESSES_SURVIVORS || GC_COPIES_SURVIVORS`, asserted for the selected
+/// mode in `addressing.rs`), and its public mirrors
+/// (`TransactionAddressingMode::gc_witnesses_survivors`, `gc_moving_epoch`)
+/// read it. Checklist: component manual M04 4.10, step 8.
+pub(crate) trait GcRecordFormat: 'static {
+    /// Durable seal-record magic (gc_control). A format identifier: a mode
+    /// (or a mode's format revision) that changes what a seal means takes a
+    /// new value, so older or foreign seals are refused.
+    const GC_SELECTION_MAGIC: &'static [u8; 8];
+    /// Durable carrier-record magic (gc_control); versioned like
+    /// `GC_SELECTION_MAGIC`.
+    const GC_CERTIFICATE_MAGIC: &'static [u8; 8];
+    /// Durable control-closure digest domain (gc_control); versioned like
+    /// `GC_SELECTION_MAGIC`, since it separates the digests of different
+    /// formats.
+    const GC_CLOSURE_TAG: &'static [u8];
+    /// Number of durable control classes (gc_control): the length of the
+    /// per-class count array in a control envelope, so it fixes the envelope
+    /// size. Must cover every wire class the mode's controls can carry.
+    const CONTROL_CLASS_COUNT: usize;
+    /// The control seal can certify a survivor where it lies: an in-place
+    /// witness (GCIP1) that names the survivor's current record, written by
+    /// no copy and committed only by the selected seal. Retirement keeps every
+    /// chunk a selected carrier names. Sound because a capture certifies only
+    /// immutable records (`LoggingScheme::CERTIFIED_COPY_ALLOWED`). Object
+    /// table and offsets both can. Compatibility rule 5 reads it: a scheme
+    /// whose control capture cannot be skipped needs it for a
+    /// `TransactionGcReclamation::NonMoving` cycle.
+    const GC_WITNESSES_SURVIVORS: bool;
+    /// A compacting cycle copies survivors (the mixed-chunk cleaner, and the
+    /// control capture for each survivor still at its ordinary publication,
+    /// batching small ones), and a committed physical copy (GCRL2) is a proof
+    /// kind of this mode (object table). Offsets never copy outside the moving
+    /// epoch: every survivor is witnessed. `survivor_proof` combines the two
+    /// facts with the cycle's reclamation.
+    const GC_COPIES_SURVIVORS: bool;
+    /// The control seal also carries each survivor's physical version-chain
+    /// members (offsets: references name records, so older members stay
+    /// addressable). The object table resolves identities and has no chains.
+    const GC_CHAIN_MEMBERS: bool;
+    /// A completed cycle of a collector with offset relocation
+    /// (`PersistentCollector::OFFSET_RELOCATION`) ends with an exclusive
+    /// epoch that copies the whole live graph and rewrites its physical
+    /// references (offsets with `transaction-gc-offset-moving`). Its control
+    /// authority is bootstrapped for that epoch before marking, so a cycle
+    /// cannot skip it (compatibility rule 5). The object table relocates
+    /// through its identities instead and has no such epoch. The epoch's
+    /// records and capture state are `Addressing::MovingEpoch`.
+    const GC_MOVING_EPOCH: bool;
+}
+
+/// The object table's GC record format (revision 4): identities, copied
+/// survivors, no chain members, no moving epoch.
+#[derive(Debug)]
+pub(crate) struct ObjectTableGcFormat;
+
+impl GcRecordFormat for ObjectTableGcFormat {
+    const GC_SELECTION_MAGIC: &'static [u8; 8] = b"GCSL0004";
+    const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = b"GCCR0004";
+    const GC_CLOSURE_TAG: &'static [u8] = b"wasmtime-transaction-control-closure-v4\0";
+    const CONTROL_CLASS_COUNT: usize = 7;
+    const GC_WITNESSES_SURVIVORS: bool = true;
+    const GC_COPIES_SURVIVORS: bool = true;
+    const GC_CHAIN_MEMBERS: bool = false;
+    const GC_MOVING_EPOCH: bool = false;
+}
+
+/// The offsets' GC record format without the moving epoch (revision 8):
+/// witnessed survivors and the seal's chain members.
+#[derive(Debug)]
+pub(crate) struct OffsetGcFormat;
+
+impl GcRecordFormat for OffsetGcFormat {
+    const GC_SELECTION_MAGIC: &'static [u8; 8] = b"GCSL0008";
+    const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = b"GCCR0008";
+    const GC_CLOSURE_TAG: &'static [u8] =
+        b"wasmtime-transaction-control-closure-v8-chain-members\0";
+    const CONTROL_CLASS_COUNT: usize = 12;
+    const GC_WITNESSES_SURVIVORS: bool = true;
+    const GC_COPIES_SURVIVORS: bool = false;
+    const GC_CHAIN_MEMBERS: bool = true;
+    const GC_MOVING_EPOCH: bool = false;
+}
+
+/// The offsets' GC record format with the moving epoch (revision 9): as
+/// revision 8, plus the moving epoch's control records and normalized chain
+/// members.
+#[derive(Debug)]
+pub(crate) struct OffsetMovingGcFormat;
+
+impl GcRecordFormat for OffsetMovingGcFormat {
+    const GC_SELECTION_MAGIC: &'static [u8; 8] = b"GCSL0009";
+    const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = b"GCCR0009";
+    const GC_CLOSURE_TAG: &'static [u8] =
+        b"wasmtime-transaction-control-closure-v9-normalized-members\0";
+    const CONTROL_CLASS_COUNT: usize = 12;
+    const GC_WITNESSES_SURVIVORS: bool = true;
+    const GC_COPIES_SURVIVORS: bool = false;
+    const GC_CHAIN_MEMBERS: bool = true;
+    const GC_MOVING_EPOCH: bool = true;
+}
+
+cfg_select! {
+    feature = "transaction-gc-offset-moving" => {
+        /// The offsets' GC record format in this build: the moving one,
+        /// selected by `transaction-gc-offset-moving`.
+        pub(crate) type SelectedOffsetGcFormat = OffsetMovingGcFormat;
+    }
+    _ => {
+        /// The offsets' GC record format in this build: without the moving
+        /// epoch (`transaction-gc-offset-moving` is off).
+        pub(crate) type SelectedOffsetGcFormat = OffsetGcFormat;
+    }
+}
+
+/// The GC record format of the selected addressing mode.
+pub(crate) type SelectedGcFormat = <SelectedAddressing as Addressing>::Gc;
+
+/// Byte equality usable in a constant.
+const fn bytes_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// `F` and `G` share no format identifier: neither magic nor the digest
+/// domain.
+const fn gc_formats_distinct<F: GcRecordFormat, G: GcRecordFormat>() -> bool {
+    !bytes_eq(F::GC_SELECTION_MAGIC, G::GC_SELECTION_MAGIC)
+        && !bytes_eq(F::GC_CERTIFICATE_MAGIC, G::GC_CERTIFICATE_MAGIC)
+        && !bytes_eq(F::GC_CLOSURE_TAG, G::GC_CLOSURE_TAG)
+}
+
+// The formats are identifiers: no two share a magic or a digest domain, so a
+// store written under one never validates under another.
+const _: () = assert!(
+    gc_formats_distinct::<ObjectTableGcFormat, OffsetGcFormat>()
+        && gc_formats_distinct::<ObjectTableGcFormat, OffsetMovingGcFormat>()
+        && gc_formats_distinct::<OffsetGcFormat, OffsetMovingGcFormat>()
+);

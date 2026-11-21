@@ -129,9 +129,9 @@ Copying under certificates stays unsafe for in-place homes, because a copy certi
 | Fact | Owner | Values |
 |---|---|---|
 | `GC_CONTROL_CAPTURE` | `LoggingScheme` (mirror `TransactionLoggingScheme::gc_control_capture`) | Zero true (every cycle ends with the control capture, the recovery baseline); Undo/Redo false (no capture; survivors move only in the skippable `InPlaceCompact` step) |
-| `GC_WITNESSES_SURVIVORS` | `Addressing` (mirror `TransactionAddressingMode::gc_witnesses_survivors`) | the seal can certify a survivor where it lies with a GCIP1 witness: object table **true** (since item D, 2026-11-20; was false), offsets true |
-| `GC_COPIES_SURVIVORS` (not read by the rule) | `Addressing` | a compacting cycle copies survivors (GCRL2): object table true, offsets false. With `GC_WITNESSES_SURVIVORS` and the cycle's reclamation it selects the capture's proof (`addressing::survivor_proof`): offsets always witness; the object table copies in a `Compacting` cycle and witnesses in a `NonMoving` one |
-| `GC_MOVING_EPOCH` | `Addressing` (mirror `gc_moving_epoch`) | object table false; offsets `RELOCATION` (true only with `transaction-gc-offset-moving`) |
+| `GC_WITNESSES_SURVIVORS` | the addressing's GC record format `Addressing::Gc` (mirror `TransactionAddressingMode::gc_witnesses_survivors`) | the seal can certify a survivor where it lies with a GCIP1 witness: object table **true** (since item D, 2026-11-20; was false), offsets true |
+| `GC_COPIES_SURVIVORS` (not read by the rule) | `Addressing::Gc` | a compacting cycle copies survivors (GCRL2): object table true, offsets false. With `GC_WITNESSES_SURVIVORS` and the cycle's reclamation it selects the capture's proof (`addressing::survivor_proof`): offsets always witness; the object table copies in a `Compacting` cycle and witnesses in a `NonMoving` one |
+| `GC_MOVING_EPOCH` | `Addressing::Gc` (mirror `gc_moving_epoch`) | object table false; offsets true only in the moving format `OffsetMovingGcFormat`, selected by `transaction-gc-offset-moving` (offsets' `RELOCATION` reads it) |
 | `OFFSET_RELOCATION` | `PersistentCollector` (mirror `supports_offset_relocation`) | `RetainedGraph`, `ParallelSnapshot` true; `Reference` false |
 
 Rule: `NonMoving` is rejected if `GC_CONTROL_CAPTURE && !GC_WITNESSES_SURVIVORS` ("{scheme} logging with {addressing} addressing cannot witness survivors in its control capture, the recovery baseline, so it copies every survivor: NonMoving reclamation is unsupported"; no shipped addressing trips it since item D, it stays as the condition a new addressing must meet), or if `OFFSET_RELOCATION && GC_MOVING_EPOCH` ("{collector:?} collection relocates the live PersistentOffset graph when a cycle completes: NonMoving reclamation is unsupported", for `RetainedGraph` and `ParallelSnapshot`). Outcome:
@@ -159,7 +159,8 @@ pub(crate) trait PersistentCollector: 'static {
     const INTERLEAVED_MARKING: bool;       // default: INCREMENTAL
     const OFFSET_RELOCATION: bool;         // moving epoch + transaction_persistent_gc_relocate
     const MOVING_EPOCH: bool;              // default: AVAILABLE && OFFSET_RELOCATION
-                                           //   && Addressing::GC_MOVING_EPOCH; selects the Store entry
+                                           //   && the addressing's GcRecordFormat::GC_MOVING_EPOCH;
+                                           //   selects the Store entry
     const MOVING: bool;                    // default: AVAILABLE && (object table
                                            //   || OFFSET_RELOCATION && GC_MOVING_EPOCH)
     const RECOVERS_RETAINED_CURSOR: bool;  // RetainedGraph only

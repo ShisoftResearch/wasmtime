@@ -137,7 +137,7 @@ pub(crate) fn validate_interleaving(
 ///   cleaner runs only beside a copying capture, so a NonMoving cycle skips
 ///   it. Every shipped addressing witnesses, so this clause admits every
 ///   build; it stays as the condition a new addressing must meet;
-/// - the moving epoch of offset relocation (`Addressing::GC_MOVING_EPOCH`
+/// - the moving epoch of offset relocation (`GcRecordFormat::GC_MOVING_EPOCH`
 ///   with `PersistentCollector::OFFSET_RELOCATION`): its control authority is
 ///   bootstrapped before marking, never skipped.
 pub(crate) fn validate_reclamation(

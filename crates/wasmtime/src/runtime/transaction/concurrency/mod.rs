@@ -113,20 +113,49 @@ pub(crate) use self::wound_wait::WoundWait;
 #[cfg(all(test, feature = "transaction-cc-wound-wait"))]
 pub(crate) use self::wound_wait::WoundWaitConflictKindForTest;
 
-#[cfg(any(feature = "transaction-cc-lockbased", not(feature = "transaction")))]
-pub(crate) type SelectedConcurrencyControl = lock_based::LockBased;
-#[cfg(feature = "transaction-cc-nowait-abort")]
-pub(crate) type SelectedConcurrencyControl = no_wait_abort::NoWaitAbort;
-#[cfg(feature = "transaction-cc-optimistic-validation")]
-pub(crate) type SelectedConcurrencyControl = optimistic_validation::OptimisticValidation;
-#[cfg(feature = "transaction-cc-strict-2pl")]
-pub(crate) type SelectedConcurrencyControl = strict_2pl::StrictTwoPhaseLocking;
-#[cfg(feature = "transaction-cc-timestamp-ordering")]
-pub(crate) type SelectedConcurrencyControl = timestamp_ordering::TimestampOrdering;
-#[cfg(feature = "transaction-cc-wait-die")]
-pub(crate) type SelectedConcurrencyControl = wait_die::WaitDie;
-#[cfg(feature = "transaction-cc-wound-wait")]
-pub(crate) type SelectedConcurrencyControl = wound_wait::WoundWait;
+// The build's concurrency-control policy: one arm per `transaction-cc-*`
+// feature, first match wins. Exactly one is required with `transaction`;
+// `build.rs` (`check_transaction_component_selection`) rejects zero or two
+// before compilation, and the last arm rejects zero here too. Without
+// `transaction` the lock-based policy names the type.
+cfg_select! {
+    any(feature = "transaction-cc-lockbased", not(feature = "transaction")) => {
+        /// The concurrency-control policy selected for this build.
+        pub(crate) type SelectedConcurrencyControl = lock_based::LockBased;
+    }
+    feature = "transaction-cc-nowait-abort" => {
+        /// The concurrency-control policy selected for this build.
+        pub(crate) type SelectedConcurrencyControl = no_wait_abort::NoWaitAbort;
+    }
+    feature = "transaction-cc-optimistic-validation" => {
+        /// The concurrency-control policy selected for this build.
+        pub(crate) type SelectedConcurrencyControl = optimistic_validation::OptimisticValidation;
+    }
+    feature = "transaction-cc-strict-2pl" => {
+        /// The concurrency-control policy selected for this build.
+        pub(crate) type SelectedConcurrencyControl = strict_2pl::StrictTwoPhaseLocking;
+    }
+    feature = "transaction-cc-timestamp-ordering" => {
+        /// The concurrency-control policy selected for this build.
+        pub(crate) type SelectedConcurrencyControl = timestamp_ordering::TimestampOrdering;
+    }
+    feature = "transaction-cc-wait-die" => {
+        /// The concurrency-control policy selected for this build.
+        pub(crate) type SelectedConcurrencyControl = wait_die::WaitDie;
+    }
+    feature = "transaction-cc-wound-wait" => {
+        /// The concurrency-control policy selected for this build.
+        pub(crate) type SelectedConcurrencyControl = wound_wait::WoundWait;
+    }
+    _ => {
+        compile_error!(
+            "transaction requires one transaction concurrency-control feature: \
+             transaction-cc-lockbased, transaction-cc-nowait-abort, transaction-cc-wound-wait, \
+             transaction-cc-wait-die, transaction-cc-strict-2pl, \
+             transaction-cc-optimistic-validation or transaction-cc-timestamp-ordering"
+        );
+    }
+}
 
 type TransactionTimestamp = TransactionId;
 

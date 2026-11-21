@@ -34,7 +34,7 @@ configuration that asks for a component the build does not contain.
 | Logging scheme | `LoggingScheme` (`transaction/logging/mod.rs`); commit hooks `CommitSequence` (single-version) and `MvccCommitSequence` (MVCC) in `vm/libcalls/` | `TransactionLoggingScheme` (public) | `SelectedLoggingScheme` | `ZeroLogging` (default), `UndoLogging`, `RedoLogging` | `transaction-logging-undo` / `-redo`; neither is Zero | 2 |
 | Version store | `VersionStore` (`transaction/version_store.rs`); data structure `HomeVersionStore` (`transaction/home_versions.rs`) | `VersionStoreKind` (crate) | `SelectedVersionStore` | `NoVersionStore` (Zero), `PreImageStore` (Undo), `DelayedInstallStore` (Redo) | the logging scheme (`LoggingScheme::VersionStore`) | 6 |
 | Persistent collector | `PersistentCollector` (`transaction/collector.rs`), tracing side `CollectorTrace` (`transaction/state.rs`) | `TransactionPersistentCollector` (public) | none: each checked store binds one, dispatched by `dispatch_collector!` | `Reference`, `RetainedGraph` (default), `ParallelSnapshot` | `transaction-gc-reference` / `-retained` / `-parallel` compile a set; the store's config picks one | 3 |
-| Addressing | `Addressing` + `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`, `ObjectAccessAddressing` (selected mode only), `RecoveryAddressing`, `MvccAddressing` (`transaction/addressing.rs`, `addressing/mvcc.rs`) | `TransactionAddressingMode` (public) | `SelectedAddressing` | `ObjectTableAddressing` (default), `PersistentOffset` | `transaction-address-offset` | 4 |
+| Addressing | `Addressing` + `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`, `ObjectAccessAddressing` (selected mode only), `RecoveryAddressing`, `HomeAddressing`, `MvccAddressing` (`transaction/addressing.rs`, `addressing/mvcc.rs`); checklist `CompleteAddressing` | `TransactionAddressingMode` (public) | `SelectedAddressing` | `ObjectTableAddressing` (default), `PersistentOffset` | `transaction-address-offset` | 4 |
 | Storage backend | `DurableMappedBytes` (`vm/memory/tmemory/block_region.rs`) under the block-region backend; the log calls its backend through `TxDurableLogBackend` (`transaction/persist.rs`, a trait object, 0.1.2) | `TransactionStorageConfig` (public, run time) | none (chosen at run time) | volatile, file-backed, DAX PMEM (fsdax), Optane, CXL | `TransactionStorageConfig`; `transaction-storage-optane` / `-cxl` compile the native media | 4 |
 | Guest interface | Wasm extensions, the `twasm_intrinsics` ABI, the host `Store` API | – | – | Rust SDK + `twasm-rust`; Kotlin SDK + `twasm-kotlin` | the guest toolchain | 5 |
 
@@ -50,7 +50,7 @@ The per-Store transaction state is generic over one bundle of components,
 
 ```rust
 pub(crate) trait TransactionComponents: 'static + Sized + Send + Sync + Default + Debug {
-    type Addressing: Addressing<Components = Self>;
+    type Addressing: Addressing<Components = Self> + MutatorAddressing;
     type Visibility: Visibility;
     type ConcurrencyControl: ConcurrencyControl + Default + Debug;
     type LoggingScheme: LoggingScheme;
@@ -73,7 +73,10 @@ Each addressing mode names the bundle its hooks run in
 (`Addressing::Components`, `BuildComponents<Self>`), and the bundle names
 the mode back, so every addressing hook takes
 `TransactionStateG<Self::Components>` and state code generic over `K` passes
-itself to `K::Addressing`'s hooks (`state/mutator.rs`). The bundle is a type,
+itself to `K::Addressing`'s hooks (`state/mutator.rs`). The bundle bounds
+its mode by `MutatorAddressing`, the one hook sub-trait that generic state
+code calls; a bound on an associated type is implied wherever the trait is,
+so that code needs no `where` clause. The bundle is a type,
 never a value: dispatch stays static, and the selected bundle's state has the
 layout of the selected components only (a variant's state is zero-sized where
 the variant is not selected, const-asserted in `visibility.rs`).
@@ -181,14 +184,28 @@ modules are linked.
 - The build script (`crates/wasmtime/build.rs`,
   `check_transaction_component_selection`) rejects zero or two
   concurrency-control features and both logging features.
+- Each cfg-selected `Selected*` alias (addressing, visibility, logging
+  scheme, concurrency control, the Optane and CXL policies, the GC mark
+  meter, the offsets' GC record format) is defined by one `cfg_select!`
+  (stable since Rust 1.95; the workspace `rust-version` is 1.96), one arm
+  per implementation, first match wins. Where no implementation is a valid
+  build the last arm is `compile_error!` (concurrency control); where two
+  are invalid and the pair list is short the first arm is (logging).
+  `build.rs` stays the check for two concurrency-control features.
 - Const asserts tie each selected type to its `KIND` and to the enum mirrors
   of its facts (`concurrency/mod.rs`, `visibility.rs`, `addressing.rs`,
   `version_store.rs`), and pin each derived constant to the feature
   expression it replaced.
+- The addressing checklist `CompleteAddressing` (`addressing.rs`, M04 4.5)
+  is asserted for every compiled mode, and with `ObjectAccessAddressing` for
+  the selected one. `#[diagnostic::on_unimplemented]` on it, on
+  `ObjectAccessAddressing` and on `CommitDriver` turns a missing impl into
+  an error that names the file to implement it in and the manual's
+  checklist.
 - `TransactionBuildComponents::validate` refuses a substitution at run time.
 
-**cfg policy.** A component feature should appear only in a `Selected*`
-alias, an `AVAILABLE` constant, the `mod` declaration of a mode-private
+**cfg policy.** A component feature should appear only in the arm of a
+`Selected*` alias's `cfg_select!`, an `AVAILABLE` constant, the `mod` declaration of a mode-private
 module, or a const-assert pin; shared code reads trait constants and calls
 hooks. Implementation-only code lives in a module declared once for its
 builds (for example `vm/libcalls/mvcc_commit.rs`, `state/mvcc_commit.rs`,
@@ -215,7 +232,10 @@ Remaining non-test gates at `refactor/components-generic-2026-11-21` (lines
 matching `feature *= *"transaction-` under `crates/`, excluding `tests.rs`,
 `*_tests.rs`, `*_tests/`, `tests/` and `test_support.rs`; a line naming two
 groups counts in both). Total over all files 1309, non-test 892 (from 1327
-and 910 at `db8a3000ff`, 1421 and 1003 at `468c6a2490`):
+and 910 at `db8a3000ff`, 1421 and 1003 at `468c6a2490`). The pre-freeze
+addressing steps (`refactor/pre-freeze-addressing-2026-11-21`: the
+`cfg_select!` selections, the GC record format types) bring the totals to
+1295 and 878; the rows below are the counts before them:
 
 | Feature group | Non-test gates | What remains |
 | --- | --- | --- |

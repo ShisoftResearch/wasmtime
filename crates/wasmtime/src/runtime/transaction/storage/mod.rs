@@ -60,14 +60,29 @@ impl PmemPolicy for UnavailablePmem {
     }
 }
 
-#[cfg(feature = "transaction-storage-optane")]
-type SelectedOptane = optane::OptanePmem;
-#[cfg(not(feature = "transaction-storage-optane"))]
-type SelectedOptane = UnavailablePmem;
-#[cfg(feature = "transaction-storage-cxl")]
-type SelectedCxl = cxl::CxlPmem;
-#[cfg(not(feature = "transaction-storage-cxl"))]
-type SelectedCxl = UnavailablePmem;
+// The native PMEM policies of this build: each medium is compiled in by its
+// own feature, and `UnavailablePmem` (refusing every open) stands in
+// otherwise, so no arm is an error.
+cfg_select! {
+    feature = "transaction-storage-optane" => {
+        /// The Optane policy of this build.
+        type SelectedOptane = optane::OptanePmem;
+    }
+    _ => {
+        /// The Optane policy of this build: not compiled in.
+        type SelectedOptane = UnavailablePmem;
+    }
+}
+cfg_select! {
+    feature = "transaction-storage-cxl" => {
+        /// The CXL policy of this build.
+        type SelectedCxl = cxl::CxlPmem;
+    }
+    _ => {
+        /// The CXL policy of this build: not compiled in.
+        type SelectedCxl = UnavailablePmem;
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PersistentStorageBackend {

@@ -1,6 +1,8 @@
 //! Persistent collector selection and capability contract.
 
-use super::{Addressing, SelectedAddressing, TransactionAddressingMode};
+use super::{
+    Addressing, GcRecordFormat, SelectedAddressing, SelectedGcFormat, TransactionAddressingMode,
+};
 use crate::prelude::*;
 
 /// Map a stored [`TransactionPersistentCollector`] to its [`PersistentCollector`]
@@ -170,7 +172,7 @@ impl TransactionPersistentCollector {
     }
 
     /// [`PersistentCollector::OFFSET_RELOCATION`] of this collector: a cycle
-    /// over offsets whose addressing relocates (`Addressing::GC_MOVING_EPOCH`)
+    /// over offsets whose addressing relocates (`GcRecordFormat::GC_MOVING_EPOCH`)
     /// ends with the exclusive moving epoch.
     pub(crate) const fn supports_offset_relocation(self) -> bool {
         dispatch_collector!(self, C => C::OFFSET_RELOCATION)
@@ -198,7 +200,7 @@ impl TransactionPersistentCollector {
 /// epoch: the only addressing facts a collector reads.
 const SELECTED_KIND: TransactionAddressingMode = <SelectedAddressing as Addressing>::KIND;
 const SELECTED_RELOCATION: bool = <SelectedAddressing as Addressing>::RELOCATION;
-const SELECTED_GC_MOVING_EPOCH: bool = <SelectedAddressing as Addressing>::GC_MOVING_EPOCH;
+const SELECTED_GC_MOVING_EPOCH: bool = <SelectedGcFormat as GcRecordFormat>::GC_MOVING_EPOCH;
 
 const fn is_object_table(kind: TransactionAddressingMode) -> bool {
     matches!(kind, TransactionAddressingMode::ObjectTable)
@@ -301,7 +303,7 @@ pub(crate) trait PersistentCollector: 'static {
     /// Completed cycles end with the exclusive offset moving epoch, and its
     /// control authority is bootstrapped before marking: the collector
     /// relocates and the addressing has the epoch
-    /// (`Addressing::GC_MOVING_EPOCH`). Selects the Store's moving entry.
+    /// (`GcRecordFormat::GC_MOVING_EPOCH`). Selects the Store's moving entry.
     const MOVING_EPOCH: bool =
         Self::AVAILABLE && Self::OFFSET_RELOCATION && SELECTED_GC_MOVING_EPOCH;
     /// Includes moving persistent compaction in this build: a capability.

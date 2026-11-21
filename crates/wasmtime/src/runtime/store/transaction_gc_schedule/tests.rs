@@ -611,7 +611,7 @@ fn automatic_gc_pinned_source_defers_reclamation_then_completes() -> Result<()> 
     drop(user);
     // The moving epoch is the physical maintenance under test with moving
     // offsets; elsewhere it is the cycle's own reclamation.
-    let moving = <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH;
+    let moving = <crate::runtime::transaction::SelectedGcFormat as crate::runtime::transaction::GcRecordFormat>::GC_MOVING_EPOCH;
     let expected = if matches!(
         crate::TransactionBuildComponents::compiled().addressing,
         crate::TransactionAddressingMode::PersistentOffset

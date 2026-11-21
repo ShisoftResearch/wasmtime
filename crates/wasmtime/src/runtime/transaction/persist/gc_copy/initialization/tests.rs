@@ -154,7 +154,7 @@ fn drain(
         if calls == 0 {
             assert!(bytes(sources) - before <= budget.bytes);
         } else {
-            assert!(<crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH);
+            assert!(<crate::runtime::transaction::SelectedGcFormat as crate::runtime::transaction::GcRecordFormat>::GC_MOVING_EPOCH);
             assert_eq!(calls, 1);
             assert!(nanos > 0);
         }
@@ -262,7 +262,7 @@ fn selected_known_and_born_streams_reuse_one_selection_and_match_old_context() {
         let unbounded = drain(&mut cursor, &sources, budget).unwrap();
         assert_eq!(
             unbounded,
-            u64::from(<crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH)
+            u64::from(<crate::runtime::transaction::SelectedGcFormat as crate::runtime::transaction::GcRecordFormat>::GC_MOVING_EPOCH)
         );
         let captured = cursor.finish().unwrap();
         let selected = captured.selection().selected().unwrap();
