@@ -18,6 +18,12 @@
 //! `ObjectAccessAddressing` is the one sub-trait only the selected mode
 //! implements: its hooks run the selected state's own read paths (the object
 //! table's record cache, the offset chains), which exist in that build only.
+//!
+//! [`CompleteAddressing`] is the checklist: one blanket-implemented bound
+//! over `Addressing` and every sub-trait a compiled mode implements. A
+//! `const _` assertion per compiled mode, and one for the selected mode
+//! (which adds `ObjectAccessAddressing`), turn a missing sub-trait into a
+//! compile error naming the trait and component manual M04 4.10.
 
 use super::persist::{DurableSink, PendingCommitLogEntry, PendingPublication, StreamPublisher};
 use super::region_runtime::{PersistentGcRegionPermit, TransactionRegionRuntime};
@@ -35,10 +41,27 @@ use crate::runtime::store::StoreOpaque;
 use crate::runtime::vm::RecoveredRegion;
 use wasmtime_environ::TransactionRefBits;
 
-#[cfg(feature = "transaction-mvcc")]
-mod mvcc;
-#[cfg(feature = "transaction-mvcc")]
-pub(crate) use mvcc::MvccAddressing;
+// The hooks a mode needs only under the selected visibility. MVCC builds
+// compile `MvccAddressing` and require it of every mode; a single-version
+// build requires nothing (a blanket-implemented empty trait).
+cfg_select! {
+    feature = "transaction-mvcc" => {
+        mod mvcc;
+        pub(crate) use mvcc::MvccAddressing;
+        pub(crate) use mvcc::MvccAddressing as VisibilityAddressing;
+    }
+    _ => {
+        /// The addressing hooks the selected visibility needs from every
+        /// mode: none in a single-version build (`MvccAddressing` in an
+        /// MVCC build). Part of [`CompleteAddressing`].
+        ///
+        /// # Implementing
+        ///
+        /// Nothing to implement: every type has the blanket impl.
+        pub(crate) trait VisibilityAddressing {}
+        impl<A: ?Sized> VisibilityAddressing for A {}
+    }
+}
 
 /// What a transactional reference word is, decoded without touching a store.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -70,7 +93,9 @@ pub(crate) enum RefClass {
 /// (`CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`,
 /// `RecoveryAddressing`, `HomeAddressing`, and `MvccAddressing` in MVCC
 /// builds); `ObjectAccessAddressing` is implemented only for the selected
-/// mode, in its own module. Name `Components = BuildComponents<Self>`, a
+/// mode, in its own module. Assert the checklist beside the impl
+/// (`const _: () = assert_complete_addressing::<NewMode>();`,
+/// [`CompleteAddressing`]). Name `Components = BuildComponents<Self>`, a
 /// `HomeKey` and a `MovingEpoch` (`NoMovingEpoch` without one). Add a
 /// `TransactionAddressingMode` variant for `KIND` with the `const fn` mirrors
 /// of `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`,
@@ -440,6 +465,21 @@ pub(crate) enum ObjectFieldRead {
 /// Inlining is an implementation choice: an inlinable trait-impl body
 /// exports the state functions it calls, so each impl says why it does or
 /// does not inline.
+///
+/// # Implementing
+///
+/// Implement it for the new mode in the mode's own module, which is compiled
+/// only when the mode is selected (`addressing/offset.rs`; the object
+/// table's is module `object_access` of `state/table_mutator.rs`). The
+/// assertion after `SelectedAddressing` (`assert_selected_addressing`)
+/// requires it of the selected mode. Checklist: component manual M04 4.10,
+/// step 1.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` has no object reads and writes (`ObjectAccessAddressing`) in this build",
+    label = "`ObjectAccessAddressing` is implemented only for `SelectedAddressing`",
+    note = "only the selected addressing mode implements `ObjectAccessAddressing`, in the mode's own module (`transaction/addressing/offset.rs`; the object table's in `transaction/state/table_mutator.rs`, module `object_access`), compiled only when the mode is selected",
+    note = "call it through `SelectedAddressing`; a new mode implements it in its own module (component manual M04 4.10, step 1)"
+)]
 pub(crate) trait ObjectAccessAddressing: Addressing {
     /// Before a write through `raw`, make the written object's source part of
     /// the transaction's write workspace.
@@ -581,6 +621,60 @@ pub(crate) trait HomeAddressing: Addressing {
     }
 }
 
+/// Everything a compiled addressing mode implements, as one bound: the
+/// checklist of an addressing mode. Every mode compiled into a build (the
+/// object table always; offsets in offset builds) implements `Addressing`
+/// and each hook sub-trait, and the selected mode also implements
+/// `ObjectAccessAddressing`.
+///
+/// It adds no hooks and no code: a `const _` assertion per compiled mode
+/// (`assert_complete_addressing`, after the mode's `impl Addressing`) and
+/// one for the selected mode (`assert_selected_addressing`) turn a missing
+/// sub-trait into a compile error that names the mode, the missing trait and
+/// this checklist.
+///
+/// # Implementing
+///
+/// Never implemented by hand: the blanket impl covers every type that
+/// implements the sub-traits. A new mode adds
+/// `const _: () = assert_complete_addressing::<NewMode>();` beside its
+/// `impl Addressing`. Checklist: component manual M04 4.10, step 1.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a complete addressing mode",
+    label = "a compiled addressing mode implements every sub-trait of `CompleteAddressing`",
+    note = "a mode implements `Addressing`, `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`, `RecoveryAddressing` and `HomeAddressing` (`transaction/addressing.rs`), and `MvccAddressing` in MVCC builds (`transaction/addressing/mvcc.rs`); the `help` above names the missing one",
+    note = "checklist: component manual M04 4.10, step 1"
+)]
+pub(crate) trait CompleteAddressing:
+    Addressing
+    + CommitAddressing
+    + ReferenceAddressing
+    + MutatorAddressing
+    + RecoveryAddressing
+    + HomeAddressing
+    + VisibilityAddressing
+{
+}
+
+impl<A> CompleteAddressing for A where
+    A: Addressing
+        + CommitAddressing
+        + ReferenceAddressing
+        + MutatorAddressing
+        + RecoveryAddressing
+        + HomeAddressing
+        + VisibilityAddressing
+{
+}
+
+/// Compile-time check that `A` is a complete addressing mode
+/// ([`CompleteAddressing`]); called in a `const _` item per compiled mode.
+pub(crate) const fn assert_complete_addressing<A: CompleteAddressing>() {}
+
+/// Compile-time check that `A` can be the selected addressing mode: a
+/// complete mode that also implements [`ObjectAccessAddressing`].
+pub(crate) const fn assert_selected_addressing<A: CompleteAddressing + ObjectAccessAddressing>() {}
+
 /// Object-table addressing: stable object identities resolved through the
 /// object table.
 #[derive(Debug)]
@@ -615,6 +709,10 @@ impl Addressing for ObjectTableAddressing {
     type HomeKey = ObjectId;
     type MovingEpoch = super::moving_epoch::NoMovingEpoch;
 }
+
+// The object table is compiled into every build: it implements every
+// sub-trait (`ObjectAccessAddressing` only where it is selected).
+const _: () = assert_complete_addressing::<ObjectTableAddressing>();
 
 impl HomeAddressing for ObjectTableAddressing {
     /// A commit that promotes objects publishes every written object out of
@@ -923,6 +1021,9 @@ pub(crate) type SelectedAddressing = PersistentOffset;
 /// The addressing mode selected for this build.
 #[cfg(not(feature = "transaction-address-offset"))]
 pub(crate) type SelectedAddressing = ObjectTableAddressing;
+
+// The selected mode is complete and has the object reads and writes.
+const _: () = assert_selected_addressing::<SelectedAddressing>();
 
 /// The key the selected mode files in-place homes under.
 pub(crate) type SelectedHomeKey = <SelectedAddressing as Addressing>::HomeKey;

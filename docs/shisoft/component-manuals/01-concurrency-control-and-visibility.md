@@ -637,6 +637,9 @@ and `region_runtime.rs`.
    `single_version_commit.rs`, `mvcc_commit.rs`), declared in
    `crates/wasmtime/src/runtime/vm/libcalls.rs` under the mode's feature. A
    mode whose commits outlive the call overrides `terminal_commit_pending`.
+   A call on a visibility without one fails with "… has no commit driver in
+   this build" and notes naming these files (`#[diagnostic::on_unimplemented]`
+   on `CommitDriver`).
    Each logging scheme then needs its part of this commit (as
    `MvccCommitSequence` is for MVCC, `vm/libcalls/mvcc_commit/mvcc_commit_sequence/`).
 6. **GC admission.** A `state/gc_admission_<mode>.rs` defining

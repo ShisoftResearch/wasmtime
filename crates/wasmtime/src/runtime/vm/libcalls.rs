@@ -1166,6 +1166,18 @@ fn transaction_commit_impl(store: &mut dyn VMStore, instance: InstanceId) -> Res
 /// `single_version_commit.rs`, MVCC builds in `mvcc_commit.rs`; each
 /// implements this for its `SelectedVisibility`, so the shared entry points
 /// dispatch statically and name no visibility.
+///
+/// # Implementing
+///
+/// A new visibility implements it for its own type in its own commit module
+/// under `vm/libcalls/`, declared only for builds that select it. Checklist:
+/// component manual M01 1.9.2, step 5.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` has no commit driver in this build",
+    label = "`CommitDriver` is implemented only for `SelectedVisibility`",
+    note = "the selected visibility implements `CommitDriver` in its own commit module: `vm/libcalls/single_version_commit.rs` (single-version) or `vm/libcalls/mvcc_commit.rs` (MVCC), each compiled only when that visibility is selected",
+    note = "call it through `SelectedVisibility`; a new visibility adds its own module (component manual M01 1.9.2, step 5)"
+)]
 pub(super) trait CommitDriver: Visibility {
     /// Commits the active transaction.
     fn commit(store: &mut dyn VMStore, instance: InstanceId) -> Result<()>;

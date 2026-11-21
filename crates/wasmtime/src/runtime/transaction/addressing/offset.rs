@@ -53,6 +53,9 @@ impl Addressing for PersistentOffset {
     type MovingEpoch = super::super::moving_epoch::NoMovingEpoch;
 }
 
+// Offsets implement every sub-trait (checklist `CompleteAddressing`).
+const _: () = assert_complete_addressing::<PersistentOffset>();
+
 /// In-place homes on offsets (design `2026-11-20-inplace-offset-design.md`).
 impl HomeAddressing for PersistentOffset {
     /// D1: an existing object is never published out of place, not even by a

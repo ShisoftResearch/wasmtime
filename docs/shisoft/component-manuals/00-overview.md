@@ -34,7 +34,7 @@ configuration that asks for a component the build does not contain.
 | Logging scheme | `LoggingScheme` (`transaction/logging/mod.rs`); commit hooks `CommitSequence` (single-version) and `MvccCommitSequence` (MVCC) in `vm/libcalls/` | `TransactionLoggingScheme` (public) | `SelectedLoggingScheme` | `ZeroLogging` (default), `UndoLogging`, `RedoLogging` | `transaction-logging-undo` / `-redo`; neither is Zero | 2 |
 | Version store | `VersionStore` (`transaction/version_store.rs`); data structure `HomeVersionStore` (`transaction/home_versions.rs`) | `VersionStoreKind` (crate) | `SelectedVersionStore` | `NoVersionStore` (Zero), `PreImageStore` (Undo), `DelayedInstallStore` (Redo) | the logging scheme (`LoggingScheme::VersionStore`) | 6 |
 | Persistent collector | `PersistentCollector` (`transaction/collector.rs`), tracing side `CollectorTrace` (`transaction/state.rs`) | `TransactionPersistentCollector` (public) | none: each checked store binds one, dispatched by `dispatch_collector!` | `Reference`, `RetainedGraph` (default), `ParallelSnapshot` | `transaction-gc-reference` / `-retained` / `-parallel` compile a set; the store's config picks one | 3 |
-| Addressing | `Addressing` + `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`, `ObjectAccessAddressing` (selected mode only), `RecoveryAddressing`, `MvccAddressing` (`transaction/addressing.rs`, `addressing/mvcc.rs`) | `TransactionAddressingMode` (public) | `SelectedAddressing` | `ObjectTableAddressing` (default), `PersistentOffset` | `transaction-address-offset` | 4 |
+| Addressing | `Addressing` + `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`, `ObjectAccessAddressing` (selected mode only), `RecoveryAddressing`, `HomeAddressing`, `MvccAddressing` (`transaction/addressing.rs`, `addressing/mvcc.rs`); checklist `CompleteAddressing` | `TransactionAddressingMode` (public) | `SelectedAddressing` | `ObjectTableAddressing` (default), `PersistentOffset` | `transaction-address-offset` | 4 |
 | Storage backend | `DurableMappedBytes` (`vm/memory/tmemory/block_region.rs`) under the block-region backend; the log calls its backend through `TxDurableLogBackend` (`transaction/persist.rs`, a trait object, 0.1.2) | `TransactionStorageConfig` (public, run time) | none (chosen at run time) | volatile, file-backed, DAX PMEM (fsdax), Optane, CXL | `TransactionStorageConfig`; `transaction-storage-optane` / `-cxl` compile the native media | 4 |
 | Guest interface | Wasm extensions, the `twasm_intrinsics` ABI, the host `Store` API | – | – | Rust SDK + `twasm-rust`; Kotlin SDK + `twasm-kotlin` | the guest toolchain | 5 |
 
@@ -185,6 +185,12 @@ modules are linked.
   of its facts (`concurrency/mod.rs`, `visibility.rs`, `addressing.rs`,
   `version_store.rs`), and pin each derived constant to the feature
   expression it replaced.
+- The addressing checklist `CompleteAddressing` (`addressing.rs`, M04 4.5)
+  is asserted for every compiled mode, and with `ObjectAccessAddressing` for
+  the selected one. `#[diagnostic::on_unimplemented]` on it, on
+  `ObjectAccessAddressing` and on `CommitDriver` turns a missing impl into
+  an error that names the file to implement it in and the manual's
+  checklist.
 - `TransactionBuildComponents::validate` refuses a substitution at run time.
 
 **cfg policy.** A component feature should appear only in a `Selected*`

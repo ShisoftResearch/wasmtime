@@ -642,6 +642,18 @@ pub(crate) trait HomeAddressing: Addressing {
     // writes_home_in_place (which committed writes overwrite a home),
     // validate_home_frame (the mode's own check of a home overwrite)
 }
+// The checklist of a compiled mode, as one bound (no hooks, no code).
+// `VisibilityAddressing` is `MvccAddressing` in MVCC builds and an empty,
+// blanket-implemented trait otherwise.
+#[diagnostic::on_unimplemented(message = "`{Self}` is not a complete addressing mode", ...)]
+pub(crate) trait CompleteAddressing: Addressing + CommitAddressing
+    + ReferenceAddressing + MutatorAddressing + RecoveryAddressing
+    + HomeAddressing + VisibilityAddressing {}
+impl<A: /* the same bounds */> CompleteAddressing for A {}
+pub(crate) const fn assert_complete_addressing<A: CompleteAddressing>() {}
+pub(crate) const fn assert_selected_addressing<A: CompleteAddressing + ObjectAccessAddressing>() {}
+const _: () = assert_complete_addressing::<ObjectTableAddressing>(); // offset.rs: ::<PersistentOffset>
+const _: () = assert_selected_addressing::<SelectedAddressing>();
 // Shared, generic over the facts above (no cfg, no mode branch):
 pub(crate) const fn survivor_proof<A: Addressing>(r: TransactionGcReclamation) -> SurvivorProof;
 //   Witness if GC_WITNESSES_SURVIVORS && (!GC_COPIES_SURVIVORS || r == NonMoving), else Copy
@@ -1157,7 +1169,14 @@ sub-traits).
    `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`,
    `RecoveryAddressing`, `HomeAddressing`, `ObjectAccessAddressing` (only the
    selected mode implements it) and, for MVCC builds, `MvccAddressing` in
-   `T/addressing/mvcc.rs`.
+   `T/addressing/mvcc.rs`. Beside the `impl Addressing`, add
+   `const _: () = assert_complete_addressing::<NewMode>();`: the checklist
+   trait `CompleteAddressing` then reports a missing sub-trait as
+   "`NewMode` is not a complete addressing mode", with a note naming the
+   trait and this step. A call to `ObjectAccessAddressing` on a mode that
+   does not implement it reports "… has no object reads and writes
+   (`ObjectAccessAddressing`) in this build" with the files where the impl
+   goes.
 2. **Mode state.** The `Mutator` type (as `state/table_mutator.rs`,
    `state/direct_mutator.rs`) and the `StateExt` type, reached through the
    `MutatorAddressing` hooks from `T/state/mutator.rs`; a `HomeKey` impl
@@ -1167,7 +1186,8 @@ sub-traits).
 3. **Selection.** `T/addressing.rs`: a `SelectedAddressing` alias line per
    mode. The const asserts after it pin `KIND` to
    `TransactionBuildComponents::compiled().addressing`, each fact to its
-   mirror, `OUT_OF_PLACE_HISTORY_IN_RECORDS == GC_CHAIN_MEMBERS`,
+   mirror, the checklist with `ObjectAccessAddressing`
+   (`assert_selected_addressing`), `OUT_OF_PLACE_HISTORY_IN_RECORDS == GC_CHAIN_MEMBERS`,
    `GC_WITNESSES_SURVIVORS || GC_COPIES_SURVIVORS` and the exception-payload
    fact to the codegen mirror: extend the `KIND` match.
    `SELECTED_IS_OFFSET` names the offset mode; shared code branches on it.
