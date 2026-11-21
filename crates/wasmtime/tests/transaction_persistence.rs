@@ -2324,6 +2324,9 @@ mod nowait_abort {
         drop(released);
         first.join().unwrap()?;
 
+        drop(second_store);
+        drop(runtime);
+
         wasmtime::_internal::transaction_persistence::recover_file_backed_tmemory_for_test(
             &tx_log_path,
             &tmemory_path,
