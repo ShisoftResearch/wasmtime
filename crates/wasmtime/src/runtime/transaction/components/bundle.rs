@@ -14,14 +14,15 @@
 //! addressing hook takes `TransactionStateG<Self::Components>`, and generic
 //! state code can pass itself to `K::Addressing`'s hooks. A mode's bundle is
 //! [`BuildComponents`] of the mode: the build's selection of every other
-//! component. Both modes have one (the object table's hooks are compiled into
+//! component. The bundle also bounds its mode by `MutatorAddressing`, the
+//! sub-trait generic state code calls, so that code needs no `where` clause. Both modes have one (the object table's hooks are compiled into
 //! offset builds too); only the selected mode's bundle is ever instantiated as
 //! a Store's state.
 
 use super::super::concurrency::{ConcurrencyControl, SelectedConcurrencyControl};
 use super::super::logging::{LoggingScheme, SelectedLoggingScheme};
 use super::super::visibility::{SelectedVisibility, Visibility};
-use super::super::{Addressing, SelectedAddressing};
+use super::super::{Addressing, MutatorAddressing, SelectedAddressing};
 
 /// One implementation of each component of the transaction state. Dispatch
 /// through the bundle is static: it is a type, never a value.
@@ -29,8 +30,12 @@ pub(crate) trait TransactionComponents:
     'static + Sized + Send + Sync + Default + core::fmt::Debug
 {
     /// Persistent addressing: what a reference word names, the per-Store
-    /// mutator and the mode's commit hooks.
-    type Addressing: Addressing<Components = Self>;
+    /// mutator and the mode's commit hooks. The bound names the one hook
+    /// sub-trait that state code generic over the bundle calls
+    /// (`MutatorAddressing`, `state/mutator.rs`), so a `K: TransactionComponents`
+    /// needs no `where` clause to call it: a bound on an associated type is
+    /// implied wherever the trait is.
+    type Addressing: Addressing<Components = Self> + MutatorAddressing;
     /// Version visibility: snapshots, and the state only that visibility
     /// keeps (`Visibility::State`, `Visibility::ReadBackoff`).
     type Visibility: Visibility;
@@ -56,7 +61,7 @@ impl<A> core::fmt::Debug for BuildComponents<A> {
     }
 }
 
-impl<A: Addressing<Components = Self>> TransactionComponents for BuildComponents<A> {
+impl<A: Addressing<Components = Self> + MutatorAddressing> TransactionComponents for BuildComponents<A> {
     type Addressing = A;
     type Visibility = SelectedVisibility;
     type ConcurrencyControl = SelectedConcurrencyControl;

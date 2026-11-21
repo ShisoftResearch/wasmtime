@@ -577,7 +577,9 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + Debug {
     type Components: TransactionComponents<Addressing = Self>;
                                        // the bundle the hooks run in: BuildComponents<Self>
                                        // (M00 0.1.1); every hook takes
-                                       // TransactionStateG<Self::Components>
+                                       // TransactionStateG<Self::Components>. The bundle
+                                       // bounds its mode by MutatorAddressing, which generic
+                                       // state code (state/mutator.rs) calls
     type RefBits;
     type Mutator;                      // per-Store mutator state (offset: direct mutator)
     type StateExt;                     // extra fields of TransactionStateG<K>

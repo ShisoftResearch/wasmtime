@@ -1,10 +1,9 @@
 //! Shared execution boundaries for compile-selected transactional readers.
 use super::*;
 
-impl<K: TransactionComponents> TransactionStateG<K>
-where
-    K::Addressing: super::super::MutatorAddressing,
-{
+// `TransactionComponents::Addressing` is bounded by `MutatorAddressing`, so
+// every bundle's mode has these hooks.
+impl<K: TransactionComponents> TransactionStateG<K> {
     #[inline]
     pub(crate) fn set_mutator_enabled(&self, enabled: bool) -> bool {
         crate::runtime::transaction::read_cost_event!(MutatorEnable, u64::from(enabled));

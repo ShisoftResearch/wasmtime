@@ -50,7 +50,7 @@ The per-Store transaction state is generic over one bundle of components,
 
 ```rust
 pub(crate) trait TransactionComponents: 'static + Sized + Send + Sync + Default + Debug {
-    type Addressing: Addressing<Components = Self>;
+    type Addressing: Addressing<Components = Self> + MutatorAddressing;
     type Visibility: Visibility;
     type ConcurrencyControl: ConcurrencyControl + Default + Debug;
     type LoggingScheme: LoggingScheme;
@@ -73,7 +73,10 @@ Each addressing mode names the bundle its hooks run in
 (`Addressing::Components`, `BuildComponents<Self>`), and the bundle names
 the mode back, so every addressing hook takes
 `TransactionStateG<Self::Components>` and state code generic over `K` passes
-itself to `K::Addressing`'s hooks (`state/mutator.rs`). The bundle is a type,
+itself to `K::Addressing`'s hooks (`state/mutator.rs`). The bundle bounds
+its mode by `MutatorAddressing`, the one hook sub-trait that generic state
+code calls; a bound on an associated type is implied wherever the trait is,
+so that code needs no `where` clause. The bundle is a type,
 never a value: dispatch stays static, and the selected bundle's state has the
 layout of the selected components only (a variant's state is zero-sized where
 the variant is not selected, const-asserted in `visibility.rs`).
