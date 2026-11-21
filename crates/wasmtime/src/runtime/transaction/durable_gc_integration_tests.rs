@@ -67,113 +67,6 @@ fn small_slices(max_slices: Option<u64>) -> TransactionPersistentGcConfig {
     }
 }
 
-// Requires an unfinished cycle between host calls.
-#[cfg(any(
-    feature = "transaction-gc-retained",
-    feature = "transaction-gc-parallel"
-))]
-#[cfg_attr(
-    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
-    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
-)]
-#[test]
-fn durable_gc_public_batches_slices_and_blocks_mutation_until_complete() -> Result<()> {
-    let directory = tempfile::tempdir()?;
-    let memory = directory.path().join("memory");
-    let log = directory.path().join("log");
-    let (engine, module) = engine_and_module()?;
-    let mut store = Store::new(&engine, ());
-    store.create_transaction_storage(&module, &memory, &log, 256)?;
-    let instance = Instance::new(&mut store, &module, &[])?;
-    instance
-        .get_typed_func::<i32, ()>(&mut store, "seed")?
-        .call(&mut store, 42)?;
-    // Preparation now consumes slices too. Leave enough for a published batch,
-    // while the 128-element array still guarantees unfinished tracing.
-    let initial = store.transaction_persistent_gc(small_slices(Some(64)))?;
-    assert!(!initial.complete);
-    assert!(initial.durable_batches > 0);
-    assert!(initial.durable_batches < initial.slices);
-    assert!(
-        instance
-            .get_typed_func::<i32, ()>(&mut store, "set")?
-            .call(&mut store, 99)
-            .is_err()
-    );
-    let completed = store.transaction_persistent_gc(small_slices(None))?;
-    assert!(completed.complete);
-    assert_eq!(initial.epoch, completed.epoch);
-    assert!(completed.marked_objects >= 3);
-    assert_eq!(
-        instance
-            .get_typed_func::<(), i32>(&mut store, "value")?
-            .call(&mut store, ())?,
-        42
-    );
-    assert_eq!(
-        instance
-            .get_typed_func::<(), i32>(&mut store, "alias")?
-            .call(&mut store, ())?,
-        1
-    );
-    instance
-        .get_typed_func::<i32, ()>(&mut store, "set")?
-        .call(&mut store, 43)?;
-    Ok(())
-}
-
-// Requires an unfinished cycle between host calls.
-#[cfg(any(
-    feature = "transaction-gc-retained",
-    feature = "transaction-gc-parallel"
-))]
-#[cfg_attr(
-    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
-    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
-)]
-#[test]
-fn durable_gc_public_resumes_partial_array_after_reopen() -> Result<()> {
-    let directory = tempfile::tempdir()?;
-    let memory = directory.path().join("memory");
-    let log = directory.path().join("log");
-    let (engine, module) = engine_and_module()?;
-    let epoch;
-    {
-        let mut store = Store::new(&engine, ());
-        store.create_transaction_storage(&module, &memory, &log, 256)?;
-        let instance = Instance::new(&mut store, &module, &[])?;
-        instance
-            .get_typed_func::<i32, ()>(&mut store, "seed")?
-            .call(&mut store, 71)?;
-        let progress = store.transaction_persistent_gc(small_slices(Some(32)))?;
-        assert!(!progress.complete);
-        epoch = progress.epoch;
-    }
-    let mut reopened = Store::new(&engine, ());
-    reopened.open_transaction_storage(&module, &memory, &log)?;
-    assert!(Instance::new(&mut reopened, &module, &[]).is_err());
-    let progress = reopened.transaction_persistent_gc(TransactionPersistentGcConfig {
-        slices_per_batch: 1,
-        ..small_slices(None)
-    })?;
-    assert!(progress.complete);
-    assert_eq!(progress.epoch, epoch);
-    let instance = Instance::new(&mut reopened, &module, &[])?;
-    assert_eq!(
-        instance
-            .get_typed_func::<(), i32>(&mut reopened, "value")?
-            .call(&mut reopened, ())?,
-        71
-    );
-    assert_eq!(
-        instance
-            .get_typed_func::<(), i32>(&mut reopened, "alias")?
-            .call(&mut reopened, ())?,
-        1
-    );
-    Ok(())
-}
-
 #[test]
 fn durable_gc_public_completed_checkpoint_preserves_later_publications() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -411,85 +304,6 @@ fn durable_gc_public_rejects_invalid_budgets_before_mutation() -> Result<()> {
         store
             .transaction_persistent_gc(small_slices(None))?
             .complete
-    );
-    Ok(())
-}
-
-#[cfg(any(
-    feature = "transaction-gc-retained",
-    feature = "transaction-gc-parallel"
-))]
-#[test]
-#[ignore]
-fn durable_gc_public_crash_child() -> Result<()> {
-    let directory = std::env::var_os("WASMTIME_DURABLE_GC_CRASH_DIR")
-        .context("crash child requires a test storage directory")?;
-    let directory = std::path::PathBuf::from(directory);
-    let (engine, module) = engine_and_module()?;
-    let mut store = Store::new(&engine, ());
-    store.open_transaction_storage(&module, directory.join("memory"), directory.join("log"))?;
-    let progress = store.transaction_persistent_gc(small_slices(Some(16)))?;
-    assert!(!progress.complete);
-    std::process::exit(73);
-}
-
-// Requires an unfinished cycle between host calls.
-#[cfg(any(
-    feature = "transaction-gc-retained",
-    feature = "transaction-gc-parallel"
-))]
-#[cfg_attr(
-    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
-    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
-)]
-#[test]
-fn durable_gc_public_repeated_process_exit_resumes_committed_batches() -> Result<()> {
-    let directory = tempfile::tempdir()?;
-    let memory = directory.path().join("memory");
-    let log = directory.path().join("log");
-    let (engine, module) = engine_and_module()?;
-    {
-        let mut store = Store::new(&engine, ());
-        store.create_transaction_storage(&module, &memory, &log, 256)?;
-        let instance = Instance::new(&mut store, &module, &[])?;
-        instance
-            .get_typed_func::<i32, ()>(&mut store, "seed")?
-            .call(&mut store, 101)?;
-    }
-    for _restart in 0..3 {
-        let output = std::process::Command::new(std::env::current_exe()?)
-            .args([
-                "--exact",
-                "runtime::transaction::durable_gc_integration_tests::durable_gc_public_crash_child",
-                "--ignored",
-                "--nocapture",
-            ])
-            .env("WASMTIME_DURABLE_GC_CRASH_DIR", directory.path())
-            .output()?;
-        assert_eq!(
-            output.status.code(),
-            Some(73),
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-    let mut reopened = Store::new(&engine, ());
-    reopened.open_transaction_storage(&module, &memory, &log)?;
-    let progress = reopened.transaction_persistent_gc(small_slices(None))?;
-    assert!(progress.complete);
-    let instance = Instance::new(&mut reopened, &module, &[])?;
-    assert_eq!(
-        instance
-            .get_typed_func::<(), i32>(&mut reopened, "value")?
-            .call(&mut reopened, ())?,
-        101
-    );
-    assert_eq!(
-        instance
-            .get_typed_func::<(), i32>(&mut reopened, "alias")?
-            .call(&mut reopened, ())?,
-        1
     );
     Ok(())
 }
@@ -759,96 +573,6 @@ fn durable_gc_public_pages_large_root_snapshot_and_reopens() -> Result<()> {
         (ROOTS - 1) as i32
     );
     Ok(())
-}
-
-// Requires an unfinished cycle between host calls.
-#[cfg(any(
-    feature = "transaction-gc-retained",
-    feature = "transaction-gc-parallel"
-))]
-#[cfg_attr(
-    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
-    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
-)]
-#[test]
-fn durable_gc_public_prepublication_capture_restarts_after_reopen() -> Result<()> {
-    let directory = tempfile::tempdir()?;
-    let memory = directory.path().join("memory");
-    let log = directory.path().join("log");
-    let (engine, module) = engine_and_module()?;
-    {
-        let mut store = Store::new(&engine, ());
-        store.create_transaction_storage(&module, &memory, &log, 256)?;
-        let instance = Instance::new(&mut store, &module, &[])?;
-        instance
-            .get_typed_func::<i32, ()>(&mut store, "seed")?
-            .call(&mut store, 73)?;
-        let first = store.transaction_persistent_gc(small_slices(Some(1)))?;
-        assert!(!first.complete);
-        assert_eq!(first.slices, 1);
-        assert_eq!(first.durable_batches, 0);
-        assert!(
-            instance
-                .get_typed_func::<i32, ()>(&mut store, "set")?
-                .call(&mut store, 99)
-                .is_err()
-        );
-    }
-    // No manifest had published. Reopening discards preparation, which cannot
-    // have reclaimed any object, and allows a fresh cycle over recovered roots.
-    let mut reopened = Store::new(&engine, ());
-    reopened.open_transaction_storage(&module, &memory, &log)?;
-    let instance = Instance::new(&mut reopened, &module, &[])?;
-    assert_eq!(
-        instance
-            .get_typed_func::<(), i32>(&mut reopened, "value")?
-            .call(&mut reopened, ())?,
-        73
-    );
-    let mut polls = GcTestPollBudget::new(
-        "one-slice prepublication restart after reopen".into(),
-        4096,
-        crate::runtime::transaction::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT,
-    );
-    loop {
-        let report = reopened.transaction_persistent_gc(small_slices(Some(1)))?;
-        assert!(report.slices <= 1, "slice limit exceeded: {report:?}");
-        let complete = report.complete;
-        if !complete {
-            assert!(
-                reopened
-                    .transaction_state()
-                    .shared_region_runtime_for_publication()
-                    .unwrap()
-                    .begin_user_transaction_region()
-                    .is_err()
-            );
-        }
-        polls.observe(report).with_context(|| {
-            format!(
-                "prepublication restart phase={}",
-                reopened.transaction_state().durable_gc_phase()
-            )
-        })?;
-        if complete {
-            assert_eq!(
-                instance
-                    .get_typed_func::<(), i32>(&mut reopened, "alias")?
-                    .call(&mut reopened, ())?,
-                1
-            );
-            return Ok(());
-        }
-        polls.pending().with_context(|| {
-            format!(
-                "prepublication restart phase={}, committed_progress={:?}",
-                reopened.transaction_state().durable_gc_phase(),
-                reopened
-                    .transaction_state()
-                    .committed_gc_progress_for_test()
-            )
-        })?;
-    }
 }
 
 #[cfg_attr(
@@ -1375,4 +1099,270 @@ fn exercise_mixed_chunk_gc(fault: Option<MixedGcFault>) -> Result<()> {
             .complete
     );
     Ok(())
+}
+
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel"
+))]
+#[test]
+#[ignore]
+fn durable_gc_public_crash_child() -> Result<()> {
+    let directory = std::env::var_os("WASMTIME_DURABLE_GC_CRASH_DIR")
+        .context("crash child requires a test storage directory")?;
+    let directory = std::path::PathBuf::from(directory);
+    let (engine, module) = engine_and_module()?;
+    let mut store = Store::new(&engine, ());
+    store.open_transaction_storage(&module, directory.join("memory"), directory.join("log"))?;
+    let progress = store.transaction_persistent_gc(small_slices(Some(16)))?;
+    assert!(!progress.complete);
+    std::process::exit(73);
+}
+
+#[cfg(any(feature = "transaction-gc-retained", feature = "transaction-gc-parallel"))]
+mod incremental_gc {
+    use super::*;
+
+    // Requires an unfinished cycle between host calls.
+    #[cfg_attr(
+        any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+        ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+    )]
+    #[test]
+    fn durable_gc_public_batches_slices_and_blocks_mutation_until_complete() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let memory = directory.path().join("memory");
+        let log = directory.path().join("log");
+        let (engine, module) = engine_and_module()?;
+        let mut store = Store::new(&engine, ());
+        store.create_transaction_storage(&module, &memory, &log, 256)?;
+        let instance = Instance::new(&mut store, &module, &[])?;
+        instance
+            .get_typed_func::<i32, ()>(&mut store, "seed")?
+            .call(&mut store, 42)?;
+        // Preparation now consumes slices too. Leave enough for a published batch,
+        // while the 128-element array still guarantees unfinished tracing.
+        let initial = store.transaction_persistent_gc(small_slices(Some(64)))?;
+        assert!(!initial.complete);
+        assert!(initial.durable_batches > 0);
+        assert!(initial.durable_batches < initial.slices);
+        assert!(
+            instance
+                .get_typed_func::<i32, ()>(&mut store, "set")?
+                .call(&mut store, 99)
+                .is_err()
+        );
+        let completed = store.transaction_persistent_gc(small_slices(None))?;
+        assert!(completed.complete);
+        assert_eq!(initial.epoch, completed.epoch);
+        assert!(completed.marked_objects >= 3);
+        assert_eq!(
+            instance
+                .get_typed_func::<(), i32>(&mut store, "value")?
+                .call(&mut store, ())?,
+            42
+        );
+        assert_eq!(
+            instance
+                .get_typed_func::<(), i32>(&mut store, "alias")?
+                .call(&mut store, ())?,
+            1
+        );
+        instance
+            .get_typed_func::<i32, ()>(&mut store, "set")?
+            .call(&mut store, 43)?;
+        Ok(())
+    }
+
+    // Requires an unfinished cycle between host calls.
+    #[cfg_attr(
+        any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+        ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+    )]
+    #[test]
+    fn durable_gc_public_resumes_partial_array_after_reopen() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let memory = directory.path().join("memory");
+        let log = directory.path().join("log");
+        let (engine, module) = engine_and_module()?;
+        let epoch;
+        {
+            let mut store = Store::new(&engine, ());
+            store.create_transaction_storage(&module, &memory, &log, 256)?;
+            let instance = Instance::new(&mut store, &module, &[])?;
+            instance
+                .get_typed_func::<i32, ()>(&mut store, "seed")?
+                .call(&mut store, 71)?;
+            let progress = store.transaction_persistent_gc(small_slices(Some(32)))?;
+            assert!(!progress.complete);
+            epoch = progress.epoch;
+        }
+        let mut reopened = Store::new(&engine, ());
+        reopened.open_transaction_storage(&module, &memory, &log)?;
+        assert!(Instance::new(&mut reopened, &module, &[]).is_err());
+        let progress = reopened.transaction_persistent_gc(TransactionPersistentGcConfig {
+            slices_per_batch: 1,
+            ..small_slices(None)
+        })?;
+        assert!(progress.complete);
+        assert_eq!(progress.epoch, epoch);
+        let instance = Instance::new(&mut reopened, &module, &[])?;
+        assert_eq!(
+            instance
+                .get_typed_func::<(), i32>(&mut reopened, "value")?
+                .call(&mut reopened, ())?,
+            71
+        );
+        assert_eq!(
+            instance
+                .get_typed_func::<(), i32>(&mut reopened, "alias")?
+                .call(&mut reopened, ())?,
+            1
+        );
+        Ok(())
+    }
+
+
+    // Requires an unfinished cycle between host calls.
+    #[cfg_attr(
+        any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+        ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+    )]
+    #[test]
+    fn durable_gc_public_repeated_process_exit_resumes_committed_batches() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let memory = directory.path().join("memory");
+        let log = directory.path().join("log");
+        let (engine, module) = engine_and_module()?;
+        {
+            let mut store = Store::new(&engine, ());
+            store.create_transaction_storage(&module, &memory, &log, 256)?;
+            let instance = Instance::new(&mut store, &module, &[])?;
+            instance
+                .get_typed_func::<i32, ()>(&mut store, "seed")?
+                .call(&mut store, 101)?;
+        }
+        for _restart in 0..3 {
+            let output = std::process::Command::new(std::env::current_exe()?)
+                .args([
+                    "--exact",
+                    "runtime::transaction::durable_gc_integration_tests::durable_gc_public_crash_child",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env("WASMTIME_DURABLE_GC_CRASH_DIR", directory.path())
+                .output()?;
+            assert_eq!(
+                output.status.code(),
+                Some(73),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        let mut reopened = Store::new(&engine, ());
+        reopened.open_transaction_storage(&module, &memory, &log)?;
+        let progress = reopened.transaction_persistent_gc(small_slices(None))?;
+        assert!(progress.complete);
+        let instance = Instance::new(&mut reopened, &module, &[])?;
+        assert_eq!(
+            instance
+                .get_typed_func::<(), i32>(&mut reopened, "value")?
+                .call(&mut reopened, ())?,
+            101
+        );
+        assert_eq!(
+            instance
+                .get_typed_func::<(), i32>(&mut reopened, "alias")?
+                .call(&mut reopened, ())?,
+            1
+        );
+        Ok(())
+    }
+
+    // Requires an unfinished cycle between host calls.
+    #[cfg_attr(
+        any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+        ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+    )]
+    #[test]
+    fn durable_gc_public_prepublication_capture_restarts_after_reopen() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let memory = directory.path().join("memory");
+        let log = directory.path().join("log");
+        let (engine, module) = engine_and_module()?;
+        {
+            let mut store = Store::new(&engine, ());
+            store.create_transaction_storage(&module, &memory, &log, 256)?;
+            let instance = Instance::new(&mut store, &module, &[])?;
+            instance
+                .get_typed_func::<i32, ()>(&mut store, "seed")?
+                .call(&mut store, 73)?;
+            let first = store.transaction_persistent_gc(small_slices(Some(1)))?;
+            assert!(!first.complete);
+            assert_eq!(first.slices, 1);
+            assert_eq!(first.durable_batches, 0);
+            assert!(
+                instance
+                    .get_typed_func::<i32, ()>(&mut store, "set")?
+                    .call(&mut store, 99)
+                    .is_err()
+            );
+        }
+        // No manifest had published. Reopening discards preparation, which cannot
+        // have reclaimed any object, and allows a fresh cycle over recovered roots.
+        let mut reopened = Store::new(&engine, ());
+        reopened.open_transaction_storage(&module, &memory, &log)?;
+        let instance = Instance::new(&mut reopened, &module, &[])?;
+        assert_eq!(
+            instance
+                .get_typed_func::<(), i32>(&mut reopened, "value")?
+                .call(&mut reopened, ())?,
+            73
+        );
+        let mut polls = GcTestPollBudget::new(
+            "one-slice prepublication restart after reopen".into(),
+            4096,
+            crate::runtime::transaction::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT,
+        );
+        loop {
+            let report = reopened.transaction_persistent_gc(small_slices(Some(1)))?;
+            assert!(report.slices <= 1, "slice limit exceeded: {report:?}");
+            let complete = report.complete;
+            if !complete {
+                assert!(
+                    reopened
+                        .transaction_state()
+                        .shared_region_runtime_for_publication()
+                        .unwrap()
+                        .begin_user_transaction_region()
+                        .is_err()
+                );
+            }
+            polls.observe(report).with_context(|| {
+                format!(
+                    "prepublication restart phase={}",
+                    reopened.transaction_state().durable_gc_phase()
+                )
+            })?;
+            if complete {
+                assert_eq!(
+                    instance
+                        .get_typed_func::<(), i32>(&mut reopened, "alias")?
+                        .call(&mut reopened, ())?,
+                    1
+                );
+                return Ok(());
+            }
+            polls.pending().with_context(|| {
+                format!(
+                    "prepublication restart phase={}, committed_progress={:?}",
+                    reopened.transaction_state().durable_gc_phase(),
+                    reopened
+                        .transaction_state()
+                        .committed_gc_progress_for_test()
+                )
+            })?;
+        }
+    }
 }

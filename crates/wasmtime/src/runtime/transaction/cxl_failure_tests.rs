@@ -217,47 +217,6 @@ fn exercise(gc: bool, cut: Option<(usize, Failure)>, must_publish: bool) -> Resu
     Ok(events)
 }
 
-#[test]
-#[cfg(not(feature = "transaction-gc-parallel"))]
-fn cxl_failure_production_commit_cold_recovery() -> Result<()> {
-    let events = exercise(false, None, false)?;
-    assert!(events >= 2);
-    for event in 1..=events {
-        for timing in [Failure::Before, Failure::After] {
-            exercise(
-                false,
-                Some((event, timing)),
-                event == events && matches!(timing, Failure::After),
-            )
-            .with_context(|| format!("commit cut event={event} timing={timing:?} of {events}"))?;
-        }
-    }
-    Ok(())
-}
-
-#[cfg_attr(
-    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
-    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
-)]
-#[test]
-#[cfg(not(feature = "transaction-gc-parallel"))]
-fn cxl_failure_production_gc_retirement_cold_recovery() -> Result<()> {
-    let events = exercise(true, None, false)?;
-    assert!(events >= 2);
-    // Middle GC cuts may retain process-global mapping pins after Store drop;
-    // restore correctly rejects those live aliases. They require process
-    // isolation and are deliberately not claimed by this in-process profile.
-    // Deliberately bounded first integration; most intermediate events remain
-    // uncovered here. Successful baseline must retire actual production chunks.
-    for event in [1, 2, events.saturating_sub(1), events] {
-        for timing in [Failure::Before, Failure::After] {
-            exercise(true, Some((event, timing)), false)
-                .with_context(|| format!("GC cut event={event} timing={timing:?} of {events}"))?;
-        }
-    }
-    Ok(())
-}
-
 /// Native guest entry point: no persistence_sim registration or fault injection.
 /// QEMU/host owns persistence and cuts. CXL_GUEST_BACKEND explicitly selects the
 /// public CxlPmem, OptanePmem, or FileBacked configuration. Native policies must
@@ -521,9 +480,58 @@ fn cxl_native_guest_fixture() -> Result<()> {
     Ok(())
 }
 
-#[test]
 #[cfg(not(feature = "transaction-gc-parallel"))]
-fn cxl_failure_commit_previous_event19_reproducer() -> Result<()> {
-    exercise(false, Some((19, Failure::After)), false)?;
-    Ok(())
+mod non_parallel_gc {
+    use super::*;
+
+    #[test]
+    fn cxl_failure_production_commit_cold_recovery() -> Result<()> {
+        let events = exercise(false, None, false)?;
+        assert!(events >= 2);
+        for event in 1..=events {
+            for timing in [Failure::Before, Failure::After] {
+                exercise(
+                    false,
+                    Some((event, timing)),
+                    event == events && matches!(timing, Failure::After),
+                )
+                .with_context(|| {
+                    format!("commit cut event={event} timing={timing:?} of {events}")
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg_attr(
+        any(
+            feature = "transaction-logging-undo",
+            feature = "transaction-logging-redo"
+        ),
+        ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+    )]
+    #[test]
+    fn cxl_failure_production_gc_retirement_cold_recovery() -> Result<()> {
+        let events = exercise(true, None, false)?;
+        assert!(events >= 2);
+        // Middle GC cuts may retain process-global mapping pins after Store drop;
+        // restore correctly rejects those live aliases. They require process
+        // isolation and are deliberately not claimed by this in-process profile.
+        // Deliberately bounded first integration; most intermediate events remain
+        // uncovered here. Successful baseline must retire actual production chunks.
+        for event in [1, 2, events.saturating_sub(1), events] {
+            for timing in [Failure::Before, Failure::After] {
+                exercise(true, Some((event, timing)), false).with_context(|| {
+                    format!("GC cut event={event} timing={timing:?} of {events}")
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn cxl_failure_commit_previous_event19_reproducer() -> Result<()> {
+        exercise(false, Some((19, Failure::After)), false)?;
+        Ok(())
+    }
 }

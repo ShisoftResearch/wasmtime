@@ -17,9 +17,6 @@ use super::in_place_home_tests::{call, get, module, open};
 use super::logging::{LoggingScheme, SelectedLoggingScheme};
 use super::object_heap::decode_record_bytes;
 use super::region_runtime::TransactionRegionRuntime;
-// The paused-writer tests are single-version (the gate is in that commit).
-#[cfg(not(feature = "transaction-mvcc"))]
-use super::region_runtime::{TRANSACTION_TEST_GATE_TIMEOUT, TransactionTestGate};
 use super::version_store::VALIDATED_HOME_READS;
 use super::visibility::{SelectedVisibility, Visibility};
 use super::{ObjectId, ObjectPayload, ObjectValue, TransactionId};
@@ -256,108 +253,6 @@ fn in_place_homes_are_admitted_and_reads_are_validated() -> Result<()> {
     call(&mut store, &instance, "set", 6)?;
     assert_eq!(get(&mut store, &instance)?, (6, 6));
     Ok(())
-}
-
-/// A writer paused between its home write (Undo) or registration (Redo) and
-/// its commit point: a reader in another Store reads the committed version
-/// from the store, not the home; once the writer commits, that reader's
-/// commit fails validation, and a new read sees the new version. With the
-/// writer failing instead, the reader commits what it read, which is the
-/// committed version.
-#[cfg(not(feature = "transaction-mvcc"))]
-fn paused_writer_case(writer_fails: bool) -> Result<()> {
-    let _clear = clear_current_thread_transaction_on_drop_for_test();
-    let (engine, module) = module()?;
-    let directory = tempfile::tempdir()?;
-    let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
-    call(&mut store, &instance, "seed", 1)?;
-    call(&mut store, &instance, "set", 8)?;
-    let object = root_id(&store)?;
-    let home_pair = home_view(&store)?;
-    let (mut reader, reader_instance) = attach(&engine, &module, &store)?;
-
-    let gate = Arc::new(TransactionTestGate::new(1));
-    store
-        .transaction_state_mut()
-        .pause_next_commit_before_lp_for_test(gate.clone());
-    if writer_fails {
-        store
-            .transaction_state_mut()
-            .fail_next_commit_before_lp_for_test();
-    }
-    let writer = std::thread::spawn(move || -> Result<(Store<()>, Instance, Result<()>)> {
-        let _clear = clear_current_thread_transaction_on_drop_for_test();
-        let result = call(&mut store, &instance, "set", 9);
-        Ok((store, instance, result))
-    });
-    assert!(
-        gate.wait_until_reached(TRANSACTION_TEST_GATE_TIMEOUT)?,
-        "the writer did not reach its commit point"
-    );
-
-    // The home: Undo holds the uncommitted (9, 9), Redo the committed (8, 8).
-    let raw = home_pair()?;
-    assert_eq!(raw, if REDO { (8, 8) } else { (9, 9) });
-    // The reader's validated read returns the committed version.
-    let id = begin_suspended(&mut reader)?;
-    let read = read_in(&mut reader, id, object);
-    gate.release()?;
-    let (mut store, instance, written) = writer.join().unwrap()?;
-    assert_eq!(read?, (8, 8), "a reader saw an uncommitted or torn home");
-
-    let committed = commit(&mut reader, &reader_instance, id);
-    if writer_fails {
-        let error = format!("{:#}", written.unwrap_err());
-        assert!(error.contains("transaction test failure before commit LP"), "{error}");
-        // The reader read the committed version, so committing it is
-        // correct. Whether it may: a Redo writer's abort bumps the version
-        // of what it wrote (a conservative conflict); an Undo writer that
-        // already wrote a home quarantines its Store instead (recovery owns
-        // the homes), which bumps nothing.
-        if let Err(error) = committed {
-            let error = format!("{error:#}");
-            assert!(
-                (REDO && is_conflict(&error))
-                    || (REGION_QUARANTINE && error.contains("must be resumed before mutation")),
-                "{error}"
-            );
-        }
-        assert_eq!(home_pair()?, (8, 8), "the home was not restored");
-        if !REGION_QUARANTINE {
-            assert_eq!(read_committed(&mut reader, &reader_instance, object)?, (8, 8));
-        }
-        // Undo: the failure came after a home write, so the writer's Store
-        // is quarantined and the region takes no new publication until
-        // recovery; a reopen recovers it. Redo: the same reopen.
-        drop((reader, reader_instance, store, instance));
-        let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
-        assert_eq!(get(&mut store, &instance)?, (8, 8));
-        call(&mut store, &instance, "set", 10)?;
-        assert_eq!(get(&mut store, &instance)?, (10, 10));
-        return Ok(());
-    } else {
-        written?;
-        let error = format!("{:#}", committed.unwrap_err());
-        assert!(is_conflict(&error), "a stale read committed: {error}");
-        assert_eq!(read_committed(&mut reader, &reader_instance, object)?, (9, 9));
-        assert_eq!(home_pair()?, (9, 9));
-        call(&mut store, &instance, "set", 10)?;
-    }
-    assert_eq!(read_committed(&mut reader, &reader_instance, object)?, (10, 10));
-    assert_eq!(home_pair()?, (10, 10));
-    Ok(())
-}
-
-#[cfg(not(feature = "transaction-mvcc"))]
-#[test]
-fn a_reader_takes_the_committed_version_while_a_writer_is_mid_commit() -> Result<()> {
-    paused_writer_case(false)
-}
-
-#[cfg(not(feature = "transaction-mvcc"))]
-#[test]
-fn a_reader_of_a_failed_writer_commits_the_committed_version() -> Result<()> {
-    paused_writer_case(true)
 }
 
 /// A read followed by a commit of the same object by another transaction:
@@ -613,4 +508,111 @@ fn concurrent_readers_never_commit_a_torn_or_uncommitted_home() -> Result<()> {
     );
     assert!(reads >= READERS * 20);
     Ok(())
+}
+
+#[cfg(not(feature = "transaction-mvcc"))]
+mod single_version {
+    use super::*;
+
+    // The paused-writer tests are single-version (the gate is in that commit).
+    use super::super::region_runtime::{TRANSACTION_TEST_GATE_TIMEOUT, TransactionTestGate};
+
+    /// A writer paused between its home write (Undo) or registration (Redo) and
+    /// its commit point: a reader in another Store reads the committed version
+    /// from the store, not the home; once the writer commits, that reader's
+    /// commit fails validation, and a new read sees the new version. With the
+    /// writer failing instead, the reader commits what it read, which is the
+    /// committed version.
+    fn paused_writer_case(writer_fails: bool) -> Result<()> {
+        let _clear = clear_current_thread_transaction_on_drop_for_test();
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        call(&mut store, &instance, "seed", 1)?;
+        call(&mut store, &instance, "set", 8)?;
+        let object = root_id(&store)?;
+        let home_pair = home_view(&store)?;
+        let (mut reader, reader_instance) = attach(&engine, &module, &store)?;
+
+        let gate = Arc::new(TransactionTestGate::new(1));
+        store
+            .transaction_state_mut()
+            .pause_next_commit_before_lp_for_test(gate.clone());
+        if writer_fails {
+            store
+                .transaction_state_mut()
+                .fail_next_commit_before_lp_for_test();
+        }
+        let writer = std::thread::spawn(move || -> Result<(Store<()>, Instance, Result<()>)> {
+            let _clear = clear_current_thread_transaction_on_drop_for_test();
+            let result = call(&mut store, &instance, "set", 9);
+            Ok((store, instance, result))
+        });
+        assert!(
+            gate.wait_until_reached(TRANSACTION_TEST_GATE_TIMEOUT)?,
+            "the writer did not reach its commit point"
+        );
+
+        // The home: Undo holds the uncommitted (9, 9), Redo the committed (8, 8).
+        let raw = home_pair()?;
+        assert_eq!(raw, if REDO { (8, 8) } else { (9, 9) });
+        // The reader's validated read returns the committed version.
+        let id = begin_suspended(&mut reader)?;
+        let read = read_in(&mut reader, id, object);
+        gate.release()?;
+        let (mut store, instance, written) = writer.join().unwrap()?;
+        assert_eq!(read?, (8, 8), "a reader saw an uncommitted or torn home");
+
+        let committed = commit(&mut reader, &reader_instance, id);
+        if writer_fails {
+            let error = format!("{:#}", written.unwrap_err());
+            assert!(error.contains("transaction test failure before commit LP"), "{error}");
+            // The reader read the committed version, so committing it is
+            // correct. Whether it may: a Redo writer's abort bumps the version
+            // of what it wrote (a conservative conflict); an Undo writer that
+            // already wrote a home quarantines its Store instead (recovery owns
+            // the homes), which bumps nothing.
+            if let Err(error) = committed {
+                let error = format!("{error:#}");
+                assert!(
+                    (REDO && is_conflict(&error))
+                        || (REGION_QUARANTINE && error.contains("must be resumed before mutation")),
+                    "{error}"
+                );
+            }
+            assert_eq!(home_pair()?, (8, 8), "the home was not restored");
+            if !REGION_QUARANTINE {
+                assert_eq!(read_committed(&mut reader, &reader_instance, object)?, (8, 8));
+            }
+            // Undo: the failure came after a home write, so the writer's Store
+            // is quarantined and the region takes no new publication until
+            // recovery; a reopen recovers it. Redo: the same reopen.
+            drop((reader, reader_instance, store, instance));
+            let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
+            assert_eq!(get(&mut store, &instance)?, (8, 8));
+            call(&mut store, &instance, "set", 10)?;
+            assert_eq!(get(&mut store, &instance)?, (10, 10));
+            return Ok(());
+        } else {
+            written?;
+            let error = format!("{:#}", committed.unwrap_err());
+            assert!(is_conflict(&error), "a stale read committed: {error}");
+            assert_eq!(read_committed(&mut reader, &reader_instance, object)?, (9, 9));
+            assert_eq!(home_pair()?, (9, 9));
+            call(&mut store, &instance, "set", 10)?;
+        }
+        assert_eq!(read_committed(&mut reader, &reader_instance, object)?, (10, 10));
+        assert_eq!(home_pair()?, (10, 10));
+        Ok(())
+    }
+
+    #[test]
+    fn a_reader_takes_the_committed_version_while_a_writer_is_mid_commit() -> Result<()> {
+        paused_writer_case(false)
+    }
+
+    #[test]
+    fn a_reader_of_a_failed_writer_commits_the_committed_version() -> Result<()> {
+        paused_writer_case(true)
+    }
 }
