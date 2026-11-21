@@ -1,0 +1,400 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 82 and seed 5112790934712601300 with 32 workers on 32 cores with 10923MB heap and 64MB offheap memory [pid: 1635587] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-offset-p0-2026-11-20/tests/transaction_gc_tla/inplace_offset_move/InPlaceOffsetMove.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module InPlaceOffsetMove
+Starting... (2026-11-20 18:51:54)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-20 18:51:54.
+Error: Invariant NoReplayAfterMove is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ wDeferred = FALSE
+/\ wCrashCopied = FALSE
+/\ wReplayAfterMove = FALSE
+/\ mv = "none"
+/\ floor = 0
+/\ moves = 0
+/\ log = {}
+/\ dhome = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 2, g |-> 0]]
+/\ wtx = [ph |-> "none", o |-> "none", tgt |-> "none", tx |-> 0]
+/\ txCount = 0
+/\ rec = << [ g |-> 0,
+     st |-> "live",
+     obj |-> "a",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "b",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ] >>
+/\ boot = 0
+/\ committed = {}
+/\ crashes = 0
+/\ uninst = {}
+/\ copyOf = [a |-> [l |-> 0, g |-> 0], b |-> [l |-> 0, g |-> 0]]
+/\ want = [a |-> [ref |-> "null", val |-> 0], b |-> [ref |-> "null", val |-> 0]]
+/\ wCrashSealed = FALSE
+/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 2, g |-> 0]]
+/\ wLeftoverMove = FALSE
+
+State 2: <Begin line 91, col 3 to line 96, col 46 of module InPlaceOffsetMove>
+/\ wDeferred = FALSE
+/\ wCrashCopied = FALSE
+/\ wReplayAfterMove = FALSE
+/\ mv = "none"
+/\ floor = 0
+/\ moves = 0
+/\ log = {}
+/\ dhome = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 2, g |-> 0]]
+/\ wtx = [ph |-> "begun", o |-> "a", tgt |-> "a", tx |-> 1]
+/\ txCount = 1
+/\ rec = << [ g |-> 0,
+     st |-> "live",
+     obj |-> "a",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "b",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ] >>
+/\ boot = 0
+/\ committed = {}
+/\ crashes = 0
+/\ uninst = {}
+/\ copyOf = [a |-> [l |-> 0, g |-> 0], b |-> [l |-> 0, g |-> 0]]
+/\ want = [a |-> [ref |-> "null", val |-> 0], b |-> [ref |-> "null", val |-> 0]]
+/\ wCrashSealed = FALSE
+/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 2, g |-> 0]]
+/\ wLeftoverMove = FALSE
+
+State 3: <Crash line 252, col 3 to line 267, col 88 of module InPlaceOffsetMove>
+/\ wDeferred = FALSE
+/\ wCrashCopied = FALSE
+/\ wReplayAfterMove = FALSE
+/\ mv = "none"
+/\ floor = 0
+/\ moves = 0
+/\ log = {}
+/\ dhome = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 2, g |-> 0]]
+/\ wtx = [ph |-> "none", o |-> "none", tgt |-> "none", tx |-> 0]
+/\ txCount = 1
+/\ rec = << [ g |-> 0,
+     st |-> "live",
+     obj |-> "a",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "b",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ] >>
+/\ boot = 1
+/\ committed = {}
+/\ crashes = 1
+/\ uninst = {}
+/\ copyOf = [a |-> [l |-> 0, g |-> 0], b |-> [l |-> 0, g |-> 0]]
+/\ want = [a |-> [ref |-> "null", val |-> 0], b |-> [ref |-> "null", val |-> 0]]
+/\ wCrashSealed = FALSE
+/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 2, g |-> 0]]
+/\ wLeftoverMove = FALSE
+
+State 4: <MoveCopy line 178, col 3 to line 193, col 28 of module InPlaceOffsetMove>
+/\ wDeferred = FALSE
+/\ wCrashCopied = FALSE
+/\ wReplayAfterMove = FALSE
+/\ mv = "copied"
+/\ floor = 0
+/\ moves = 0
+/\ log = {}
+/\ dhome = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 2, g |-> 0]]
+/\ wtx = [ph |-> "none", o |-> "none", tgt |-> "none", tx |-> 0]
+/\ txCount = 1
+/\ rec = << [ g |-> 0,
+     st |-> "live",
+     obj |-> "a",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "b",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "copy",
+     obj |-> "a",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "copy",
+     obj |-> "b",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ] >>
+/\ boot = 1
+/\ committed = {}
+/\ crashes = 1
+/\ uninst = {}
+/\ copyOf = [a |-> [l |-> 3, g |-> 0], b |-> [l |-> 4, g |-> 0]]
+/\ want = [a |-> [ref |-> "null", val |-> 0], b |-> [ref |-> "null", val |-> 0]]
+/\ wCrashSealed = FALSE
+/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 2, g |-> 0]]
+/\ wLeftoverMove = FALSE
+
+State 5: <MoveSeal line 197, col 3 to line 205, col 74 of module InPlaceOffsetMove>
+/\ wDeferred = FALSE
+/\ wCrashCopied = FALSE
+/\ wReplayAfterMove = FALSE
+/\ mv = "sealed"
+/\ floor = 1
+/\ moves = 0
+/\ log = {}
+/\ dhome = [a |-> [l |-> 3, g |-> 0], b |-> [l |-> 4, g |-> 0]]
+/\ wtx = [ph |-> "none", o |-> "none", tgt |-> "none", tx |-> 0]
+/\ txCount = 1
+/\ rec = << [ g |-> 0,
+     st |-> "live",
+     obj |-> "a",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "b",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "a",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "b",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ] >>
+/\ boot = 1
+/\ committed = {}
+/\ crashes = 1
+/\ uninst = {}
+/\ copyOf = [a |-> [l |-> 3, g |-> 0], b |-> [l |-> 4, g |-> 0]]
+/\ want = [a |-> [ref |-> "null", val |-> 0], b |-> [ref |-> "null", val |-> 0]]
+/\ wCrashSealed = FALSE
+/\ homeOf = [a |-> [l |-> 3, g |-> 0], b |-> [l |-> 4, g |-> 0]]
+/\ wLeftoverMove = FALSE
+
+State 6: <MoveRetire line 210, col 3 to line 216, col 95 of module InPlaceOffsetMove>
+/\ wDeferred = FALSE
+/\ wCrashCopied = FALSE
+/\ wReplayAfterMove = FALSE
+/\ mv = "none"
+/\ floor = 1
+/\ moves = 1
+/\ log = {}
+/\ dhome = [a |-> [l |-> 3, g |-> 0], b |-> [l |-> 4, g |-> 0]]
+/\ wtx = [ph |-> "none", o |-> "none", tgt |-> "none", tx |-> 0]
+/\ txCount = 1
+/\ rec = << [ g |-> 1,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 1,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "a",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "b",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ] >>
+/\ boot = 1
+/\ committed = {}
+/\ crashes = 1
+/\ uninst = {}
+/\ copyOf = [a |-> [l |-> 0, g |-> 0], b |-> [l |-> 0, g |-> 0]]
+/\ want = [a |-> [ref |-> "null", val |-> 0], b |-> [ref |-> "null", val |-> 0]]
+/\ wCrashSealed = FALSE
+/\ homeOf = [a |-> [l |-> 3, g |-> 0], b |-> [l |-> 4, g |-> 0]]
+/\ wLeftoverMove = FALSE
+
+State 7: <Begin line 91, col 3 to line 96, col 46 of module InPlaceOffsetMove>
+/\ wDeferred = FALSE
+/\ wCrashCopied = FALSE
+/\ wReplayAfterMove = FALSE
+/\ mv = "none"
+/\ floor = 1
+/\ moves = 1
+/\ log = {}
+/\ dhome = [a |-> [l |-> 3, g |-> 0], b |-> [l |-> 4, g |-> 0]]
+/\ wtx = [ph |-> "begun", o |-> "a", tgt |-> "a", tx |-> 2]
+/\ txCount = 2
+/\ rec = << [ g |-> 1,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 1,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "a",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "b",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ] >>
+/\ boot = 1
+/\ committed = {}
+/\ crashes = 1
+/\ uninst = {}
+/\ copyOf = [a |-> [l |-> 0, g |-> 0], b |-> [l |-> 0, g |-> 0]]
+/\ want = [a |-> [ref |-> "null", val |-> 0], b |-> [ref |-> "null", val |-> 0]]
+/\ wCrashSealed = FALSE
+/\ homeOf = [a |-> [l |-> 3, g |-> 0], b |-> [l |-> 4, g |-> 0]]
+/\ wLeftoverMove = FALSE
+
+State 8: <LogImage line 103, col 3 to line 111, col 46 of module InPlaceOffsetMove>
+/\ wDeferred = FALSE
+/\ wCrashCopied = FALSE
+/\ wReplayAfterMove = FALSE
+/\ mv = "none"
+/\ floor = 1
+/\ moves = 1
+/\ log = { [ o |-> "a",
+    tx |-> 2,
+    boot |-> 1,
+    pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+    kind |-> "undo",
+    live |-> TRUE ] }
+/\ dhome = [a |-> [l |-> 3, g |-> 0], b |-> [l |-> 4, g |-> 0]]
+/\ wtx = [ph |-> "logged", o |-> "a", tgt |-> "a", tx |-> 2]
+/\ txCount = 2
+/\ rec = << [ g |-> 1,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 1,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "a",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "b",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ] >>
+/\ boot = 1
+/\ committed = {}
+/\ crashes = 1
+/\ uninst = {}
+/\ copyOf = [a |-> [l |-> 0, g |-> 0], b |-> [l |-> 0, g |-> 0]]
+/\ want = [a |-> [ref |-> "null", val |-> 0], b |-> [ref |-> "null", val |-> 0]]
+/\ wCrashSealed = FALSE
+/\ homeOf = [a |-> [l |-> 3, g |-> 0], b |-> [l |-> 4, g |-> 0]]
+/\ wLeftoverMove = FALSE
+
+State 9: <Crash line 252, col 3 to line 267, col 88 of module InPlaceOffsetMove>
+/\ wDeferred = FALSE
+/\ wCrashCopied = FALSE
+/\ wReplayAfterMove = TRUE
+/\ mv = "none"
+/\ floor = 1
+/\ moves = 1
+/\ log = { [ o |-> "a",
+    tx |-> 2,
+    boot |-> 1,
+    pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+    kind |-> "undo",
+    live |-> TRUE ] }
+/\ dhome = [a |-> [l |-> 3, g |-> 0], b |-> [l |-> 4, g |-> 0]]
+/\ wtx = [ph |-> "none", o |-> "none", tgt |-> "none", tx |-> 0]
+/\ txCount = 2
+/\ rec = << [ g |-> 1,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 1,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "a",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "b",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0] ] >>
+/\ boot = 2
+/\ committed = {}
+/\ crashes = 2
+/\ uninst = {}
+/\ copyOf = [a |-> [l |-> 0, g |-> 0], b |-> [l |-> 0, g |-> 0]]
+/\ want = [a |-> [ref |-> "null", val |-> 0], b |-> [ref |-> "null", val |-> 0]]
+/\ wCrashSealed = FALSE
+/\ homeOf = [a |-> [l |-> 3, g |-> 0], b |-> [l |-> 4, g |-> 0]]
+/\ wLeftoverMove = FALSE
+
+24959 states generated, 20461 distinct states found, 11286 states left on queue.
+The depth of the complete state graph search is 14.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 13 and the 95th percentile is 10).
+Finished in 00s at (2026-11-20 18:51:55)

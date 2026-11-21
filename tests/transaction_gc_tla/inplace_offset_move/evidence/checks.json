@@ -1,0 +1,292 @@
+{
+  "java": "openjdk version \"25.0.5.1\" 2026-11-17\nOpenJDK Runtime Environment (build 25.0.5.1+2-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.1+2-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "InPlaceOffsetMove.tla": "24b63ee88d1cec94460255f668389b9985f9a0f248f690bc0b9b1264b7b4bb97",
+    "check.py": "85dd7c1254f41fa22aedee1461dc110072e0fc48d6cffda4635bdd9993884b2f",
+    "README.md": "e950ef3d5965694583ea01bc0858b822814056e7d20ab1e3bc2d1fbff52ed67e",
+    "bad_keep_bodies_no_cut_redo.cfg": "2bce95b594a8a6cd8d3593c9d8fcd04a81c9c31d3766bcc205a33b862539ecd0",
+    "bad_keep_bodies_no_cut_undo.cfg": "36e95cf23f2a87dcbef6644b3db35c8c7681189060a78f522b365d9017e1dea0",
+    "bad_move_undrained_redo.cfg": "49938e91401968a45df673ee41fba6937843a1f3715989ece0e1d8d0b7496230",
+    "bad_no_cut_redo.cfg": "ad562ca7b71d45ff8bb58e754045246d3d163204626e1f2abc06e56cca082f1d",
+    "bad_no_cut_undo.cfg": "07c7f5e0f537fa7d0bff11804150b85f222362de94d2a5cfefcde222eff51ff7",
+    "redundant_keep_bodies_redo.cfg": "ba57f499819cdf42566440c041bff48649d77b7a59a681c473bb1b8ef58c5d7c",
+    "redundant_keep_bodies_undo.cfg": "691d3ba81d4be66f5073a56f011271eec10d8030c4d219bf76ac6018edd2238b",
+    "redundant_strict_bodies_no_cut_redo.cfg": "d330b02bc1d23de00335678aa52972dc7f8de5d19e5d983ae82c2f032996389f",
+    "redundant_strict_bodies_no_cut_undo.cfg": "ca31bda94cbdc648100fdd4396517745141d6b4bcbe559c695a885f8f9d76dd1",
+    "safe_redo.cfg": "436188191005cc8a5d375dc09f8a7e5e90b3666a0dcbfc8702806e1053e5aa2a",
+    "safe_undo.cfg": "21d2322e3c003461bc00f08c5c196a5d8e49180a0045e087bf0eb06a5f427ece",
+    "witness_crash_copied_redo.cfg": "6f409cae9151f41e093c84808899a0906bc86c51d791ef263168120be7801b22",
+    "witness_crash_copied_undo.cfg": "d86ed43e27d206636bda0c6e69735c9ae7815712b931dbbf3b0362ace6850a87",
+    "witness_crash_sealed_redo.cfg": "9e97773d89b698d19f19a35a77b8525a212416fc9e0382b68e46ac8f609453d9",
+    "witness_crash_sealed_undo.cfg": "a49560106fe0472df84f979aed295752ff5fef35de1ac90426ef3a6285937c99",
+    "witness_deferred_move_redo.cfg": "860dd2282eeb51e45cc1ab7db19a3b8e440119339664895460e0e23d4aaf2604",
+    "witness_leftover_at_move_redo.cfg": "dbab9bbae2d03ae88cd4324a5966bdb698de43b3faef0c71fa9538f5af255674",
+    "witness_leftover_at_move_undo.cfg": "bb1b2f136fd489fa385fdcf5311f1ff7a2b54541351fe78d1fd9aded4a900096",
+    "witness_replay_after_move_redo.cfg": "94d862309076fa2b7eb5f2c7c092683e12892b1e497a7c4884234e3dce0b3c85",
+    "witness_replay_after_move_undo.cfg": "2bccede82dbf74da6aae87841e1c845bbfb36a4fc6abde7c299176868ae1c847"
+  },
+  "results": [
+    {
+      "case": "safe_undo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 3430281,
+        "distinct": 2844765,
+        "queued": 0
+      },
+      "depth": 23,
+      "trace_states": null
+    },
+    {
+      "case": "safe_redo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 21850297,
+        "distinct": 13913187,
+        "queued": 0
+      },
+      "depth": 27,
+      "trace_states": null
+    },
+    {
+      "case": "redundant_keep_bodies_undo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 4023801,
+        "distinct": 2844765,
+        "queued": 0
+      },
+      "depth": 23,
+      "trace_states": null
+    },
+    {
+      "case": "redundant_keep_bodies_redo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 50935021,
+        "distinct": 28031475,
+        "queued": 0
+      },
+      "depth": 27,
+      "trace_states": null
+    },
+    {
+      "case": "redundant_strict_bodies_no_cut_undo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 2398365,
+        "distinct": 2084073,
+        "queued": 0
+      },
+      "depth": 23,
+      "trace_states": null
+    },
+    {
+      "case": "redundant_strict_bodies_no_cut_redo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 14783713,
+        "distinct": 8716479,
+        "queued": 0
+      },
+      "depth": 27,
+      "trace_states": null
+    },
+    {
+      "case": "bad_no_cut_undo",
+      "expected_invariant": "CurrentReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 10667,
+        "distinct": 8490,
+        "queued": 5495
+      },
+      "depth": 13,
+      "trace_states": 12
+    },
+    {
+      "case": "bad_no_cut_redo",
+      "expected_invariant": "CurrentReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 5089,
+        "distinct": 4182,
+        "queued": 2747
+      },
+      "depth": 11,
+      "trace_states": 8
+    },
+    {
+      "case": "bad_keep_bodies_no_cut_undo",
+      "expected_invariant": "CurrentReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 7601,
+        "distinct": 4546,
+        "queued": 3044
+      },
+      "depth": 13,
+      "trace_states": 12
+    },
+    {
+      "case": "bad_keep_bodies_no_cut_redo",
+      "expected_invariant": "CurrentReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 9660,
+        "distinct": 6563,
+        "queued": 4338
+      },
+      "depth": 11,
+      "trace_states": 8
+    },
+    {
+      "case": "bad_move_undrained_redo",
+      "expected_invariant": "CurrentReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 4605,
+        "distinct": 2156,
+        "queued": 1469
+      },
+      "depth": 10,
+      "trace_states": 8
+    },
+    {
+      "case": "witness_leftover_at_move_undo",
+      "expected_invariant": "NoLeftoverAtMove",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1071,
+        "distinct": 825,
+        "queued": 518
+      },
+      "depth": 10,
+      "trace_states": 6
+    },
+    {
+      "case": "witness_leftover_at_move_redo",
+      "expected_invariant": "NoLeftoverAtMove",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1122,
+        "distinct": 897,
+        "queued": 594
+      },
+      "depth": 9,
+      "trace_states": 6
+    },
+    {
+      "case": "witness_crash_copied_undo",
+      "expected_invariant": "NoCrashCopied",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 742,
+        "distinct": 569,
+        "queued": 380
+      },
+      "depth": 10,
+      "trace_states": 3
+    },
+    {
+      "case": "witness_crash_copied_redo",
+      "expected_invariant": "NoCrashCopied",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 763,
+        "distinct": 602,
+        "queued": 413
+      },
+      "depth": 8,
+      "trace_states": 3
+    },
+    {
+      "case": "witness_crash_sealed_undo",
+      "expected_invariant": "NoCrashSealed",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 867,
+        "distinct": 668,
+        "queued": 473
+      },
+      "depth": 11,
+      "trace_states": 4
+    },
+    {
+      "case": "witness_crash_sealed_redo",
+      "expected_invariant": "NoCrashSealed",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 810,
+        "distinct": 647,
+        "queued": 458
+      },
+      "depth": 9,
+      "trace_states": 4
+    },
+    {
+      "case": "witness_replay_after_move_undo",
+      "expected_invariant": "NoReplayAfterMove",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 24959,
+        "distinct": 20461,
+        "queued": 11286
+      },
+      "depth": 14,
+      "trace_states": 9
+    },
+    {
+      "case": "witness_replay_after_move_redo",
+      "expected_invariant": "NoReplayAfterMove",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 81817,
+        "distinct": 70078,
+        "queued": 39223
+      },
+      "depth": 14,
+      "trace_states": 10
+    },
+    {
+      "case": "witness_deferred_move_redo",
+      "expected_invariant": "NoDeferredMove",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 863,
+        "distinct": 698,
+        "queued": 494
+      },
+      "depth": 9,
+      "trace_states": 7
+    }
+  ]
+}
