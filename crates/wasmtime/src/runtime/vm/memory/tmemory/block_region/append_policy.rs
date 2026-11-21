@@ -13,7 +13,7 @@ use std::sync::{Mutex, OnceLock, Weak};
 mod unsealed_recovery;
 use unsealed_recovery::UnsealedRecoveryWitness;
 mod recovery_admission;
-pub(crate) use recovery_admission::restore_control_cohort;
+pub(crate) use recovery_admission::{join_control_cohort, restore_control_cohort};
 
 pub(super) mod capture;
 pub(super) use capture::NativeExclusion;
@@ -341,6 +341,9 @@ struct SharedState {
     unsealed_verified: bool,
     unsealed_recovery: Option<UnsealedRecoveryWitness>,
     issuer: Option<Arc<SharedIssuerBinding>>,
+    // A cold restoration installed this slot's authority. It stays current
+    // for the slot's lifetime, so later handles join instead of restoring.
+    restored: bool,
 }
 
 #[derive(Debug)]

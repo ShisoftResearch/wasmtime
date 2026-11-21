@@ -202,6 +202,26 @@ impl BenchmarkStorage {
         Ok(state)
     }
 
+    /// Open the file-backed log with cold writer restoration, which, unlike
+    /// a worker state's join, requires an idle cohort.
+    #[cfg(test)]
+    pub(super) fn cold_open_durable_log_for_test(&self) -> Result<()> {
+        ensure!(
+            self.backend == BackendKind::FileBacked,
+            "cold durable-log open is file-backed"
+        );
+        let shared = self
+            .runtime
+            .shared_file_backed_storage()?
+            .context("benchmark file-backed runtime has no shared storage config")?;
+        crate::runtime::transaction::TxDurableLog::open_file_backed_with_allocator_lock_for_execution(
+            shared.tx_log_path(),
+            shared.durable_log_allocator_lock(),
+            self.runtime.storage_execution_owner()?,
+        )
+        .map(drop)
+    }
+
     pub(super) fn begin(&self, state: &mut TransactionState) -> Result<()> {
         state.begin_with_region_runtime(&self.runtime).map(|_| ())
     }

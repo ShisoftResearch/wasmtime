@@ -65,7 +65,7 @@ pub(crate) use append_policy::{
     AppendPolicyRevision, AppendPolicySlot, CaptureBarrier, CaptureReadObservation,
     ControlInitializationExclusion, InitializationReadObservation, OwnedAppendLease,
     PendingControlRecovery, PendingRecoveryAdoption, PreparationExclusion, PreparedControlInstall,
-    lookup_pending_control_cohort, restore_control_cohort,
+    join_control_cohort, lookup_pending_control_cohort, restore_control_cohort,
 };
 mod append_receipt;
 pub(crate) use append_receipt::NativeLogAppendReceipt;

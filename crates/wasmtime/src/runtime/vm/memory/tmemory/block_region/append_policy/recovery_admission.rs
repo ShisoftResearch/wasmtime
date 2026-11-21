@@ -1,27 +1,71 @@
-//! Cold cohort writer restoration. Fresh semantic selection precedes the first
-//! shared policy/map publication; no region is independently made appendable.
+//! Cohort writer restoration and joining. Cold restoration re-derives the
+//! authority from the image: fresh semantic selection precedes the first shared
+//! policy/map publication, and no region is independently made appendable.
+//! Joining adopts the authority this process already holds for the cohort.
 use super::*;
 use crate::runtime::transaction::persist::GcPageReader;
 use crate::runtime::vm::block_region::ControlRegionWriter;
 
+/// How a new handle enters its storage cohort's writer authority.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CohortEntry {
+    /// Re-derive the authority from the image; requires an idle cohort.
+    Restore,
+    /// Adopt the authority this process holds for the cohort, else restore.
+    Join,
+}
+
+/// Cold restoration: re-derive the cohort's writer authority from the image.
+///
+/// It scans a stable image and may install a new policy revision, so it
+/// refuses a cohort with live mutations or append leases, and a quarantined one.
 pub(crate) fn restore_control_cohort(
     reader: &GcPageReader,
+    writers: Vec<ControlRegionWriter<'_>>,
+) -> Result<Option<Arc<ValidatedControlBundle>>> {
+    enter_control_cohort(reader, writers, CohortEntry::Restore)
+}
+
+/// Join the cohort's writer authority, as a handle attaching to a shared
+/// runtime's storage does, possibly while other handles commit.
+///
+/// When every region's shared slot already holds authority restored in this
+/// process, bound to that region and not quarantined, the new handle adopts
+/// it: no image scan, no slot change, no wait for in-flight commits. A slot
+/// lives as long as some handle of its backing, and every in-process change
+/// to the authority goes through it, so it is current; live leases were
+/// admitted under it. The handle's own stream map and revision come from its
+/// open-time rebuild, and a later revision change sends it through the usual
+/// alias refresh. Otherwise this is cold restoration. Both decisions are made
+/// under the cohort's operation and slot locks, so a concurrent restoration
+/// either completes first (and is adopted) or waits for this one.
+pub(crate) fn join_control_cohort(
+    reader: &GcPageReader,
+    writers: Vec<ControlRegionWriter<'_>>,
+) -> Result<Option<Arc<ValidatedControlBundle>>> {
+    enter_control_cohort(reader, writers, CohortEntry::Join)
+}
+
+fn enter_control_cohort(
+    reader: &GcPageReader,
     mut writers: Vec<ControlRegionWriter<'_>>,
+    entry: CohortEntry,
 ) -> Result<Option<Arc<ValidatedControlBundle>>> {
     ensure!(
         reader.region_count()? as usize == writers.len() && !writers.is_empty(),
         "writer restoration requires complete mapped cohort"
     );
     let mut slots = Vec::new();
-    let mut scopes = Vec::new();
+    let mut joined_scopes = Vec::new();
     for (region, writer) in writers.iter().enumerate() {
         let (slot, view) = match writer {
             ControlRegionWriter::File(native) => (native.raw_append_policy_slot()?.clone(), native.view()),
             ControlRegionWriter::Dax(native) => (native.raw_append_policy_slot()?.clone(), native.view()),
         };
-        let scope = reader.with_region_view(region as u32, |actual| {
+        let incarnation = view.storage_incarnation()?;
+        reader.with_region_view(region as u32, |actual| {
             ensure!(
-                actual.storage_incarnation()? == view.storage_incarnation()?
+                actual.storage_incarnation()? == incarnation
                     && actual
                         .mapped_region_source()
                         .context("recovery reader lacks backing")?
@@ -29,9 +73,15 @@ pub(crate) fn restore_control_cohort(
                         == slot.backing,
                 "writer restoration reader/transport mismatch"
             );
-            Ok(PhysicalInventory::scan(actual, region as u32)?.scope)
+            Ok(())
         })?;
-        scopes.push(scope);
+        // The scope a restoration of this region binds: the scan derives the
+        // same from the region's incarnation and index.
+        joined_scopes.push(ControlScope {
+            incarnation_high: incarnation.high,
+            incarnation_low: incarnation.low,
+            region: region as u32,
+        });
         slots.push(slot);
     }
     let mut order = (0..slots.len()).collect::<Vec<_>>();
@@ -60,6 +110,19 @@ pub(crate) fn restore_control_cohort(
         .iter()
         .map(|&i| slots[i].lock())
         .collect::<Result<Vec<_>>>()?;
+    if entry == CohortEntry::Join
+        && order.iter().zip(&states).all(|(&region, state)| {
+            state.restored
+                && !state.recovery_required
+                && state.scope == Some(joined_scopes[region])
+        })
+    {
+        let publisher = order.iter().position(|&region| region == 0).unwrap();
+        return Ok(states[publisher]
+            .policy
+            .as_ref()
+            .map(|policy| policy.selected.clone()));
+    }
     let native_states = order
         .iter()
         .map(|&i| slots[i].native.check_unclaimed_exclusive())
@@ -72,6 +135,18 @@ pub(crate) fn restore_control_cohort(
                 && native.append_leases == 0,
             "cold writer restoration requires idle nonquarantined cohort"
         );
+    }
+    // Admission is closed and the cohort idle: the image is stable to scan.
+    let mut scopes = Vec::new();
+    for region in 0..writers.len() {
+        let scope = reader.with_region_view(region as u32, |actual| {
+            Ok(PhysicalInventory::scan(actual, region as u32)?.scope)
+        })?;
+        ensure!(
+            scope == joined_scopes[region],
+            "writer restoration reader/transport mismatch"
+        );
+        scopes.push(scope);
     }
     // Publisher zero is the production protocol. Serial values from different
     // publisher scopes are not globally comparable and cannot be guessed.
@@ -195,6 +270,7 @@ pub(crate) fn restore_control_cohort(
         state.authority_required = selected.is_some();
         state.unsealed_verified = selected.is_none();
         state.unsealed_recovery = unsealed_witnesses[position].take();
+        state.restored = true;
     }
     drop(native_states);
     drop(states);

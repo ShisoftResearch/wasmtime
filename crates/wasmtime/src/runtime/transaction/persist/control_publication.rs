@@ -23,6 +23,17 @@ impl TxDurableLog {
         )?;
         Ok(())
     }
+    /// Join the writer authority this process already holds for the log's
+    /// cohort, as a handle attaching to a shared runtime does while other
+    /// handles may be committing; restore it cold only when none is held.
+    pub(crate) fn join_control_writer_authority(&mut self) -> Result<()> {
+        let reader = self.gc_page_reader()?;
+        crate::runtime::vm::block_region::join_control_cohort(
+            &reader,
+            self.storage.control_writers()?,
+        )?;
+        Ok(())
+    }
     /// Keep all native aliases excluded while the primary backend prepares
     /// replacement copies over several admitted calls. The owned session keeps
     /// user mutation blocked between calls without extending a borrowed permit.
