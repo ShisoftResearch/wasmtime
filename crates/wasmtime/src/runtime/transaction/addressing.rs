@@ -7,10 +7,10 @@
 //! | Trait | Hooks |
 //! |---|---|
 //! | [`CommitAddressing`] | classify, admit and validate a commit; relocate at the commit point; publish; settle the outcome |
-//! | [`ReferenceAddressing`] | decode and encode reference words; resolve identities; the Store's extern bridge |
+//! | [`ReferenceAddressing`] | decode and encode reference words and durable root slots; resolve identities; the Store's extern bridge |
 //! | [`MutatorAddressing`] | the per-Store mutator's segment and workspace epoch |
 //! | [`ObjectAccessAddressing`] | object reads and writes through a reference word; the mode's read cache ahead of the canonical read |
-//! | [`RecoveryAddressing`] | durable root slots; staged install from a recovered region |
+//! | [`RecoveryAddressing`] | staged install from a recovered region |
 //! | [`HomeAddressing`] | in-place object homes: which committed writes overwrite a home, and the mode's own check of a home overwrite |
 //! | [`GcRecordFormat`] (`addressing/gc_format.rs`, the provided type `Addressing::Gc`) | the durable GC record format: control-record identifiers, envelope size, survivor proofs, survivor witness framing |
 //! | `MvccAddressing` (`addressing/mvcc.rs`, MVCC builds) | the native graph and committed targets of an MVCC commit, explicit durable extern bindings |
@@ -152,7 +152,7 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool;
     /// Width of one root slot in a durable root publication payload
     /// (8: an identity; 16: a physical word and its cached identity, decoded
-    /// by `RecoveryAddressing::decode_root_slot`). A durable format fact,
+    /// by `ReferenceAddressing::decode_root_slot`). A durable format fact,
     /// read by recovery's root decoding (`ROOT_OBJECT_REF_BYTES`,
     /// `vm/memory/tmemory/recovery.rs`).
     const ROOT_SLOT_BYTES: usize;
@@ -327,6 +327,12 @@ pub(crate) trait ReferenceAddressing: Addressing {
     ) -> Result<ObjectId>;
     /// The volatile handle of a word read without an attached transaction state.
     fn detached_volatile_handle(raw: TransactionRefBits) -> Result<u32>;
+    /// Decode one durable root slot (`Addressing::ROOT_SLOT_BYTES` wide).
+    /// `Some` names the physical record the slot points at and the object
+    /// identity cached beside it; `None` is a slot that references no object.
+    fn decode_root_slot(
+        slot: &[u8],
+    ) -> Result<Option<(super::direct_address::PersistentDirectRef, super::ObjectId)>>;
     /// A live GC or untyped reference word classified without ambiguity;
     /// `None` leaves it to the ordinary live-reference resolution.
     fn live_ref_value(
@@ -499,16 +505,9 @@ pub(crate) trait ObjectAccessAddressing: Addressing {
     ) -> Result<Option<ObjectReadResult>>;
 }
 
-/// The recovery side of an addressing mode: durable root slots and the
-/// mode's staged install from a recovered region.
+/// The recovery side of an addressing mode: the mode's staged install from a
+/// recovered region.
 pub(crate) trait RecoveryAddressing: Addressing {
-    /// Decode one durable root slot. `Some` names the physical record the slot
-    /// points at and the object identity cached beside it; `None` is a slot
-    /// that references no object.
-    fn decode_root_slot(
-        slot: &[u8],
-    ) -> Result<Option<(super::direct_address::PersistentDirectRef, super::ObjectId)>>;
-
     /// Stage mode-specific recovery from the recovered region, inside the
     /// scan-recovery callback.
     fn prepare_recovered_install(
@@ -843,6 +842,11 @@ impl ReferenceAddressing for ObjectTableAddressing {
     fn detached_volatile_handle(raw: TransactionRefBits) -> Result<u32> {
         Ok(u32::try_from(raw)?)
     }
+    fn decode_root_slot(
+        _slot: &[u8],
+    ) -> Result<Option<(super::direct_address::PersistentDirectRef, super::ObjectId)>> {
+        bail!("object-table addressing has no direct root slots")
+    }
     #[inline(always)]
     fn live_ref_value(
         _state: Option<&TransactionStateG<Self::Components>>,
@@ -948,11 +952,6 @@ impl MutatorAddressing for ObjectTableAddressing {
 }
 
 impl RecoveryAddressing for ObjectTableAddressing {
-    fn decode_root_slot(
-        _slot: &[u8],
-    ) -> Result<Option<(super::direct_address::PersistentDirectRef, super::ObjectId)>> {
-        bail!("object-table addressing has no direct root slots")
-    }
     #[inline(always)]
     fn prepare_recovered_install(
         _state: &TransactionStateG<Self::Components>,

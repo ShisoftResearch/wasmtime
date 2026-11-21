@@ -266,6 +266,24 @@ impl ReferenceAddressing for PersistentOffset {
             _ => bail!("direct persistent reference requires an attached transaction state"),
         }
     }
+    fn decode_root_slot(
+        slot: &[u8],
+    ) -> Result<
+        Option<(
+            super::super::direct_address::PersistentDirectRef,
+            super::super::ObjectId,
+        )>,
+    > {
+        use super::super::direct_address::DirectRef;
+        use super::super::persist::direct_address::{DirectObjectValue, decode_direct_root_slot};
+        Ok(match decode_direct_root_slot(slot)? {
+            DirectObjectValue::Reference {
+                reference: DirectRef::Persistent(reference),
+                identity: Some(identity),
+            } => Some((reference, identity)),
+            _ => None,
+        })
+    }
     fn live_ref_value(
         state: Option<&TransactionStateG<Self::Components>>,
         objects: &mut ObjectTable,
@@ -467,19 +485,6 @@ impl ObjectAccessAddressing for PersistentOffset {
 }
 
 impl RecoveryAddressing for PersistentOffset {
-    fn decode_root_slot(
-        slot: &[u8],
-    ) -> Result<Option<(super::super::direct_address::PersistentDirectRef, super::super::ObjectId)>> {
-        use super::super::direct_address::DirectRef;
-        use super::super::persist::direct_address::{DirectObjectValue, decode_direct_root_slot};
-        Ok(match decode_direct_root_slot(slot)? {
-            DirectObjectValue::Reference {
-                reference: DirectRef::Persistent(reference),
-                identity: Some(identity),
-            } => Some((reference, identity)),
-            _ => None,
-        })
-    }
     #[inline]
     fn prepare_recovered_install(
         state: &TransactionStateG<Self::Components>,

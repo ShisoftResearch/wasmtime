@@ -5,7 +5,7 @@
 use super::super::resident_winners::ResidentWinnerBuilder;
 use super::*;
 use crate::runtime::transaction::addressing::{
-    RecoveryAddressing, SELECTED_IS_OFFSET, SelectedAddressing,
+    ReferenceAddressing, SELECTED_IS_OFFSET, SelectedAddressing,
 };
 use crate::runtime::transaction::{SourcePreparation, durable_gc::ReadBudget};
 mod record;
