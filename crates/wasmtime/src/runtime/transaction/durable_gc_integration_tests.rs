@@ -1043,7 +1043,7 @@ fn exercise_mixed_chunk_gc(fault: Option<MixedGcFault>) -> Result<()> {
         assert_eq!(after.record_version, before.record_version);
         assert_eq!(after.directory_version, before.directory_version);
         if OFFSET_ADDRESSING
-            && !<crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH
+            && !<crate::runtime::transaction::SelectedGcFormat as crate::runtime::transaction::GcRecordFormat>::GC_MOVING_EPOCH
         {
             assert_eq!(report.copied_objects, 0);
             assert_eq!(report.copied_bytes, 0);

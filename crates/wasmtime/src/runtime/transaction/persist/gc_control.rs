@@ -34,15 +34,17 @@ pub(crate) use endpoints::{
 };
 
 use crate::runtime::transaction::moving_epoch::{GcMovingEpoch, SelectedMovingEpoch};
-use crate::runtime::transaction::{Addressing, SelectedAddressing, TransactionAddressingMode};
+use crate::runtime::transaction::{
+    Addressing, GcRecordFormat, SelectedAddressing, SelectedGcFormat, TransactionAddressingMode,
+};
 
-const SEAL_MAGIC: &[u8; 8] = <SelectedAddressing as Addressing>::GC_SELECTION_MAGIC;
-const CARRIER_MAGIC: &[u8; 8] = <SelectedAddressing as Addressing>::GC_CERTIFICATE_MAGIC;
-const DIGEST_DOMAIN: &[u8] = <SelectedAddressing as Addressing>::GC_CLOSURE_TAG;
+const SEAL_MAGIC: &[u8; 8] = <SelectedGcFormat as GcRecordFormat>::GC_SELECTION_MAGIC;
+const CARRIER_MAGIC: &[u8; 8] = <SelectedGcFormat as GcRecordFormat>::GC_CERTIFICATE_MAGIC;
+const DIGEST_DOMAIN: &[u8] = <SelectedGcFormat as GcRecordFormat>::GC_CLOSURE_TAG;
 const COMMON_BYTES: usize = 48;
 const CARRIER_BYTES: usize = COMMON_BYTES + 16;
 pub(crate) const CONTROL_CLASS_COUNT: usize =
-    <SelectedAddressing as Addressing>::CONTROL_CLASS_COUNT;
+    <SelectedGcFormat as GcRecordFormat>::CONTROL_CLASS_COUNT;
 const ENVELOPE_BYTES: usize = COMMON_BYTES + 8 + CONTROL_CLASS_COUNT * 8 + 32;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]

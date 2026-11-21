@@ -70,7 +70,7 @@ impl CertificateRecordCursor {
         // Standalone GC LPs commit copies only (a witness is committed by the
         // selected seal alone): a mode without copies has none.
         ensure!(
-            <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_COPIES_SURVIVORS,
+            <crate::runtime::transaction::SelectedGcFormat as crate::runtime::transaction::GcRecordFormat>::GC_COPIES_SURVIVORS,
             "direct survivor witnesses require a selected main control seal"
         );
         ensure!(

@@ -1,7 +1,7 @@
 //! The GC moving epoch of an addressing mode (`Addressing::MovingEpoch`).
 //!
 //! A relocating collector over offsets ends with an exclusive epoch that
-//! moves the live graph (`Addressing::GC_MOVING_EPOCH`, compiled with
+//! moves the live graph (`GcRecordFormat::GC_MOVING_EPOCH`, compiled with
 //! `transaction-gc-offset-moving`). The epoch writes its own control records
 //! and carries the survivor moves a control capture reuses. Shared GC code
 //! reaches both through this component; every other build selects

@@ -66,7 +66,7 @@ pub(crate) fn capture_copy_certificates_from_cursor(
                     publication,
                 } => {
                     ensure!(
-                        <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_COPIES_SURVIVORS,
+                        <crate::runtime::transaction::SelectedGcFormat as crate::runtime::transaction::GcRecordFormat>::GC_COPIES_SURVIVORS,
                         "direct survivor witnesses require a selected main control seal"
                     );
                     ensure!(

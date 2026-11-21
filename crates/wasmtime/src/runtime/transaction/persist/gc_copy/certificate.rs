@@ -6,7 +6,7 @@
 //! the selected main control seal, and both require complete physical body
 //! validation.
 use super::*;
-use crate::runtime::transaction::{Addressing, SelectedAddressing};
+use crate::runtime::transaction::{GcRecordFormat, SelectedGcFormat};
 
 /// Canonical ordinary publication, retained as identity after its bytes retire.
 /// Storage incarnation/region and initial content identity are in `initial`.
@@ -82,9 +82,9 @@ impl GcCopyCertificate {
         );
         // A mode without copies validates every certificate as a witness, so
         // a copy frame there fails with the witness rules.
-        if self.is_witness() || !<SelectedAddressing as Addressing>::GC_COPIES_SURVIVORS {
+        if self.is_witness() || !<SelectedGcFormat as GcRecordFormat>::GC_COPIES_SURVIVORS {
             ensure!(
-                <SelectedAddressing as Addressing>::GC_WITNESSES_SURVIVORS,
+                <SelectedGcFormat as GcRecordFormat>::GC_WITNESSES_SURVIVORS,
                 "GCIP1 witnesses are not a survivor proof of this addressing"
             );
             crate::runtime::transaction::direct_gc::validate_in_place(self)?;
@@ -225,7 +225,7 @@ impl GcCopyCertificate {
 /// or a successor whose rejection is under test.
 #[cfg(test)]
 pub(crate) fn selected_certificate_for_test(mut copy: GcCopyCertificate) -> GcCopyCertificate {
-    if !<SelectedAddressing as Addressing>::GC_COPIES_SURVIVORS {
+    if !<SelectedGcFormat as GcRecordFormat>::GC_COPIES_SURVIVORS {
         copy.predecessor_serial = 0;
         copy.expected = copy.origin.initial;
         copy.replacement = copy.origin.initial;

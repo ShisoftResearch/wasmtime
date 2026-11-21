@@ -89,7 +89,7 @@ fn exercise(gc: bool, cut: Option<(usize, Failure)>, must_publish: bool) -> Resu
         instance
             .get_typed_func::<(), ()>(&mut store, "seed")?
             .call(&mut store, ())?;
-        if gc && <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH {
+        if gc && <crate::runtime::transaction::SelectedGcFormat as crate::runtime::transaction::GcRecordFormat>::GC_MOVING_EPOCH {
             // The moving epoch's first collection bootstraps a control
             // capture before marking. Every cut inside it leaves an unresolved
             // capture preparation, whose registry pin outlives the Store by

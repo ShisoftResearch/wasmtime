@@ -9,7 +9,7 @@
 //! versions or relocate frame roots, aborts, and completed persistent GC
 //! cycles (which move objects in offset-moving builds).
 
-use super::addressing::{Addressing, SelectedAddressing};
+use super::addressing::{Addressing, GcRecordFormat, SelectedAddressing, SelectedGcFormat};
 use super::{
     TransactionComponentConfig, TransactionPersistentCollector, TransactionPersistentGcConfig,
     TransactionStorageConfig, TransactionStorageMode,
@@ -399,7 +399,7 @@ fn exception_payload_survives_completed_persistent_gc_cycles() {
         );
     }
     if <SelectedAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS
-        && <SelectedAddressing as Addressing>::GC_MOVING_EPOCH
+        && <SelectedGcFormat as GcRecordFormat>::GC_MOVING_EPOCH
     {
         assert_ne!(
             caught_raw(&mut store, instance),

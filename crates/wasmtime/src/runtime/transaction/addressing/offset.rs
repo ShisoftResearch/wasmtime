@@ -9,30 +9,11 @@ pub(crate) struct PersistentOffset;
 
 impl Addressing for PersistentOffset {
     const KIND: TransactionAddressingMode = TransactionAddressingMode::PersistentOffset;
-    const RELOCATION: bool = cfg!(feature = "transaction-gc-offset-moving");
+    /// Offsets relocate exactly when their GC record format has the moving
+    /// epoch (`transaction-gc-offset-moving`, `SelectedOffsetGcFormat`).
+    const RELOCATION: bool = <SelectedOffsetGcFormat as GcRecordFormat>::GC_MOVING_EPOCH;
     const MUTABLE_HOMES: bool = true;
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool = true;
-    const GC_SELECTION_MAGIC: &'static [u8; 8] = if cfg!(feature = "transaction-gc-offset-moving") {
-        b"GCSL0009"
-    } else {
-        b"GCSL0008"
-    };
-    const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = if cfg!(feature = "transaction-gc-offset-moving")
-    {
-        b"GCCR0009"
-    } else {
-        b"GCCR0008"
-    };
-    const GC_CLOSURE_TAG: &'static [u8] = if cfg!(feature = "transaction-gc-offset-moving") {
-        b"wasmtime-transaction-control-closure-v9-normalized-members\0"
-    } else {
-        b"wasmtime-transaction-control-closure-v8-chain-members\0"
-    };
-    const CONTROL_CLASS_COUNT: usize = 12;
-    const GC_WITNESSES_SURVIVORS: bool = true;
-    const GC_COPIES_SURVIVORS: bool = false;
-    const GC_CHAIN_MEMBERS: bool = true;
-    const GC_MOVING_EPOCH: bool = Self::RELOCATION;
     const ROOT_SLOT_BYTES: usize = 16;
     const EXCEPTION_PAYLOAD_CONVERTS: bool = true;
 
@@ -47,6 +28,7 @@ impl Addressing for PersistentOffset {
     type PublicationPlan = super::super::persist::DirectPublicationPlan;
     type RecoveredInstall = super::super::state::PreparedDirectChainInstall;
     type HomeKey = super::super::home_versions::DirectHomeKey;
+    type Gc = SelectedOffsetGcFormat;
     #[cfg(feature = "transaction-gc-offset-moving")]
     type MovingEpoch = super::super::moving_epoch::offset_moving::OffsetMovingEpoch;
     #[cfg(not(feature = "transaction-gc-offset-moving"))]

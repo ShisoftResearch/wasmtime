@@ -12,6 +12,7 @@
 //! | [`ObjectAccessAddressing`] | object reads and writes through a reference word; the mode's read cache ahead of the canonical read |
 //! | [`RecoveryAddressing`] | durable root slots; staged install from a recovered region |
 //! | [`HomeAddressing`] | in-place object homes: which committed writes overwrite a home, and the mode's own check of a home overwrite |
+//! | [`GcRecordFormat`] (`addressing/gc_format.rs`, the provided type `Addressing::Gc`) | the durable GC record format: control-record identifiers, envelope size, survivor proofs |
 //! | `MvccAddressing` (`addressing/mvcc.rs`, MVCC builds) | the native graph and committed targets of an MVCC commit, explicit durable extern bindings |
 //!
 //! `SelectedAddressing` picks the build's mode; dispatch is static.
@@ -40,6 +41,11 @@ use crate::prelude::*;
 use crate::runtime::store::StoreOpaque;
 use crate::runtime::vm::RecoveredRegion;
 use wasmtime_environ::TransactionRefBits;
+
+mod gc_format;
+pub(crate) use gc_format::{
+    GcRecordFormat, ObjectTableGcFormat, SelectedGcFormat, SelectedOffsetGcFormat,
+};
 
 // The hooks a mode needs only under the selected visibility. MVCC builds
 // compile `MvccAddressing` and require it of every mode; a single-version
@@ -103,18 +109,19 @@ pub(crate) enum RefClass {
 /// mode, in its own module. Assert the checklist beside the impl
 /// (`const _: () = assert_complete_addressing::<NewMode>();`,
 /// [`CompleteAddressing`]). Name `Components = BuildComponents<Self>`, a
-/// `HomeKey` and a `MovingEpoch` (`NoMovingEpoch` without one). Add a
-/// `TransactionAddressingMode` variant for `KIND` with the `const fn` mirrors
-/// of `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`,
-/// `GC_WITNESSES_SURVIVORS` and `GC_MOVING_EPOCH` (`components.rs`) and a
-/// reference ABI variant; the const asserts after `SelectedAddressing` pin
-/// them. The durable GC constants (`GC_SELECTION_MAGIC`,
-/// `GC_CERTIFICATE_MAGIC`, `GC_CLOSURE_TAG`, `CONTROL_CLASS_COUNT`,
-/// `ROOT_SLOT_BYTES`) are format identifiers: a new mode takes values no other
+/// `HomeKey`, a GC record format `Gc` ([`GcRecordFormat`],
+/// `addressing/gc_format.rs`) and a `MovingEpoch` (`NoMovingEpoch` without
+/// one). Add a `TransactionAddressingMode` variant for `KIND` with the
+/// `const fn` mirrors of `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`,
+/// and the format's `GC_WITNESSES_SURVIVORS` and `GC_MOVING_EPOCH`
+/// (`components.rs`) and a reference ABI variant; the const asserts after
+/// `SelectedAddressing` pin them. `ROOT_SLOT_BYTES` and the GC format's
+/// identifiers are durable format facts: a new mode takes values no other
 /// mode uses, so a store written under one mode never validates under
-/// another. Every mode must certify survivors somehow
-/// (`GC_WITNESSES_SURVIVORS || GC_COPIES_SURVIVORS`, asserted), and compatibility
-/// rules 2 and 5 read its facts. Checklist: component manual M04 4.10.
+/// another. Every mode's GC format must certify survivors somehow
+/// (`GC_WITNESSES_SURVIVORS || GC_COPIES_SURVIVORS`, asserted), and
+/// compatibility rules 2 and 5 read its facts. Checklist: component manual
+/// M04 4.10.
 pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// The addressing mode this type stands for.
     const KIND: TransactionAddressingMode;
@@ -143,49 +150,6 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// actually read records also needs out-of-place versions: the derived
     /// `components::derived::SNAPSHOT_HISTORY_IN_RECORDS`.
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool;
-    /// Durable seal-record magic (gc_control). A format identifier: a mode
-    /// (or a mode's format revision) that changes what a seal means takes a
-    /// new value, so older or foreign seals are refused.
-    const GC_SELECTION_MAGIC: &'static [u8; 8];
-    /// Durable carrier-record magic (gc_control); versioned like
-    /// `GC_SELECTION_MAGIC`.
-    const GC_CERTIFICATE_MAGIC: &'static [u8; 8];
-    /// Durable control-closure digest domain (gc_control); versioned like
-    /// `GC_SELECTION_MAGIC`, since it separates the digests of different
-    /// formats.
-    const GC_CLOSURE_TAG: &'static [u8];
-    /// Number of durable control classes (gc_control): the length of the
-    /// per-class count array in a control envelope, so it fixes the envelope
-    /// size. Must cover every wire class the mode's controls can carry.
-    const CONTROL_CLASS_COUNT: usize;
-    /// The control seal can certify a survivor where it lies: an in-place
-    /// witness (GCIP1) that names the survivor's current record, written by
-    /// no copy and committed only by the selected seal. Retirement keeps every
-    /// chunk a selected carrier names. Sound because a capture certifies only
-    /// immutable records (`LoggingScheme::CERTIFIED_COPY_ALLOWED`). Object
-    /// table and offsets both can. Compatibility rule 5 reads it: a scheme
-    /// whose control capture cannot be skipped needs it for a
-    /// `TransactionGcReclamation::NonMoving` cycle.
-    const GC_WITNESSES_SURVIVORS: bool;
-    /// A compacting cycle copies survivors (the mixed-chunk cleaner, and the
-    /// control capture for each survivor still at its ordinary publication,
-    /// batching small ones), and a committed physical copy (GCRL2) is a proof
-    /// kind of this mode (object table). Offsets never copy outside the moving
-    /// epoch: every survivor is witnessed. `survivor_proof` combines the two
-    /// facts with the cycle's reclamation.
-    const GC_COPIES_SURVIVORS: bool;
-    /// The control seal also carries each survivor's physical version-chain
-    /// members (offsets: references name records, so older members stay
-    /// addressable). The object table resolves identities and has no chains.
-    const GC_CHAIN_MEMBERS: bool;
-    /// A completed cycle of a collector with offset relocation
-    /// (`PersistentCollector::OFFSET_RELOCATION`) ends with an exclusive
-    /// epoch that copies the whole live graph and rewrites its physical
-    /// references (offsets with `transaction-gc-offset-moving`). Its control
-    /// authority is bootstrapped for that epoch before marking, so a cycle
-    /// cannot skip it (compatibility rule 5). The object table relocates
-    /// through its identities instead and has no such epoch.
-    const GC_MOVING_EPOCH: bool;
     /// Width of one root slot in a durable root publication payload
     /// (8: an identity; 16: a physical word and its cached identity, decoded
     /// by `RecoveryAddressing::decode_root_slot`). A durable format fact,
@@ -230,9 +194,15 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// What names an in-place home in the version store: the object identity
     /// (object table) or the home record's location (offsets).
     type HomeKey: super::home_versions::HomeKey;
-    /// The GC moving epoch (`GC_MOVING_EPOCH`): its control records and the
-    /// survivor moves a control capture carries. `NoMovingEpoch` where the
-    /// epoch is not compiled in.
+    /// The durable GC record format of this mode: control-record
+    /// identifiers, the control envelope's class count, and how a cycle
+    /// certifies a survivor (`addressing/gc_format.rs`). A neighbouring
+    /// protocol the mode parameterises, read by the GC through
+    /// `SelectedGcFormat`.
+    type Gc: GcRecordFormat;
+    /// The GC moving epoch (`GcRecordFormat::GC_MOVING_EPOCH`): its control
+    /// records and the survivor moves a control capture carries.
+    /// `NoMovingEpoch` where the epoch is not compiled in.
     type MovingEpoch: super::moving_epoch::GcMovingEpoch;
 }
 
@@ -577,13 +547,15 @@ pub(crate) enum SurvivorProof {
     Copy,
 }
 
-/// The proof a cycle of `reclamation` gives a survivor, from the facts of
-/// addressing `A`. A mode that cannot copy always witnesses. A mode with both
+/// The proof a cycle of `reclamation` gives a survivor, from the GC record
+/// format of addressing `A`. A mode that cannot copy always witnesses. A mode with both
 /// proofs copies only when the cycle may move survivors.
 pub(crate) const fn survivor_proof<A: Addressing>(
     reclamation: super::TransactionGcReclamation,
 ) -> SurvivorProof {
-    if A::GC_WITNESSES_SURVIVORS && (!A::GC_COPIES_SURVIVORS || !reclamation.moves_survivors()) {
+    if <A::Gc as GcRecordFormat>::GC_WITNESSES_SURVIVORS
+        && (!<A::Gc as GcRecordFormat>::GC_COPIES_SURVIVORS || !reclamation.moves_survivors())
+    {
         SurvivorProof::Witness
     } else {
         SurvivorProof::Copy
@@ -692,14 +664,6 @@ impl Addressing for ObjectTableAddressing {
     const RELOCATION: bool = true;
     const MUTABLE_HOMES: bool = true;
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool = false;
-    const GC_SELECTION_MAGIC: &'static [u8; 8] = b"GCSL0004";
-    const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = b"GCCR0004";
-    const GC_CLOSURE_TAG: &'static [u8] = b"wasmtime-transaction-control-closure-v4\0";
-    const CONTROL_CLASS_COUNT: usize = 7;
-    const GC_WITNESSES_SURVIVORS: bool = true;
-    const GC_COPIES_SURVIVORS: bool = true;
-    const GC_CHAIN_MEMBERS: bool = false;
-    const GC_MOVING_EPOCH: bool = false;
     const ROOT_SLOT_BYTES: usize = 8;
     const EXCEPTION_PAYLOAD_CONVERTS: bool = false;
 
@@ -714,6 +678,7 @@ impl Addressing for ObjectTableAddressing {
     type PublicationPlan = ();
     type RecoveredInstall = ();
     type HomeKey = ObjectId;
+    type Gc = ObjectTableGcFormat;
     type MovingEpoch = super::moving_epoch::NoMovingEpoch;
 }
 
@@ -1065,21 +1030,21 @@ const _: () = assert!(
 // addressable record of the object's version chain.
 const _: () = assert!(
     <SelectedAddressing as Addressing>::OUT_OF_PLACE_HISTORY_IN_RECORDS
-        == <SelectedAddressing as Addressing>::GC_CHAIN_MEMBERS
+        == <SelectedGcFormat as GcRecordFormat>::GC_CHAIN_MEMBERS
 );
 // Likewise for the GC facts of compatibility rule 5.
 const _: () = assert!(
-    <SelectedAddressing as Addressing>::GC_WITNESSES_SURVIVORS
+    <SelectedGcFormat as GcRecordFormat>::GC_WITNESSES_SURVIVORS
         == <SelectedAddressing as Addressing>::KIND.gc_witnesses_survivors()
 );
 const _: () = assert!(
-    <SelectedAddressing as Addressing>::GC_MOVING_EPOCH
+    <SelectedGcFormat as GcRecordFormat>::GC_MOVING_EPOCH
         == <SelectedAddressing as Addressing>::KIND.gc_moving_epoch()
 );
 // Every mode has at least one way to certify a survivor.
 const _: () = assert!(
-    <SelectedAddressing as Addressing>::GC_WITNESSES_SURVIVORS
-        || <SelectedAddressing as Addressing>::GC_COPIES_SURVIVORS
+    <SelectedGcFormat as GcRecordFormat>::GC_WITNESSES_SURVIVORS
+        || <SelectedGcFormat as GcRecordFormat>::GC_COPIES_SURVIVORS
 );
 // Codegen converts exception payload words exactly when the selected mode's
 // fact says so: the generated-code mirror reads the same mode.

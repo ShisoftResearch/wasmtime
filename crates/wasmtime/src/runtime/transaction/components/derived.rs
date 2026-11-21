@@ -7,7 +7,9 @@
 //! for, in every build. For Zero logging every constant either is false or
 //! keeps the value its consumer had before (so Zero code is unchanged).
 
-use crate::runtime::transaction::addressing::{Addressing, SelectedAddressing};
+use crate::runtime::transaction::addressing::{
+    Addressing, GcRecordFormat, SelectedAddressing, SelectedGcFormat,
+};
 use crate::runtime::transaction::logging::{LoggingScheme, SelectedLoggingScheme};
 
 const IN_PLACE_OBJECTS: bool = <SelectedLoggingScheme as LoggingScheme>::IN_PLACE_OBJECTS;
@@ -31,7 +33,7 @@ pub(crate) const HOMES_NEED_IN_PLACE_LOG: bool =
 /// (`GC_COPIES_SURVIVORS`, the object table: references are identities)
 /// allows. Offsets move homes only in the moving epoch.
 pub(crate) const IN_PLACE_COMPACTION: bool =
-    IN_PLACE_OBJECTS && <SelectedAddressing as Addressing>::GC_COPIES_SURVIVORS;
+    IN_PLACE_OBJECTS && <SelectedGcFormat as GcRecordFormat>::GC_COPIES_SURVIVORS;
 
 /// The post-mark control capture runs: Zero's capture is its recovery
 /// baseline (`GC_CONTROL_CAPTURE`), and a mode whose seal carries chain
@@ -42,7 +44,7 @@ pub(crate) const IN_PLACE_COMPACTION: bool =
 /// dead chunks and compacts in one quiescent step.
 pub(crate) const CONTROL_CAPTURE_RUNS: bool =
     <SelectedLoggingScheme as LoggingScheme>::GC_CONTROL_CAPTURE
-        || <SelectedAddressing as Addressing>::GC_CHAIN_MEMBERS;
+        || <SelectedGcFormat as GcRecordFormat>::GC_CHAIN_MEMBERS;
 
 /// GC proofs (witnesses, chain members, moving carriers) may certify a
 /// record's payload bytes: no record a proof names is overwritten in place
@@ -59,7 +61,7 @@ pub(crate) const OFFSET_CACHED_READS: bool =
 /// The offset moving epoch must find the home version store drained and every
 /// image body retired before it rewrites references.
 pub(crate) const MOVE_NEEDS_DRAINED_HOMES: bool =
-    IN_PLACE_OBJECTS && <SelectedAddressing as Addressing>::GC_MOVING_EPOCH;
+    IN_PLACE_OBJECTS && <SelectedGcFormat as GcRecordFormat>::GC_MOVING_EPOCH;
 
 // Pins: each constant equals the feature expression it stands for.
 const IN_PLACE_FEATURES: bool = cfg!(any(
