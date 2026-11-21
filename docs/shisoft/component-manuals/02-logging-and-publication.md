@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the scheme comparison (2.6) and known limits (2.9) describe `6d34ebf0b3`.
 
 # 2. Durability logging schemes and transaction publication
 
@@ -243,7 +243,10 @@ true (`transaction/persist.rs`). The trait default is false
 (). When it is false, `commit_object_payloads_into_with_homes`
 (`transaction/state.rs`) produces no home updates, and objects are
 published as new versions, as in Zero. Tmemory still uses the compiled scheme.
-This is a silent fallback, not a setup error.
+This is a silent fallback, not a setup error, except under offsets
+(`derived::HOMES_NEED_IN_PLACE_LOG`): there a durable log without in-place
+homes fails the commit, since an out-of-place version would become a chain
+successor; volatile logs still fall back.
 
 ## 2.3 The commit sequence: prepare, commit point, finish
 
@@ -805,7 +808,7 @@ Guards, each required by `docs/shisoft/logging-retirement-model/README.md`:
 | Keep newest committed stream (names never reissued) | all | step 6 |
 | Block once an uncommitted undo image may exist | Zero, Undo | step 2; `block_image_log_retirement`, set at LP failure, quarantine, `clear_active` with uncommitted streams (`state.rs`), reopen with loose undo images |
 | Wait for outstanding image chunks | all (needed by Redo) | step 4 |
-| Leave seal-captured streams to GC; pause during capture | Zero | steps 5-6 |
+| Leave seal-captured streams to GC; pause during capture | every build that runs a control capture (Zero; Undo and Redo on offsets, `derived::CONTROL_CAPTURE_RUNS`) | steps 5-6 |
 
 Under Redo, cleanup runs twice: at the LP (in `publish_commit_lp`) and after
 install (`finish_tmemory_redo_install`). The first call consumes the LP block,
@@ -862,13 +865,13 @@ not model log or chunk retirement inside a held stream.
 | Recovery, committed | select winners | nothing | replay newest committed image with a live body |
 | Cleanup | object table install; retire undo chunks; GC reclaims records | retire undo chunks | install, then retire redo chunks |
 | Log blocks retired at commit | image-only blocks | image-only blocks | image-only blocks |
-| Retirement guards | newest, block, seal, outstanding | newest, block, outstanding | newest, outstanding |
+| Retirement guards | newest, block, seal, outstanding | newest, block, outstanding; seal on offsets | newest, outstanding; seal on offsets |
 | Lease kept after object commit | yes | yes once undo cleanup finished, unless image-only | yes unless image-only |
 | Visibility | single-version, MVCC | single-version, MVCC (6a) | single-version, MVCC (6b) |
-| Addressing | object table, offset | object table | object table |
+| Addressing | object table, offset | object table, offset (one home record per object) | object table, offset (one home record per object) |
 | Concurrency control | all | all (OCC/TO: validated home reads) | all (OCC/TO: validated home reads) |
 | Collector | all | all (default reference) | all (default reference) |
-| GC on objects | full (copy, control capture) | whole dead chunks, then one quiescent mixed-chunk compaction | same as Undo |
+| GC on objects | control capture every cycle: object table copies survivors (`Compacting`) or witnesses them in place (`NonMoving`); offsets witness them in place | object table: whole dead chunks, then one quiescent mixed-chunk compaction (`Compacting`), no control capture; offsets: control capture with in-place witnesses, no compaction (M03 3.4.7) | same as Undo |
 | Formats | roles 0-2, kinds 0-4 | same | adds log role 3, data role 4, block kind 5, stream tag `0xC000_0000` |
 
 ## 2.7 Adding a variant: logging scheme
@@ -995,20 +998,32 @@ results: `docs/shisoft/2026-11-15-logging-schemes-results.md`.
 
 - **One scheme per build.** A store written under one scheme cannot be opened
   by another build.
-- **In-place restrictions.** Undo and Redo need object-table addressing. They
+- **In-place restrictions.** Undo and Redo need an addressing whose homes may
+  be overwritten in place (rule 2, `MUTABLE_HOMES`): the object table and
+  offsets both qualify (offsets: one home record per object). They
   accept every concurrency-control policy; under optimistic validation and
   timestamp ordering, single-version, every mapped home read is a validated
   copy (not optimised). Both accept MVCC (Undo 6a, Redo 6b; under
   Redo a long snapshot keeps committed images out of their homes and their
   redo chunks in the log, M06 6.4). Every collector is accepted.
-- **Silent fallback.** Under Undo or Redo, volatile and multi-region logs
-  publish object versions as Zero does; tmemory still follows the scheme.
+- **Silent fallback.** Under Undo or Redo, volatile logs, and multi-region
+  logs under object-table addressing, publish object versions as Zero does;
+  tmemory still follows the scheme. Under offsets a durable log that cannot
+  overwrite homes fails the commit instead ("in-place object homes on this
+  addressing need a log that overwrites homes in place",
+  `derived::HOMES_NEED_IN_PLACE_LOG`, read by
+  `commit_object_payloads_into_with_homes`).
 - **Fixed record size.** An in-place update must keep the record length.
-- **GC.** In-place stores reclaim whole dead chunks, then (`Compacting`) run
-  one quiescent mixed-chunk compaction (`PagedPostmark::InPlaceCompact`) under
-  a single attached Store, or (`NonMoving`) leave mixed chunks. They run no
-  control capture, so a chunk holding a committed root record is never
-  retired (`chunk_contains_retained_records`, M03 3.6).
+- **GC.** In-place stores on the object table reclaim whole dead chunks, then
+  (`Compacting`) run one quiescent mixed-chunk compaction
+  (`PagedPostmark::InPlaceCompact`) under a single attached Store, or
+  (`NonMoving`) leave mixed chunks. They run no control capture, so a chunk
+  holding a committed root record is never retired
+  (`chunk_contains_retained_records`, M03 3.4.7). In-place stores on offsets
+  run no compaction (`derived::IN_PLACE_COMPACTION` is false) but do run the
+  control capture, with in-place witnesses (`derived::CONTROL_CAPTURE_RUNS`,
+  from the format's `GC_CHAIN_MEMBERS`); dead bodies retire under
+  `ControlRetire` (M03 3.4.7).
 - **Image-only commits take a fresh stream each, by design.** Their blocks
   retire once a later stream commits.
 - **Undo commits whose cleanup is still pending take a fresh stream.** A
