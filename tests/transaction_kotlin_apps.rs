@@ -28,11 +28,19 @@ const ABORTED: i64 = i64::MIN;
 /// scenario needs more than 1024 blocks.
 const LOG_BLOCKS: u32 = 4096;
 
+/// Whether `gradle` runs. Without it the Kotlin tests skip, and a skip
+/// inside a passing test is invisible in the counts; set
+/// `TRANSACTION_KOTLIN_REQUIRE_GRADLE` to make a missing Gradle fail instead.
 fn gradle_available() -> bool {
-    Command::new("gradle")
+    let available = Command::new("gradle")
         .arg("--version")
         .output()
-        .is_ok_and(|output| output.status.success())
+        .is_ok_and(|output| output.status.success());
+    assert!(
+        available || std::env::var_os("TRANSACTION_KOTLIN_REQUIRE_GRADLE").is_none(),
+        "gradle is unavailable but TRANSACTION_KOTLIN_REQUIRE_GRADLE is set"
+    );
+    available
 }
 
 /// The production or development build of an example, rewritten for

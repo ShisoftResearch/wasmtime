@@ -308,11 +308,19 @@ fn kotlin_native_bulk_arrays_keep_distinct_source_and_destination() -> Result<()
     Ok(())
 }
 
+/// Whether `gradle` runs. Without it the Kotlin tests skip, and a skip
+/// inside a passing test is invisible in the counts; set
+/// `TRANSACTION_KOTLIN_REQUIRE_GRADLE` to make a missing Gradle fail instead.
 fn gradle_available() -> bool {
-    Command::new("gradle")
+    let available = Command::new("gradle")
         .arg("--version")
         .status()
-        .is_ok_and(|status| status.success())
+        .is_ok_and(|status| status.success());
+    assert!(
+        available || std::env::var_os("TRANSACTION_KOTLIN_REQUIRE_GRADLE").is_none(),
+        "gradle is unavailable but TRANSACTION_KOTLIN_REQUIRE_GRADLE is set"
+    );
+    available
 }
 
 #[test]
