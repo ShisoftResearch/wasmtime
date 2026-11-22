@@ -154,7 +154,7 @@ Contracts, as the seven implementations and their callers use them:
 | `conflicting_holders` | Every other transaction whose lock conflicts with reading (`is_write == false`) or writing the granule. Default: the foreign owner from `owner_for_granule`. | The shared runtime takes the one-shard fast path only when it is empty (`acquire_granule_with`, `region_runtime.rs`), and the waiting policies use it to wait for a holder that has begun its terminal commit instead of wounding it (`check_terminal_owner_conflict`). |
 | `attach_transaction_timestamps` | The domain's shared `TransactionTimestamps`. Default: ignore. | Called by the facade when it builds a policy (`Default`, `sharing_certification`), so every shard of a domain sees one registry. Only the waiting policies keep it. |
 | `read_granules_for_transaction` | Footprint. | Read by the local (non-shared) path to list the reads to validate at commit (`TransactionState::active_read_granules`, `state.rs`), and by tests. The shared runtime and MVCC keep footprints in `TransactionState::read_granules`/`write_granules` instead, because each shard has its own policy instance. |
-| `write_granules_for_transaction` | Footprint. | Read only by tests (directly and through the lock authority's `#[cfg(test)]` footprint, `region_runtime/lock_authority.rs`). Commit validation iterates the state's own write set (`TransactionState::active_write_granules`). |
+| `write_granules_for_transaction` | Footprint. | Read only by tests (directly and through the lock authority's `#[cfg(test)]` footprint, `region_runtime/lock_authority.rs`). Commit validation iterates the state's own write set (`TransactionState::active_write_granules`). Deliberately not `#[cfg(test)]`: gating it changes the release (CGU 16) build's code partitioning and so Zero machine code; gated together with two storage-tier members it slowed Zero warm reads by up to 4% (Selene A/B, 2026-11-21). The facade's forwarding method is `#[cfg(test)]`. |
 | `commit_transaction_result` | — | Called once per lock domain after the commit is applied and its versions bumped, before `release_transaction` (`TransactionState::commit_transaction_authority`, `state.rs`; in a shared runtime once per touched shard, `region_runtime.rs`). Default: `Ok`. Only `TimestampOrdering` uses it in production (it raises each written granule's write timestamp); `LockBased` overrides it only to serve the test hooks `committed_transactions_for_test` and `fail_commit_transaction_once_for_test`. |
 
 All conflict errors are created with `bail!(kind.message())`. Each policy has a private `*ConflictKind` enum with a test alias (for example `concurrency/lock_based.rs`).
@@ -186,12 +186,13 @@ pub(crate) type ConcurrencyControlState = ConcurrencyControlStateG<SelectedConcu
 impl<C: ConcurrencyControl + Default> Default for ConcurrencyControlStateG<C>;
 impl ConcurrencyControlState {
     pub(crate) fn timestamps(&self) -> &Arc<TransactionTimestamps>;
+    #[cfg(test)]
     pub(crate) fn for_config(policy: TransactionConcurrencyPolicy) -> Result<Self>;
     pub(crate) fn sharing_certification(&self) -> Self;
     // acquire_granule_read/_write, validate_read/_write, refresh_read_version,
     // release_transaction[_result], owner_for_granule, conflicting_holders,
-    // read_/write_granules_for_transaction, commit_transaction_result:
-    // forwarded to the policy
+    // read_granules_for_transaction, commit_transaction_result:
+    // forwarded to the policy (write_granules_for_transaction too, #[cfg(test)])
     pub(crate) fn acquire_optimistic_certification(&self, transaction: TransactionId,
         reads: &BTreeSet<GranuleId>, writes: &BTreeSet<GranuleId>)
         -> Result<OptimisticCertificationPermit>;
@@ -214,7 +215,7 @@ impl ConcurrencyControlState {
 - `Default` creates a new `TransactionTimestamps` registry, a default policy
   with that registry attached (`attach_transaction_timestamps`), and a new
   certification authority.
-- `for_config` calls `ensure_compiled_for_build` and returns the default state.
+- `for_config` (`#[cfg(test)]`, as is the facade's `write_granules_for_transaction`) calls `ensure_compiled_for_build` and returns the default state.
 - `sharing_certification` returns an empty policy that shares the same timestamp registry (attached to the new policy) and the same certification authority. The lock authority builds its 64 granule shards this way from one default template, and keeps the template's `timestamps()` and `optimistic_certification_authority()` (`LockAuthority::default`, `region_runtime/lock_authority.rs`). So policy state is **per shard**, and timestamps and certification are **per runtime**.
 - `timestamps()` is the registry in which the transaction state registers and unregisters attempts on the local path when the policy `WAITS` (`state.rs`).
 - The facade also implements the trait by delegation (`concurrency/mod.rs`): the stated facts and every required method go to the policy, as do the inherent methods and test hooks above. The trait impl keeps the default `attach_transaction_timestamps` (the facade attaches at construction) and the default test hooks; callers reach the forwarding test hooks as inherent methods.
@@ -280,7 +281,7 @@ Exactly one policy is compiled.
 - `crates/wasmtime/build.rs` (`check_transaction_component_selection`): the build fails when two CC features are on ("select exactly one transaction concurrency-control feature") or when `transaction` is on and no CC feature is ("transaction requires one transaction concurrency-control feature").
 - `concurrency/mod.rs` compiles only the selected module. `lock_based.rs` is also compiled when `transaction` is off.
 - `TransactionConcurrencyPolicy` (`config.rs`, public as `wasmtime::TransactionConcurrencyPolicy`) names the policies. `default_for_build()` (`config.rs`) returns the compiled one. `ensure_compiled_for_build()` (`config.rs`) fails with "transaction concurrency-control policy X is not compiled into this build; selected policy is Y".
-- Checks run in `TransactionConfig::set_concurrency_control` (`config.rs`), `ConcurrencyControlState::for_config`, and `TransactionBuildComponents::validate` (`components.rs`), which `Store::configure_transaction_components` calls through `TransactionComponentConfig::validate` (`components.rs`, `crates/wasmtime/src/runtime/store.rs`).
+- Checks run in `TransactionConfig::set_concurrency_control` (`config.rs`), `ConcurrencyControlState::for_config` (test builds), and `TransactionBuildComponents::validate` (`components.rs`), which `Store::configure_transaction_components` calls through `TransactionComponentConfig::validate` (`components.rs`, `crates/wasmtime/src/runtime/store.rs`).
 
 ### Behaviour
 

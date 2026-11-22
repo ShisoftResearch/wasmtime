@@ -631,7 +631,10 @@ pub(crate) trait ConcurrencyControl {
     /// instance (owned granules, or recorded write versions for ownerless
     /// policies). Read only by tests (directly and through the lock
     /// authority's test footprint); commit validation iterates the state's
-    /// own write set.
+    /// own write set. Not `#[cfg(test)]`: removing the never-called impl
+    /// bodies repartitions the release (CGU 16) build and changes Zero
+    /// machine code; gated together with two storage-tier members it slowed
+    /// Zero warm reads by up to 4% on Selene (A/B of 2026-11-21).
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId>;
 
     /// Note that `transaction` committed, before it is released.
@@ -726,6 +729,9 @@ impl ConcurrencyControlState {
             .conflicting_holders(transaction, granule, is_write)
     }
 
+    /// Test-only: the default state, after checking that `policy` is the
+    /// compiled one.
+    #[cfg(test)]
     pub(crate) fn for_config(policy: TransactionConcurrencyPolicy) -> Result<Self> {
         policy.ensure_compiled_for_build()?;
         Ok(Self::default())
@@ -824,6 +830,7 @@ impl ConcurrencyControlState {
         self.policy.read_granules_for_transaction(transaction)
     }
 
+    #[cfg(test)]
     pub(crate) fn write_granules_for_transaction(
         &self,
         transaction: TransactionId,
