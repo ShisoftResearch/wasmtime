@@ -293,6 +293,7 @@ impl WaitDie {
 
 impl ConcurrencyControl for WaitDie {
     const KIND: super::super::TransactionConcurrencyPolicy = super::super::TransactionConcurrencyPolicy::WaitDie;
+    const WAITS: bool = true;
     const READS_EXCLUDE_COMMITTER: bool = true;
     const CERTIFIES_COMMITS: bool = true;
 

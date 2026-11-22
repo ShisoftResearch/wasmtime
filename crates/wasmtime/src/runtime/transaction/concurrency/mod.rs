@@ -423,7 +423,8 @@ fn action_from_aborted_transaction(aborted: Option<TransactionId>) -> Transactio
 /// `READS_EXCLUDE_COMMITTER` and `CERTIFIES_COMMITS` (and
 /// `READS_REFUSE_OLDER_WRITERS` if reads refuse older writers), and the
 /// matching `const fn` mirrors on `TransactionConcurrencyPolicy` (`config.rs`);
-/// the const asserts below check that the two agree. `WAITS`,
+/// the const asserts below check that the two agree. A policy that waits
+/// (returns `WouldWait`) states `WAITS = true`; the default is `false`.
 /// `HOLDS_WRITES_THROUGH_PUBLISH` and `VALIDATES_READ_VERSIONS` are derived;
 /// override one only if the policy really differs, and keep its mirror in
 /// step. Refuse with `bail!` messages that start with
@@ -437,11 +438,10 @@ pub(crate) trait ConcurrencyControl {
     const KIND: TransactionConcurrencyPolicy;
     /// The policy resolves conflicts by waiting (wait-die, wound-wait): only
     /// these block on `TransactionConflictAction::WouldWait` and keep
-    /// timestamps across restarts.
-    const WAITS: bool = matches!(
-        Self::KIND,
-        TransactionConcurrencyPolicy::WaitDie | TransactionConcurrencyPolicy::WoundWait
-    );
+    /// timestamps across restarts. Default `false`; a policy that returns
+    /// `WouldWait` states `true` (otherwise the runtime turns the wait into
+    /// an abort).
+    const WAITS: bool = false;
     /// A read of a granule is excluded by a committer's write ownership, so it
     /// never observes the granule between a commit's first and last write
     /// (the lock-based policies). Optimistic validation and timestamp ordering
@@ -900,6 +900,7 @@ impl ConcurrencyControlState {
 
 impl ConcurrencyControl for ConcurrencyControlState {
     const KIND: TransactionConcurrencyPolicy = <SelectedConcurrencyControl as ConcurrencyControl>::KIND;
+    const WAITS: bool = <SelectedConcurrencyControl as ConcurrencyControl>::WAITS;
     const READS_EXCLUDE_COMMITTER: bool =
         <SelectedConcurrencyControl as ConcurrencyControl>::READS_EXCLUDE_COMMITTER;
     const CERTIFIES_COMMITS: bool =

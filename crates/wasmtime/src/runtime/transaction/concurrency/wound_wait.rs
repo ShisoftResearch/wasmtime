@@ -316,6 +316,7 @@ impl WoundWait {
 
 impl ConcurrencyControl for WoundWait {
     const KIND: super::super::TransactionConcurrencyPolicy = super::super::TransactionConcurrencyPolicy::WoundWait;
+    const WAITS: bool = true;
     const READS_EXCLUDE_COMMITTER: bool = true;
     const CERTIFIES_COMMITS: bool = true;
 

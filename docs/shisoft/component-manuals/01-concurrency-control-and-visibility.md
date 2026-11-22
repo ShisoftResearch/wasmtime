@@ -104,7 +104,7 @@ pub(crate) trait ConcurrencyControl {
     // Facts (stated per policy, mirrored on `TransactionConcurrencyPolicy`,
     // checked by const asserts in `concurrency/mod.rs`):
     const KIND: TransactionConcurrencyPolicy;
-    const WAITS: bool;                        // derived: wait-die, wound-wait
+    const WAITS: bool;                        // default false; wait-die, wound-wait state true
     const READS_EXCLUDE_COMMITTER: bool;      // read locks / ownership exclude a committer
     const CERTIFIES_COMMITS: bool;            // single-version commits take a certification permit (all but strict 2PL)
     const HOLDS_WRITES_THROUGH_PUBLISH: bool; // default READS_EXCLUDE_COMMITTER || CERTIFIES_COMMITS:
@@ -544,9 +544,10 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
    `map_conflict_result` with `bail!`, and a test alias
    `*ConflictKindForTest`. *Optional:* reuse the shared read/write lock table
    (`concurrency/lock_table.rs`) and add the feature to its `mod` line.
-2. **Waiting.** A policy that returns `WouldWait` must make `WAITS` true.
-   The default derives it from `KIND` (wait-die, wound-wait), so override
-   `WAITS` on the impl; otherwise the runtime turns the wait into an abort.
+2. **Waiting.** A policy that returns `WouldWait` must state
+   `const WAITS: bool = true;` on its impl (as `WaitDie` and `WoundWait`
+   do); the default is `false`, and a non-waiting policy's wait becomes an
+   abort.
 3. **Registration.** `concurrency/mod.rs`: `#[cfg(feature =
    "transaction-cc-<name>")] mod <name>;`, the `pub(crate) use` of the type,
    the test-only re-export of the conflict kind, and an arm of the
