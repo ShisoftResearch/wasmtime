@@ -920,9 +920,10 @@ is in its `///` docs (`LoggingScheme`, `CommitSequence`,
 5. **Cargo feature.** `crates/wasmtime/Cargo.toml`:
    `transaction-logging-<name> = ["transaction", …]`; decide whether it
    enables `transaction-gc-reference` (Undo and Redo do: the default
-   collector of in-place homes). *Optional:* a root `Cargo.toml` passthrough;
-   none exists for the logging features today, so they are selected with
-   `-p wasmtime --features`.
+   collector of in-place homes). Root `Cargo.toml`: the passthrough
+   `transaction-logging-<name> = ["transaction", "wasmtime/transaction-logging-<name>"]`
+   (as `-undo` and `-redo` have), so the CLI and the root integration tests
+   select it by its own name.
 6. **Build-script check.** `crates/wasmtime/build.rs`: the `LOGGING` list
    and the message of `check_transaction_component_selection` (at most one
    primary scheme).

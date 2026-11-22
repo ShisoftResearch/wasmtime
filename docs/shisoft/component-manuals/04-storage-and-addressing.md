@@ -1395,8 +1395,9 @@ must be named:
    `TransactionStorageConfig` variant (with doc lines) and its arm in
    `persistent_parts`.
 5. **Cargo feature.** `crates/wasmtime/Cargo.toml`:
-   `transaction-storage-<name> = ["transaction"]`. *Optional:* a root
-   `Cargo.toml` passthrough; none exists for the storage features today.
+   `transaction-storage-<name> = ["transaction"]`; root `Cargo.toml`: the
+   passthrough `transaction-storage-<name> = ["transaction", "wasmtime/transaction-storage-<name>"]`
+   (as `-optane` and `-cxl` have).
 6. **Durable log cleanup.** `transaction/persist.rs`,
    `from_native_pmem_backend`: map the backend to a
    `DurableLogCleanupBackend` (add a variant if reclaim authority must not
