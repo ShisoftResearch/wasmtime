@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the `ConcurrencyControl` interface (1.2) describes `6d34ebf0b3`; 1.2, 1.5, 1.9.1 and 1.9.2 describe `refactor/review-pass-2026-11-22`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the `ConcurrencyControl` interface (1.2) describes `6d34ebf0b3`; 1.2 and 1.9.1 describe `refactor/review-pass-2026-11-22`.
 
 # 1. Concurrency control and visibility
 

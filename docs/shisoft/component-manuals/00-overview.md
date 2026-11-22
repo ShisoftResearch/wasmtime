@@ -25,12 +25,23 @@ touched was last checked against `9da5ed8d16`; each manual's first line
 names the sections checked against a later commit.
 
 The review pass (`refactor/review-pass-2026-11-22`) changed: 0.1.2 (the
-`dyn FnMut` callbacks), 0.2 (gate counts, selections); M01 1.2
-(`release_transaction`, the facade), 1.5 (`HomeStoreVisibility`), 1.9.1
-and 1.9.2; M02 2.2 (`MvccLoggingScheme`) and 2.7; M03 3.2.5 and 3.2.6
-(`MOVING`); M04 4.1, 4.5 (no `RELOCATION`; `SelectedOffsetMovingEpoch`;
-`NoCommitStaging::publish_relocated`), 4.9 (the former open questions) and
-4.11; M06 6.9.
+`dyn FnMut` callbacks), 0.2 (gate counts, selections); M01 1.2 (`WAITS`,
+the facade, the test-only members) and 1.9.1; M02 2.2
+(`MvccLoggingScheme`) and 2.7; M03 3.2.5 and 3.2.6 (`MOVING`); M04 4.5 (no
+`RELOCATION`; `SelectedOffsetMovingEpoch`), 4.9 (the former open questions)
+and 4.11. Its kept code steps leave the Zero machine code of the compared
+binaries unchanged (`.text`-identical to `e251616af5`). Six reviewed
+changes that moved Zero code between codegen units were measured on Selene
+and not kept; each is on its own branch: removing
+`ConcurrencyControl::release_transaction_result`
+(`experiment/review-pass-F5b-2026-11-22`), tightening the concurrency
+facade's trait impl (`-F4-`, `-F4-gated-`), the dead `dyn Any` path of
+`NoCommitStaging::publish_relocated` (`-F8-`), `HomeStoreVisibility<K>` for
+the visibility's home-store hooks (`-F9-`), the medium name of
+`UnavailablePmem` (`-F14-`), deleting four uncalled storage-tier members
+(`-12-`) and gating three test-only members (`-14-`); all branches are
+`experiment/review-pass-<step>-2026-11-22`, and the full set is
+`experiment/review-pass-full-2026-11-22`.
 
 The manuals cite files and item names rather than line numbers. Paths are
 relative to `crates/wasmtime/src/runtime/` unless they start with a crate

@@ -29,10 +29,9 @@ mod optane;
 /// # Implementing
 ///
 /// Provide a unit type in `storage/<name>.rs` with `AVAILABLE = true` and the
-/// three checks, a `Selected<Name>` alias (`UnavailablePmem<<Name>Medium>` in
-/// its `_` arm, with a `PmemMedium` marker), and a `PersistentStorageBackend`
-/// variant that dispatches to the alias. Checklist: component manual M04
-/// 4.11 steps 1 and 2.
+/// three checks, a `Selected<Name>` alias (`UnavailablePmem` in its `_`
+/// arm), and a `PersistentStorageBackend` variant that dispatches to the
+/// alias. Checklist: component manual M04 4.11 steps 1 and 2.
 trait PmemPolicy {
     /// The policy is compiled into this build.
     const AVAILABLE: bool;
