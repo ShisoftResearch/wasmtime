@@ -151,7 +151,8 @@ Contracts, as the seven implementations and their callers use them:
 | `refresh_read_version` | No result. | Overwrites an *existing* recorded read version. Never creates one. Called after a wound so the requester's record matches the version after the victim's cleanup. |
 | `release_transaction[_result]` | — | Drops every owner, reader and version entry of the transaction. Called on commit, abort and wound. Must be idempotent. |
 | `owner_for_granule` | Current exclusive owner, if any. | Ownerless policies return `None`. The shared runtime uses this to take a one-shard fast path when there is no foreign owner (`region_runtime.rs`). |
-| `read_/write_granules_for_transaction` | Footprint. | Used by the local (non-shared) path. The shared runtime keeps footprints in `TransactionState::read_granules`/`write_granules` instead, because each shard has its own policy instance. |
+| `read_granules_for_transaction` | Footprint. | Used by the local (non-shared) path. The shared runtime keeps footprints in `TransactionState::read_granules`/`write_granules` instead, because each shard has its own policy instance. |
+| `write_granules_for_transaction` | Footprint. | Read only by tests (directly and through the lock authority's test footprint); commit validation iterates the state's own write set. Deliberately not `#[cfg(test)]`: gating it changes the release (CGU 16) build's code partitioning and so Zero machine code; gated together with two storage-tier members it slowed Zero warm reads by up to 4% (Selene A/B, 2026-11-21). The facade's forwarding method is `#[cfg(test)]`. |
 | `commit_transaction_result` | — | Called once per touched shard after the commit is applied (`region_runtime.rs`, `state.rs`). Only `TimestampOrdering` uses it. |
 
 All conflict errors are created with `bail!(kind.message())`. Each policy has a private `*ConflictKind` enum with a test alias (for example `concurrency/lock_based.rs`).
@@ -182,6 +183,7 @@ pub(crate) struct ConcurrencyControlStateG<C> {
 pub(crate) type ConcurrencyControlState = ConcurrencyControlStateG<SelectedConcurrencyControl>;
 impl<C: ConcurrencyControl + Default> Default for ConcurrencyControlStateG<C>;
 impl ConcurrencyControlState {
+    #[cfg(test)]
     pub(crate) fn for_config(policy: TransactionConcurrencyPolicy) -> Result<Self>;
     pub(crate) fn sharing_certification(&self) -> Self;
     pub(crate) fn acquire_optimistic_certification(&self, transaction: TransactionId,
@@ -198,7 +200,7 @@ impl ConcurrencyControlState {
   of its component bundle (M00 0.1.1); the facade's methods are those of the
   selected policy's domain, and the region runtime's lock authority uses the
   alias.
-- `for_config` calls `ensure_compiled_for_build` and returns the default state.
+- `for_config` (`#[cfg(test)]`, as is the facade's `write_granules_for_transaction`) calls `ensure_compiled_for_build` and returns the default state.
 - `sharing_certification` returns an empty policy that shares the same certification authority. The lock authority builds its 64 granule shards this way (`region_runtime/lock_authority.rs`). So policy state is **per shard**, and certification is **per runtime**.
 - The facade also implements the trait by delegation (`concurrency/mod.rs`).
 - `acquire_mvcc_granule_write` currently calls the same `acquire_granule_write` as the single-version path.
@@ -263,7 +265,7 @@ Exactly one policy is compiled.
 - `crates/wasmtime/build.rs` (`check_transaction_component_selection`): the build fails when two CC features are on ("select exactly one transaction concurrency-control feature") or when `transaction` is on and no CC feature is ("transaction requires one transaction concurrency-control feature").
 - `concurrency/mod.rs` compiles only the selected module. `lock_based.rs` is also compiled when `transaction` is off.
 - `TransactionConcurrencyPolicy` (`config.rs`, public as `wasmtime::TransactionConcurrencyPolicy`) names the policies. `default_for_build()` (`config.rs`) returns the compiled one. `ensure_compiled_for_build()` (`config.rs`) fails with "transaction concurrency-control policy X is not compiled into this build; selected policy is Y".
-- Checks run in `TransactionConfig::set_concurrency_control` (`config.rs`), `ConcurrencyControlState::for_config`, and `TransactionBuildComponents::validate` (`components.rs`), which `Store::configure_transaction_components` calls through `TransactionComponentConfig::validate` (`components.rs`, `crates/wasmtime/src/runtime/store.rs`).
+- Checks run in `TransactionConfig::set_concurrency_control` (`config.rs`), `ConcurrencyControlState::for_config` (test builds), and `TransactionBuildComponents::validate` (`components.rs`), which `Store::configure_transaction_components` calls through `TransactionComponentConfig::validate` (`components.rs`, `crates/wasmtime/src/runtime/store.rs`).
 
 ### Behaviour
 
