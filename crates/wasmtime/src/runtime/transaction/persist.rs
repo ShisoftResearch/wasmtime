@@ -852,7 +852,7 @@ pub(crate) trait DurableSink {
     /// before a later write. False on DAX/CXL, where a flush only starts
     /// write-back; the default keeps the fence. The bound region's
     /// `TxDurableLogBackend::flush_orders_writes`, that is its
-    /// `DurableRegionStorage::flush_is_synchronous`; `Err` when the sink
+    /// `DurableRegionAppend::flush_is_synchronous`; `Err` when the sink
     /// cannot reach its publication's region.
     fn flush_orders_writes(&mut self) -> Result<bool> {
         Ok(false)
@@ -919,7 +919,7 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     /// the flushed bytes are durable (file-backed `msync(MS_SYNC)`), so no
     /// fence is needed to order them before a later write. False on DAX/CXL,
     /// where a flush only starts write-back, and by default. The same fact as
-    /// `DurableRegionStorage::flush_is_synchronous`, which `DurableRegionLog`
+    /// `DurableRegionAppend::flush_is_synchronous`, which `DurableRegionLog`
     /// forwards here; `TxDurableLogSink` forwards it as
     /// `DurableSink::flush_orders_writes`.
     fn flush_orders_writes(&self) -> bool {
@@ -1459,19 +1459,87 @@ pub(crate) struct MultiRegionRecoveryTimingForTest {
 /// `DurableRegionLog<R>` is generic over it, so every call is statically
 /// dispatched, and implements `TxDurableLogBackend` on top of it.
 ///
+/// # Groups
+///
+/// The members are split by capability into the supertraits below; this
+/// trait is their union and the one bound `DurableRegionLog<R>` and the GC
+/// helpers take (`R: DurableRegionStorage`).
+///
+/// - `DurableRegionAppend` (12): stream cursors, appends, the commit point,
+///   flushes and fence, and linear-memory undo retirement.
+/// - `DurableRegionTypeLayouts` (2): type-layout metadata.
+/// - `DurableRegionObjectHomes` (4): in-place object homes and image logs
+///   (Undo, Redo).
+/// - `DurableRegionDirectRecords` (2): direct records (persistent offsets).
+/// - `DurableRegionControl` (4): control records of a control publication.
+/// - `DurableRegionPublication` (4): append policy coordination and
+///   execution ownership.
+/// - `DurableRegionArenas` (4): arenas and commit admission.
+/// - `DurableRegionImage` (4): storage identity and the mapped image.
+/// - `DurableRegionGcStream` (2): the GC log stream.
+/// - `DurableRegionGcCopy` (4): GC raw copies.
+/// - `DurableRegionGcRetirement` (2): generation-bound and whole-chunk
+///   retirement.
+/// - `DurableRegionRecovery` (3): the recovery snapshot.
+/// - `DurableRegionTestHooks` (1): test hooks, empty outside test builds.
+///
 /// # Implementing
 ///
-/// Provide the required members (incarnation and coordination key, stream
-/// cursors, image refresh, type-layout metadata, appends, commit marking,
-/// flushes and fence, linear-undo retirement, recovery snapshot, chunk
-/// lookup and retirement, `view`); the provided ones describe a region
-/// without arenas, in-place homes, direct records, control records or GC raw
-/// copies and refuse with `bail!` where those are needed. A new region type
+/// Implement every group; the blanket impl below then makes the type a
+/// `DurableRegionStorage`. Provide the required members (incarnation and
+/// coordination key, stream cursors, image refresh, type-layout metadata,
+/// appends, commit marking, flushes and fence, linear-undo retirement,
+/// recovery snapshot, chunk lookup and retirement, `view`); the provided
+/// ones describe a region without arenas, in-place homes, direct records,
+/// control records or GC raw copies and refuse with `bail!` where those are
+/// needed, so an empty `impl` takes a group's defaults. A new region type
 /// normally also implements `BlockRegionBackend` and `PersistentGcRegion`
-/// (`vm/memory/tmemory/block_region.rs`). Checklist: component manual M04 4.7,
-/// case B.
-pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
-    // ---- Flush ordering, arenas and commit admission ----
+/// (`vm/memory/tmemory/block_region.rs`). Checklist: component manual M04
+/// 4.7, case B.
+pub(super) trait DurableRegionStorage:
+    core::fmt::Debug
+    + Send
+    + Sync
+    + DurableRegionAppend
+    + DurableRegionTypeLayouts
+    + DurableRegionObjectHomes
+    + DurableRegionDirectRecords
+    + DurableRegionControl
+    + DurableRegionPublication
+    + DurableRegionArenas
+    + DurableRegionImage
+    + DurableRegionGcStream
+    + DurableRegionGcCopy
+    + DurableRegionGcRetirement
+    + DurableRegionRecovery
+    + DurableRegionTestHooks
+{
+}
+
+impl<T> DurableRegionStorage for T where
+    T: core::fmt::Debug
+        + Send
+        + Sync
+        + DurableRegionAppend
+        + DurableRegionTypeLayouts
+        + DurableRegionObjectHomes
+        + DurableRegionDirectRecords
+        + DurableRegionControl
+        + DurableRegionPublication
+        + DurableRegionArenas
+        + DurableRegionImage
+        + DurableRegionGcStream
+        + DurableRegionGcCopy
+        + DurableRegionGcRetirement
+        + DurableRegionRecovery
+        + DurableRegionTestHooks
+{
+}
+
+/// Stream cursors, appends, the commit point, flushes and fence of one
+/// region, and the retirement of linear-memory undo chunks after their
+/// commit. All required but `flush_is_synchronous`.
+pub(super) trait DurableRegionAppend {
     /// The region's flushes are synchronous: `flush_*` returns only after the
     /// flushed bytes are durable (file-backed `msync(MS_SYNC)`), so no fence
     /// is needed to order them before a later write. False on DAX/CXL, where
@@ -1481,173 +1549,8 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
     fn flush_is_synchronous(&self) -> bool {
         false
     }
-    /// Every arena locked, and this handle's view of changed arenas re-read.
-    fn exclusive_arenas(
-        &mut self,
-    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
-        Ok(None)
-    }
-    /// Every arena locked (read-only callers).
-    fn exclusive_arenas_ref(
-        &self,
-    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
-        Ok(None)
-    }
-    /// Admit one commit operation (see `arenas::CommitGate`).
-    fn admit_commit(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitAdmission> {
-        None
-    }
-    /// Hold commit operations off for exclusive maintenance.
-    fn drain_commits(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitDrain> {
-        None
-    }
-    /// A control capture changed the append policy since this handle's last
-    /// rebuild.
-    fn policy_refresh_needed(&self) -> Result<bool> {
-        Ok(false)
-    }
-
-    // ---- In-place object homes and image logs (Undo, Redo) ----
-    /// Whether any undo or redo image chunk is live.
-    fn has_live_image_chunks(&self) -> bool {
-        false
-    }
-    /// See `FileBackedMemoryBlockRegion::retire_committed_image_log_block`.
-    fn retire_committed_image_log_block(&mut self, _block: u32, _stream: u32) -> Result<bool> {
-        Ok(false)
-    }
-    /// Write the object home repairs in `recovered`; regions without
-    /// in-place homes have none.
-    fn repair_object_homes(
-        &mut self,
-        _recovered: &crate::runtime::vm::RecoveredRegion,
-    ) -> Result<usize> {
-        Ok(0)
-    }
-
-    // ---- Direct records (persistent offsets) ----
-    /// Reserve space in `stream` for direct records of `lengths`
-    /// (`DurableRegionLog::prepare_native_direct_records`).
-    fn prepare_direct_records(
-        &mut self,
-        _stream: StreamCursor,
-        _lengths: &[usize],
-    ) -> Result<crate::runtime::vm::block_region::direct_append::DirectRecordBatch> {
-        bail!("region does not support direct record reservations")
-    }
-    /// Write a reserved batch and return the records' pointers.
-    fn write_direct_records(
-        &mut self,
-        _batch: crate::runtime::vm::block_region::direct_append::DirectRecordBatch,
-        _records: &[Vec<u8>],
-    ) -> Result<Vec<DurableDataRecordPointer>> {
-        bail!("region does not support direct record reservations")
-    }
-
-    // ---- Control records ----
-    /// Retire one superseded control-record extent; `false` when it cannot be
-    /// retired now.
-    fn retire_control_extent(&mut self, _: ControlRetirementExtent) -> Result<bool> {
-        bail!("control retirement requires a native region")
-    }
-    /// Undo/Redo logging: overwrite a committed object's home record in place
-    /// and make it durable. See `overwrite_object_home_in_region`.
-    fn overwrite_object_home(&mut self, _: &ObjectHomeWrite<'_>) -> Result<()> {
-        bail!("in-place object homes require a native region")
-    }
-
-    // ---- Control records ----
-    /// This region as a participant of a control publication, with its
-    /// successor requests.
-    fn control_participant<'a>(
-        &'a self,
-        _: u32,
-        _: &'a [ControlSuccessorRequest],
-    ) -> Result<ControlReservationRegion<'a>> {
-        bail!("control capture requires a native region")
-    }
-    /// The region's control-record writer.
-    fn control_writer(&mut self) -> Result<ControlRegionWriter<'_>> {
-        bail!("control publication requires a native region")
-    }
-    /// Bind the region to a control preparation's exclusion.
-    fn bind_control_preparation(&mut self, _: &PreparationExclusion) -> Result<()> {
-        bail!("control preparation requires a native region")
-    }
-
-    // ---- Publication binding ----
-    /// The shared slot that coordinates the region's append policy between
-    /// handles (publication leases and bootstrap, commit marking).
-    fn append_policy_slot(
-        &self,
-    ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
-        bail!("durable backend does not support append policy coordination")
-    }
-    /// The shared slot that coordinates control initialization's raw writes.
-    fn control_initialization_slot(
-        &self,
-    ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
-        bail!("durable backend does not support raw initialization coordination")
-    }
-
-    // ---- Test hooks ----
-    /// Test hook: force the GC stream onto new log and/or data blocks.
-    #[cfg(test)]
-    fn force_gc_stream_rollover_for_test(&mut self, _: u32, _: bool, _: bool) -> Result<()> {
-        bail!("rollover hook requires native region")
-    }
-
-    // ---- GC raw copies and retirement ----
-    /// Whether data chunk `block` is still a stream's writable tail (the GC
-    /// scan skips it then).
-    fn gc_chunk_is_writable(&self, _: u32) -> Result<bool> {
-        Ok(true)
-    }
-    /// Reserve `len` bytes for a GC raw copy (`persist/gc_copy.rs`, small
-    /// batches).
-    fn gc_reserve_raw_copy(&mut self, _: u32) -> Result<RawCopyReservation> {
-        bail!("durable region does not support raw copy reservation")
-    }
-    /// Write bytes at an offset of a reserved raw copy.
-    fn gc_write_raw_copy(&mut self, _: &mut RawCopyReservation, _: usize, _: &[u8]) -> Result<()> {
-        bail!("durable region does not support raw copy writes")
-    }
-    /// Make a raw copy durable and complete its reservation.
-    fn gc_finish_raw_copy(&mut self, _: RawCopyReservation) -> Result<()> {
-        bail!("durable region does not support raw copy completion")
-    }
-    /// Retire the chunk at `block` if its generation is still `generation`
-    /// (`PersistentGcRegion::gc_retire_generation`); `log` selects a log chunk.
-    fn gc_retire_generation(&mut self, _block: u32, _generation: u32, _log: bool) -> Result<bool> {
-        bail!("durable region does not support generation-bound GC retirement")
-    }
-    /// The last log entry of `stream`, to check a GC transaction boundary
-    /// (GC log appends, relocation txids).
-    fn last_log_entry(&self, _stream: StreamCursor) -> Result<Option<TxLogEntry>> {
-        bail!("durable region does not support checking GC transaction boundaries")
-    }
-
-    // ---- Identity and execution ownership ----
-    /// The region's storage incarnation (changes with a fresh image).
-    fn storage_incarnation(&self) -> Result<StorageIncarnation>;
-    /// The key that identifies the region's storage across handles and
-    /// processes (allocator locks, region sets, reader checks).
-    fn storage_coordination_key(&self) -> Result<StorageCoordinationKey>;
-    /// Bind (or clear) the storage execution owner every native mutation
-    /// checks.
-    fn bind_execution_owner(&self, _owner: Option<Arc<StorageExecutionOwner>>) -> Result<()> {
-        bail!("region does not support execution ownership")
-    }
-
-    // ---- Core: streams, type layouts, append, commit point, flush, fence ----
     /// The append cursor of `stream_id`.
     fn stream_cursor(&mut self, stream_id: u32) -> StreamCursor;
-    /// Rebuild this handle's allocator view from the mapped image.
-    fn refresh_from_image(&mut self) -> Result<()>;
-    /// Persist one type layout's metadata.
-    fn append_type_layout_metadata(&mut self, layout: &PersistentTypeLayout) -> Result<()>;
-    /// Every persisted type layout.
-    fn load_type_layout_metadata(&self) -> Result<TypeLayoutRegistry>;
     /// Append one data record at `stream`; durable after `flush_data_chunk`
     /// and `fence`.
     fn append_data_record(
@@ -1681,13 +1584,8 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
     fn flush_data_chunk(&self, chunk_start_block: u32) -> Result<()>;
     /// Start write-back of log block `log_block`.
     fn flush_log_block(&self, log_block: u32) -> Result<()>;
-    /// Start write-back of a GC log block's header (GC history
-    /// stabilization).
-    fn flush_gc_log_header(&self, log_block: u32) -> Result<()>;
     /// Complete and order every earlier flush.
     fn fence(&self) -> Result<()>;
-
-    // ---- Linear-memory undo retirement ----
     /// Retire the linear-memory undo chunks at `chunk_starts`.
     fn retire_linear_undo_chunks<I>(&mut self, chunk_starts: I) -> Result<Vec<u32>>
     where
@@ -1699,8 +1597,225 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
         chunk_start_block: u32,
         expected_generation: u32,
     ) -> Result<bool>;
+}
 
-    // ---- Recovery snapshot and chunk retirement ----
+/// Type-layout metadata of the region. Both members are required.
+pub(super) trait DurableRegionTypeLayouts {
+    /// Persist one type layout's metadata.
+    fn append_type_layout_metadata(&mut self, layout: &PersistentTypeLayout) -> Result<()>;
+    /// Every persisted type layout.
+    fn load_type_layout_metadata(&self) -> Result<TypeLayoutRegistry>;
+}
+
+/// In-place object homes and their image logs (Undo, Redo logging): the
+/// overwrite of a committed object's home record, the home repairs recovery
+/// found, and image chunk liveness and retirement. The defaults describe a
+/// region without in-place homes.
+pub(super) trait DurableRegionObjectHomes {
+    /// Whether any undo or redo image chunk is live.
+    fn has_live_image_chunks(&self) -> bool {
+        false
+    }
+    /// See `FileBackedMemoryBlockRegion::retire_committed_image_log_block`.
+    fn retire_committed_image_log_block(&mut self, _block: u32, _stream: u32) -> Result<bool> {
+        Ok(false)
+    }
+    /// Write the object home repairs in `recovered`; regions without
+    /// in-place homes have none.
+    fn repair_object_homes(
+        &mut self,
+        _recovered: &crate::runtime::vm::RecoveredRegion,
+    ) -> Result<usize> {
+        Ok(0)
+    }
+    /// Undo/Redo logging: overwrite a committed object's home record in place
+    /// and make it durable. See `overwrite_object_home_in_region`.
+    fn overwrite_object_home(&mut self, _: &ObjectHomeWrite<'_>) -> Result<()> {
+        bail!("in-place object homes require a native region")
+    }
+}
+
+/// Direct records (persistent offsets): reserve space in a stream, then
+/// write the reserved batch. The defaults refuse.
+pub(super) trait DurableRegionDirectRecords {
+    /// Reserve space in `stream` for direct records of `lengths`
+    /// (`DurableRegionLog::prepare_native_direct_records`).
+    fn prepare_direct_records(
+        &mut self,
+        _stream: StreamCursor,
+        _lengths: &[usize],
+    ) -> Result<crate::runtime::vm::block_region::direct_append::DirectRecordBatch> {
+        bail!("region does not support direct record reservations")
+    }
+    /// Write a reserved batch and return the records' pointers.
+    fn write_direct_records(
+        &mut self,
+        _batch: crate::runtime::vm::block_region::direct_append::DirectRecordBatch,
+        _records: &[Vec<u8>],
+    ) -> Result<Vec<DurableDataRecordPointer>> {
+        bail!("region does not support direct record reservations")
+    }
+}
+
+/// Control records: the region as a participant of a control publication,
+/// its control-record writer and preparation binding, and the retirement of
+/// superseded control extents. The defaults refuse.
+pub(super) trait DurableRegionControl {
+    /// Retire one superseded control-record extent; `false` when it cannot be
+    /// retired now.
+    fn retire_control_extent(&mut self, _: ControlRetirementExtent) -> Result<bool> {
+        bail!("control retirement requires a native region")
+    }
+    /// This region as a participant of a control publication, with its
+    /// successor requests.
+    fn control_participant<'a>(
+        &'a self,
+        _: u32,
+        _: &'a [ControlSuccessorRequest],
+    ) -> Result<ControlReservationRegion<'a>> {
+        bail!("control capture requires a native region")
+    }
+    /// The region's control-record writer.
+    fn control_writer(&mut self) -> Result<ControlRegionWriter<'_>> {
+        bail!("control publication requires a native region")
+    }
+    /// Bind the region to a control preparation's exclusion.
+    fn bind_control_preparation(&mut self, _: &PreparationExclusion) -> Result<()> {
+        bail!("control preparation requires a native region")
+    }
+}
+
+/// Publication binding: the shared slots that coordinate the region's
+/// append policy and control initialization's raw writes between handles,
+/// whether a control capture changed the policy since this handle's last
+/// rebuild, and the execution owner every native mutation checks.
+pub(super) trait DurableRegionPublication {
+    /// The shared slot that coordinates the region's append policy between
+    /// handles (publication leases and bootstrap, commit marking).
+    fn append_policy_slot(
+        &self,
+    ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
+        bail!("durable backend does not support append policy coordination")
+    }
+    /// A control capture changed the append policy since this handle's last
+    /// rebuild.
+    fn policy_refresh_needed(&self) -> Result<bool> {
+        Ok(false)
+    }
+    /// The shared slot that coordinates control initialization's raw writes.
+    fn control_initialization_slot(
+        &self,
+    ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
+        bail!("durable backend does not support raw initialization coordination")
+    }
+    /// Bind (or clear) the storage execution owner every native mutation
+    /// checks.
+    fn bind_execution_owner(&self, _owner: Option<Arc<StorageExecutionOwner>>) -> Result<()> {
+        bail!("region does not support execution ownership")
+    }
+}
+
+/// Arenas and commit admission (`arenas::CommitGate`): exclusive arena
+/// guards for maintenance, and the admission and draining of commit
+/// operations. The defaults describe a region without arenas.
+pub(super) trait DurableRegionArenas {
+    /// Every arena locked, and this handle's view of changed arenas re-read.
+    fn exclusive_arenas(
+        &mut self,
+    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
+        Ok(None)
+    }
+    /// Every arena locked (read-only callers).
+    fn exclusive_arenas_ref(
+        &self,
+    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
+        Ok(None)
+    }
+    /// Admit one commit operation (see `arenas::CommitGate`).
+    fn admit_commit(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitAdmission> {
+        None
+    }
+    /// Hold commit operations off for exclusive maintenance.
+    fn drain_commits(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitDrain> {
+        None
+    }
+}
+
+/// Storage identity and the mapped image: the storage incarnation and
+/// coordination key, the rebuild of this handle's allocator view from the
+/// image, and a read view of the block metadata. All required.
+pub(super) trait DurableRegionImage {
+    /// The region's storage incarnation (changes with a fresh image).
+    fn storage_incarnation(&self) -> Result<StorageIncarnation>;
+    /// The key that identifies the region's storage across handles and
+    /// processes (allocator locks, region sets, reader checks).
+    fn storage_coordination_key(&self) -> Result<StorageCoordinationKey>;
+    /// Rebuild this handle's allocator view from the mapped image.
+    fn refresh_from_image(&mut self) -> Result<()>;
+    /// A read view of the region's block metadata.
+    fn view(&self) -> BlockRegionBackendView<'_>;
+}
+
+/// The GC log stream: a stream's last log entry (GC transaction boundaries)
+/// and the flush of a GC log block's header (history stabilization).
+/// `flush_gc_log_header` is required.
+pub(super) trait DurableRegionGcStream {
+    /// The last log entry of `stream`, to check a GC transaction boundary
+    /// (GC log appends, relocation txids).
+    fn last_log_entry(&self, _stream: StreamCursor) -> Result<Option<TxLogEntry>> {
+        bail!("durable region does not support checking GC transaction boundaries")
+    }
+    /// Start write-back of a GC log block's header (GC history
+    /// stabilization).
+    fn flush_gc_log_header(&self, log_block: u32) -> Result<()>;
+}
+
+/// GC raw copies (`persist/gc_copy.rs`): whether a data chunk is still a
+/// writable stream tail, and the reservation, writes and completion of a raw
+/// copy. The defaults refuse.
+pub(super) trait DurableRegionGcCopy {
+    /// Whether data chunk `block` is still a stream's writable tail (the GC
+    /// scan skips it then).
+    fn gc_chunk_is_writable(&self, _: u32) -> Result<bool> {
+        Ok(true)
+    }
+    /// Reserve `len` bytes for a GC raw copy (`persist/gc_copy.rs`, small
+    /// batches).
+    fn gc_reserve_raw_copy(&mut self, _: u32) -> Result<RawCopyReservation> {
+        bail!("durable region does not support raw copy reservation")
+    }
+    /// Write bytes at an offset of a reserved raw copy.
+    fn gc_write_raw_copy(&mut self, _: &mut RawCopyReservation, _: usize, _: &[u8]) -> Result<()> {
+        bail!("durable region does not support raw copy writes")
+    }
+    /// Make a raw copy durable and complete its reservation.
+    fn gc_finish_raw_copy(&mut self, _: RawCopyReservation) -> Result<()> {
+        bail!("durable region does not support raw copy completion")
+    }
+}
+
+/// GC retirement: generation-bound retirement of a chunk and object-chunk
+/// compaction's whole-chunk retirement (required).
+pub(super) trait DurableRegionGcRetirement {
+    /// Retire the chunk at `block` if its generation is still `generation`
+    /// (`PersistentGcRegion::gc_retire_generation`); `log` selects a log chunk.
+    fn gc_retire_generation(&mut self, _block: u32, _generation: u32, _log: bool) -> Result<bool> {
+        bail!("durable region does not support generation-bound GC retirement")
+    }
+    /// Retire the object chunks that hold records in `unreachable` and none
+    /// in `reachable`.
+    fn retire_whole_dead_object_chunks(
+        &mut self,
+        reachable: &[PersistentRecoveredRecordLocation],
+        unreachable: &[PersistentRecoveredRecordLocation],
+    ) -> Result<Vec<u32>>;
+}
+
+/// The recovery snapshot: the region's committed state recovered from the
+/// image (with or without recovery options) and the object chunk that
+/// holds a data block. `recover_region_snapshot` and
+/// `object_data_chunk_start_for_block` are required.
+pub(super) trait DurableRegionRecovery {
     /// Recover the region's committed state from the image.
     fn recover_region_snapshot(&self) -> Result<crate::runtime::vm::RecoveredRegion>;
     /// `recover_region_snapshot` with recovery options; the default ignores
@@ -1714,15 +1829,16 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
     }
     /// The start block of the object data chunk that contains `data_block`.
     fn object_data_chunk_start_for_block(&self, data_block: u32) -> Result<Option<u32>>;
-    /// Retire the object chunks that hold records in `unreachable` and none
-    /// in `reachable`.
-    fn retire_whole_dead_object_chunks(
-        &mut self,
-        reachable: &[PersistentRecoveredRecordLocation],
-        unreachable: &[PersistentRecoveredRecordLocation],
-    ) -> Result<Vec<u32>>;
-    /// A read view of the region's block metadata.
-    fn view(&self) -> BlockRegionBackendView<'_>;
+}
+
+/// Test hooks, every member `#[cfg(test)]` (the group is empty outside test
+/// builds).
+pub(super) trait DurableRegionTestHooks {
+    /// Test hook: force the GC stream onto new log and/or data blocks.
+    #[cfg(test)]
+    fn force_gc_stream_rollover_for_test(&mut self, _: u32, _: bool, _: bool) -> Result<()> {
+        bail!("rollover hook requires native region")
+    }
 }
 
 #[derive(Debug)]
@@ -2996,173 +3112,14 @@ where
     Ok(applied)
 }
 
-impl DurableRegionStorage for FileBackedMemoryBlockRegion {
+impl DurableRegionAppend for FileBackedMemoryBlockRegion {
     fn flush_is_synchronous(&self) -> bool {
         // `flush` is `msync(MS_SYNC)` over the range.
         true
     }
 
-    fn exclusive_arenas(
-        &mut self,
-    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
-        FileBackedMemoryBlockRegion::exclusive_arenas(self).map(Some)
-    }
-    fn exclusive_arenas_ref(
-        &self,
-    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
-        FileBackedMemoryBlockRegion::exclusive_arenas_ref(self).map(Some)
-    }
-    fn admit_commit(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitAdmission> {
-        Some(FileBackedMemoryBlockRegion::admit_commit(self))
-    }
-    fn drain_commits(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitDrain> {
-        Some(FileBackedMemoryBlockRegion::drain_commits(self))
-    }
-    fn policy_refresh_needed(&self) -> Result<bool> {
-        FileBackedMemoryBlockRegion::policy_refresh_needed(self)
-    }
-    fn has_live_image_chunks(&self) -> bool {
-        FileBackedMemoryBlockRegion::has_live_image_chunks(self)
-    }
-    fn retire_committed_image_log_block(&mut self, block: u32, stream: u32) -> Result<bool> {
-        self.trusted_image_op(&[], |r| FileBackedMemoryBlockRegion::retire_committed_image_log_block(r, block, stream))
-    }
-    fn repair_object_homes(
-        &mut self,
-        recovered: &crate::runtime::vm::RecoveredRegion,
-    ) -> Result<usize> {
-        repair_object_homes(self, recovered)
-    }
-    fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
-        // Only record bytes change; no allocator state reads them. The home's
-        // arena keeps GC readers of that chunk out while it is rewritten.
-        let block = usize::try_from(write.data_record_offset)?
-            / crate::runtime::vm::block_region::BLOCK_SIZE;
-        // Verify the append policy first: an unverified slot takes every
-        // arena, which must never happen while holding one (lock order).
-        self.append_policy_slot()?;
-        let _arena = self.lock_blocks(block, 1)?;
-        self.trusted_image_op(&[], |r| overwrite_object_home_in_region(r, write))
-    }
-    fn prepare_direct_records(
-        &mut self,
-        stream: StreamCursor,
-        lengths: &[usize],
-    ) -> Result<crate::runtime::vm::block_region::direct_append::DirectRecordBatch> {
-        FileBackedMemoryBlockRegion::prepare_direct_records(self, stream, lengths)
-    }
-    fn write_direct_records(
-        &mut self,
-        batch: crate::runtime::vm::block_region::direct_append::DirectRecordBatch,
-        records: &[Vec<u8>],
-    ) -> Result<Vec<DurableDataRecordPointer>> {
-        let pointers = direct_append::native_pointers(&batch);
-        FileBackedMemoryBlockRegion::write_direct_records(self, batch, records)?;
-        Ok(pointers)
-    }
-
-    fn retire_control_extent(&mut self, extent: ControlRetirementExtent) -> Result<bool> {
-        crate::runtime::vm::block_region::PersistentGcRegion::retire_control_extent(
-            self,
-            extent.key,
-            extent.kind,
-            extent.owner,
-        )
-    }
-    fn control_participant<'a>(
-        &'a self,
-        region: u32,
-        successors: &'a [ControlSuccessorRequest],
-    ) -> Result<ControlReservationRegion<'a>> {
-        Ok(ControlReservationRegion::File {
-            region,
-            native: self,
-            successors,
-        })
-    }
-    fn control_writer(&mut self) -> Result<ControlRegionWriter<'_>> {
-        Ok(ControlRegionWriter::File(self))
-    }
-    fn bind_control_preparation(&mut self, preparation: &PreparationExclusion) -> Result<()> {
-        preparation.bind_primary_file(self)
-    }
-    fn bind_execution_owner(&self, owner: Option<Arc<StorageExecutionOwner>>) -> Result<()> {
-        FileBackedMemoryBlockRegion::bind_execution_owner(self, owner)
-    }
-
-    fn append_policy_slot(
-        &self,
-    ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
-        FileBackedMemoryBlockRegion::append_policy_slot(self)
-    }
-    fn control_initialization_slot(
-        &self,
-    ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
-        FileBackedMemoryBlockRegion::control_initialization_slot(self)
-    }
-    #[cfg(test)]
-    fn force_gc_stream_rollover_for_test(
-        &mut self,
-        stream: u32,
-        logs: bool,
-        data: bool,
-    ) -> Result<()> {
-        FileBackedMemoryBlockRegion::force_gc_stream_rollover_for_test(self, stream, logs, data)
-    }
-
-    fn gc_chunk_is_writable(&self, block: u32) -> Result<bool> {
-        let stream = self.data_chunk_header(block)?.stream_id;
-        Ok(
-            crate::runtime::vm::block_region::PersistentGcRegion::gc_current_data_chunk(
-                self, stream,
-            ) == Some(block),
-        )
-    }
-    fn gc_reserve_raw_copy(&mut self, len: u32) -> Result<RawCopyReservation> {
-        self.gc_reserve_copy_extent(len)
-    }
-    fn gc_write_raw_copy(
-        &mut self,
-        reservation: &mut RawCopyReservation,
-        at: usize,
-        bytes: &[u8],
-    ) -> Result<()> {
-        self.gc_write_copy_extent(reservation, at, bytes)
-    }
-    fn gc_finish_raw_copy(&mut self, reservation: RawCopyReservation) -> Result<()> {
-        self.gc_finish_copy_extent(reservation)
-    }
-    fn gc_retire_generation(&mut self, block: u32, generation: u32, log: bool) -> Result<bool> {
-        crate::runtime::vm::block_region::PersistentGcRegion::gc_retire_generation(
-            self, block, generation, log,
-        )
-    }
-    fn last_log_entry(&self, stream: StreamCursor) -> Result<Option<TxLogEntry>> {
-        FileBackedMemoryBlockRegion::last_log_entry(self, stream)
-    }
-
-    fn storage_incarnation(&self) -> Result<StorageIncarnation> {
-        FileBackedMemoryBlockRegion::storage_incarnation(self)
-    }
-
-    fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
-        FileBackedMemoryBlockRegion::storage_coordination_key(self)
-    }
-
     fn stream_cursor(&mut self, stream_id: u32) -> StreamCursor {
         FileBackedMemoryBlockRegion::stream_cursor(self, stream_id)
-    }
-
-    fn refresh_from_image(&mut self) -> Result<()> {
-        FileBackedMemoryBlockRegion::refresh_from_image(self)
-    }
-
-    fn append_type_layout_metadata(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
-        FileBackedMemoryBlockRegion::append_type_layout_metadata(self, layout)
-    }
-
-    fn load_type_layout_metadata(&self) -> Result<TypeLayoutRegistry> {
-        FileBackedMemoryBlockRegion::load_type_layout_metadata(self)
     }
 
     fn append_data_record(
@@ -3230,14 +3187,6 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
     fn flush_log_block(&self, log_block: u32) -> Result<()> {
         FileBackedMemoryBlockRegion::flush_log_block(self, log_block)
     }
-    fn flush_gc_log_header(&self, log_block: u32) -> Result<()> {
-        self.flush(
-            (log_block as usize)
-                .checked_mul(crate::runtime::vm::block_region::BLOCK_SIZE)
-                .context("GC log header address overflow")?,
-            self.log_block_header(log_block)?.as_bytes().len(),
-        )
-    }
 
     fn fence(&self) -> Result<()> {
         FileBackedMemoryBlockRegion::fence(self)
@@ -3259,62 +3208,24 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
             r.retire_image_chunk_generation_consistently(chunk_start_block, expected_generation)
         })
     }
+}
 
-    fn recover_region_snapshot(&self) -> Result<crate::runtime::vm::RecoveredRegion> {
-        crate::runtime::vm::block_region::recover_file_backed_region_snapshot(self)
+impl DurableRegionTypeLayouts for FileBackedMemoryBlockRegion {
+    fn append_type_layout_metadata(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
+        FileBackedMemoryBlockRegion::append_type_layout_metadata(self, layout)
     }
 
-    fn recover_region_snapshot_with_options(
-        &self,
-        options: crate::runtime::vm::RecoveryOptions,
-    ) -> Result<crate::runtime::vm::RecoveredRegion> {
-        crate::runtime::vm::block_region::recover_file_backed_region_snapshot_with_options(
-            self, options,
-        )
-    }
-
-    fn object_data_chunk_start_for_block(&self, data_block: u32) -> Result<Option<u32>> {
-        FileBackedMemoryBlockRegion::object_data_chunk_start_for_block(self, data_block)
-    }
-
-    fn retire_whole_dead_object_chunks(
-        &mut self,
-        reachable: &[PersistentRecoveredRecordLocation],
-        unreachable: &[PersistentRecoveredRecordLocation],
-    ) -> Result<Vec<u32>> {
-        FileBackedMemoryBlockRegion::retire_whole_dead_object_chunks(self, reachable, unreachable)
-    }
-
-    fn view(&self) -> BlockRegionBackendView<'_> {
-        FileBackedMemoryBlockRegion::view(self)
+    fn load_type_layout_metadata(&self) -> Result<TypeLayoutRegistry> {
+        FileBackedMemoryBlockRegion::load_type_layout_metadata(self)
     }
 }
 
-impl DurableRegionStorage for DaxPmemBlockRegion {
-    fn exclusive_arenas(
-        &mut self,
-    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
-        DaxPmemBlockRegion::exclusive_arenas(self).map(Some)
-    }
-    fn exclusive_arenas_ref(
-        &self,
-    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
-        DaxPmemBlockRegion::exclusive_arenas_ref(self).map(Some)
-    }
-    fn admit_commit(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitAdmission> {
-        Some(DaxPmemBlockRegion::admit_commit(self))
-    }
-    fn drain_commits(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitDrain> {
-        Some(DaxPmemBlockRegion::drain_commits(self))
-    }
-    fn policy_refresh_needed(&self) -> Result<bool> {
-        DaxPmemBlockRegion::policy_refresh_needed(self)
-    }
+impl DurableRegionObjectHomes for FileBackedMemoryBlockRegion {
     fn has_live_image_chunks(&self) -> bool {
-        DaxPmemBlockRegion::has_live_image_chunks(self)
+        FileBackedMemoryBlockRegion::has_live_image_chunks(self)
     }
     fn retire_committed_image_log_block(&mut self, block: u32, stream: u32) -> Result<bool> {
-        self.trusted_image_op(&[], |r| DaxPmemBlockRegion::retire_committed_image_log_block(r, block, stream))
+        self.trusted_image_op(&[], |r| FileBackedMemoryBlockRegion::retire_committed_image_log_block(r, block, stream))
     }
     fn repair_object_homes(
         &mut self,
@@ -3333,12 +3244,15 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
         let _arena = self.lock_blocks(block, 1)?;
         self.trusted_image_op(&[], |r| overwrite_object_home_in_region(r, write))
     }
+}
+
+impl DurableRegionDirectRecords for FileBackedMemoryBlockRegion {
     fn prepare_direct_records(
         &mut self,
         stream: StreamCursor,
         lengths: &[usize],
     ) -> Result<crate::runtime::vm::block_region::direct_append::DirectRecordBatch> {
-        DaxPmemBlockRegion::prepare_direct_records(self, stream, lengths)
+        FileBackedMemoryBlockRegion::prepare_direct_records(self, stream, lengths)
     }
     fn write_direct_records(
         &mut self,
@@ -3346,10 +3260,12 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
         records: &[Vec<u8>],
     ) -> Result<Vec<DurableDataRecordPointer>> {
         let pointers = direct_append::native_pointers(&batch);
-        DaxPmemBlockRegion::write_direct_records(self, batch, records)?;
+        FileBackedMemoryBlockRegion::write_direct_records(self, batch, records)?;
         Ok(pointers)
     }
+}
 
+impl DurableRegionControl for FileBackedMemoryBlockRegion {
     fn retire_control_extent(&mut self, extent: ControlRetirementExtent) -> Result<bool> {
         crate::runtime::vm::block_region::PersistentGcRegion::retire_control_extent(
             self,
@@ -3363,42 +3279,92 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
         region: u32,
         successors: &'a [ControlSuccessorRequest],
     ) -> Result<ControlReservationRegion<'a>> {
-        Ok(ControlReservationRegion::Dax {
+        Ok(ControlReservationRegion::File {
             region,
             native: self,
             successors,
         })
     }
     fn control_writer(&mut self) -> Result<ControlRegionWriter<'_>> {
-        Ok(ControlRegionWriter::Dax(self))
+        Ok(ControlRegionWriter::File(self))
     }
     fn bind_control_preparation(&mut self, preparation: &PreparationExclusion) -> Result<()> {
-        preparation.bind_primary_dax(self)
+        preparation.bind_primary_file(self)
+    }
+}
+
+impl DurableRegionPublication for FileBackedMemoryBlockRegion {
+    fn policy_refresh_needed(&self) -> Result<bool> {
+        FileBackedMemoryBlockRegion::policy_refresh_needed(self)
     }
     fn bind_execution_owner(&self, owner: Option<Arc<StorageExecutionOwner>>) -> Result<()> {
-        DaxPmemBlockRegion::bind_execution_owner(self, owner)
+        FileBackedMemoryBlockRegion::bind_execution_owner(self, owner)
     }
 
     fn append_policy_slot(
         &self,
     ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
-        DaxPmemBlockRegion::append_policy_slot(self)
+        FileBackedMemoryBlockRegion::append_policy_slot(self)
     }
     fn control_initialization_slot(
         &self,
     ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
-        DaxPmemBlockRegion::control_initialization_slot(self)
+        FileBackedMemoryBlockRegion::control_initialization_slot(self)
     }
-    #[cfg(test)]
-    fn force_gc_stream_rollover_for_test(
+}
+
+impl DurableRegionArenas for FileBackedMemoryBlockRegion {
+    fn exclusive_arenas(
         &mut self,
-        stream: u32,
-        logs: bool,
-        data: bool,
-    ) -> Result<()> {
-        DaxPmemBlockRegion::force_gc_stream_rollover_for_test(self, stream, logs, data)
+    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
+        FileBackedMemoryBlockRegion::exclusive_arenas(self).map(Some)
+    }
+    fn exclusive_arenas_ref(
+        &self,
+    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
+        FileBackedMemoryBlockRegion::exclusive_arenas_ref(self).map(Some)
+    }
+    fn admit_commit(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitAdmission> {
+        Some(FileBackedMemoryBlockRegion::admit_commit(self))
+    }
+    fn drain_commits(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitDrain> {
+        Some(FileBackedMemoryBlockRegion::drain_commits(self))
+    }
+}
+
+impl DurableRegionImage for FileBackedMemoryBlockRegion {
+    fn storage_incarnation(&self) -> Result<StorageIncarnation> {
+        FileBackedMemoryBlockRegion::storage_incarnation(self)
     }
 
+    fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
+        FileBackedMemoryBlockRegion::storage_coordination_key(self)
+    }
+
+    fn refresh_from_image(&mut self) -> Result<()> {
+        FileBackedMemoryBlockRegion::refresh_from_image(self)
+    }
+
+    fn view(&self) -> BlockRegionBackendView<'_> {
+        FileBackedMemoryBlockRegion::view(self)
+    }
+}
+
+impl DurableRegionGcStream for FileBackedMemoryBlockRegion {
+    fn last_log_entry(&self, stream: StreamCursor) -> Result<Option<TxLogEntry>> {
+        FileBackedMemoryBlockRegion::last_log_entry(self, stream)
+    }
+    fn flush_gc_log_header(&self, log_block: u32) -> Result<()> {
+        self.flush(
+            (log_block as usize)
+                .checked_mul(crate::runtime::vm::block_region::BLOCK_SIZE)
+                .context("GC log header address overflow")?,
+            self.log_block_header(log_block)?.as_bytes().len(),
+        )
+    }
+}
+
+impl DurableRegionGcCopy for FileBackedMemoryBlockRegion {
     fn gc_chunk_is_writable(&self, block: u32) -> Result<bool> {
         let stream = self.data_chunk_header(block)?.stream_id;
         Ok(
@@ -3421,37 +3387,58 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
     fn gc_finish_raw_copy(&mut self, reservation: RawCopyReservation) -> Result<()> {
         self.gc_finish_copy_extent(reservation)
     }
+}
+
+impl DurableRegionGcRetirement for FileBackedMemoryBlockRegion {
     fn gc_retire_generation(&mut self, block: u32, generation: u32, log: bool) -> Result<bool> {
         crate::runtime::vm::block_region::PersistentGcRegion::gc_retire_generation(
             self, block, generation, log,
         )
     }
-    fn last_log_entry(&self, stream: StreamCursor) -> Result<Option<TxLogEntry>> {
-        DaxPmemBlockRegion::last_log_entry(self, stream)
+
+    fn retire_whole_dead_object_chunks(
+        &mut self,
+        reachable: &[PersistentRecoveredRecordLocation],
+        unreachable: &[PersistentRecoveredRecordLocation],
+    ) -> Result<Vec<u32>> {
+        FileBackedMemoryBlockRegion::retire_whole_dead_object_chunks(self, reachable, unreachable)
+    }
+}
+
+impl DurableRegionRecovery for FileBackedMemoryBlockRegion {
+    fn recover_region_snapshot(&self) -> Result<crate::runtime::vm::RecoveredRegion> {
+        crate::runtime::vm::block_region::recover_file_backed_region_snapshot(self)
     }
 
-    fn storage_incarnation(&self) -> Result<StorageIncarnation> {
-        DaxPmemBlockRegion::storage_incarnation(self)
+    fn recover_region_snapshot_with_options(
+        &self,
+        options: crate::runtime::vm::RecoveryOptions,
+    ) -> Result<crate::runtime::vm::RecoveredRegion> {
+        crate::runtime::vm::block_region::recover_file_backed_region_snapshot_with_options(
+            self, options,
+        )
     }
 
-    fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
-        DaxPmemBlockRegion::storage_coordination_key(self)
+    fn object_data_chunk_start_for_block(&self, data_block: u32) -> Result<Option<u32>> {
+        FileBackedMemoryBlockRegion::object_data_chunk_start_for_block(self, data_block)
     }
+}
 
+impl DurableRegionTestHooks for FileBackedMemoryBlockRegion {
+    #[cfg(test)]
+    fn force_gc_stream_rollover_for_test(
+        &mut self,
+        stream: u32,
+        logs: bool,
+        data: bool,
+    ) -> Result<()> {
+        FileBackedMemoryBlockRegion::force_gc_stream_rollover_for_test(self, stream, logs, data)
+    }
+}
+
+impl DurableRegionAppend for DaxPmemBlockRegion {
     fn stream_cursor(&mut self, stream_id: u32) -> StreamCursor {
         DaxPmemBlockRegion::stream_cursor(self, stream_id)
-    }
-
-    fn refresh_from_image(&mut self) -> Result<()> {
-        DaxPmemBlockRegion::refresh_from_image(self)
-    }
-
-    fn append_type_layout_metadata(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
-        DaxPmemBlockRegion::append_type_layout_metadata(self, layout)
-    }
-
-    fn load_type_layout_metadata(&self) -> Result<TypeLayoutRegistry> {
-        DaxPmemBlockRegion::load_type_layout_metadata(self)
     }
 
     fn append_data_record(
@@ -3516,14 +3503,6 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
     fn flush_log_block(&self, log_block: u32) -> Result<()> {
         DaxPmemBlockRegion::flush_log_block(self, log_block)
     }
-    fn flush_gc_log_header(&self, log_block: u32) -> Result<()> {
-        self.flush(
-            (log_block as usize)
-                .checked_mul(crate::runtime::vm::block_region::BLOCK_SIZE)
-                .context("GC log header address overflow")?,
-            self.log_block_header(log_block)?.as_bytes().len(),
-        )
-    }
 
     fn fence(&self) -> Result<()> {
         DaxPmemBlockRegion::fence(self)
@@ -3545,7 +3524,204 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
             r.retire_image_chunk_generation_consistently(chunk_start_block, expected_generation)
         })
     }
+}
 
+impl DurableRegionTypeLayouts for DaxPmemBlockRegion {
+    fn append_type_layout_metadata(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
+        DaxPmemBlockRegion::append_type_layout_metadata(self, layout)
+    }
+
+    fn load_type_layout_metadata(&self) -> Result<TypeLayoutRegistry> {
+        DaxPmemBlockRegion::load_type_layout_metadata(self)
+    }
+}
+
+impl DurableRegionObjectHomes for DaxPmemBlockRegion {
+    fn has_live_image_chunks(&self) -> bool {
+        DaxPmemBlockRegion::has_live_image_chunks(self)
+    }
+    fn retire_committed_image_log_block(&mut self, block: u32, stream: u32) -> Result<bool> {
+        self.trusted_image_op(&[], |r| DaxPmemBlockRegion::retire_committed_image_log_block(r, block, stream))
+    }
+    fn repair_object_homes(
+        &mut self,
+        recovered: &crate::runtime::vm::RecoveredRegion,
+    ) -> Result<usize> {
+        repair_object_homes(self, recovered)
+    }
+    fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
+        // Only record bytes change; no allocator state reads them. The home's
+        // arena keeps GC readers of that chunk out while it is rewritten.
+        let block = usize::try_from(write.data_record_offset)?
+            / crate::runtime::vm::block_region::BLOCK_SIZE;
+        // Verify the append policy first: an unverified slot takes every
+        // arena, which must never happen while holding one (lock order).
+        self.append_policy_slot()?;
+        let _arena = self.lock_blocks(block, 1)?;
+        self.trusted_image_op(&[], |r| overwrite_object_home_in_region(r, write))
+    }
+}
+
+impl DurableRegionDirectRecords for DaxPmemBlockRegion {
+    fn prepare_direct_records(
+        &mut self,
+        stream: StreamCursor,
+        lengths: &[usize],
+    ) -> Result<crate::runtime::vm::block_region::direct_append::DirectRecordBatch> {
+        DaxPmemBlockRegion::prepare_direct_records(self, stream, lengths)
+    }
+    fn write_direct_records(
+        &mut self,
+        batch: crate::runtime::vm::block_region::direct_append::DirectRecordBatch,
+        records: &[Vec<u8>],
+    ) -> Result<Vec<DurableDataRecordPointer>> {
+        let pointers = direct_append::native_pointers(&batch);
+        DaxPmemBlockRegion::write_direct_records(self, batch, records)?;
+        Ok(pointers)
+    }
+}
+
+impl DurableRegionControl for DaxPmemBlockRegion {
+    fn retire_control_extent(&mut self, extent: ControlRetirementExtent) -> Result<bool> {
+        crate::runtime::vm::block_region::PersistentGcRegion::retire_control_extent(
+            self,
+            extent.key,
+            extent.kind,
+            extent.owner,
+        )
+    }
+    fn control_participant<'a>(
+        &'a self,
+        region: u32,
+        successors: &'a [ControlSuccessorRequest],
+    ) -> Result<ControlReservationRegion<'a>> {
+        Ok(ControlReservationRegion::Dax {
+            region,
+            native: self,
+            successors,
+        })
+    }
+    fn control_writer(&mut self) -> Result<ControlRegionWriter<'_>> {
+        Ok(ControlRegionWriter::Dax(self))
+    }
+    fn bind_control_preparation(&mut self, preparation: &PreparationExclusion) -> Result<()> {
+        preparation.bind_primary_dax(self)
+    }
+}
+
+impl DurableRegionPublication for DaxPmemBlockRegion {
+    fn policy_refresh_needed(&self) -> Result<bool> {
+        DaxPmemBlockRegion::policy_refresh_needed(self)
+    }
+    fn bind_execution_owner(&self, owner: Option<Arc<StorageExecutionOwner>>) -> Result<()> {
+        DaxPmemBlockRegion::bind_execution_owner(self, owner)
+    }
+
+    fn append_policy_slot(
+        &self,
+    ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
+        DaxPmemBlockRegion::append_policy_slot(self)
+    }
+    fn control_initialization_slot(
+        &self,
+    ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
+        DaxPmemBlockRegion::control_initialization_slot(self)
+    }
+}
+
+impl DurableRegionArenas for DaxPmemBlockRegion {
+    fn exclusive_arenas(
+        &mut self,
+    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
+        DaxPmemBlockRegion::exclusive_arenas(self).map(Some)
+    }
+    fn exclusive_arenas_ref(
+        &self,
+    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
+        DaxPmemBlockRegion::exclusive_arenas_ref(self).map(Some)
+    }
+    fn admit_commit(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitAdmission> {
+        Some(DaxPmemBlockRegion::admit_commit(self))
+    }
+    fn drain_commits(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitDrain> {
+        Some(DaxPmemBlockRegion::drain_commits(self))
+    }
+}
+
+impl DurableRegionImage for DaxPmemBlockRegion {
+    fn storage_incarnation(&self) -> Result<StorageIncarnation> {
+        DaxPmemBlockRegion::storage_incarnation(self)
+    }
+
+    fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
+        DaxPmemBlockRegion::storage_coordination_key(self)
+    }
+
+    fn refresh_from_image(&mut self) -> Result<()> {
+        DaxPmemBlockRegion::refresh_from_image(self)
+    }
+
+    fn view(&self) -> BlockRegionBackendView<'_> {
+        DaxPmemBlockRegion::view(self)
+    }
+}
+
+impl DurableRegionGcStream for DaxPmemBlockRegion {
+    fn last_log_entry(&self, stream: StreamCursor) -> Result<Option<TxLogEntry>> {
+        DaxPmemBlockRegion::last_log_entry(self, stream)
+    }
+    fn flush_gc_log_header(&self, log_block: u32) -> Result<()> {
+        self.flush(
+            (log_block as usize)
+                .checked_mul(crate::runtime::vm::block_region::BLOCK_SIZE)
+                .context("GC log header address overflow")?,
+            self.log_block_header(log_block)?.as_bytes().len(),
+        )
+    }
+}
+
+impl DurableRegionGcCopy for DaxPmemBlockRegion {
+    fn gc_chunk_is_writable(&self, block: u32) -> Result<bool> {
+        let stream = self.data_chunk_header(block)?.stream_id;
+        Ok(
+            crate::runtime::vm::block_region::PersistentGcRegion::gc_current_data_chunk(
+                self, stream,
+            ) == Some(block),
+        )
+    }
+    fn gc_reserve_raw_copy(&mut self, len: u32) -> Result<RawCopyReservation> {
+        self.gc_reserve_copy_extent(len)
+    }
+    fn gc_write_raw_copy(
+        &mut self,
+        reservation: &mut RawCopyReservation,
+        at: usize,
+        bytes: &[u8],
+    ) -> Result<()> {
+        self.gc_write_copy_extent(reservation, at, bytes)
+    }
+    fn gc_finish_raw_copy(&mut self, reservation: RawCopyReservation) -> Result<()> {
+        self.gc_finish_copy_extent(reservation)
+    }
+}
+
+impl DurableRegionGcRetirement for DaxPmemBlockRegion {
+    fn gc_retire_generation(&mut self, block: u32, generation: u32, log: bool) -> Result<bool> {
+        crate::runtime::vm::block_region::PersistentGcRegion::gc_retire_generation(
+            self, block, generation, log,
+        )
+    }
+
+    fn retire_whole_dead_object_chunks(
+        &mut self,
+        reachable: &[PersistentRecoveredRecordLocation],
+        unreachable: &[PersistentRecoveredRecordLocation],
+    ) -> Result<Vec<u32>> {
+        DaxPmemBlockRegion::retire_whole_dead_object_chunks(self, reachable, unreachable)
+    }
+}
+
+impl DurableRegionRecovery for DaxPmemBlockRegion {
     fn recover_region_snapshot(&self) -> Result<crate::runtime::vm::RecoveredRegion> {
         crate::runtime::vm::block_region::recover_dax_pmem_region_snapshot(self)
     }
@@ -3562,17 +3738,17 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
     fn object_data_chunk_start_for_block(&self, data_block: u32) -> Result<Option<u32>> {
         DaxPmemBlockRegion::object_data_chunk_start_for_block(self, data_block)
     }
+}
 
-    fn retire_whole_dead_object_chunks(
+impl DurableRegionTestHooks for DaxPmemBlockRegion {
+    #[cfg(test)]
+    fn force_gc_stream_rollover_for_test(
         &mut self,
-        reachable: &[PersistentRecoveredRecordLocation],
-        unreachable: &[PersistentRecoveredRecordLocation],
-    ) -> Result<Vec<u32>> {
-        DaxPmemBlockRegion::retire_whole_dead_object_chunks(self, reachable, unreachable)
-    }
-
-    fn view(&self) -> BlockRegionBackendView<'_> {
-        DaxPmemBlockRegion::view(self)
+        stream: u32,
+        logs: bool,
+        data: bool,
+    ) -> Result<()> {
+        DaxPmemBlockRegion::force_gc_stream_rollover_for_test(self, stream, logs, data)
     }
 }
 

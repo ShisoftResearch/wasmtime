@@ -1525,9 +1525,12 @@ mod tests {
     use crate::prelude::*;
     use crate::runtime::transaction::encode_object_record_for_test;
     use crate::runtime::transaction::persist::{
-        DurableDataRecordPointer, DurableDataStream, DurableRegionLog, DurableRegionStorage,
-        LinearUndoChunkId, PendingCommitLogEntry, PendingPublication, TxDurableLog,
-        TxDurableLogBackend,
+        DurableDataRecordPointer, DurableDataStream, DurableRegionAppend, DurableRegionArenas,
+        DurableRegionControl, DurableRegionDirectRecords, DurableRegionGcCopy,
+        DurableRegionGcRetirement, DurableRegionGcStream, DurableRegionImage, DurableRegionLog,
+        DurableRegionObjectHomes, DurableRegionPublication, DurableRegionRecovery,
+        DurableRegionStorage, DurableRegionTestHooks, DurableRegionTypeLayouts, LinearUndoChunkId,
+        PendingCommitLogEntry, PendingPublication, TxDurableLog, TxDurableLogBackend,
     };
     use crate::runtime::transaction::type_layout::{
         PersistentTypeLayout, TypeLayoutId, TypeLayoutRegistry,
@@ -1586,31 +1589,9 @@ mod tests {
         }
     }
 
-    impl DurableRegionStorage for RecordingRegion {
-        fn storage_incarnation(&self) -> Result<StorageIncarnation> {
-            self.inner.view().replay_incarnation()
-        }
-
-        fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
-            Ok(StorageCoordinationKey::Incarnation(
-                self.storage_incarnation()?,
-            ))
-        }
-
+    impl DurableRegionAppend for RecordingRegion {
         fn stream_cursor(&mut self, stream_id: u32) -> StreamCursor {
             self.inner.stream_cursor(stream_id)
-        }
-
-        fn refresh_from_image(&mut self) -> Result<()> {
-            Ok(())
-        }
-
-        fn append_type_layout_metadata(&mut self, _layout: &PersistentTypeLayout) -> Result<()> {
-            Ok(())
-        }
-
-        fn load_type_layout_metadata(&self) -> Result<TypeLayoutRegistry> {
-            Ok(TypeLayoutRegistry::default())
         }
 
         fn append_data_record(
@@ -1674,10 +1655,6 @@ mod tests {
             Ok(())
         }
 
-        fn flush_gc_log_header(&self, log_block: u32) -> Result<()> {
-            self.flush_log_block(log_block)
-        }
-
         fn fence(&self) -> Result<()> {
             self.state.lock().unwrap().fence_count += 1;
             if self.fail_fence {
@@ -1701,15 +1678,57 @@ mod tests {
             self.state.lock().unwrap().retire_linear_undo_count += 1;
             Ok(true)
         }
+    }
 
-        fn recover_region_snapshot(&self) -> Result<crate::runtime::vm::RecoveredRegion> {
-            unimplemented!("recording region recovery is not used by these tests")
+    impl DurableRegionTypeLayouts for RecordingRegion {
+        fn append_type_layout_metadata(&mut self, _layout: &PersistentTypeLayout) -> Result<()> {
+            Ok(())
         }
 
-        fn object_data_chunk_start_for_block(&self, _data_block: u32) -> Result<Option<u32>> {
-            Ok(None)
+        fn load_type_layout_metadata(&self) -> Result<TypeLayoutRegistry> {
+            Ok(TypeLayoutRegistry::default())
+        }
+    }
+
+    impl DurableRegionObjectHomes for RecordingRegion {}
+
+    impl DurableRegionDirectRecords for RecordingRegion {}
+
+    impl DurableRegionControl for RecordingRegion {}
+
+    impl DurableRegionPublication for RecordingRegion {}
+
+    impl DurableRegionArenas for RecordingRegion {}
+
+    impl DurableRegionImage for RecordingRegion {
+        fn storage_incarnation(&self) -> Result<StorageIncarnation> {
+            self.inner.view().replay_incarnation()
         }
 
+        fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
+            Ok(StorageCoordinationKey::Incarnation(
+                self.storage_incarnation()?,
+            ))
+        }
+
+        fn refresh_from_image(&mut self) -> Result<()> {
+            Ok(())
+        }
+
+        fn view(&self) -> BlockRegionBackendView<'_> {
+            self.inner.view()
+        }
+    }
+
+    impl DurableRegionGcStream for RecordingRegion {
+        fn flush_gc_log_header(&self, log_block: u32) -> Result<()> {
+            self.flush_log_block(log_block)
+        }
+    }
+
+    impl DurableRegionGcCopy for RecordingRegion {}
+
+    impl DurableRegionGcRetirement for RecordingRegion {
         fn retire_whole_dead_object_chunks(
             &mut self,
             _reachable: &[crate::runtime::transaction::PersistentRecoveredRecordLocation],
@@ -1717,11 +1736,19 @@ mod tests {
         ) -> Result<Vec<u32>> {
             Ok(Vec::new())
         }
+    }
 
-        fn view(&self) -> BlockRegionBackendView<'_> {
-            self.inner.view()
+    impl DurableRegionRecovery for RecordingRegion {
+        fn recover_region_snapshot(&self) -> Result<crate::runtime::vm::RecoveredRegion> {
+            unimplemented!("recording region recovery is not used by these tests")
+        }
+
+        fn object_data_chunk_start_for_block(&self, _data_block: u32) -> Result<Option<u32>> {
+            Ok(None)
         }
     }
+
+    impl DurableRegionTestHooks for RecordingRegion {}
 
     fn without_durable_io<T>(action: impl FnOnce() -> T) -> T {
         use crate::runtime::vm::block_region::io_measurement;
