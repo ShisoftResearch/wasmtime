@@ -225,7 +225,7 @@ GROUPS = [
     ("log", "Logging scheme",
      "How a commit becomes durable: out-of-place images (Zero) or in-place object homes protected by undo or redo records.",
      "<code>transaction-logging-undo</code> or <code>-redo</code>; neither selects Zero", "02-logging-and-publication.md", "logging",
-     ["LoggingScheme", "CommitSequence", "MvccCommitSequence"]),
+     ["LoggingScheme", "MvccLoggingScheme", "CommitSequence", "MvccCommitSequence"]),
     ("vs", "Version store",
      "Keeps the versions that in-place homes overwrite, so snapshots and the collector still see them. Chosen by the logging scheme.",
      "<code>LoggingScheme::VersionStore</code>", "06-version-store.md", "",
