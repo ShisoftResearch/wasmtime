@@ -28,7 +28,7 @@
 //! | `Addressing::Commit` | [`CommitStaging`] (`addressing/commit_staging.rs`), and `MvccCommitStaging` in MVCC builds (`addressing/mvcc.rs`) | [`NoCommitStaging`] | classify, admit and validate a commit; relocate at the commit point; publish; settle the outcome; the native graph and committed targets of an MVCC commit |
 //! | `Addressing::Recovery` | [`RecoveryStaging`] (`addressing/recovery_staging.rs`) | [`NoRecoveryStaging`] | staged install from a recovered region |
 //! | `Addressing::Gc` | [`GcRecordFormat`] (`addressing/gc_format.rs`) | (one format type per mode) | the durable GC record format: control-record identifiers, envelope size, survivor proofs, survivor witness framing |
-//! | `Addressing::MovingEpoch` | `GcMovingEpoch` (`moving_epoch.rs`) | `NoMovingEpoch` | the GC moving epoch's control records and capture moves |
+//! | `Addressing::MovingEpoch` | `GcMovingEpoch` (`moving_epoch.rs`) | `!` (no epoch) | the GC moving epoch's control records and capture moves |
 //!
 //! The staging traits name their mode as an associated type
 //! (`type Addressing`), and the mode names its staging back
@@ -236,8 +236,8 @@ impl RefWord for TableRef {
 /// without one; it also implements `MvccCommitStaging` in MVCC builds), a
 /// recovery staging `Recovery` ([`RecoveryStaging`], `NoRecoveryStaging<Self>`
 /// without one), a GC record format `Gc` ([`GcRecordFormat`],
-/// `addressing/gc_format.rs`) and a `MovingEpoch` (`NoMovingEpoch` without
-/// one). Add a `TransactionAddressingMode` variant for `KIND` with the
+/// `addressing/gc_format.rs`) and a `MovingEpoch` (`!` without one). Add a
+/// `TransactionAddressingMode` variant for `KIND` with the
 /// `const fn` mirrors of `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`,
 /// and the format's `GC_WITNESSES_SURVIVORS` and `GC_MOVING_EPOCH`
 /// (`components.rs`) and a reference ABI variant; the const asserts after
@@ -312,7 +312,7 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     type Gc: GcRecordFormat;
     /// The GC moving epoch (`GcRecordFormat::GC_MOVING_EPOCH`): its control
     /// records and the survivor moves a control capture carries.
-    /// `NoMovingEpoch` where the epoch is not compiled in.
+    /// `!` where the epoch is not compiled in.
     type MovingEpoch: super::moving_epoch::GcMovingEpoch;
 }
 
@@ -791,7 +791,7 @@ impl Addressing for ObjectTableAddressing {
     type Commit = NoCommitStaging<Self>;
     type Recovery = NoRecoveryStaging<Self>;
     type Gc = ObjectTableGcFormat;
-    type MovingEpoch = super::moving_epoch::NoMovingEpoch;
+    type MovingEpoch = !;
 }
 
 // The object table is compiled into every build: it implements every

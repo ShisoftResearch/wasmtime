@@ -196,6 +196,13 @@ pub(crate) enum StagedMovingDecode<M: MovingControlRecords> {
 }
 
 /// The moving control records of a build without a moving collector: none.
+///
+/// An empty enum, not `!`: its values reach the shared codec's moving arms
+/// (`ControlClass::wire` and `decode`, `ControlPayload::class` and `decode`,
+/// the staged decoder in `ranged.rs`), and rustc reports each use of an
+/// expression of type `!` as unreachable code (ten `unreachable_code`
+/// warnings in every non-moving build); an empty enum is as uninhabited but
+/// is not treated as divergent.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(crate) enum NoMovingControl {}
 
