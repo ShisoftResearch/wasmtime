@@ -519,31 +519,31 @@ pub(crate) trait ObjectAccessAddressing: Addressing {
     fn prepare_write_source(
         state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
-        raw: TransactionRefBits,
+        raw: Self::Ref,
     ) -> Result<()>;
     /// Read a struct field or array element (`ObjectRead::StructField`,
     /// `ObjectRead::ArrayElement`) through `raw`.
     fn read_field(
         state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
-        raw: TransactionRefBits,
+        raw: Self::Ref,
         read: ObjectRead,
     ) -> Result<ObjectFieldRead>;
     /// The length of the array `raw` names.
     fn read_array_len(
         state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
-        raw: TransactionRefBits,
+        raw: Self::Ref,
     ) -> Result<usize>;
     /// Copy `len` elements of the array `src` names from `src_index` into the
     /// array `dst` (resolved to `dst_object`) at `dst_index`.
     fn copy_array_range(
         state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
-        dst: TransactionRefBits,
+        dst: Self::Ref,
         dst_object: ObjectId,
         dst_index: usize,
-        src: TransactionRefBits,
+        src: Self::Ref,
         src_index: usize,
         len: usize,
     ) -> Result<()>;

@@ -466,18 +466,19 @@ impl ObjectAccessAddressing for PersistentOffset {
     fn prepare_write_source(
         state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
-        raw: TransactionRefBits,
+        raw: OffsetRef,
     ) -> Result<()> {
-        state.prepare_direct_write_source(objects, raw)
+        state.prepare_direct_write_source(objects, raw.0)
     }
     #[inline(always)]
     fn read_field(
         state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
-        raw: TransactionRefBits,
+        raw: OffsetRef,
         read: ObjectRead,
     ) -> Result<ObjectFieldRead> {
         use super::super::state::DirectReferenceRead;
+        let raw = raw.0;
         match state.read_direct_reference_value(objects, raw, read)? {
             Some(
                 DirectReferenceRead::ScalarAbi(abi) | DirectReferenceRead::Value(_, Some(abi)),
@@ -497,8 +498,9 @@ impl ObjectAccessAddressing for PersistentOffset {
     fn read_array_len(
         state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
-        raw: TransactionRefBits,
+        raw: OffsetRef,
     ) -> Result<usize> {
+        let raw = raw.0;
         if let Some(len) = state.read_direct_array_len(objects, raw)? {
             Ok(len)
         } else {
@@ -510,14 +512,14 @@ impl ObjectAccessAddressing for PersistentOffset {
     fn copy_array_range(
         state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
-        dst: TransactionRefBits,
+        dst: OffsetRef,
         dst_object: ObjectId,
         dst_index: usize,
-        src: TransactionRefBits,
+        src: OffsetRef,
         src_index: usize,
         len: usize,
     ) -> Result<()> {
-        let payload = state.read_payload_from_direct_reference(objects, src)?;
+        let payload = state.read_payload_from_direct_reference(objects, src.0)?;
         let super::super::ObjectPayload::Array(elements) = payload else {
             bail!("source object is not an array");
         };
@@ -526,7 +528,7 @@ impl ObjectAccessAddressing for PersistentOffset {
             .context("transactional array range overflow")?;
         ensure!(end <= elements.len(), "out of bounds array access");
         let copied = elements[src_index..end].to_vec();
-        state.prepare_direct_write_source(objects, dst)?;
+        state.prepare_direct_write_source(objects, dst.0)?;
         state.write_array_range(objects, dst_object, dst_index, copied)
     }
     #[inline(always)]

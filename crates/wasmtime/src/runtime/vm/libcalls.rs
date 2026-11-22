@@ -4181,7 +4181,7 @@ fn transaction_tstruct_set_impl(
     let value = object_value_from_persistent_slot_abi(store.store_opaque_mut(), abi)?;
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
-    SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
+    SelectedAddressing::prepare_write_source(state, object_table, SelectedRef::from_bits(gc_ref))?;
     let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
     state.stage_struct_field(object_table, object_id, field, value)
 }
@@ -4222,7 +4222,7 @@ fn transaction_tstruct_get_abi_impl(
         match SelectedAddressing::read_field(
             state,
             object_table,
-            gc_ref,
+            SelectedRef::from_bits(gc_ref),
             crate::runtime::transaction::ObjectRead::StructField(field),
         )? {
             ObjectFieldRead::Abi(abi) => return Ok(abi),
@@ -4819,7 +4819,7 @@ fn transaction_tarray_set_impl(
     let value = object_value_from_persistent_slot_abi(store.store_opaque_mut(), abi)?;
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
-    SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
+    SelectedAddressing::prepare_write_source(state, object_table, SelectedRef::from_bits(gc_ref))?;
     let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
     state.stage_array_element(object_table, object_id, index, value)
 }
@@ -4858,7 +4858,7 @@ fn transaction_tarray_fill_impl(
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
     ensure!(gc_ref != 0, "null tarray reference");
-    SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
+    SelectedAddressing::prepare_write_source(state, object_table, SelectedRef::from_bits(gc_ref))?;
     let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
     state.fill_array_range(object_table, object_id, index, len, value)
 }
@@ -4901,10 +4901,10 @@ fn transaction_tarray_copy_impl(
     SelectedAddressing::copy_array_range(
         state,
         object_table,
-        dst_gc_ref,
+        SelectedRef::from_bits(dst_gc_ref),
         dst_object_id,
         dst_index,
-        src_gc_ref,
+        SelectedRef::from_bits(src_gc_ref),
         src_index,
         len,
     )
@@ -4968,7 +4968,11 @@ fn transaction_tarray_init_data_impl(
     let object_id = {
         let store_opaque = store.store_opaque_mut();
         let (state, object_table) = store_opaque.transaction_state_and_object_table_mut();
-        SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
+        SelectedAddressing::prepare_write_source(
+            state,
+            object_table,
+            SelectedRef::from_bits(gc_ref),
+        )?;
         let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
         ensure!(
             dst_end <= state.read_array_len(object_table, object_id)?,
@@ -5047,7 +5051,11 @@ fn transaction_tarray_init_elem_impl(
     let object_id = {
         let store_opaque = store.store_opaque_mut();
         let (state, object_table) = store_opaque.transaction_state_and_object_table_mut();
-        SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
+        SelectedAddressing::prepare_write_source(
+            state,
+            object_table,
+            SelectedRef::from_bits(gc_ref),
+        )?;
         let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
         ensure!(
             dst_end <= state.read_array_len(object_table, object_id)?,
@@ -5122,7 +5130,7 @@ fn transaction_tarray_get_abi_impl(
         match SelectedAddressing::read_field(
             state,
             object_table,
-            gc_ref,
+            SelectedRef::from_bits(gc_ref),
             crate::runtime::transaction::ObjectRead::ArrayElement(index),
         )? {
             ObjectFieldRead::Abi(abi) => return Ok(abi),
@@ -5168,7 +5176,7 @@ fn transaction_tarray_len_bytes_impl(
     let len = {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
-        SelectedAddressing::read_array_len(state, object_table, gc_ref)?
+        SelectedAddressing::read_array_len(state, object_table, SelectedRef::from_bits(gc_ref))?
     };
     let len = u32::try_from(len).context("transactional array length does not fit i32")?;
     let abi = ObjectValueAbi::from_object_value(&ObjectValue::I32(i32::from_ne_bytes(
