@@ -8235,19 +8235,21 @@ mod tests {
             ObjectValue::ExternRef(identity),
             "test extern reference",
         )?;
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        let word = SelectedRef::from_bits(raw);
+        if <SelectedRef as RefWord>::TAGS_EXTERN_BRIDGE {
+            // The word tags the bridge, which names the native extern slot.
             assert!(matches!(
-                crate::runtime::transaction::direct_address::DirectRef::decode(raw)?,
-                crate::runtime::transaction::direct_address::DirectRef::Extern(_)
+                SelectedAddressing::classify_ref(word)?,
+                RefClass::Extern(_)
             ));
             assert_eq!(
-                store.as_context_mut().0.direct_extern_native_raw(raw)?,
+                SelectedAddressing::extern_native_raw(store.as_context_mut().0, word)?,
                 native
             );
+        } else {
+            // An untagged bridge word is the native extern slot itself.
+            assert_eq!(u64::from(raw), u64::from(native));
         }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        assert_eq!(raw, native);
         Ok(())
     }
 
