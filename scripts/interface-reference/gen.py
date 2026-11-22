@@ -246,7 +246,7 @@ GROUPS = [
      "Where log records and images live: volatile memory, a file, DAX PMEM, Optane or CXL. Chosen when a Store's runtime is opened, so the log calls its backend through a trait object (<code>Box&lt;dyn TxDurableLogBackend&gt;</code>; manual M00 0.1.2).",
      "<code>TransactionStorageConfig</code> at run time; <code>transaction-storage-optane</code> / <code>-cxl</code> compile the native media",
      "04-storage-and-addressing.md", "storage",
-     ["TxDurableLogBackend", "DurableMappedBytes", "PmemPolicy"]),
+     ["TxDurableLogBackend", "DurableRegionStorage", "DurableSink", "DurableMappedBytes", "BlockRegionBackend", "PersistentGcRegion", "MappedRegionSource", "PinSource", "SnapshotPinSource", "PmemPolicy"]),
 ]
 
 # ---------- rendering ----------

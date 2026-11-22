@@ -277,19 +277,35 @@ impl From<crate::Error> for HomeStoreError {
 // Pins
 
 /// The oldest snapshot an MVCC reader needs (coordinator `active_snapshots`).
+///
+/// Held as `Arc<dyn SnapshotPinSource>` (a test seam, manual M00 0.1.2); the
+/// production implementation is the MVCC coordinator's horizon
+/// (`mvcc/in_place.rs`). Provide `oldest_snapshot` only.
 pub(crate) trait SnapshotPinSource: Send + Sync {
+    /// The stamp of the oldest open snapshot, if any.
     fn oldest_snapshot(&self) -> Option<Stamp>;
 }
 
 /// Supplies the stamps readers still need. `min_pin()` is what the retention
 /// rule compares against.
+///
+/// Held as `Arc<dyn PinSource>` by the home version store (a test seam,
+/// manual M00 0.1.2); the production implementation is `PinSet`.
+///
+/// # Implementing
+///
+/// Provide `min_snapshot_pin` and `min_gc_pin`; keep `min_pin` the minimum
+/// of the two. The store's retention rule: component manual M06 6.2.
 pub(crate) trait PinSource: Send + Sync {
+    /// The oldest stamp an open MVCC snapshot reads, if any.
     fn min_snapshot_pin(&self) -> Option<Stamp>;
+    /// The oldest stamp a GC E view pins, if any.
     fn min_gc_pin(&self) -> Option<Stamp>;
     /// Drop every GC pin (store reset under recovery). Returns how many.
     fn clear_gc_pins(&self) -> usize {
         0
     }
+    /// The oldest stamp any reader needs: the retention bound.
     fn min_pin(&self) -> Option<Stamp> {
         match (self.min_snapshot_pin(), self.min_gc_pin()) {
             (Some(a), Some(b)) => Some(a.min(b)),
