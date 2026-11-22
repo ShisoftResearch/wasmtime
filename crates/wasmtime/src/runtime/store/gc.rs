@@ -1177,7 +1177,7 @@ impl StoreOpaque {
             });
         }
         {
-            use crate::runtime::transaction::{ReferenceAddressing, SelectedAddressing};
+            use crate::runtime::transaction::{ExternAddressing, SelectedAddressing};
             SelectedAddressing::prune_extern_roots(self)?;
         }
         let mut handles: alloc::vec::Vec<wasmtime_environ::TransactionRefBits> =

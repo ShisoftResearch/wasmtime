@@ -412,7 +412,7 @@ fn transaction_commit_single_version_impl(
     );
     let result = rollback.finish_on_error(store, result);
     let cleanup = abort_active_transaction_on_error(store, &result);
-    SelectedAddressing::retain_quarantined_admission(
+    SelectedCommitStaging::retain_quarantined_admission(
         store.store_opaque_mut().transaction_state_mut(),
         commit_admission,
     );
@@ -427,12 +427,12 @@ fn transaction_commit_single_version_certified(
     store: &mut dyn VMStore,
     instance: InstanceId,
     rollback: &mut CommitRollback,
-    prepared_commit: &<SelectedAddressing as Addressing>::PreparedCommit,
+    prepared_commit: &<SelectedCommitStaging as CommitStaging>::Prepared,
 ) -> Result<()> {
     {
         let opaque = store.store_opaque_mut();
         let (state, objects) = opaque.transaction_state_and_object_table_mut();
-        SelectedAddressing::validate_pending_commit(prepared_commit, state, objects)?;
+        SelectedCommitStaging::validate_pending_commit(prepared_commit, state, objects)?;
     }
     let (records, read_granules, write_granules) = {
         let state = store.store_opaque_mut().transaction_state_mut();
@@ -508,7 +508,7 @@ fn transaction_commit_single_version_certified(
             &mut home_updates,
         )?;
         let root_delta = state.staged_persistent_root_delta(&*object_table)?;
-        SelectedAddressing::validate_commit(
+        SelectedCommitStaging::validate_commit(
             &prepared_commit,
             state,
             &object_publications,

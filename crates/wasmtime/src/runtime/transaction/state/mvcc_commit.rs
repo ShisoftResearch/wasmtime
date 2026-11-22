@@ -93,9 +93,9 @@ impl<A: Addressing> VisibilityState for MvccState<A> {
 
 #[derive(Debug)]
 pub(crate) struct MvccTerminalCommitState<A: Addressing> {
-    pub(crate) prepared_commit: A::PreparedCommit,
+    pub(crate) prepared_commit: <<A as Addressing>::Commit as CommitStaging>::Prepared,
     // Retain authority across uncertain LP/errors until all root fixups finish.
-    pub(crate) commit_admission: Option<A::CommitAdmission>,
+    pub(crate) commit_admission: Option<<<A as Addressing>::Commit as CommitStaging>::Admission>,
     pub(crate) instance: InstanceId,
     pub(crate) stream_id: u32,
     pub(crate) txid: u32,
@@ -191,7 +191,7 @@ impl TransactionState {
         let thread_transaction = current_thread_transaction();
         // Quarantine clears TLS. Only this bound publication's explicit recovery
         // phase proves ownership then; a runtime-wide recovery flag does not.
-        let quarantined_owner = SelectedAddressing::quarantined_owner(
+        let quarantined_owner = SelectedCommitStaging::quarantined_owner(
             self,
             thread_transaction,
             terminal.stream_id,

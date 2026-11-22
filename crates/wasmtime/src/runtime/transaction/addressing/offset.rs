@@ -1,7 +1,11 @@
 //! Persistent-offset addressing (`PersistentOffset`): references name
 //! physical storage offsets with generations. Compiled only into
 //! `transaction-address-offset` builds, where it is `SelectedAddressing`.
+use super::super::persist::{DurableSink, StreamPublisher};
+use super::super::region_runtime::{PersistentGcRegionPermit, TransactionRegionRuntime};
+use super::super::state::PersistentRootDelta;
 use super::*;
+use crate::runtime::vm::RecoveredRegion;
 
 /// Persistent-offset addressing: physical storage offsets with generations.
 #[derive(Debug)]
@@ -15,18 +19,13 @@ impl Addressing for PersistentOffset {
     const MUTABLE_HOMES: bool = true;
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool = true;
     const ROOT_SLOT_BYTES: usize = 16;
-    const EXCEPTION_PAYLOAD_CONVERTS: bool = true;
 
     type Components = super::super::BuildComponents<Self>;
     type Mutator = super::super::state::DirectMutatorState;
     type StateExt = super::super::state::DirectStateExt;
 
-    type PreparedCommit = super::super::state::PreparedDirectCommit;
-    type CommitAdmission = super::super::region_runtime::DirectChainPublicationGuard;
-    type Targets = alloc::collections::BTreeMap<super::super::ObjectId, u64>;
-    type PublicationPlan = super::super::persist::DirectPublicationPlan;
-    type RecoveredInstall = super::super::state::PreparedDirectChainInstall;
-    type HomeKey = super::super::home_versions::DirectHomeKey;
+    type Commit = DirectCommitStaging;
+    type Recovery = DirectRecoveryStaging;
     type Gc = SelectedOffsetGcFormat;
     #[cfg(feature = "transaction-gc-offset-moving")]
     type MovingEpoch = super::super::moving_epoch::offset_moving::OffsetMovingEpoch;
@@ -39,6 +38,8 @@ const _: () = assert_complete_addressing::<PersistentOffset>();
 
 /// In-place homes on offsets (design `2026-11-20-inplace-offset-design.md`).
 impl HomeAddressing for PersistentOffset {
+    type Key = super::super::home_versions::DirectHomeKey;
+
     /// D1: an existing object is never published out of place, not even by a
     /// commit that promotes objects; its home's after-image names the
     /// promoted records once they are appended (`finalize_home_updates`).
@@ -67,34 +68,46 @@ impl HomeAddressing for PersistentOffset {
     }
 }
 
-impl CommitAddressing for PersistentOffset {
+/// The offsets' commit staging (`Addressing::Commit`): the direct commit's
+/// classification and chain admission, the relocation of local handles at the
+/// commit point, the physical chain plan of a publication batch, and the
+/// settlement of its outcome in the direct-chain registry.
+pub(crate) struct DirectCommitStaging;
+
+impl CommitStaging for DirectCommitStaging {
+    type Addressing = PersistentOffset;
+    type Prepared = super::super::state::PreparedDirectCommit;
+    type Admission = super::super::region_runtime::DirectChainPublicationGuard;
+    type Targets = alloc::collections::BTreeMap<super::super::ObjectId, u64>;
+    type PublicationPlan = super::super::persist::DirectPublicationPlan;
+
     #[inline]
     fn prepare_commit(
-        state: &mut TransactionStateG<Self::Components>,
+        state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
         objects: &ObjectTable,
-    ) -> Result<Self::PreparedCommit> {
+    ) -> Result<Self::Prepared> {
         state.prepare_direct_commit(objects)
     }
     #[inline]
     fn acquire_commit_admission(
-        prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self::Components>,
+        prepared: &Self::Prepared,
+        state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         runtime: &TransactionRegionRuntime,
-    ) -> Result<Option<Self::CommitAdmission>> {
+    ) -> Result<Option<Self::Admission>> {
         prepared.acquire(state, runtime)
     }
     #[inline]
     fn validate_pending_commit(
-        prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self::Components>,
+        prepared: &Self::Prepared,
+        state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         objects: &ObjectTable,
     ) -> Result<()> {
         prepared.validate_pending(state, objects)
     }
     #[inline]
     fn validate_commit(
-        prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self::Components>,
+        prepared: &Self::Prepared,
+        state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         publications: &[PendingPublication],
         roots: &PersistentRootDelta,
     ) -> Result<()> {
@@ -102,14 +115,14 @@ impl CommitAddressing for PersistentOffset {
     }
     #[inline]
     fn retain_quarantined_admission(
-        state: &mut TransactionStateG<Self::Components>,
-        admission: Option<Self::CommitAdmission>,
+        state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
+        admission: Option<Self::Admission>,
     ) {
         state.retain_quarantined_direct_commit_admission(admission)
     }
     fn relocation_targets(
-        prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self::Components>,
+        prepared: &Self::Prepared,
+        state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         publications: &[PendingPublication],
         markers: &[PendingCommitLogEntry],
     ) -> Result<Option<Self::Targets>> {
@@ -120,12 +133,15 @@ impl CommitAddressing for PersistentOffset {
     fn publish_relocated<R>(
         store: &mut StoreOpaque,
         targets: &Self::Targets,
-        publish: impl FnOnce(&mut TransactionStateG<Self::Components>, &mut ObjectTable) -> Result<R>,
+        publish: impl FnOnce(
+            &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
+            &mut ObjectTable,
+        ) -> Result<R>,
     ) -> Result<R> {
         store.publish_direct_reference_relocation_admitted(targets, publish)
     }
     fn prepare_publication_plan(
-        state: &mut TransactionStateG<Self::Components>,
+        state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
         objects: &ObjectTable,
         stream_id: u32,
         txid: u32,
@@ -157,22 +173,28 @@ impl CommitAddressing for PersistentOffset {
     }
     #[inline]
     fn settle_publication(
-        state: &mut TransactionStateG<Self::Components>,
+        state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
         publications: &[PendingPublication],
         result: &Result<Vec<PendingCommitLogEntry>>,
     ) -> Result<()> {
         state.settle_direct_publication(publications, result)
     }
     #[inline]
-    fn after_commit_lp(state: &mut TransactionStateG<Self::Components>) -> Result<()> {
+    fn after_commit_lp(
+        state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
+    ) -> Result<()> {
         state.commit_owned_direct_chain_after_lp()
     }
     #[inline]
-    fn finish_outcome(state: &mut TransactionStateG<Self::Components>) -> Result<()> {
+    fn finish_outcome(
+        state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
+    ) -> Result<()> {
         state.finish_direct_chain_outcome()
     }
     #[inline]
-    fn abort_outcome(state: &mut TransactionStateG<Self::Components>) -> Result<()> {
+    fn abort_outcome(
+        state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
+    ) -> Result<()> {
         state.abort_direct_chain_outcome()
     }
     fn preserve_commit_stack_roots(store: &mut StoreOpaque) -> Result<()> {
@@ -195,7 +217,7 @@ impl CommitAddressing for PersistentOffset {
                 // finalization never retains or traverses; resolving it would only
                 // take a source lease and mark an inert escape. Every other word
                 // (volatile, local, extern) keeps the identity lookup.
-                if Self::is_persistent_ref(u64::from(raw)) {
+                if PersistentOffset::is_persistent_ref(u64::from(raw)) {
                     return Ok(raw);
                 }
                 if let Some(object) = state.known_object_id_for_transaction_ref_handle(objects, raw)
@@ -266,6 +288,24 @@ impl ReferenceAddressing for PersistentOffset {
             _ => bail!("direct persistent reference requires an attached transaction state"),
         }
     }
+    fn decode_root_slot(
+        slot: &[u8],
+    ) -> Result<
+        Option<(
+            super::super::direct_address::PersistentDirectRef,
+            super::super::ObjectId,
+        )>,
+    > {
+        use super::super::direct_address::DirectRef;
+        use super::super::persist::direct_address::{DirectObjectValue, decode_direct_root_slot};
+        Ok(match decode_direct_root_slot(slot)? {
+            DirectObjectValue::Reference {
+                reference: DirectRef::Persistent(reference),
+                identity: Some(identity),
+            } => Some((reference, identity)),
+            _ => None,
+        })
+    }
     fn live_ref_value(
         state: Option<&TransactionStateG<Self::Components>>,
         objects: &mut ObjectTable,
@@ -292,6 +332,11 @@ impl ReferenceAddressing for PersistentOffset {
             }
         }))
     }
+}
+
+impl ExternAddressing for PersistentOffset {
+    const EXCEPTION_PAYLOAD_CONVERTS: bool = true;
+
     fn extern_ref_value(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<ObjectValue> {
         let native = store.direct_extern_native_raw(raw)?;
         let (durable_refs, _, _) = store.transaction_durable_refs_state_and_object_table_mut();
@@ -466,39 +511,25 @@ impl ObjectAccessAddressing for PersistentOffset {
     }
 }
 
-impl RecoveryAddressing for PersistentOffset {
-    fn validate_survivor_witness(record: &super::super::persist::GcObjectRecordRef) -> Result<()> {
-        ensure!(record.region == 0, "direct GC requires one native region");
-        super::super::direct_address::PersistentDirectRef::new(
-            u64::from(record.block) * crate::runtime::vm::block_region::BLOCK_SIZE as u64
-                + u64::from(record.offset),
-            record.generation,
-        )?;
-        Ok(())
-    }
-    fn decode_root_slot(
-        slot: &[u8],
-    ) -> Result<Option<(super::super::direct_address::PersistentDirectRef, super::super::ObjectId)>> {
-        use super::super::direct_address::DirectRef;
-        use super::super::persist::direct_address::{DirectObjectValue, decode_direct_root_slot};
-        Ok(match decode_direct_root_slot(slot)? {
-            DirectObjectValue::Reference {
-                reference: DirectRef::Persistent(reference),
-                identity: Some(identity),
-            } => Some((reference, identity)),
-            _ => None,
-        })
-    }
+/// The offsets' recovery staging (`Addressing::Recovery`): the physical chain
+/// index, rebuilt from the recovered region inside scan recovery and installed
+/// into the region runtime after it.
+pub(crate) struct DirectRecoveryStaging;
+
+impl RecoveryStaging for DirectRecoveryStaging {
+    type Addressing = PersistentOffset;
+    type Install = super::super::state::PreparedDirectChainInstall;
+
     #[inline]
     fn prepare_recovered_install(
-        state: &TransactionStateG<Self::Components>,
+        state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         recovered: &RecoveredRegion,
-    ) -> Result<Self::RecoveredInstall> {
+    ) -> Result<Self::Install> {
         state.prepare_recovered_direct_chain_install(recovered)
     }
     #[inline]
     fn install_recovered_staging(
-        install: Self::RecoveredInstall,
+        install: Self::Install,
         runtime: &TransactionRegionRuntime,
         staged: &TransactionRegionRuntime,
         permit: &PersistentGcRegionPermit,

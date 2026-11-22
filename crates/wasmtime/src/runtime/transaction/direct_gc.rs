@@ -44,16 +44,16 @@ impl InPlaceSurvivorWitness {
 /// This is a distinct proof kind, not a source==destination GCRL2 copy. Compare
 /// complete record identity, framing, physical generation and validated CRC.
 /// The shared rules hold for every addressing; the addressing adds the framing
-/// of the record it names (`RecoveryAddressing::validate_survivor_witness`).
+/// of the record it names (`GcRecordFormat::validate_survivor_witness`).
 pub(super) fn validate_in_place(certificate: &GcCopyCertificate) -> Result<()> {
-    use super::{RecoveryAddressing, SelectedAddressing};
+    use super::{GcRecordFormat, SelectedGcFormat};
     ensure!(
         certificate.predecessor_serial == 0
             && certificate.origin.initial == certificate.expected
             && certificate.expected == certificate.replacement,
         "GCIP1 requires the original in-place ordinary source"
     );
-    <SelectedAddressing as RecoveryAddressing>::validate_survivor_witness(&certificate.expected)
+    <SelectedGcFormat as GcRecordFormat>::validate_survivor_witness(&certificate.expected)
 }
 
 #[cfg(all(

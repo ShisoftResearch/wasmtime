@@ -488,7 +488,7 @@ impl TransactionAddressing {
     /// rewrite. An object-table word is that name, so it is stored as is. A
     /// persistent-offset word is one physical alias of the object and is
     /// converted to the name at `throw` and back to a current word at catch.
-    /// Mirrors `Addressing::EXCEPTION_PAYLOAD_CONVERTS` in the runtime.
+    /// Mirrors `ExternAddressing::EXCEPTION_PAYLOAD_CONVERTS` in the runtime.
     pub const fn exception_payload_converts(self) -> bool {
         matches!(self, Self::PersistentOffset)
     }

@@ -1,5 +1,5 @@
 //! Throw+catch cost with transactional references in the exception payload
-//! (M04 4.5, `Addressing::EXCEPTION_PAYLOAD_CONVERTS`).
+//! (M04 4.5, `ExternAddressing::EXCEPTION_PAYLOAD_CONVERTS`).
 //!
 //! Ignored measurement. Run it in release, once per build:
 //!

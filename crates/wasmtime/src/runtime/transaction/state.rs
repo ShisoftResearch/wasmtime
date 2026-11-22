@@ -2914,7 +2914,7 @@ impl TransactionState {
             self.durable_log.ensure_type_layout_for(&binding, layout)?;
         }
 
-        let plan = SelectedAddressing::prepare_publication_plan(
+        let plan = SelectedCommitStaging::prepare_publication_plan(
             self,
             object_table,
             stream_id,
@@ -2923,7 +2923,7 @@ impl TransactionState {
         )?;
         let result = {
             let mut sink = self.durable_log.bound_stream_sink(&binding)?;
-            SelectedAddressing::publish_object_publications(
+            SelectedCommitStaging::publish_object_publications(
                 &mut sink,
                 stream_id,
                 txid,
@@ -2931,7 +2931,7 @@ impl TransactionState {
                 publications,
             )
         };
-        SelectedAddressing::settle_publication(self, publications, &result)?;
+        SelectedCommitStaging::settle_publication(self, publications, &result)?;
         result
     }
 
@@ -3053,7 +3053,7 @@ impl TransactionState {
         if let Some(block) = lp_block {
             self.committed_image_log_blocks.insert(stream_id, block);
         }
-        SelectedAddressing::after_commit_lp(self)?;
+        SelectedCommitStaging::after_commit_lp(self)?;
         Ok(())
     }
 
@@ -3738,7 +3738,7 @@ impl TransactionState {
     }
 
     fn finish_active_conflict_aborted_without_object_cleanup(&mut self) -> Result<()> {
-        SelectedAddressing::abort_outcome(self)?;
+        SelectedCommitStaging::abort_outcome(self)?;
         self.retry_post_commit_linear_undo_retirement();
         let result = self.bump_active_versioned_write_granules();
         Self::combine_results(
@@ -4068,7 +4068,7 @@ impl TransactionState {
 
     pub(crate) fn abort(&mut self) -> Result<()> {
         self.ensure_active()?;
-        SelectedAddressing::abort_outcome(self)?;
+        SelectedCommitStaging::abort_outcome(self)?;
         self.ensure_no_pending_conflict_aborted_allocated_objects()?;
         self.ensure_no_active_allocated_objects_for_generic_abort()?;
         self.active_conflict_aborted = false;
@@ -4573,7 +4573,7 @@ impl TransactionState {
 
     pub(crate) fn abort_allocated_objects(&mut self, object_table: &mut ObjectTable) -> Result<()> {
         self.ensure_active()?;
-        SelectedAddressing::abort_outcome(self)?;
+        SelectedCommitStaging::abort_outcome(self)?;
         self.active_conflict_aborted = false;
         let transaction = self.active_transaction_required()?;
         self.retry_post_commit_linear_undo_retirement();
@@ -9767,7 +9767,7 @@ impl TransactionState {
             !self.publication_requires_recovery(),
             "cannot clear a transaction with an uncertain durable publication; recovery required"
         );
-        SelectedAddressing::finish_outcome(self)?;
+        SelectedCommitStaging::finish_outcome(self)?;
         // Streams still uncommitted here end without a commit point but may
         // have durable images (see `retire_committed_image_logs`).
         if !self.uncommitted_publication_streams.is_empty() {
