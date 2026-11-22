@@ -851,7 +851,7 @@ pub(crate) trait DurableSink {
     /// (file-backed `msync(MS_SYNC)`), so no fence is needed to order them
     /// before a later write. False on DAX/CXL, where a flush only starts
     /// write-back; the default keeps the fence. The bound region's
-    /// `TxDurableLogBackend::flush_orders_writes`, that is its
+    /// `TxDurableLogFlushOrdering::flush_orders_writes`, that is its
     /// `DurableRegionAppend::flush_is_synchronous`; `Err` when the sink
     /// cannot reach its publication's region.
     fn flush_orders_writes(&mut self) -> Result<bool> {
@@ -895,26 +895,109 @@ impl<T: core::any::Any + core::fmt::Debug + Send + Sync> ErasedReaderCache for T
 /// fence primitives for log entries and role-specific data records. File-backed
 /// storage is one implementation of this trait, not a separate commit path.
 ///
+/// # Groups
+///
+/// The members are split by capability into the supertraits below; this
+/// trait is their union and the one object-safe type the log holds
+/// (`Box<dyn TxDurableLogBackend>`). Each group but `TxDurableLogGcPages`
+/// has a `DurableRegion*` counterpart of the same suffix on
+/// `DurableRegionStorage`, the per-region storage a native log forwards to
+/// (`TxDurableLogFlushOrdering`'s is `DurableRegionAppend::flush_is_synchronous`).
+///
+/// 1. `TxDurableLogFlushOrdering` (1): whether flushes are synchronous.
+/// 2. `TxDurableLogObjectHomes` (5): in-place object homes and image logs
+///   (Undo, Redo).
+/// 3. `TxDurableLogDirectRecords` (3): direct records (persistent offsets,
+///   moving GC).
+/// 4. `TxDurableLogControl` (6): control records of a control publication.
+/// 5. `TxDurableLogPublication` (6): publication binding and execution
+///   ownership.
+/// 6. `TxDurableLogAppend` (9): data and log appends, the commit point,
+///   flushes and fences.
+/// 7. `TxDurableLogTypeLayouts` (2): type-layout metadata.
+/// 8. `TxDurableLogRecovery` (4): the recovery snapshot.
+/// 9. `TxDurableLogGcStream` (8): the GC record stream.
+/// 10. `TxDurableLogGcPages` (5): addressed GC pages and manifests.
+/// 11. `TxDurableLogGcCopy` (10): GC object scans, validation and copies.
+/// 12. `TxDurableLogGcRetirement` (4): GC history and object chunk retirement.
+/// 13. `TxDurableLogTestHooks` (9): test hooks (test builds only).
+///
+/// Each group names the one before it as its only supertrait (the first
+/// names `core::fmt::Debug + Send + Sync`), and this trait names them all,
+/// last first. The chain claims no dependency: only `TxDurableLogGcStream`
+/// and `TxDurableLogTestHooks` call earlier groups. It keeps the trait
+/// object's vtable one prefix chain, as long as the flat trait's and with the
+/// same members in the slots a call reaches with an 8-bit displacement.
+/// Groups named side by side instead add an upcasting pointer per group and
+/// a vtable per group and type, which moves the Zero code layout (Selene
+/// A/B of 2026-11-22: up to +5.5% on Zero warm reads).
+///
 /// # Implementing
 ///
-/// Required: the core append, flush and fence members (`append_data_record`,
-/// `append_log_entry`, `mark_last_log_entry_committed`, `flush_data`,
-/// `flush_log`, `fence`), the type-layout pair (`ensure_type_layout`,
-/// `has_type_layout`), `publication_backend` (`self` for a single-region
-/// backend) and, in test builds, `log_entries_for_test` and
+/// Implement every group; the blanket impl below then makes the type a
+/// `TxDurableLogBackend`. Required: the core append, flush and fence members
+/// of `TxDurableLogAppend` (`append_data_record`, `append_log_entry`,
+/// `mark_last_log_entry_committed`, `flush_data`, `flush_log`, `fence`), the
+/// type-layout pair (`ensure_type_layout`, `has_type_layout`),
+/// `publication_backend` (`self` for a single-region backend) and, in test
+/// builds, `log_entries_for_test` and
 /// `data_chunk_stream_id_for_data_block_for_test`. Every other member is
-/// provided: the defaults describe a backend with no native region (no
-/// in-place homes, direct records, control records, mapped GC readers or
-/// recovery snapshot) and refuse with `bail!` where one is needed, so a
-/// backend overrides exactly the capabilities it has. A native medium does
-/// not implement this trait itself: it implements `DurableRegionStorage` and
-/// is wrapped in `DurableRegionLog<R>`, which implements all of it;
+/// provided, so an empty `impl` takes a group's defaults: they describe a
+/// backend with no native region (no in-place homes, direct records,
+/// control records, mapped GC readers or recovery snapshot) and refuse with
+/// `bail!` where one is needed, so a backend overrides exactly the
+/// capabilities it has. A native medium does not implement these traits
+/// itself: it implements `DurableRegionStorage` and is wrapped in
+/// `DurableRegionLog<R>`, which implements all of them;
 /// `MultiRegionDurableLogBackend<R>` routes a region set's calls to one such
 /// log. `TxDurableLog` holds the backend as `Box<dyn TxDurableLogBackend>`
-/// (manual M00 0.1.2): keep members object-safe and do not reorder them (the
-/// order is the vtable layout). Checklist: component manual M04 4.7.
-pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
-    // ---- Core: flush ordering ----
+/// (manual M00 0.1.2): keep members object-safe and reorder neither the
+/// groups nor the members within a group (together they are the vtable
+/// layout). Checklist: component manual M04 4.7.
+pub(crate) trait TxDurableLogBackend:
+    TxDurableLogTestHooks
+    + TxDurableLogGcRetirement
+    + TxDurableLogGcCopy
+    + TxDurableLogGcPages
+    + TxDurableLogGcStream
+    + TxDurableLogRecovery
+    + TxDurableLogTypeLayouts
+    + TxDurableLogAppend
+    + TxDurableLogPublication
+    + TxDurableLogControl
+    + TxDurableLogDirectRecords
+    + TxDurableLogObjectHomes
+    + TxDurableLogFlushOrdering
+{
+}
+
+impl<T> TxDurableLogBackend for T where
+    T: core::fmt::Debug
+        + Send
+        + Sync
+        + TxDurableLogTestHooks
+        + TxDurableLogGcRetirement
+        + TxDurableLogGcCopy
+        + TxDurableLogGcPages
+        + TxDurableLogGcStream
+        + TxDurableLogRecovery
+        + TxDurableLogTypeLayouts
+        + TxDurableLogAppend
+        + TxDurableLogPublication
+        + TxDurableLogControl
+        + TxDurableLogDirectRecords
+        + TxDurableLogObjectHomes
+        + TxDurableLogFlushOrdering
+{
+}
+
+/// Flush ordering: whether the backend's flushes are synchronous, so a flush
+/// already orders a later write and the sink can skip that fence
+/// (`DurableSink::flush_orders_writes`). The default (false) suits DAX/CXL and
+/// volatile backends. First in the chain: with the object-home, direct-record
+/// and control groups after it, it holds the vtable slots the flat trait gave
+/// these members. Region counterpart: `DurableRegionAppend::flush_is_synchronous`.
+pub(crate) trait TxDurableLogFlushOrdering: core::fmt::Debug + Send + Sync {
     /// The backend's flushes are synchronous: `flush_*` returns only after
     /// the flushed bytes are durable (file-backed `msync(MS_SYNC)`), so no
     /// fence is needed to order them before a later write. False on DAX/CXL,
@@ -925,8 +1008,14 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     fn flush_orders_writes(&self) -> bool {
         false
     }
+}
 
-    // ---- In-place object homes (Undo, Redo) ----
+/// In-place object homes and their image logs (Undo, Redo logging): the
+/// overwrite of a committed object's home, the home repairs recovery found,
+/// and image chunk liveness and retirement. The defaults describe a backend
+/// without in-place homes, which keeps publishing new versions (Zero).
+/// Paired with `DurableRegionObjectHomes`.
+pub(crate) trait TxDurableLogObjectHomes: TxDurableLogFlushOrdering {
     /// Undo/Redo logging: overwrite a committed object's home in place.
     fn overwrite_object_home(&mut self, _write: &ObjectHomeWrite<'_>) -> Result<()> {
         bail!("this durable log backend does not support in-place object homes")
@@ -953,8 +1042,13 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     ) -> Result<usize> {
         Ok(0)
     }
+}
 
-    // ---- Direct records (persistent offsets) ----
+/// Direct records (persistent offsets): reserve space for a commit's records,
+/// or a moving GC cycle's, then write them and return their pointers
+/// (`persist/direct_append.rs`, `persist/direct_move.rs`). Native regions
+/// only; the defaults refuse. Paired with `DurableRegionDirectRecords`.
+pub(crate) trait TxDurableLogDirectRecords: TxDurableLogObjectHomes {
     /// Moving GC: reserve space for direct records of `lengths` under the
     /// cycle's preparation exclusion (`prepare_direct_move_records`,
     /// `persist/direct_move.rs`). Native regions only.
@@ -987,8 +1081,14 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     ) -> Result<Vec<DurableDataRecordPointer>> {
         bail!("backend does not support direct record reservations")
     }
+}
 
-    // ---- Control records (GC control capture, publication, retirement) ----
+/// Control records: the participants, writers and preparation binding of a
+/// control publication (`persist/control_publication.rs`), the retirement of
+/// superseded control extents (`persist/control_retirement.rs`) and the block
+/// numbers GC reports use. Native regions only; the defaults refuse. Paired
+/// with `DurableRegionControl`.
+pub(crate) trait TxDurableLogControl: TxDurableLogDirectRecords {
     /// The backend-wide block number of `block` in `region`, for GC reports
     /// (control retirement, `retire_control_history_step`). A leaf has region 0
     /// only.
@@ -1026,8 +1126,15 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     fn bind_control_preparation(&mut self, _: &PreparationExclusion) -> Result<()> {
         bail!("control preparation requires native durable regions")
     }
+}
 
-    // ---- Publication binding and execution ownership ----
+/// Publication binding and execution ownership
+/// (`persist/publication_binding.rs`): whether publications are volatile, the
+/// execution owner every native mutation checks, the state publication
+/// allocators and control initialization start from, publication leases, and
+/// the leaf backend that owns a region. `publication_backend` is required.
+/// Paired with `DurableRegionPublication`.
+pub(crate) trait TxDurableLogPublication: TxDurableLogControl {
     /// The backend keeps no durable publications (volatile memory); the
     /// provided binding members then accept without a native region.
     fn publication_is_volatile(&self) -> bool {
@@ -1072,220 +1179,15 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     /// backend); the sink routes a bound publication's appends, flushes and
     /// fences through it.
     fn publication_backend(&mut self, region: u32) -> Result<&mut dyn TxDurableLogBackend>;
+}
 
-    // ---- GC: publication, scan, copy, validation and retirement ----
-    /// Route the entire GC publication, including durability operations, to one
-    /// explicit region. Leaf backends have only region zero.
-    fn append_gc_record_in_region(
-        &mut self,
-        region: u32,
-        stream: u32,
-        txid: u32,
-        epoch: u64,
-        sequence: u64,
-        payload: &[u8],
-    ) -> Result<()> {
-        ensure!(region == 0, "GC publication region is missing");
-        append_gc_record_to_backend(self, stream, txid, epoch, sequence, payload)
-    }
-    /// Test hook: force the GC stream onto new log and/or data blocks.
-    #[cfg(test)]
-    fn force_gc_stream_rollover_for_test(&mut self, _: u32, _: bool, _: bool) -> Result<()> {
-        bail!("rollover hook requires native backend")
-    }
-
-    /// Check that `region` may receive GC relocation publications; called
-    /// before a copy group publishes or a region set begins a copy.
-    fn ensure_gc_relocation_region(&self, _: u32) -> Result<()> {
-        bail!("durable backend does not support relocation publication")
-    }
-    /// Advance the bounded scan of object data chunks by at most `work` steps
-    /// and return the next candidate (the mixed-chunk cleaner,
-    /// `durable_gc/cleaner.rs`).
-    fn next_gc_object_chunk(
-        &self,
-        _: &mut GcObjectChunkScanCursor,
-        _: usize,
-    ) -> Result<GcObjectChunkScan> {
-        bail!("durable backend does not support bounded mixed chunk selection")
-    }
-    /// Read one record of a scanned object chunk (the cleaner).
-    fn gc_object_chunk_record(&self, _: GcObjectChunkRef, _: u64) -> Result<GcObjectChunkRead> {
-        bail!("durable backend does not support bounded mixed chunk reads")
-    }
-    /// Advance retirement of a mixed (live and dead) chunk by at most `work`
-    /// records, asking `retain` about each extent (the cleaner).
-    fn retire_mixed_object_chunk_step(
-        &mut self,
-        _: &mut GcMixedRetirementCursor,
-        _: usize,
-        _: &mut dyn FnMut(GcObjectExtent) -> Result<bool>,
-    ) -> Result<GcMixedRetirementReport> {
-        bail!("durable backend does not support bounded mixed chunk retirement")
-    }
-    /// The next transaction id of `region`'s GC relocation stream, refusing a
-    /// tail whose outcome is unresolved (a copy group's publication).
-    fn gc_next_relocation_txid(&mut self, _: u32) -> Result<u32> {
-        bail!("durable backend does not support relocation identities")
-    }
-    /// The extent a recovered object record occupies (the cleaner's extent
-    /// descriptions, `persist/gc_copy.rs`).
-    fn describe_gc_object_extent(
-        &self,
-        _: PersistentRecoveredRecordLocation,
-    ) -> Result<GcObjectExtent> {
-        bail!("durable backend does not support GC source extents")
-    }
-    /// A copyable reference to a recovered object record (the moving
-    /// collection, the retained view).
-    fn describe_gc_object_source(
-        &self,
-        _: PersistentRecoveredRecordLocation,
-    ) -> Result<GcObjectRecordRef> {
-        bail!("durable backend does not support bounded object copies")
-    }
-    /// Validate a whole object record reference in one call. Read only by
-    /// tests (directly and through the region set's forward); copies validate
-    /// incrementally through `gc_validate_object_step`. Not `#[cfg(test)]`:
-    /// see `ConcurrencyControl::write_granules_for_transaction`, with which it
-    /// was gated and measured (Zero code layout).
-    fn validate_gc_object_ref(&self, _: GcObjectRecordRef) -> Result<()> {
-        bail!("durable backend does not support object copy validation")
-    }
-    /// Advance validation of an object record by at most `bytes` and `blocks`
-    /// against the physical block metadata (`validate_gc_object_step`,
-    /// `persist/gc_copy.rs`).
-    fn gc_validate_object_step(
-        &self,
-        _: &mut GcObjectValidation,
-        _: usize,
-        _: usize,
-    ) -> Result<GcValidationProgress> {
-        bail!("durable backend does not support ranged object validation")
-    }
-    /// After a failed GC step: rebuild the allocator view from the image and
-    /// stabilize the GC log history (`recover_gc_maintenance_objects`).
-    fn refresh_after_gc_failure(&mut self) -> Result<()> {
-        bail!("durable backend does not support GC failure recovery")
-    }
-    /// Reflush the observed GC log prefix (no bytes rewritten), so a count a
-    /// failed final fence left visible is durable before it authorizes a cut;
-    /// called at the start of a durable GC call and after a GC failure.
-    fn stabilize_gc_log_history(&mut self) -> Result<()> {
-        ensure!(
-            self.publication_is_volatile(),
-            "durable backend does not support GC history stabilization"
-        );
-        Ok(())
-    }
-    /// Allocate the destination of one validated object copy (the cleaner,
-    /// the control capture, the copy publisher).
-    fn begin_gc_object_copy(&mut self, _: GcValidatedObject) -> Result<GcObjectCopy> {
-        bail!("durable backend does not support object copy allocation")
-    }
-    /// Copy at most `work` bytes of a started object copy; `true` when the
-    /// copy is complete. Same callers.
-    fn gc_copy_object_step(&mut self, _: &mut GcObjectCopy, _: usize) -> Result<bool> {
-        bail!("durable backend does not support object copy increments")
-    }
-    /// Finish a complete copy: the validated object and its new record
-    /// source. Same callers.
-    fn finish_gc_object_copy(
-        &mut self,
-        _: &mut GcObjectCopy,
-    ) -> Result<(GcValidatedObject, super::PersistentObjectRecordSource)> {
-        bail!("durable backend does not support object copy publication")
-    }
-    /// Copy a batch of small records, at most `bytes` per call (the control
-    /// capture's small-copy step).
-    fn gc_small_copy_step(
-        &mut self,
-        _: &mut GcSmallCopyBatch,
-        _: usize,
-    ) -> Result<GcSmallCopyProgress> {
-        bail!("durable backend does not support batched raw copies")
-    }
-    /// Check that a GC manifest candidate names a record this backend holds,
-    /// before GC history is retired (`persist/gc_retirement.rs`).
-    fn verify_gc_manifest_candidate(&self, _candidate: GcManifestCandidate) -> Result<()> {
-        bail!("durable backend cannot verify a GC publication address")
-    }
-    /// Advance retirement of superseded GC history pages by at most `work`,
-    /// keeping the pages `retain` names (post-mark maintenance,
-    /// `advance_paged_postmark`).
-    fn retire_gc_history_step(
-        &mut self,
-        _cursor: &mut GcHistoryRetirementCursor,
-        _work: usize,
-        _retain: &mut dyn FnMut(GcPageRef) -> Result<bool>,
-    ) -> Result<GcRetirementReport> {
-        bail!("durable backend does not support GC history retirement")
-    }
-    /// Advance retirement of dead object chunks by at most `work`, keeping
-    /// the chunks `retain` names, under the source-retirement `authority`
-    /// (post-mark maintenance).
-    fn retire_dead_object_chunks_step(
-        &mut self,
-        _cursor: &mut GcObjectRetirementCursor,
-        _work: usize,
-        _retain: &mut dyn FnMut(u64) -> Result<bool>,
-        _authority: &SourceRetirementAuthority<'_>,
-    ) -> Result<GcRetirementReport> {
-        bail!("durable backend does not support bounded object retirement")
-    }
-    /// Make every page a GC manifest depends on durable before the manifest's
-    /// log entry is appended (`append_gc_record_ref_impl`): flush data, fence.
-    fn flush_gc_dependencies(&mut self) -> Result<()> {
-        self.flush_data()?;
-        self.fence()
-    }
-    /// Mapped readers of every region, for GC page reads and the offset
-    /// address space (`gc_pages.rs`, `direct_address.rs`).
-    fn gc_reader_regions(
-        &self,
-    ) -> Result<Vec<crate::runtime::vm::block_region::MappedGcReadBackend>> {
-        bail!("durable backend does not expose mapped GC readers")
-    }
-    /// The storage incarnation of `region`, which GC page references and
-    /// direct addresses are bound to; checked before GC appends, retirement and
-    /// publication binding.
-    fn gc_storage_incarnation(&self, _region: u32) -> Result<StorageIncarnation> {
-        bail!("durable backend does not support addressed GC pages")
-    }
-    /// The bytes of the GC record `reference` names (GC page reads, manifest
-    /// verification).
-    fn read_gc_record_bytes(&self, _reference: GcPageRef) -> Result<Vec<u8>> {
-        bail!("durable backend does not support addressed GC reads")
-    }
-    /// Advance the bounded discovery of GC manifests by at most `work`
-    /// (`gc_pages.rs`).
-    fn scan_gc_manifests_step(
-        &self,
-        _cursor: &mut GcManifestScanCursor,
-        _work: usize,
-    ) -> Result<GcManifestScan> {
-        bail!("durable backend does not support bounded GC manifest discovery")
-    }
-    /// The position of the last committed GC entry of `stream`, read when a
-    /// GC record is appended (`gc_pages.rs`).
-    fn gc_last_commit_position(&self, _stream: u32) -> Result<GcCommittedPosition> {
-        bail!("durable backend does not expose GC commit positions")
-    }
-    /// Every GC record of the recovered region (`recover_region_snapshot`),
-    /// read through `TxDurableLog::recover_gc_records`, whose callers are tests.
-    fn recover_gc_records(&self) -> Result<Vec<RecoveredGcRecord>> {
-        Ok(self
-            .recover_region_snapshot()?
-            .context("durable backend does not support GC recovery")?
-            .gc_records)
-    }
-
-    // ---- Core: type layouts, append, flush, fence ----
-    /// Persist the metadata of `layout` unless it is already held; called
-    /// before an object of that layout is published.
-    fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()>;
-    /// Whether the backend holds the metadata of layout `id`.
-    fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool>;
+/// Data and log appends, the commit point, flushes and fences of the
+/// durable log, and the post-commit retirement of linear-memory undo chunks:
+/// with `TxDurableLogFlushOrdering`, the whole Zero commit path. A record or entry is visible at once and
+/// durable only after its flush and a `fence`. Paired with
+/// `DurableRegionAppend` (whose `flush_is_synchronous` is
+/// `TxDurableLogFlushOrdering`'s counterpart).
+pub(crate) trait TxDurableLogAppend: TxDurableLogPublication {
     /// Append one data record to `data_stream` of the transaction's stream.
     /// Visible at once, durable only after `flush_data` and `fence`.
     fn append_data_record(
@@ -1330,8 +1232,24 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     fn retire_committed_linear_undo_chunk(&mut self, _chunk: LinearUndoChunkId) -> Result<()> {
         Ok(())
     }
+}
 
-    // ---- Recovery snapshot ----
+/// Type-layout metadata: the layout of every published object is durable
+/// before the object. Both members are required. Paired with
+/// `DurableRegionTypeLayouts`.
+pub(crate) trait TxDurableLogTypeLayouts: TxDurableLogAppend {
+    /// Persist the metadata of `layout` unless it is already held; called
+    /// before an object of that layout is published.
+    fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()>;
+    /// Whether the backend holds the metadata of layout `id`.
+    fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool>;
+}
+
+/// The recovery snapshot: the recovered region's metadata, a run over it with
+/// its mapped source, the object chunk that holds a data block, and a shared
+/// handle to the mapped source. The defaults describe a backend without
+/// durable recovery. Paired with `DurableRegionRecovery`.
+pub(crate) trait TxDurableLogRecovery: TxDurableLogTypeLayouts {
     /// Run `f` on the recovered region and, where the backend has one, its
     /// mapped source; `false` when there is nothing to recover. Recovery and
     /// GC use it to read object record bytes.
@@ -1369,8 +1287,239 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     ) -> Option<Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>> {
         None
     }
+}
 
-    // ---- GC: whole-chunk retirement ----
+/// The GC record stream: GC record appends to a region, relocation
+/// publication checks and identities, the last committed position, durable
+/// manifest dependencies, history stabilization and refresh after a failed
+/// GC step, and the recovered GC records. Its defaults call the append,
+/// publication and recovery groups, which come before it in the chain. Paired with
+/// `DurableRegionGcStream`.
+pub(crate) trait TxDurableLogGcStream: TxDurableLogRecovery {
+    /// Route the entire GC publication, including durability operations, to one
+    /// explicit region. Leaf backends have only region zero.
+    fn append_gc_record_in_region(
+        &mut self,
+        region: u32,
+        stream: u32,
+        txid: u32,
+        epoch: u64,
+        sequence: u64,
+        payload: &[u8],
+    ) -> Result<()> {
+        ensure!(region == 0, "GC publication region is missing");
+        append_gc_record_to_backend(self, stream, txid, epoch, sequence, payload)
+    }
+
+    /// Check that `region` may receive GC relocation publications; called
+    /// before a copy group publishes or a region set begins a copy.
+    fn ensure_gc_relocation_region(&self, _: u32) -> Result<()> {
+        bail!("durable backend does not support relocation publication")
+    }
+    /// The next transaction id of `region`'s GC relocation stream, refusing a
+    /// tail whose outcome is unresolved (a copy group's publication).
+    fn gc_next_relocation_txid(&mut self, _: u32) -> Result<u32> {
+        bail!("durable backend does not support relocation identities")
+    }
+    /// The position of the last committed GC entry of `stream`, read when a
+    /// GC record is appended (`gc_pages.rs`).
+    fn gc_last_commit_position(&self, _stream: u32) -> Result<GcCommittedPosition> {
+        bail!("durable backend does not expose GC commit positions")
+    }
+    /// Make every page a GC manifest depends on durable before the manifest's
+    /// log entry is appended (`append_gc_record_ref_impl`): flush data, fence.
+    fn flush_gc_dependencies(&mut self) -> Result<()> {
+        self.flush_data()?;
+        self.fence()
+    }
+    /// Reflush the observed GC log prefix (no bytes rewritten), so a count a
+    /// failed final fence left visible is durable before it authorizes a cut;
+    /// called at the start of a durable GC call and after a GC failure.
+    fn stabilize_gc_log_history(&mut self) -> Result<()> {
+        ensure!(
+            self.publication_is_volatile(),
+            "durable backend does not support GC history stabilization"
+        );
+        Ok(())
+    }
+    /// After a failed GC step: rebuild the allocator view from the image and
+    /// stabilize the GC log history (`recover_gc_maintenance_objects`).
+    fn refresh_after_gc_failure(&mut self) -> Result<()> {
+        bail!("durable backend does not support GC failure recovery")
+    }
+    /// Every GC record of the recovered region (`recover_region_snapshot`),
+    /// read through `TxDurableLog::recover_gc_records`, whose callers are tests.
+    fn recover_gc_records(&self) -> Result<Vec<RecoveredGcRecord>> {
+        Ok(self
+            .recover_region_snapshot()?
+            .context("durable backend does not support GC recovery")?
+            .gc_records)
+    }
+}
+
+/// Addressed GC pages and manifests (`gc_pages.rs`): the mapped readers and
+/// storage incarnations GC page references and direct addresses are bound
+/// to, the bytes a reference names, and the bounded discovery and
+/// verification of GC manifests. The defaults refuse. No region counterpart:
+/// `DurableRegionLog` reads the region's block view directly.
+pub(crate) trait TxDurableLogGcPages: TxDurableLogGcStream {
+    /// Mapped readers of every region, for GC page reads and the offset
+    /// address space (`gc_pages.rs`, `direct_address.rs`).
+    fn gc_reader_regions(
+        &self,
+    ) -> Result<Vec<crate::runtime::vm::block_region::MappedGcReadBackend>> {
+        bail!("durable backend does not expose mapped GC readers")
+    }
+    /// The storage incarnation of `region`, which GC page references and
+    /// direct addresses are bound to; checked before GC appends, retirement and
+    /// publication binding.
+    fn gc_storage_incarnation(&self, _region: u32) -> Result<StorageIncarnation> {
+        bail!("durable backend does not support addressed GC pages")
+    }
+    /// The bytes of the GC record `reference` names (GC page reads, manifest
+    /// verification).
+    fn read_gc_record_bytes(&self, _reference: GcPageRef) -> Result<Vec<u8>> {
+        bail!("durable backend does not support addressed GC reads")
+    }
+    /// Advance the bounded discovery of GC manifests by at most `work`
+    /// (`gc_pages.rs`).
+    fn scan_gc_manifests_step(
+        &self,
+        _cursor: &mut GcManifestScanCursor,
+        _work: usize,
+    ) -> Result<GcManifestScan> {
+        bail!("durable backend does not support bounded GC manifest discovery")
+    }
+    /// Check that a GC manifest candidate names a record this backend holds,
+    /// before GC history is retired (`persist/gc_retirement.rs`).
+    fn verify_gc_manifest_candidate(&self, _candidate: GcManifestCandidate) -> Result<()> {
+        bail!("durable backend cannot verify a GC publication address")
+    }
+}
+
+/// GC object scans, validation and copies (`persist/gc_copy.rs`, the
+/// mixed-chunk cleaner `durable_gc/cleaner.rs`): the bounded scan of object
+/// chunks, extent and source descriptions of recovered records, validation
+/// against the block metadata, and incremental copies of single objects and
+/// batches of small records. The defaults refuse. Paired with
+/// `DurableRegionGcCopy`.
+pub(crate) trait TxDurableLogGcCopy: TxDurableLogGcPages {
+    /// Advance the bounded scan of object data chunks by at most `work` steps
+    /// and return the next candidate (the mixed-chunk cleaner,
+    /// `durable_gc/cleaner.rs`).
+    fn next_gc_object_chunk(
+        &self,
+        _: &mut GcObjectChunkScanCursor,
+        _: usize,
+    ) -> Result<GcObjectChunkScan> {
+        bail!("durable backend does not support bounded mixed chunk selection")
+    }
+    /// Read one record of a scanned object chunk (the cleaner).
+    fn gc_object_chunk_record(&self, _: GcObjectChunkRef, _: u64) -> Result<GcObjectChunkRead> {
+        bail!("durable backend does not support bounded mixed chunk reads")
+    }
+    /// The extent a recovered object record occupies (the cleaner's extent
+    /// descriptions, `persist/gc_copy.rs`).
+    fn describe_gc_object_extent(
+        &self,
+        _: PersistentRecoveredRecordLocation,
+    ) -> Result<GcObjectExtent> {
+        bail!("durable backend does not support GC source extents")
+    }
+    /// A copyable reference to a recovered object record (the moving
+    /// collection, the retained view).
+    fn describe_gc_object_source(
+        &self,
+        _: PersistentRecoveredRecordLocation,
+    ) -> Result<GcObjectRecordRef> {
+        bail!("durable backend does not support bounded object copies")
+    }
+    /// Validate a whole object record reference in one call. Read only by
+    /// tests (directly and through the region set's forward); copies validate
+    /// incrementally through `gc_validate_object_step`. Not `#[cfg(test)]`:
+    /// see `ConcurrencyControl::write_granules_for_transaction`, with which it
+    /// was gated and measured (Zero code layout).
+    fn validate_gc_object_ref(&self, _: GcObjectRecordRef) -> Result<()> {
+        bail!("durable backend does not support object copy validation")
+    }
+    /// Advance validation of an object record by at most `bytes` and `blocks`
+    /// against the physical block metadata (`validate_gc_object_step`,
+    /// `persist/gc_copy.rs`).
+    fn gc_validate_object_step(
+        &self,
+        _: &mut GcObjectValidation,
+        _: usize,
+        _: usize,
+    ) -> Result<GcValidationProgress> {
+        bail!("durable backend does not support ranged object validation")
+    }
+    /// Allocate the destination of one validated object copy (the cleaner,
+    /// the control capture, the copy publisher).
+    fn begin_gc_object_copy(&mut self, _: GcValidatedObject) -> Result<GcObjectCopy> {
+        bail!("durable backend does not support object copy allocation")
+    }
+    /// Copy at most `work` bytes of a started object copy; `true` when the
+    /// copy is complete. Same callers.
+    fn gc_copy_object_step(&mut self, _: &mut GcObjectCopy, _: usize) -> Result<bool> {
+        bail!("durable backend does not support object copy increments")
+    }
+    /// Finish a complete copy: the validated object and its new record
+    /// source. Same callers.
+    fn finish_gc_object_copy(
+        &mut self,
+        _: &mut GcObjectCopy,
+    ) -> Result<(GcValidatedObject, super::PersistentObjectRecordSource)> {
+        bail!("durable backend does not support object copy publication")
+    }
+    /// Copy a batch of small records, at most `bytes` per call (the control
+    /// capture's small-copy step).
+    fn gc_small_copy_step(
+        &mut self,
+        _: &mut GcSmallCopyBatch,
+        _: usize,
+    ) -> Result<GcSmallCopyProgress> {
+        bail!("durable backend does not support batched raw copies")
+    }
+}
+
+/// GC retirement (`persist/gc_retirement.rs`): bounded retirement of mixed
+/// object chunks, superseded GC history pages and dead object chunks, and
+/// object-chunk compaction's whole-chunk retirement. Paired with
+/// `DurableRegionGcRetirement`.
+pub(crate) trait TxDurableLogGcRetirement: TxDurableLogGcCopy {
+    /// Advance retirement of a mixed (live and dead) chunk by at most `work`
+    /// records, asking `retain` about each extent (the cleaner).
+    fn retire_mixed_object_chunk_step(
+        &mut self,
+        _: &mut GcMixedRetirementCursor,
+        _: usize,
+        _: &mut dyn FnMut(GcObjectExtent) -> Result<bool>,
+    ) -> Result<GcMixedRetirementReport> {
+        bail!("durable backend does not support bounded mixed chunk retirement")
+    }
+    /// Advance retirement of superseded GC history pages by at most `work`,
+    /// keeping the pages `retain` names (post-mark maintenance,
+    /// `advance_paged_postmark`).
+    fn retire_gc_history_step(
+        &mut self,
+        _cursor: &mut GcHistoryRetirementCursor,
+        _work: usize,
+        _retain: &mut dyn FnMut(GcPageRef) -> Result<bool>,
+    ) -> Result<GcRetirementReport> {
+        bail!("durable backend does not support GC history retirement")
+    }
+    /// Advance retirement of dead object chunks by at most `work`, keeping
+    /// the chunks `retain` names, under the source-retirement `authority`
+    /// (post-mark maintenance).
+    fn retire_dead_object_chunks_step(
+        &mut self,
+        _cursor: &mut GcObjectRetirementCursor,
+        _work: usize,
+        _retain: &mut dyn FnMut(u64) -> Result<bool>,
+        _authority: &SourceRetirementAuthority<'_>,
+    ) -> Result<GcRetirementReport> {
+        bail!("durable backend does not support bounded object retirement")
+    }
     /// Retire the object chunks that hold records in `unreachable` and none
     /// in `reachable`, returning their start blocks (object-chunk compaction,
     /// `compact_persistent_object_chunks_with_liveness`).
@@ -1381,8 +1530,20 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     ) -> Result<Vec<u32>> {
         Ok(Vec::new())
     }
+}
 
-    // ---- Test hooks ----
+/// Test hooks, every member `#[cfg(test)]` (the group is empty outside test
+/// builds): log entries and blocks, recovery planning and timing, region
+/// counts and per-region lookups, and GC stream rollover.
+/// `log_entries_for_test` and `data_chunk_stream_id_for_data_block_for_test`
+/// are required. Its defaults read type layouts (earlier in the chain).
+/// Paired with `DurableRegionTestHooks`.
+pub(crate) trait TxDurableLogTestHooks: TxDurableLogGcRetirement {
+    /// Test hook: force the GC stream onto new log and/or data blocks.
+    #[cfg(test)]
+    fn force_gc_stream_rollover_for_test(&mut self, _: u32, _: bool, _: bool) -> Result<()> {
+        bail!("rollover hook requires native backend")
+    }
     /// Test hook: the log entries of `stream_id`.
     #[cfg(test)]
     fn log_entries_for_test(&self, stream_id: u32) -> Vec<TxLogEntry>;
@@ -1463,7 +1624,9 @@ pub(crate) struct MultiRegionRecoveryTimingForTest {
 ///
 /// The members are split by capability into the supertraits below; this
 /// trait is their union and the one bound `DurableRegionLog<R>` and the GC
-/// helpers take (`R: DurableRegionStorage`).
+/// helpers take (`R: DurableRegionStorage`). Each group but
+/// `DurableRegionArenas` and `DurableRegionImage` has a `TxDurableLog*`
+/// counterpart of the same suffix on `TxDurableLogBackend`.
 ///
 /// - `DurableRegionAppend` (12): stream cursors, appends, the commit point,
 ///   flushes and fence, and linear-memory undo retirement.
@@ -1538,13 +1701,15 @@ impl<T> DurableRegionStorage for T where
 
 /// Stream cursors, appends, the commit point, flushes and fence of one
 /// region, and the retirement of linear-memory undo chunks after their
-/// commit. All required but `flush_is_synchronous`.
+/// commit. All required but `flush_is_synchronous`. Paired with
+/// `TxDurableLogAppend`; `flush_is_synchronous` with
+/// `TxDurableLogFlushOrdering`.
 pub(super) trait DurableRegionAppend {
     /// The region's flushes are synchronous: `flush_*` returns only after the
     /// flushed bytes are durable (file-backed `msync(MS_SYNC)`), so no fence
     /// is needed to order them before a later write. False on DAX/CXL, where
     /// a flush only starts write-back, and by default. The fact
-    /// `TxDurableLogBackend::flush_orders_writes` and
+    /// `TxDurableLogFlushOrdering::flush_orders_writes` and
     /// `DurableSink::flush_orders_writes` report for this region.
     fn flush_is_synchronous(&self) -> bool {
         false
@@ -1599,7 +1764,8 @@ pub(super) trait DurableRegionAppend {
     ) -> Result<bool>;
 }
 
-/// Type-layout metadata of the region. Both members are required.
+/// Type-layout metadata of the region. Both members are required. Paired
+/// with `TxDurableLogTypeLayouts`.
 pub(super) trait DurableRegionTypeLayouts {
     /// Persist one type layout's metadata.
     fn append_type_layout_metadata(&mut self, layout: &PersistentTypeLayout) -> Result<()>;
@@ -1610,7 +1776,7 @@ pub(super) trait DurableRegionTypeLayouts {
 /// In-place object homes and their image logs (Undo, Redo logging): the
 /// overwrite of a committed object's home record, the home repairs recovery
 /// found, and image chunk liveness and retirement. The defaults describe a
-/// region without in-place homes.
+/// region without in-place homes. Paired with `TxDurableLogObjectHomes`.
 pub(super) trait DurableRegionObjectHomes {
     /// Whether any undo or redo image chunk is live.
     fn has_live_image_chunks(&self) -> bool {
@@ -1636,7 +1802,8 @@ pub(super) trait DurableRegionObjectHomes {
 }
 
 /// Direct records (persistent offsets): reserve space in a stream, then
-/// write the reserved batch. The defaults refuse.
+/// write the reserved batch. The defaults refuse. Paired with
+/// `TxDurableLogDirectRecords`.
 pub(super) trait DurableRegionDirectRecords {
     /// Reserve space in `stream` for direct records of `lengths`
     /// (`DurableRegionLog::prepare_native_direct_records`).
@@ -1659,7 +1826,8 @@ pub(super) trait DurableRegionDirectRecords {
 
 /// Control records: the region as a participant of a control publication,
 /// its control-record writer and preparation binding, and the retirement of
-/// superseded control extents. The defaults refuse.
+/// superseded control extents. The defaults refuse. Paired with
+/// `TxDurableLogControl`.
 pub(super) trait DurableRegionControl {
     /// Retire one superseded control-record extent; `false` when it cannot be
     /// retired now.
@@ -1688,7 +1856,8 @@ pub(super) trait DurableRegionControl {
 /// Publication binding: the shared slots that coordinate the region's
 /// append policy and control initialization's raw writes between handles,
 /// whether a control capture changed the policy since this handle's last
-/// rebuild, and the execution owner every native mutation checks.
+/// rebuild, and the execution owner every native mutation checks. Paired
+/// with `TxDurableLogPublication`.
 pub(super) trait DurableRegionPublication {
     /// The shared slot that coordinates the region's append policy between
     /// handles (publication leases and bootstrap, commit marking).
@@ -1717,7 +1886,8 @@ pub(super) trait DurableRegionPublication {
 
 /// Arenas and commit admission (`arenas::CommitGate`): exclusive arena
 /// guards for maintenance, and the admission and draining of commit
-/// operations. The defaults describe a region without arenas.
+/// operations. The defaults describe a region without arenas. No log-side
+/// counterpart.
 pub(super) trait DurableRegionArenas {
     /// Every arena locked, and this handle's view of changed arenas re-read.
     fn exclusive_arenas(
@@ -1743,7 +1913,9 @@ pub(super) trait DurableRegionArenas {
 
 /// Storage identity and the mapped image: the storage incarnation and
 /// coordination key, the rebuild of this handle's allocator view from the
-/// image, and a read view of the block metadata. All required.
+/// image, and a read view of the block metadata. All required. No log-side
+/// counterpart: `DurableRegionLog` builds its GC pages and binding checks on
+/// these.
 pub(super) trait DurableRegionImage {
     /// The region's storage incarnation (changes with a fresh image).
     fn storage_incarnation(&self) -> Result<StorageIncarnation>;
@@ -1758,7 +1930,7 @@ pub(super) trait DurableRegionImage {
 
 /// The GC log stream: a stream's last log entry (GC transaction boundaries)
 /// and the flush of a GC log block's header (history stabilization).
-/// `flush_gc_log_header` is required.
+/// `flush_gc_log_header` is required. Paired with `TxDurableLogGcStream`.
 pub(super) trait DurableRegionGcStream {
     /// The last log entry of `stream`, to check a GC transaction boundary
     /// (GC log appends, relocation txids).
@@ -1772,7 +1944,7 @@ pub(super) trait DurableRegionGcStream {
 
 /// GC raw copies (`persist/gc_copy.rs`): whether a data chunk is still a
 /// writable stream tail, and the reservation, writes and completion of a raw
-/// copy. The defaults refuse.
+/// copy. The defaults refuse. Paired with `TxDurableLogGcCopy`.
 pub(super) trait DurableRegionGcCopy {
     /// Whether data chunk `block` is still a stream's writable tail (the GC
     /// scan skips it then).
@@ -1795,7 +1967,8 @@ pub(super) trait DurableRegionGcCopy {
 }
 
 /// GC retirement: generation-bound retirement of a chunk and object-chunk
-/// compaction's whole-chunk retirement (required).
+/// compaction's whole-chunk retirement (required). Paired with
+/// `TxDurableLogGcRetirement`.
 pub(super) trait DurableRegionGcRetirement {
     /// Retire the chunk at `block` if its generation is still `generation`
     /// (`PersistentGcRegion::gc_retire_generation`); `log` selects a log chunk.
@@ -1814,7 +1987,8 @@ pub(super) trait DurableRegionGcRetirement {
 /// The recovery snapshot: the region's committed state recovered from the
 /// image (with or without recovery options) and the object chunk that
 /// holds a data block. `recover_region_snapshot` and
-/// `object_data_chunk_start_for_block` are required.
+/// `object_data_chunk_start_for_block` are required. Paired with
+/// `TxDurableLogRecovery`.
 pub(super) trait DurableRegionRecovery {
     /// Recover the region's committed state from the image.
     fn recover_region_snapshot(&self) -> Result<crate::runtime::vm::RecoveredRegion>;
@@ -1832,7 +2006,7 @@ pub(super) trait DurableRegionRecovery {
 }
 
 /// Test hooks, every member `#[cfg(test)]` (the group is empty outside test
-/// builds).
+/// builds). Paired with `TxDurableLogTestHooks`.
 pub(super) trait DurableRegionTestHooks {
     /// Test hook: force the GC stream onto new log and/or data blocks.
     #[cfg(test)]
@@ -1901,7 +2075,7 @@ impl Default for TxDurableLog {
     }
 }
 
-fn append_gc_record_to_backend<B: TxDurableLogBackend + ?Sized>(
+fn append_gc_record_to_backend<B: TxDurableLogAppend + ?Sized>(
     storage: &mut B,
     stream_id: u32,
     txid: u32,
@@ -2691,7 +2865,15 @@ fn validate_gc_transaction_boundary(entry: TxLogEntry, previous: Option<TxLogEnt
     Ok(())
 }
 
-impl TxDurableLogBackend for InMemoryTxDurableLog {
+impl TxDurableLogFlushOrdering for InMemoryTxDurableLog {}
+
+impl TxDurableLogObjectHomes for InMemoryTxDurableLog {}
+
+impl TxDurableLogDirectRecords for InMemoryTxDurableLog {}
+
+impl TxDurableLogControl for InMemoryTxDurableLog {}
+
+impl TxDurableLogPublication for InMemoryTxDurableLog {
     fn publication_is_volatile(&self) -> bool {
         true
     }
@@ -2702,175 +2884,9 @@ impl TxDurableLogBackend for InMemoryTxDurableLog {
         ensure!(region == 0, "volatile publication region is missing");
         Ok(self)
     }
-    fn verify_gc_manifest_candidate(&self, candidate: GcManifestCandidate) -> Result<()> {
-        let entry = self
-            .streams
-            .get(&PAGED_GC_STREAM)
-            .and_then(|stream| stream.log_entries.get(candidate.position.entry as usize))
-            .context("GC manifest commit no longer exists")?;
-        ensure!(
-            candidate.position.region == 0
-                && candidate.position.stream == PAGED_GC_STREAM
-                && entry.validate_crc32()
-                && entry.tx_meta & 1 != 0
-                && entry.role()? == TxLogEntryRole::Gc
-                && entry.logical_id == candidate.reference.epoch
-                && entry.version == candidate.reference.txid
-                && entry.data_block == candidate.reference.block
-                && entry.data_offset == candidate.reference.offset,
-            "GC manifest commit identity mismatch"
-        );
-        self.read_gc_record_bytes(candidate.reference).map(|_| ())
-    }
-    fn gc_storage_incarnation(&self, region: u32) -> Result<StorageIncarnation> {
-        ensure!(region == 0, "in-memory GC region is out of bounds");
-        Ok(self.incarnation)
-    }
+}
 
-    fn read_gc_record_bytes(&self, reference: GcPageRef) -> Result<Vec<u8>> {
-        reference.validate()?;
-        ensure!(
-            reference.region == 0
-                && reference.incarnation_high == self.incarnation.high
-                && reference.incarnation_low == self.incarnation.low
-                && reference.generation == 0
-                && reference.offset == 0
-                && reference.chunk == reference.block,
-            "in-memory GC page storage identity mismatch"
-        );
-        let bytes = self
-            .streams
-            .get(&reference.stream)
-            .and_then(|stream| stream.data_records.get(reference.block as usize))
-            .context("missing addressed in-memory GC page")?;
-        ensure!(
-            bytes.len() == reference.len as usize,
-            "in-memory GC page length mismatch"
-        );
-        Ok(bytes.clone())
-    }
-
-    fn gc_last_commit_position(&self, stream: u32) -> Result<GcCommittedPosition> {
-        let entries = &self
-            .streams
-            .get(&stream)
-            .context("missing GC log stream")?
-            .log_entries;
-        let index = entries
-            .len()
-            .checked_sub(1)
-            .context("empty GC log stream")?;
-        Ok(GcCommittedPosition {
-            incarnation_high: self.incarnation.high,
-            incarnation_low: self.incarnation.low,
-            region: 0,
-            stream,
-            log_block: 0,
-            log_generation: 0,
-            block_sequence: 0,
-            entry: u32::try_from(index)?,
-        })
-    }
-
-    fn scan_gc_manifests_step(
-        &self,
-        cursor: &mut GcManifestScanCursor,
-        work: usize,
-    ) -> Result<GcManifestScan> {
-        let mut result = GcManifestScan::default();
-        let Some(stream) = self.streams.get(&PAGED_GC_STREAM) else {
-            cursor.done = true;
-            result.done = true;
-            return Ok(result);
-        };
-        while !cursor.done && result.work < work {
-            let Some(&entry) = stream.log_entries.get(cursor.entry as usize) else {
-                cursor.done = true;
-                break;
-            };
-            let index = cursor.entry;
-            cursor.entry = cursor
-                .entry
-                .checked_add(1)
-                .context("GC scan entry overflow")?;
-            result.work += 1;
-            ensure!(
-                entry.validate_crc32()
-                    && entry.role()? == TxLogEntryRole::Gc
-                    && entry.tx_meta & 1 != 0,
-                "invalid in-memory paged GC commit"
-            );
-            let bytes = stream
-                .data_records
-                .get(entry.data_block as usize)
-                .context("missing GC manifest data")?;
-            let reference = gc_pages::in_memory_manifest_ref(self.incarnation, entry, bytes)?;
-            result.candidates.push(GcManifestCandidate {
-                reference,
-                position: GcCommittedPosition {
-                    incarnation_high: self.incarnation.high,
-                    incarnation_low: self.incarnation.low,
-                    region: 0,
-                    stream: PAGED_GC_STREAM,
-                    log_block: 0,
-                    log_generation: 0,
-                    block_sequence: 0,
-                    entry: index,
-                },
-            });
-        }
-        result.done = cursor.done;
-        Ok(result)
-    }
-    fn recover_gc_records(&self) -> Result<Vec<RecoveredGcRecord>> {
-        let mut records = Vec::new();
-        let mut identities = BTreeSet::new();
-        for (&stream_id, stream) in &self.streams {
-            let mut pending = Vec::<TxLogEntry>::new();
-            for &entry in &stream.log_entries {
-                ensure!(entry.validate_crc32(), "corrupt transaction log entry");
-                if pending
-                    .last()
-                    .is_some_and(|last| last.tx_meta >> 1 != entry.tx_meta >> 1)
-                {
-                    pending.clear();
-                }
-                pending.push(entry);
-                if entry.tx_meta & 1 == 0 {
-                    continue;
-                }
-                for committed in pending.drain(..) {
-                    if committed.role()? != TxLogEntryRole::Gc {
-                        continue;
-                    }
-                    ensure!(
-                        committed.data_offset == 0 && committed.data_block_generation() == 0,
-                        "GC data location mismatch"
-                    );
-                    let bytes = stream
-                        .data_records
-                        .get(usize::try_from(committed.data_block)?)
-                        .context("missing GC data record")?;
-                    let record = RecoveredGcRecord::decode_record(bytes, stream_id, committed)?;
-                    ensure!(
-                        identities.insert((record.epoch, record.sequence)),
-                        "duplicate committed GC record"
-                    );
-                    records.push(record);
-                }
-            }
-        }
-        Ok(records)
-    }
-
-    fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
-        self.type_layouts.insert(layout.clone())
-    }
-
-    fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool> {
-        Ok(self.type_layouts.contains(id))
-    }
-
+impl TxDurableLogAppend for InMemoryTxDurableLog {
     fn append_data_record(
         &mut self,
         transaction_stream_id: u32,
@@ -2944,7 +2960,190 @@ impl TxDurableLogBackend for InMemoryTxDurableLog {
     fn fence(&mut self) -> Result<()> {
         Ok(())
     }
+}
 
+impl TxDurableLogTypeLayouts for InMemoryTxDurableLog {
+    fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
+        self.type_layouts.insert(layout.clone())
+    }
+
+    fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool> {
+        Ok(self.type_layouts.contains(id))
+    }
+}
+
+impl TxDurableLogRecovery for InMemoryTxDurableLog {}
+
+impl TxDurableLogGcStream for InMemoryTxDurableLog {
+    fn gc_last_commit_position(&self, stream: u32) -> Result<GcCommittedPosition> {
+        let entries = &self
+            .streams
+            .get(&stream)
+            .context("missing GC log stream")?
+            .log_entries;
+        let index = entries
+            .len()
+            .checked_sub(1)
+            .context("empty GC log stream")?;
+        Ok(GcCommittedPosition {
+            incarnation_high: self.incarnation.high,
+            incarnation_low: self.incarnation.low,
+            region: 0,
+            stream,
+            log_block: 0,
+            log_generation: 0,
+            block_sequence: 0,
+            entry: u32::try_from(index)?,
+        })
+    }
+    fn recover_gc_records(&self) -> Result<Vec<RecoveredGcRecord>> {
+        let mut records = Vec::new();
+        let mut identities = BTreeSet::new();
+        for (&stream_id, stream) in &self.streams {
+            let mut pending = Vec::<TxLogEntry>::new();
+            for &entry in &stream.log_entries {
+                ensure!(entry.validate_crc32(), "corrupt transaction log entry");
+                if pending
+                    .last()
+                    .is_some_and(|last| last.tx_meta >> 1 != entry.tx_meta >> 1)
+                {
+                    pending.clear();
+                }
+                pending.push(entry);
+                if entry.tx_meta & 1 == 0 {
+                    continue;
+                }
+                for committed in pending.drain(..) {
+                    if committed.role()? != TxLogEntryRole::Gc {
+                        continue;
+                    }
+                    ensure!(
+                        committed.data_offset == 0 && committed.data_block_generation() == 0,
+                        "GC data location mismatch"
+                    );
+                    let bytes = stream
+                        .data_records
+                        .get(usize::try_from(committed.data_block)?)
+                        .context("missing GC data record")?;
+                    let record = RecoveredGcRecord::decode_record(bytes, stream_id, committed)?;
+                    ensure!(
+                        identities.insert((record.epoch, record.sequence)),
+                        "duplicate committed GC record"
+                    );
+                    records.push(record);
+                }
+            }
+        }
+        Ok(records)
+    }
+}
+
+impl TxDurableLogGcPages for InMemoryTxDurableLog {
+    fn verify_gc_manifest_candidate(&self, candidate: GcManifestCandidate) -> Result<()> {
+        let entry = self
+            .streams
+            .get(&PAGED_GC_STREAM)
+            .and_then(|stream| stream.log_entries.get(candidate.position.entry as usize))
+            .context("GC manifest commit no longer exists")?;
+        ensure!(
+            candidate.position.region == 0
+                && candidate.position.stream == PAGED_GC_STREAM
+                && entry.validate_crc32()
+                && entry.tx_meta & 1 != 0
+                && entry.role()? == TxLogEntryRole::Gc
+                && entry.logical_id == candidate.reference.epoch
+                && entry.version == candidate.reference.txid
+                && entry.data_block == candidate.reference.block
+                && entry.data_offset == candidate.reference.offset,
+            "GC manifest commit identity mismatch"
+        );
+        self.read_gc_record_bytes(candidate.reference).map(|_| ())
+    }
+    fn gc_storage_incarnation(&self, region: u32) -> Result<StorageIncarnation> {
+        ensure!(region == 0, "in-memory GC region is out of bounds");
+        Ok(self.incarnation)
+    }
+
+    fn read_gc_record_bytes(&self, reference: GcPageRef) -> Result<Vec<u8>> {
+        reference.validate()?;
+        ensure!(
+            reference.region == 0
+                && reference.incarnation_high == self.incarnation.high
+                && reference.incarnation_low == self.incarnation.low
+                && reference.generation == 0
+                && reference.offset == 0
+                && reference.chunk == reference.block,
+            "in-memory GC page storage identity mismatch"
+        );
+        let bytes = self
+            .streams
+            .get(&reference.stream)
+            .and_then(|stream| stream.data_records.get(reference.block as usize))
+            .context("missing addressed in-memory GC page")?;
+        ensure!(
+            bytes.len() == reference.len as usize,
+            "in-memory GC page length mismatch"
+        );
+        Ok(bytes.clone())
+    }
+
+    fn scan_gc_manifests_step(
+        &self,
+        cursor: &mut GcManifestScanCursor,
+        work: usize,
+    ) -> Result<GcManifestScan> {
+        let mut result = GcManifestScan::default();
+        let Some(stream) = self.streams.get(&PAGED_GC_STREAM) else {
+            cursor.done = true;
+            result.done = true;
+            return Ok(result);
+        };
+        while !cursor.done && result.work < work {
+            let Some(&entry) = stream.log_entries.get(cursor.entry as usize) else {
+                cursor.done = true;
+                break;
+            };
+            let index = cursor.entry;
+            cursor.entry = cursor
+                .entry
+                .checked_add(1)
+                .context("GC scan entry overflow")?;
+            result.work += 1;
+            ensure!(
+                entry.validate_crc32()
+                    && entry.role()? == TxLogEntryRole::Gc
+                    && entry.tx_meta & 1 != 0,
+                "invalid in-memory paged GC commit"
+            );
+            let bytes = stream
+                .data_records
+                .get(entry.data_block as usize)
+                .context("missing GC manifest data")?;
+            let reference = gc_pages::in_memory_manifest_ref(self.incarnation, entry, bytes)?;
+            result.candidates.push(GcManifestCandidate {
+                reference,
+                position: GcCommittedPosition {
+                    incarnation_high: self.incarnation.high,
+                    incarnation_low: self.incarnation.low,
+                    region: 0,
+                    stream: PAGED_GC_STREAM,
+                    log_block: 0,
+                    log_generation: 0,
+                    block_sequence: 0,
+                    entry: index,
+                },
+            });
+        }
+        result.done = cursor.done;
+        Ok(result)
+    }
+}
+
+impl TxDurableLogGcCopy for InMemoryTxDurableLog {}
+
+impl TxDurableLogGcRetirement for InMemoryTxDurableLog {}
+
+impl TxDurableLogTestHooks for InMemoryTxDurableLog {
     #[cfg(test)]
     fn log_entries_for_test(&self, stream_id: u32) -> Vec<TxLogEntry> {
         self.streams
@@ -3971,14 +4170,54 @@ where
     }
 }
 
-impl<R> TxDurableLogBackend for DurableRegionLog<R>
+impl<R> TxDurableLogFlushOrdering for DurableRegionLog<R>
 where
     R: DurableRegionStorage,
 {
     fn flush_orders_writes(&self) -> bool {
         self.region.flush_is_synchronous()
     }
+}
 
+impl<R> TxDurableLogObjectHomes for DurableRegionLog<R>
+where
+    R: DurableRegionStorage,
+{
+    fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
+        self.with_commit_handle(|this| this.region.overwrite_object_home(write))
+    }
+
+    fn supports_in_place_object_homes(&self) -> bool {
+        true
+    }
+
+    fn repair_object_homes(
+        &mut self,
+        recovered: &crate::runtime::vm::RecoveredRegion,
+    ) -> Result<usize> {
+        self.with_shared_storage_lock(|this| this.region.repair_object_homes(recovered))
+    }
+
+    fn has_live_image_chunks(&self) -> bool {
+        self.with_shared_storage_lock_ref(|this| Ok(this.region.has_live_image_chunks()))
+            .unwrap_or(true)
+    }
+
+    fn retire_committed_image_log_block(&mut self, block: u32, stream: u32) -> Result<bool> {
+        self.with_commit_handle(|this| {
+            let retired = this.region.retire_committed_image_log_block(block, stream)?;
+            if retired {
+                this.pending_log_blocks.remove(&block);
+            }
+            Ok(retired)
+        })
+    }
+}
+
+impl<R> TxDurableLogDirectRecords for DurableRegionLog<R>
+where
+    R: DurableRegionStorage,
+{
     #[cfg(feature = "transaction-gc-offset-moving")]
     fn prepare_gc_direct_records(
         &mut self,
@@ -4002,7 +4241,12 @@ where
     ) -> Result<Vec<DurableDataRecordPointer>> {
         self.write_native_direct_records(batch, records)
     }
+}
 
+impl<R> TxDurableLogControl for DurableRegionLog<R>
+where
+    R: DurableRegionStorage,
+{
     fn retire_control_extent(&mut self, extent: ControlRetirementExtent) -> Result<bool> {
         self.with_shared_storage_lock(|this| this.region.retire_control_extent(extent))
     }
@@ -4029,6 +4273,12 @@ where
     fn bind_control_preparation(&mut self, preparation: &PreparationExclusion) -> Result<()> {
         self.region.bind_control_preparation(preparation)
     }
+}
+
+impl<R> TxDurableLogPublication for DurableRegionLog<R>
+where
+    R: DurableRegionStorage,
+{
     fn bind_execution_owner(&self, owner: Arc<StorageExecutionOwner>) -> Result<()> {
         self.region.bind_execution_owner(Some(owner))
     }
@@ -4052,270 +4302,12 @@ where
         ensure!(region == 0, "publication region is missing");
         Ok(self)
     }
-    #[cfg(test)]
-    fn force_gc_stream_rollover_for_test(
-        &mut self,
-        stream: u32,
-        logs: bool,
-        data: bool,
-    ) -> Result<()> {
-        self.with_shared_storage_lock(|this| {
-            this.region
-                .force_gc_stream_rollover_for_test(stream, logs, data)
-        })
-    }
-    fn ensure_gc_relocation_region(&self, region: u32) -> Result<()> {
-        ensure!(region == 0, "GC relocation publication region mismatch");
-        Ok(())
-    }
-    fn next_gc_object_chunk(
-        &self,
-        c: &mut GcObjectChunkScanCursor,
-        n: usize,
-    ) -> Result<GcObjectChunkScan> {
-        self.with_shared_storage_lock_ref(|this| gc_copy::next_chunk_in_region(this, c, n))
-    }
-    fn gc_object_chunk_record(&self, c: GcObjectChunkRef, n: u64) -> Result<GcObjectChunkRead> {
-        self.with_shared_storage_lock_ref(|this| gc_copy::chunk_record_in_region(this, c, n))
-    }
-    fn retire_mixed_object_chunk_step(
-        &mut self,
-        c: &mut GcMixedRetirementCursor,
-        n: usize,
-        retain: &mut dyn FnMut(GcObjectExtent) -> Result<bool>,
-    ) -> Result<GcMixedRetirementReport> {
-        self.with_shared_storage_lock(|this| gc_copy::retire_mixed_in_region(this, c, n, retain))
-    }
-    fn gc_next_relocation_txid(&mut self, region: u32) -> Result<u32> {
-        ensure!(region == 0, "GC relocation region mismatch");
-        self.with_shared_storage_lock(|this| {
-            let stream = this.region.stream_cursor(GC_RELOCATION_STREAM);
-            let previous = this.region.last_log_entry(stream)?;
-            if let Some(entry) = previous {
-                ensure!(
-                    entry.validate_crc32()
-                        && entry.role()? == TxLogEntryRole::Gc
-                        && entry.tx_meta & 1 != 0,
-                    "GC relocation tail has an unresolved outcome"
-                );
-            }
-            previous
-                .map_or(0, |entry| entry.version)
-                .checked_add(1)
-                .filter(|id| *id <= u32::MAX >> 1)
-                .context("GC relocation transaction id exhausted")
-        })
-    }
-    fn describe_gc_object_extent(
-        &self,
-        location: PersistentRecoveredRecordLocation,
-    ) -> Result<GcObjectExtent> {
-        self.with_shared_storage_lock_ref(|this| gc_copy::describe_extent_in_region(this, location))
-    }
-    fn describe_gc_object_source(
-        &self,
-        l: PersistentRecoveredRecordLocation,
-    ) -> Result<GcObjectRecordRef> {
-        self.with_shared_storage_lock_ref(|this| gc_copy::describe_in_region(this, l))
-    }
-    fn validate_gc_object_ref(&self, r: GcObjectRecordRef) -> Result<()> {
-        ensure!(r.region == 0, "GC raw copy region mismatch");
-        self.with_shared_storage_lock_ref(|this| {
-            let mut validation = GcObjectValidation::from_reference(r, false)?;
-            while !validation
-                .step(&this.region.view(), MAX_GC_COPY_INCREMENT, 1)?
-                .done
-            {}
-            validation.finish().map(|_| ())
-        })
-    }
-    fn gc_validate_object_step(
-        &self,
-        validation: &mut GcObjectValidation,
-        bytes: usize,
-        blocks: usize,
-    ) -> Result<GcValidationProgress> {
-        ensure!(
-            validation.reference().region == 0,
-            "GC validation region mismatch"
-        );
-        self.with_shared_storage_lock_ref(|this| {
-            // Read actual span metadata, not the allocator's cached entries.
-            // Only this selected region is mapped; no all-region Vec is built.
-            let mapped = crate::runtime::vm::block_region::MappedGcReadBackend::from_view(
-                &this.region.view(),
-            )?;
-            validation.step(&BlockRegionBackendView::new(&mapped), bytes, blocks)
-        })
-    }
-    fn refresh_after_gc_failure(&mut self) -> Result<()> {
-        // Rebuild only under the storage lock. An abandoned raw-copy claim is
-        // released by successful rebuild; an existing live token stays owned.
-        self.with_shared_storage_lock(|this| this.region.refresh_from_image())?;
-        self.stabilize_gc_log_history()
-    }
-    fn stabilize_gc_log_history(&mut self) -> Result<()> {
-        self.with_shared_storage_lock(|this| {
-            // A failed final fence may leave a visible count in the mapping.
-            // Data and entry fencing precede that count. Reflush the observed
-            // GC log prefix before any recovered count authorizes a new cut,
-            // alias installation or source retirement. No bytes are rewritten.
-            let blocks = {
-                let mapped = crate::runtime::vm::block_region::MappedGcReadBackend::from_view(
-                    &this.region.view(),
-                )?;
-                crate::runtime::vm::block_region::discover_streams(&BlockRegionBackendView::new(
-                    &mapped,
-                ))?
-                .into_iter()
-                .filter(|stream| matches!(stream.stream_id, PAGED_GC_STREAM | GC_RELOCATION_STREAM))
-                .flat_map(|stream| stream.log_blocks)
-                .collect::<Vec<_>>()
-            };
-            for block in &blocks {
-                this.region.flush_gc_log_header(*block)?;
-            }
-            if !blocks.is_empty() {
-                this.region.fence()?;
-            }
-            Ok(())
-        })
-    }
-    fn begin_gc_object_copy(&mut self, r: GcValidatedObject) -> Result<GcObjectCopy> {
-        ensure!(r.reference().region == 0, "GC raw copy region mismatch");
-        self.with_shared_storage_lock(|this| gc_copy::begin_in_region(this, r))
-    }
-    fn gc_copy_object_step(&mut self, c: &mut GcObjectCopy, n: usize) -> Result<bool> {
-        self.with_shared_storage_lock(|this| gc_copy::copy_in_region(this, c, n))
-    }
-    fn finish_gc_object_copy(
-        &mut self,
-        c: &mut GcObjectCopy,
-    ) -> Result<(GcValidatedObject, super::PersistentObjectRecordSource)> {
-        self.with_shared_storage_lock(|this| gc_copy::finish_in_region(this, c))
-    }
-    fn gc_small_copy_step(
-        &mut self,
-        batch: &mut GcSmallCopyBatch,
-        bytes: usize,
-    ) -> Result<GcSmallCopyProgress> {
-        ensure!(batch.region() == 0, "GC raw copy batch region mismatch");
-        self.gc_small_copy_step_in_region(batch, bytes)
-    }
-    fn verify_gc_manifest_candidate(&self, candidate: GcManifestCandidate) -> Result<()> {
-        self.with_shared_storage_lock_ref(|this| {
-            gc_retirement::verify_candidate_in_view(
-                &this.region.view(),
-                this.storage_incarnation,
-                candidate,
-            )
-        })
-    }
+}
 
-    fn retire_gc_history_step(
-        &mut self,
-        cursor: &mut GcHistoryRetirementCursor,
-        work: usize,
-        retain: &mut dyn FnMut(GcPageRef) -> Result<bool>,
-    ) -> Result<GcRetirementReport> {
-        self.with_shared_storage_lock(|this| {
-            gc_retirement::retire_history_in_region(this, cursor, work, retain)
-        })
-    }
-
-    fn retire_dead_object_chunks_step(
-        &mut self,
-        cursor: &mut GcObjectRetirementCursor,
-        work: usize,
-        retain: &mut dyn FnMut(u64) -> Result<bool>,
-        authority: &SourceRetirementAuthority<'_>,
-    ) -> Result<GcRetirementReport> {
-        self.with_shared_storage_lock(|this| {
-            gc_retirement::retire_objects_in_region(this, cursor, work, retain, authority)
-        })
-    }
-    fn gc_storage_incarnation(&self, region: u32) -> Result<StorageIncarnation> {
-        ensure!(region == 0, "GC durable region is out of bounds");
-        // Fixed for this log's lifetime; every sink operation validates its
-        // binding against it, so it must not take the storage lock.
-        Ok(self.storage_incarnation)
-    }
-
-    fn gc_reader_regions(
-        &self,
-    ) -> Result<Vec<crate::runtime::vm::block_region::MappedGcReadBackend>> {
-        self.with_shared_storage_lock_ref(|this| {
-            Ok(vec![
-                crate::runtime::vm::block_region::MappedGcReadBackend::from_view(
-                    &this.region.view(),
-                )?,
-            ])
-        })
-    }
-
-    fn read_gc_record_bytes(&self, reference: GcPageRef) -> Result<Vec<u8>> {
-        ensure!(reference.region == 0, "GC durable region is out of bounds");
-        self.with_shared_storage_lock_ref(|this| {
-            read_gc_record_in_view(&this.region.view(), this.storage_incarnation, reference)
-        })
-    }
-
-    fn scan_gc_manifests_step(
-        &self,
-        cursor: &mut GcManifestScanCursor,
-        work: usize,
-    ) -> Result<GcManifestScan> {
-        ensure!(
-            cursor.region == 0,
-            "GC scan durable region is out of bounds"
-        );
-        self.with_shared_storage_lock_ref(|this| {
-            scan_gc_manifests_in_view(
-                &this.region.view(),
-                this.storage_incarnation,
-                0,
-                cursor,
-                work,
-            )
-        })
-    }
-
-    fn gc_last_commit_position(&self, stream: u32) -> Result<GcCommittedPosition> {
-        let position = self
-            .last_gc_commit
-            .context("GC commit position unavailable")?;
-        ensure!(
-            position.stream == stream,
-            "GC commit position stream mismatch"
-        );
-        Ok(position)
-    }
-    /// Every object-publishing commit calls this. A layout this handle already
-    /// saw durable returns without the operation lock and image refresh: the
-    /// locked path would find it present and write nothing, and after another
-    /// Store's writes its refresh is a full rebuild over every block.
-    ///
-    /// The answer cannot go stale. `append_type_layout_to_block` only appends
-    /// and rejects a conflicting layout for a known id; the block sits in the
-    /// reserved metadata blocks that rebuilds, repair and GC never touch, and
-    /// growth refuses to relocate it. A new image is another storage
-    /// incarnation, which `ensure_storage_incarnation` refuses here as on the
-    /// locked path, and a reopened handle starts with an empty set.
-    fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
-        if self.durable_type_layouts.get(&layout.id()) == Some(layout) {
-            return self.ensure_storage_incarnation();
-        }
-        self.with_shared_allocator_lock(|this| this.region.append_type_layout_metadata(layout))?;
-        self.durable_type_layouts.insert(layout.id(), layout.clone());
-        Ok(())
-    }
-
-    fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool> {
-        self.with_shared_storage_lock_ref(|this| {
-            Ok(this.region.load_type_layout_metadata()?.contains(id))
-        })
-    }
-
+impl<R> TxDurableLogAppend for DurableRegionLog<R>
+where
+    R: DurableRegionStorage,
+{
     fn append_data_record(
         &mut self,
         transaction_stream_id: u32,
@@ -4403,36 +4395,6 @@ where
         self.with_commit_handle(|this| this.region.fence())
     }
 
-    fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
-        self.with_commit_handle(|this| this.region.overwrite_object_home(write))
-    }
-
-    fn supports_in_place_object_homes(&self) -> bool {
-        true
-    }
-
-    fn repair_object_homes(
-        &mut self,
-        recovered: &crate::runtime::vm::RecoveredRegion,
-    ) -> Result<usize> {
-        self.with_shared_storage_lock(|this| this.region.repair_object_homes(recovered))
-    }
-
-    fn has_live_image_chunks(&self) -> bool {
-        self.with_shared_storage_lock_ref(|this| Ok(this.region.has_live_image_chunks()))
-            .unwrap_or(true)
-    }
-
-    fn retire_committed_image_log_block(&mut self, block: u32, stream: u32) -> Result<bool> {
-        self.with_commit_handle(|this| {
-            let retired = this.region.retire_committed_image_log_block(block, stream)?;
-            if retired {
-                this.pending_log_blocks.remove(&block);
-            }
-            Ok(retired)
-        })
-    }
-
     fn retire_committed_linear_undo_chunk(&mut self, chunk: LinearUndoChunkId) -> Result<()> {
         self.with_commit_handle(|this| {
             ensure!(
@@ -4445,7 +4407,43 @@ where
             Ok(())
         })
     }
+}
 
+impl<R> TxDurableLogTypeLayouts for DurableRegionLog<R>
+where
+    R: DurableRegionStorage,
+{
+    /// Every object-publishing commit calls this. A layout this handle already
+    /// saw durable returns without the operation lock and image refresh: the
+    /// locked path would find it present and write nothing, and after another
+    /// Store's writes its refresh is a full rebuild over every block.
+    ///
+    /// The answer cannot go stale. `append_type_layout_to_block` only appends
+    /// and rejects a conflicting layout for a known id; the block sits in the
+    /// reserved metadata blocks that rebuilds, repair and GC never touch, and
+    /// growth refuses to relocate it. A new image is another storage
+    /// incarnation, which `ensure_storage_incarnation` refuses here as on the
+    /// locked path, and a reopened handle starts with an empty set.
+    fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
+        if self.durable_type_layouts.get(&layout.id()) == Some(layout) {
+            return self.ensure_storage_incarnation();
+        }
+        self.with_shared_allocator_lock(|this| this.region.append_type_layout_metadata(layout))?;
+        self.durable_type_layouts.insert(layout.id(), layout.clone());
+        Ok(())
+    }
+
+    fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool> {
+        self.with_shared_storage_lock_ref(|this| {
+            Ok(this.region.load_type_layout_metadata()?.contains(id))
+        })
+    }
+}
+
+impl<R> TxDurableLogRecovery for DurableRegionLog<R>
+where
+    R: DurableRegionStorage,
+{
     fn with_recovered_region_snapshot(
         &self,
         f: &mut dyn FnMut(
@@ -4473,6 +4471,256 @@ where
     ) -> Option<Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>> {
         DurableRegionLog::cloned_mapped_region_source(self)
     }
+}
+
+impl<R> TxDurableLogGcStream for DurableRegionLog<R>
+where
+    R: DurableRegionStorage,
+{
+    fn ensure_gc_relocation_region(&self, region: u32) -> Result<()> {
+        ensure!(region == 0, "GC relocation publication region mismatch");
+        Ok(())
+    }
+    fn gc_next_relocation_txid(&mut self, region: u32) -> Result<u32> {
+        ensure!(region == 0, "GC relocation region mismatch");
+        self.with_shared_storage_lock(|this| {
+            let stream = this.region.stream_cursor(GC_RELOCATION_STREAM);
+            let previous = this.region.last_log_entry(stream)?;
+            if let Some(entry) = previous {
+                ensure!(
+                    entry.validate_crc32()
+                        && entry.role()? == TxLogEntryRole::Gc
+                        && entry.tx_meta & 1 != 0,
+                    "GC relocation tail has an unresolved outcome"
+                );
+            }
+            previous
+                .map_or(0, |entry| entry.version)
+                .checked_add(1)
+                .filter(|id| *id <= u32::MAX >> 1)
+                .context("GC relocation transaction id exhausted")
+        })
+    }
+    fn refresh_after_gc_failure(&mut self) -> Result<()> {
+        // Rebuild only under the storage lock. An abandoned raw-copy claim is
+        // released by successful rebuild; an existing live token stays owned.
+        self.with_shared_storage_lock(|this| this.region.refresh_from_image())?;
+        self.stabilize_gc_log_history()
+    }
+    fn stabilize_gc_log_history(&mut self) -> Result<()> {
+        self.with_shared_storage_lock(|this| {
+            // A failed final fence may leave a visible count in the mapping.
+            // Data and entry fencing precede that count. Reflush the observed
+            // GC log prefix before any recovered count authorizes a new cut,
+            // alias installation or source retirement. No bytes are rewritten.
+            let blocks = {
+                let mapped = crate::runtime::vm::block_region::MappedGcReadBackend::from_view(
+                    &this.region.view(),
+                )?;
+                crate::runtime::vm::block_region::discover_streams(&BlockRegionBackendView::new(
+                    &mapped,
+                ))?
+                .into_iter()
+                .filter(|stream| matches!(stream.stream_id, PAGED_GC_STREAM | GC_RELOCATION_STREAM))
+                .flat_map(|stream| stream.log_blocks)
+                .collect::<Vec<_>>()
+            };
+            for block in &blocks {
+                this.region.flush_gc_log_header(*block)?;
+            }
+            if !blocks.is_empty() {
+                this.region.fence()?;
+            }
+            Ok(())
+        })
+    }
+
+    fn gc_last_commit_position(&self, stream: u32) -> Result<GcCommittedPosition> {
+        let position = self
+            .last_gc_commit
+            .context("GC commit position unavailable")?;
+        ensure!(
+            position.stream == stream,
+            "GC commit position stream mismatch"
+        );
+        Ok(position)
+    }
+}
+
+impl<R> TxDurableLogGcPages for DurableRegionLog<R>
+where
+    R: DurableRegionStorage,
+{
+    fn verify_gc_manifest_candidate(&self, candidate: GcManifestCandidate) -> Result<()> {
+        self.with_shared_storage_lock_ref(|this| {
+            gc_retirement::verify_candidate_in_view(
+                &this.region.view(),
+                this.storage_incarnation,
+                candidate,
+            )
+        })
+    }
+    fn gc_storage_incarnation(&self, region: u32) -> Result<StorageIncarnation> {
+        ensure!(region == 0, "GC durable region is out of bounds");
+        // Fixed for this log's lifetime; every sink operation validates its
+        // binding against it, so it must not take the storage lock.
+        Ok(self.storage_incarnation)
+    }
+
+    fn gc_reader_regions(
+        &self,
+    ) -> Result<Vec<crate::runtime::vm::block_region::MappedGcReadBackend>> {
+        self.with_shared_storage_lock_ref(|this| {
+            Ok(vec![
+                crate::runtime::vm::block_region::MappedGcReadBackend::from_view(
+                    &this.region.view(),
+                )?,
+            ])
+        })
+    }
+
+    fn read_gc_record_bytes(&self, reference: GcPageRef) -> Result<Vec<u8>> {
+        ensure!(reference.region == 0, "GC durable region is out of bounds");
+        self.with_shared_storage_lock_ref(|this| {
+            read_gc_record_in_view(&this.region.view(), this.storage_incarnation, reference)
+        })
+    }
+
+    fn scan_gc_manifests_step(
+        &self,
+        cursor: &mut GcManifestScanCursor,
+        work: usize,
+    ) -> Result<GcManifestScan> {
+        ensure!(
+            cursor.region == 0,
+            "GC scan durable region is out of bounds"
+        );
+        self.with_shared_storage_lock_ref(|this| {
+            scan_gc_manifests_in_view(
+                &this.region.view(),
+                this.storage_incarnation,
+                0,
+                cursor,
+                work,
+            )
+        })
+    }
+}
+
+impl<R> TxDurableLogGcCopy for DurableRegionLog<R>
+where
+    R: DurableRegionStorage,
+{
+    fn next_gc_object_chunk(
+        &self,
+        c: &mut GcObjectChunkScanCursor,
+        n: usize,
+    ) -> Result<GcObjectChunkScan> {
+        self.with_shared_storage_lock_ref(|this| gc_copy::next_chunk_in_region(this, c, n))
+    }
+    fn gc_object_chunk_record(&self, c: GcObjectChunkRef, n: u64) -> Result<GcObjectChunkRead> {
+        self.with_shared_storage_lock_ref(|this| gc_copy::chunk_record_in_region(this, c, n))
+    }
+    fn describe_gc_object_extent(
+        &self,
+        location: PersistentRecoveredRecordLocation,
+    ) -> Result<GcObjectExtent> {
+        self.with_shared_storage_lock_ref(|this| gc_copy::describe_extent_in_region(this, location))
+    }
+    fn describe_gc_object_source(
+        &self,
+        l: PersistentRecoveredRecordLocation,
+    ) -> Result<GcObjectRecordRef> {
+        self.with_shared_storage_lock_ref(|this| gc_copy::describe_in_region(this, l))
+    }
+    fn validate_gc_object_ref(&self, r: GcObjectRecordRef) -> Result<()> {
+        ensure!(r.region == 0, "GC raw copy region mismatch");
+        self.with_shared_storage_lock_ref(|this| {
+            let mut validation = GcObjectValidation::from_reference(r, false)?;
+            while !validation
+                .step(&this.region.view(), MAX_GC_COPY_INCREMENT, 1)?
+                .done
+            {}
+            validation.finish().map(|_| ())
+        })
+    }
+    fn gc_validate_object_step(
+        &self,
+        validation: &mut GcObjectValidation,
+        bytes: usize,
+        blocks: usize,
+    ) -> Result<GcValidationProgress> {
+        ensure!(
+            validation.reference().region == 0,
+            "GC validation region mismatch"
+        );
+        self.with_shared_storage_lock_ref(|this| {
+            // Read actual span metadata, not the allocator's cached entries.
+            // Only this selected region is mapped; no all-region Vec is built.
+            let mapped = crate::runtime::vm::block_region::MappedGcReadBackend::from_view(
+                &this.region.view(),
+            )?;
+            validation.step(&BlockRegionBackendView::new(&mapped), bytes, blocks)
+        })
+    }
+    fn begin_gc_object_copy(&mut self, r: GcValidatedObject) -> Result<GcObjectCopy> {
+        ensure!(r.reference().region == 0, "GC raw copy region mismatch");
+        self.with_shared_storage_lock(|this| gc_copy::begin_in_region(this, r))
+    }
+    fn gc_copy_object_step(&mut self, c: &mut GcObjectCopy, n: usize) -> Result<bool> {
+        self.with_shared_storage_lock(|this| gc_copy::copy_in_region(this, c, n))
+    }
+    fn finish_gc_object_copy(
+        &mut self,
+        c: &mut GcObjectCopy,
+    ) -> Result<(GcValidatedObject, super::PersistentObjectRecordSource)> {
+        self.with_shared_storage_lock(|this| gc_copy::finish_in_region(this, c))
+    }
+    fn gc_small_copy_step(
+        &mut self,
+        batch: &mut GcSmallCopyBatch,
+        bytes: usize,
+    ) -> Result<GcSmallCopyProgress> {
+        ensure!(batch.region() == 0, "GC raw copy batch region mismatch");
+        self.gc_small_copy_step_in_region(batch, bytes)
+    }
+}
+
+impl<R> TxDurableLogGcRetirement for DurableRegionLog<R>
+where
+    R: DurableRegionStorage,
+{
+    fn retire_mixed_object_chunk_step(
+        &mut self,
+        c: &mut GcMixedRetirementCursor,
+        n: usize,
+        retain: &mut dyn FnMut(GcObjectExtent) -> Result<bool>,
+    ) -> Result<GcMixedRetirementReport> {
+        self.with_shared_storage_lock(|this| gc_copy::retire_mixed_in_region(this, c, n, retain))
+    }
+
+    fn retire_gc_history_step(
+        &mut self,
+        cursor: &mut GcHistoryRetirementCursor,
+        work: usize,
+        retain: &mut dyn FnMut(GcPageRef) -> Result<bool>,
+    ) -> Result<GcRetirementReport> {
+        self.with_shared_storage_lock(|this| {
+            gc_retirement::retire_history_in_region(this, cursor, work, retain)
+        })
+    }
+
+    fn retire_dead_object_chunks_step(
+        &mut self,
+        cursor: &mut GcObjectRetirementCursor,
+        work: usize,
+        retain: &mut dyn FnMut(u64) -> Result<bool>,
+        authority: &SourceRetirementAuthority<'_>,
+    ) -> Result<GcRetirementReport> {
+        self.with_shared_storage_lock(|this| {
+            gc_retirement::retire_objects_in_region(this, cursor, work, retain, authority)
+        })
+    }
 
     fn retire_whole_dead_object_chunks(
         &mut self,
@@ -4485,6 +4733,24 @@ where
                 .retire_whole_dead_object_chunks(reachable, unreachable)?;
             this.region.refresh_from_image()?;
             Ok(retired)
+        })
+    }
+}
+
+impl<R> TxDurableLogTestHooks for DurableRegionLog<R>
+where
+    R: DurableRegionStorage,
+{
+    #[cfg(test)]
+    fn force_gc_stream_rollover_for_test(
+        &mut self,
+        stream: u32,
+        logs: bool,
+        data: bool,
+    ) -> Result<()> {
+        self.with_shared_storage_lock(|this| {
+            this.region
+                .force_gc_stream_rollover_for_test(stream, logs, data)
         })
     }
 
@@ -5151,7 +5417,19 @@ impl RecordingTxDurableLogBackend {
 }
 
 #[cfg(test)]
-impl TxDurableLogBackend for RecordingTxDurableLogBackend {
+impl TxDurableLogFlushOrdering for RecordingTxDurableLogBackend {}
+
+#[cfg(test)]
+impl TxDurableLogObjectHomes for RecordingTxDurableLogBackend {}
+
+#[cfg(test)]
+impl TxDurableLogDirectRecords for RecordingTxDurableLogBackend {}
+
+#[cfg(test)]
+impl TxDurableLogControl for RecordingTxDurableLogBackend {}
+
+#[cfg(test)]
+impl TxDurableLogPublication for RecordingTxDurableLogBackend {
     fn publication_is_volatile(&self) -> bool {
         true
     }
@@ -5162,16 +5440,10 @@ impl TxDurableLogBackend for RecordingTxDurableLogBackend {
         ensure!(region == 0, "recording publication region is missing");
         Ok(self)
     }
-    fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
-        self.type_layouts.insert(layout.clone())?;
-        self.push_event(RecordingBackendEvent::EnsureTypeLayout(layout.id().get()));
-        Ok(())
-    }
+}
 
-    fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool> {
-        Ok(self.type_layouts.contains(id))
-    }
-
+#[cfg(test)]
+impl TxDurableLogAppend for RecordingTxDurableLogBackend {
     fn append_data_record(
         &mut self,
         _transaction_stream_id: u32,
@@ -5243,7 +5515,38 @@ impl TxDurableLogBackend for RecordingTxDurableLogBackend {
         }
         Ok(())
     }
+}
 
+#[cfg(test)]
+impl TxDurableLogTypeLayouts for RecordingTxDurableLogBackend {
+    fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
+        self.type_layouts.insert(layout.clone())?;
+        self.push_event(RecordingBackendEvent::EnsureTypeLayout(layout.id().get()));
+        Ok(())
+    }
+
+    fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool> {
+        Ok(self.type_layouts.contains(id))
+    }
+}
+
+#[cfg(test)]
+impl TxDurableLogRecovery for RecordingTxDurableLogBackend {}
+
+#[cfg(test)]
+impl TxDurableLogGcStream for RecordingTxDurableLogBackend {}
+
+#[cfg(test)]
+impl TxDurableLogGcPages for RecordingTxDurableLogBackend {}
+
+#[cfg(test)]
+impl TxDurableLogGcCopy for RecordingTxDurableLogBackend {}
+
+#[cfg(test)]
+impl TxDurableLogGcRetirement for RecordingTxDurableLogBackend {}
+
+#[cfg(test)]
+impl TxDurableLogTestHooks for RecordingTxDurableLogBackend {
     fn log_entries_for_test(&self, _stream_id: u32) -> Vec<TxLogEntry> {
         Vec::new()
     }

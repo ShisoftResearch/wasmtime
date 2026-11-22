@@ -5,7 +5,10 @@ use super::persist::{
     GcMixedRetirementCursor, GcMixedRetirementReport, GcObjectChunkRead, GcObjectChunkRef,
     GcObjectChunkScan, GcObjectChunkScanCursor, GcObjectCopy, GcObjectExtent, GcObjectRecordRef,
     GcObjectValidation, GcValidatedObject, GcValidationProgress, LinearUndoChunkId,
-    LogAppendReceipt, PendingCommitLogEntry, TxDurableLogBackend,
+    LogAppendReceipt, PendingCommitLogEntry, TxDurableLogAppend, TxDurableLogBackend,
+    TxDurableLogControl, TxDurableLogDirectRecords, TxDurableLogFlushOrdering, TxDurableLogGcCopy,
+    TxDurableLogGcPages, TxDurableLogGcRetirement, TxDurableLogGcStream, TxDurableLogObjectHomes,
+    TxDurableLogPublication, TxDurableLogRecovery, TxDurableLogTestHooks, TxDurableLogTypeLayouts,
 };
 use super::persist::{GcSmallCopyBatch, GcSmallCopyProgress};
 #[cfg(test)]
@@ -545,7 +548,11 @@ where
     }
 }
 
-impl<R> TxDurableLogBackend for MultiRegionDurableLogBackend<R>
+impl<R> TxDurableLogFlushOrdering for MultiRegionDurableLogBackend<R> where R: DurableRegionStorage {}
+
+impl<R> TxDurableLogObjectHomes for MultiRegionDurableLogBackend<R> where R: DurableRegionStorage {}
+
+impl<R> TxDurableLogDirectRecords for MultiRegionDurableLogBackend<R>
 where
     R: DurableRegionStorage,
 {
@@ -559,7 +566,11 @@ where
             self.regions.len() == 1,
             "moving GC requires one native region"
         );
-        TxDurableLogBackend::prepare_gc_direct_records(&mut self.regions[0], preparation, lengths)
+        TxDurableLogDirectRecords::prepare_gc_direct_records(
+            &mut self.regions[0],
+            preparation,
+            lengths,
+        )
     }
 
     fn prepare_direct_records(
@@ -571,7 +582,7 @@ where
             self.regions.len() == 1,
             "direct reservations require a single native region"
         );
-        TxDurableLogBackend::prepare_direct_records(&mut self.regions[0], stream, lengths)
+        TxDurableLogDirectRecords::prepare_direct_records(&mut self.regions[0], stream, lengths)
     }
 
     fn write_direct_records(
@@ -583,9 +594,14 @@ where
             self.regions.len() == 1,
             "direct reservations require a single native region"
         );
-        TxDurableLogBackend::write_direct_records(&mut self.regions[0], batch, records)
+        TxDurableLogDirectRecords::write_direct_records(&mut self.regions[0], batch, records)
     }
+}
 
+impl<R> TxDurableLogControl for MultiRegionDurableLogBackend<R>
+where
+    R: DurableRegionStorage,
+{
     fn gc_global_block(&self, region: u32, block: u32) -> Result<u32> {
         let target = self
             .regions
@@ -610,7 +626,7 @@ where
             .regions
             .get_mut(extent.key.region as usize)
             .context("control retirement region missing")?;
-        TxDurableLogBackend::retire_control_extent(region, extent)
+        TxDurableLogControl::retire_control_extent(region, extent)
     }
     fn control_participants<'a>(
         &'a self,
@@ -653,6 +669,12 @@ where
         }
         Ok(())
     }
+}
+
+impl<R> TxDurableLogPublication for MultiRegionDurableLogBackend<R>
+where
+    R: DurableRegionStorage,
+{
     fn bind_execution_owner(
         &self,
         owner: Arc<crate::runtime::vm::block_region::StorageExecutionOwner>,
@@ -711,19 +733,170 @@ where
             .get_mut(region as usize)
             .context("bound publication region is missing")?)
     }
-    #[cfg(test)]
-    fn force_gc_stream_rollover_for_test(
+}
+
+impl<R> TxDurableLogAppend for MultiRegionDurableLogBackend<R>
+where
+    R: DurableRegionStorage,
+{
+    fn append_data_record(
         &mut self,
-        stream: u32,
-        logs: bool,
-        data: bool,
-    ) -> Result<()> {
-        ensure!(
-            self.regions.len() == 1,
-            "GC rollover hook requires one region"
-        );
-        self.regions[0].force_gc_stream_rollover_for_test(stream, logs, data)
+        transaction_stream_id: u32,
+        data_stream: DurableDataStream,
+        record: &[u8],
+    ) -> Result<DurableDataRecordPointer> {
+        let region_index = self.selected_region_index()?;
+        let mut pointer = self
+            .regions
+            .get_mut(region_index)
+            .context("selected multi-region durable log region is missing")?
+            .append_data_record(transaction_stream_id, data_stream, record)?;
+        pointer.durable_region_index = u32::try_from(region_index)
+            .context("selected multi-region durable log region index overflow")?;
+        Ok(pointer)
     }
+
+    fn append_log_entry(
+        &mut self,
+        transaction_stream_id: u32,
+        entry: TxLogEntry,
+    ) -> Result<LogAppendReceipt> {
+        let region = self.selected_region_index()?;
+        let receipt = self.regions[region].append_log_entry(transaction_stream_id, entry)?;
+        Ok(receipt.in_region(u32::try_from(region).context("append region index overflow")?))
+    }
+
+    fn mark_last_log_entry_committed(
+        &mut self,
+        transaction_stream_id: u32,
+        marker: PendingCommitLogEntry,
+    ) -> Result<()> {
+        marker.validate_receipt(transaction_stream_id)?;
+        let index = usize::try_from(marker.receipt.region())?;
+        self.regions
+            .get_mut(index)
+            .context("commit receipt region is out of bounds")?
+            .mark_last_log_entry_committed(transaction_stream_id, marker)
+    }
+
+    fn flush_log_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
+        let index = usize::try_from(receipt.region())?;
+        self.regions
+            .get_mut(index)
+            .context("flush receipt region is out of bounds")?
+            .flush_log_for(receipt)
+    }
+
+    fn fence_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
+        let index = usize::try_from(receipt.region())?;
+        self.regions
+            .get_mut(index)
+            .context("fence receipt region is out of bounds")?
+            .fence_for(receipt)
+    }
+
+    fn flush_data(&mut self) -> Result<()> {
+        self.selected_region_mut()?.flush_data()
+    }
+
+    fn flush_log(&mut self) -> Result<()> {
+        self.selected_region_mut()?.flush_log()
+    }
+
+    fn fence(&mut self) -> Result<()> {
+        self.selected_region_mut()?.fence()
+    }
+
+    fn retire_committed_linear_undo_chunk(&mut self, chunk: LinearUndoChunkId) -> Result<()> {
+        let region_index = usize::try_from(chunk.durable_region_index)
+            .context("linear undo durable region index overflow")?;
+        let region_count = self.regions.len();
+        self.regions
+            .get_mut(region_index)
+            .with_context(|| {
+                format!(
+                    "linear undo durable region index {region_index} is out of bounds for {} regions",
+                    region_count
+                )
+            })?
+            .retire_committed_linear_undo_chunk(chunk)
+    }
+}
+
+impl<R> TxDurableLogTypeLayouts for MultiRegionDurableLogBackend<R>
+where
+    R: DurableRegionStorage,
+{
+    fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
+        for region in &mut self.regions {
+            region.ensure_type_layout(layout)?;
+        }
+        Ok(())
+    }
+
+    fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool> {
+        for region in &self.regions {
+            if !region.has_type_layout(id)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+}
+
+impl<R> TxDurableLogRecovery for MultiRegionDurableLogBackend<R>
+where
+    R: DurableRegionStorage,
+{
+    fn with_recovered_region_snapshot(
+        &self,
+        f: &mut dyn FnMut(
+            &crate::runtime::vm::RecoveredRegion,
+            Option<alloc::sync::Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>>,
+        ) -> Result<()>,
+    ) -> Result<bool> {
+        let Some(recovered) = self.merged_recovered_region_snapshot()? else {
+            return Ok(false);
+        };
+        let mapped_source = recovered
+            .cloned_mapped_region_source()
+            .context("merged recovered region is missing composite mapped source")?;
+        f(&recovered, Some(mapped_source))?;
+        Ok(true)
+    }
+
+    fn recover_region_snapshot(&self) -> Result<Option<crate::runtime::vm::RecoveredRegion>> {
+        self.merged_recovered_region_snapshot()
+    }
+
+    fn object_data_chunk_start_for_block(&self, data_block: u32) -> Result<Option<u32>> {
+        let Some(route) = self.route_virtual_block(data_block)? else {
+            return Ok(None);
+        };
+        let region = &self.regions[route.region_index];
+        let Some(chunk_start) =
+            region.object_data_chunk_start_for_block(route.region_local_block)?
+        else {
+            return Ok(None);
+        };
+        Ok(Some(chunk_start.checked_add(route.block_base).context(
+            "multi-region durable log chunk start overflow",
+        )?))
+    }
+
+    fn cloned_mapped_region_source(
+        &self,
+    ) -> Option<alloc::sync::Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>> {
+        self.selected_region()
+            .ok()
+            .and_then(DurableRegionLog::cloned_mapped_region_source)
+    }
+}
+
+impl<R> TxDurableLogGcStream for MultiRegionDurableLogBackend<R>
+where
+    R: DurableRegionStorage,
+{
     fn ensure_gc_relocation_region(&self, region: u32) -> Result<()> {
         ensure!(
             (region as usize) < self.regions.len(),
@@ -752,6 +925,123 @@ where
             .context("GC relocation region missing")?
             .gc_next_relocation_txid(0)
     }
+    fn refresh_after_gc_failure(&mut self) -> Result<()> {
+        for region in &mut self.regions {
+            region.refresh_after_gc_failure()?;
+        }
+        Ok(())
+    }
+    fn stabilize_gc_log_history(&mut self) -> Result<()> {
+        for region in &mut self.regions {
+            region.stabilize_gc_log_history()?;
+        }
+        Ok(())
+    }
+    fn flush_gc_dependencies(&mut self) -> Result<()> {
+        for region in &mut self.regions {
+            region.flush_gc_dependencies()?;
+        }
+        Ok(())
+    }
+
+    fn gc_last_commit_position(&self, stream: u32) -> Result<super::persist::GcCommittedPosition> {
+        let index = self.selected_region_index()?;
+        let mut position = self.regions[index].gc_last_commit_position(stream)?;
+        position.region = u32::try_from(index)?;
+        Ok(position)
+    }
+}
+
+impl<R> TxDurableLogGcPages for MultiRegionDurableLogBackend<R>
+where
+    R: DurableRegionStorage,
+{
+    fn verify_gc_manifest_candidate(
+        &self,
+        candidate: super::persist::GcManifestCandidate,
+    ) -> Result<()> {
+        ensure!(
+            candidate.reference.region == candidate.position.region,
+            "GC anchor region mismatch"
+        );
+        let region = self
+            .regions
+            .get(candidate.reference.region as usize)
+            .context("GC anchor region missing")?;
+        let mut local = candidate;
+        local.reference.region = 0;
+        local.position.region = 0;
+        region.verify_gc_manifest_candidate(local)
+    }
+
+    fn gc_storage_incarnation(&self, region: u32) -> Result<StorageIncarnation> {
+        self.regions
+            .get(region as usize)
+            .context("GC region is out of bounds")?
+            .gc_storage_incarnation(0)
+    }
+
+    fn gc_reader_regions(
+        &self,
+    ) -> Result<Vec<crate::runtime::vm::block_region::MappedGcReadBackend>> {
+        let mut sources = Vec::with_capacity(self.regions.len());
+        for region in &self.regions {
+            sources.extend(region.gc_reader_regions()?);
+        }
+        Ok(sources)
+    }
+
+    fn read_gc_record_bytes(&self, reference: super::persist::GcPageRef) -> Result<Vec<u8>> {
+        let region = self
+            .regions
+            .get(reference.region as usize)
+            .context("GC region is out of bounds")?;
+        let mut local = reference;
+        local.region = 0;
+        region.read_gc_record_bytes(local)
+    }
+
+    fn scan_gc_manifests_step(
+        &self,
+        cursor: &mut super::persist::GcManifestScanCursor,
+        work: usize,
+    ) -> Result<super::persist::GcManifestScan> {
+        let mut result = super::persist::GcManifestScan::default();
+        while (cursor.region as usize) < self.regions.len() && result.work < work {
+            let index = cursor.region as usize;
+            let mut local = *cursor;
+            local.region = 0;
+            let scanned =
+                self.regions[index].scan_gc_manifests_step(&mut local, work - result.work)?;
+            result.work += scanned.work;
+            for mut candidate in scanned.candidates {
+                candidate.reference.region = cursor.region;
+                candidate.position.region = cursor.region;
+                result.candidates.push(candidate);
+            }
+            cursor.block = local.block;
+            cursor.entry = local.entry;
+            if local.done {
+                cursor.region = cursor
+                    .region
+                    .checked_add(1)
+                    .context("GC region cursor exhausted")?;
+                cursor.block = 0;
+                cursor.entry = 0;
+            } else {
+                break;
+            }
+        }
+        cursor.done = cursor.region as usize == self.regions.len();
+        result.done = cursor.done;
+        Ok(result)
+    }
+}
+
+impl<R> TxDurableLogGcCopy for MultiRegionDurableLogBackend<R>
+where
+    R: DurableRegionStorage,
+{
     fn describe_gc_object_extent(
         &self,
         mut location: super::PersistentRecoveredRecordLocation,
@@ -796,18 +1086,6 @@ where
         let result = region.gc_validate_object_step(validation, bytes, blocks);
         validation.remap_region(index);
         result
-    }
-    fn refresh_after_gc_failure(&mut self) -> Result<()> {
-        for region in &mut self.regions {
-            region.refresh_after_gc_failure()?;
-        }
-        Ok(())
-    }
-    fn stabilize_gc_log_history(&mut self) -> Result<()> {
-        for region in &mut self.regions {
-            region.stabilize_gc_log_history()?;
-        }
-        Ok(())
     }
     fn begin_gc_object_copy(&mut self, mut proof: GcValidatedObject) -> Result<GcObjectCopy> {
         let index = proof.reference().region;
@@ -907,6 +1185,12 @@ where
             .context("GC candidate region missing")?
             .gc_object_chunk_record(c, n)
     }
+}
+
+impl<R> TxDurableLogGcRetirement for MultiRegionDurableLogBackend<R>
+where
+    R: DurableRegionStorage,
+{
     fn retire_mixed_object_chunk_step(
         &mut self,
         c: &mut GcMixedRetirementCursor,
@@ -917,23 +1201,6 @@ where
             .get_mut(c.chunk.region as usize)
             .context("GC retirement region missing")?
             .retire_mixed_object_chunk_step(c, n, retain)
-    }
-    fn verify_gc_manifest_candidate(
-        &self,
-        candidate: super::persist::GcManifestCandidate,
-    ) -> Result<()> {
-        ensure!(
-            candidate.reference.region == candidate.position.region,
-            "GC anchor region mismatch"
-        );
-        let region = self
-            .regions
-            .get(candidate.reference.region as usize)
-            .context("GC anchor region missing")?;
-        let mut local = candidate;
-        local.reference.region = 0;
-        local.position.region = 0;
-        region.verify_gc_manifest_candidate(local)
     }
 
     fn retire_gc_history_step(
@@ -982,224 +1249,6 @@ where
             report.done = cursor.done;
         }
         Ok(report)
-    }
-    fn flush_gc_dependencies(&mut self) -> Result<()> {
-        for region in &mut self.regions {
-            region.flush_gc_dependencies()?;
-        }
-        Ok(())
-    }
-
-    fn gc_storage_incarnation(&self, region: u32) -> Result<StorageIncarnation> {
-        self.regions
-            .get(region as usize)
-            .context("GC region is out of bounds")?
-            .gc_storage_incarnation(0)
-    }
-
-    fn gc_reader_regions(
-        &self,
-    ) -> Result<Vec<crate::runtime::vm::block_region::MappedGcReadBackend>> {
-        let mut sources = Vec::with_capacity(self.regions.len());
-        for region in &self.regions {
-            sources.extend(region.gc_reader_regions()?);
-        }
-        Ok(sources)
-    }
-
-    fn read_gc_record_bytes(&self, reference: super::persist::GcPageRef) -> Result<Vec<u8>> {
-        let region = self
-            .regions
-            .get(reference.region as usize)
-            .context("GC region is out of bounds")?;
-        let mut local = reference;
-        local.region = 0;
-        region.read_gc_record_bytes(local)
-    }
-
-    fn gc_last_commit_position(&self, stream: u32) -> Result<super::persist::GcCommittedPosition> {
-        let index = self.selected_region_index()?;
-        let mut position = self.regions[index].gc_last_commit_position(stream)?;
-        position.region = u32::try_from(index)?;
-        Ok(position)
-    }
-
-    fn scan_gc_manifests_step(
-        &self,
-        cursor: &mut super::persist::GcManifestScanCursor,
-        work: usize,
-    ) -> Result<super::persist::GcManifestScan> {
-        let mut result = super::persist::GcManifestScan::default();
-        while (cursor.region as usize) < self.regions.len() && result.work < work {
-            let index = cursor.region as usize;
-            let mut local = *cursor;
-            local.region = 0;
-            let scanned =
-                self.regions[index].scan_gc_manifests_step(&mut local, work - result.work)?;
-            result.work += scanned.work;
-            for mut candidate in scanned.candidates {
-                candidate.reference.region = cursor.region;
-                candidate.position.region = cursor.region;
-                result.candidates.push(candidate);
-            }
-            cursor.block = local.block;
-            cursor.entry = local.entry;
-            if local.done {
-                cursor.region = cursor
-                    .region
-                    .checked_add(1)
-                    .context("GC region cursor exhausted")?;
-                cursor.block = 0;
-                cursor.entry = 0;
-            } else {
-                break;
-            }
-        }
-        cursor.done = cursor.region as usize == self.regions.len();
-        result.done = cursor.done;
-        Ok(result)
-    }
-    fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
-        for region in &mut self.regions {
-            region.ensure_type_layout(layout)?;
-        }
-        Ok(())
-    }
-
-    fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool> {
-        for region in &self.regions {
-            if !region.has_type_layout(id)? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
-    fn append_data_record(
-        &mut self,
-        transaction_stream_id: u32,
-        data_stream: DurableDataStream,
-        record: &[u8],
-    ) -> Result<DurableDataRecordPointer> {
-        let region_index = self.selected_region_index()?;
-        let mut pointer = self
-            .regions
-            .get_mut(region_index)
-            .context("selected multi-region durable log region is missing")?
-            .append_data_record(transaction_stream_id, data_stream, record)?;
-        pointer.durable_region_index = u32::try_from(region_index)
-            .context("selected multi-region durable log region index overflow")?;
-        Ok(pointer)
-    }
-
-    fn append_log_entry(
-        &mut self,
-        transaction_stream_id: u32,
-        entry: TxLogEntry,
-    ) -> Result<LogAppendReceipt> {
-        let region = self.selected_region_index()?;
-        let receipt = self.regions[region].append_log_entry(transaction_stream_id, entry)?;
-        Ok(receipt.in_region(u32::try_from(region).context("append region index overflow")?))
-    }
-
-    fn mark_last_log_entry_committed(
-        &mut self,
-        transaction_stream_id: u32,
-        marker: PendingCommitLogEntry,
-    ) -> Result<()> {
-        marker.validate_receipt(transaction_stream_id)?;
-        let index = usize::try_from(marker.receipt.region())?;
-        self.regions
-            .get_mut(index)
-            .context("commit receipt region is out of bounds")?
-            .mark_last_log_entry_committed(transaction_stream_id, marker)
-    }
-
-    fn flush_log_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
-        let index = usize::try_from(receipt.region())?;
-        self.regions
-            .get_mut(index)
-            .context("flush receipt region is out of bounds")?
-            .flush_log_for(receipt)
-    }
-
-    fn fence_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
-        let index = usize::try_from(receipt.region())?;
-        self.regions
-            .get_mut(index)
-            .context("fence receipt region is out of bounds")?
-            .fence_for(receipt)
-    }
-
-    fn flush_data(&mut self) -> Result<()> {
-        self.selected_region_mut()?.flush_data()
-    }
-
-    fn flush_log(&mut self) -> Result<()> {
-        self.selected_region_mut()?.flush_log()
-    }
-
-    fn fence(&mut self) -> Result<()> {
-        self.selected_region_mut()?.fence()
-    }
-
-    fn retire_committed_linear_undo_chunk(&mut self, chunk: LinearUndoChunkId) -> Result<()> {
-        let region_index = usize::try_from(chunk.durable_region_index)
-            .context("linear undo durable region index overflow")?;
-        let region_count = self.regions.len();
-        self.regions
-            .get_mut(region_index)
-            .with_context(|| {
-                format!(
-                    "linear undo durable region index {region_index} is out of bounds for {} regions",
-                    region_count
-                )
-            })?
-            .retire_committed_linear_undo_chunk(chunk)
-    }
-
-    fn with_recovered_region_snapshot(
-        &self,
-        f: &mut dyn FnMut(
-            &crate::runtime::vm::RecoveredRegion,
-            Option<alloc::sync::Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>>,
-        ) -> Result<()>,
-    ) -> Result<bool> {
-        let Some(recovered) = self.merged_recovered_region_snapshot()? else {
-            return Ok(false);
-        };
-        let mapped_source = recovered
-            .cloned_mapped_region_source()
-            .context("merged recovered region is missing composite mapped source")?;
-        f(&recovered, Some(mapped_source))?;
-        Ok(true)
-    }
-
-    fn recover_region_snapshot(&self) -> Result<Option<crate::runtime::vm::RecoveredRegion>> {
-        self.merged_recovered_region_snapshot()
-    }
-
-    fn object_data_chunk_start_for_block(&self, data_block: u32) -> Result<Option<u32>> {
-        let Some(route) = self.route_virtual_block(data_block)? else {
-            return Ok(None);
-        };
-        let region = &self.regions[route.region_index];
-        let Some(chunk_start) =
-            region.object_data_chunk_start_for_block(route.region_local_block)?
-        else {
-            return Ok(None);
-        };
-        Ok(Some(chunk_start.checked_add(route.block_base).context(
-            "multi-region durable log chunk start overflow",
-        )?))
-    }
-
-    fn cloned_mapped_region_source(
-        &self,
-    ) -> Option<alloc::sync::Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>> {
-        self.selected_region()
-            .ok()
-            .and_then(DurableRegionLog::cloned_mapped_region_source)
     }
 
     fn retire_whole_dead_object_chunks(
@@ -1256,6 +1305,25 @@ where
         }
 
         Ok(retired)
+    }
+}
+
+impl<R> TxDurableLogTestHooks for MultiRegionDurableLogBackend<R>
+where
+    R: DurableRegionStorage,
+{
+    #[cfg(test)]
+    fn force_gc_stream_rollover_for_test(
+        &mut self,
+        stream: u32,
+        logs: bool,
+        data: bool,
+    ) -> Result<()> {
+        ensure!(
+            self.regions.len() == 1,
+            "GC rollover hook requires one region"
+        );
+        self.regions[0].force_gc_stream_rollover_for_test(stream, logs, data)
     }
 
     #[cfg(test)]
@@ -1530,7 +1598,8 @@ mod tests {
         DurableRegionGcRetirement, DurableRegionGcStream, DurableRegionImage, DurableRegionLog,
         DurableRegionObjectHomes, DurableRegionPublication, DurableRegionRecovery,
         DurableRegionStorage, DurableRegionTestHooks, DurableRegionTypeLayouts, LinearUndoChunkId,
-        PendingCommitLogEntry, PendingPublication, TxDurableLog, TxDurableLogBackend,
+        PendingCommitLogEntry, PendingPublication, TxDurableLog, TxDurableLogAppend,
+        TxDurableLogGcRetirement, TxDurableLogRecovery, TxDurableLogTypeLayouts,
     };
     use crate::runtime::transaction::type_layout::{
         PersistentTypeLayout, TypeLayoutId, TypeLayoutRegistry,
@@ -1964,7 +2033,7 @@ mod tests {
 
         let pointer = {
             let _owner = scoped_thread_owned_region_owner_for_test(backend_id, Some(0));
-            TxDurableLogBackend::append_data_record(
+            TxDurableLogAppend::append_data_record(
                 &mut backend,
                 12,
                 DurableDataStream::TMemoryUndo,
@@ -1976,7 +2045,7 @@ mod tests {
 
         {
             let _owner = scoped_thread_owned_region_owner_for_test(backend_id, Some(1));
-            TxDurableLogBackend::retire_committed_linear_undo_chunk(
+            TxDurableLogAppend::retire_committed_linear_undo_chunk(
                 &mut backend,
                 LinearUndoChunkId {
                     chunk_start_block: pointer.chunk_start_block,
@@ -2072,7 +2141,7 @@ mod tests {
             MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::Pinned(0)).unwrap();
         let publication = test_publication(test_layout().id().get());
         let record = super::super::persist::encode_data_record(&publication).unwrap();
-        let pointer = TxDurableLogBackend::append_data_record(
+        let pointer = TxDurableLogAppend::append_data_record(
             &mut backend.regions[1],
             12,
             DurableDataStream::ObjectPublication,
@@ -2082,7 +2151,7 @@ mod tests {
         let block_base = backend.regions[0].mapped_block_len().unwrap();
 
         assert_eq!(
-            TxDurableLogBackend::object_data_chunk_start_for_block(
+            TxDurableLogRecovery::object_data_chunk_start_for_block(
                 &backend,
                 block_base + pointer.data_block,
             )
@@ -2099,8 +2168,8 @@ mod tests {
 
         let mut backend =
             MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::Pinned(0)).unwrap();
-        TxDurableLogBackend::ensure_type_layout(&mut backend.regions[0], &layout).unwrap();
-        TxDurableLogBackend::ensure_type_layout(&mut backend.regions[1], &layout).unwrap();
+        TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[0], &layout).unwrap();
+        TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[1], &layout).unwrap();
         append_committed_publication_to_region_log(
             &mut backend.regions[0],
             12,
@@ -2115,7 +2184,7 @@ mod tests {
         .unwrap();
         let region1_block_base = backend.regions[0].mapped_block_len().unwrap();
 
-        let recovered = TxDurableLogBackend::recover_region_snapshot(&backend)
+        let recovered = TxDurableLogRecovery::recover_region_snapshot(&backend)
             .unwrap()
             .unwrap();
         // This test supplies its own explicit live/dead inventory for physical
@@ -2158,7 +2227,7 @@ mod tests {
         assert_eq!(unreachable.len(), 1);
         assert!(unreachable[0].data_block >= region1_block_base);
 
-        let retired = TxDurableLogBackend::retire_whole_dead_object_chunks(
+        let retired = TxDurableLogGcRetirement::retire_whole_dead_object_chunks(
             &mut backend,
             &reachable,
             &unreachable,
@@ -2181,7 +2250,7 @@ mod tests {
             .map(|region| region.mapped_block_len().unwrap())
             .sum::<u32>();
 
-        let err = TxDurableLogBackend::retire_whole_dead_object_chunks(
+        let err = TxDurableLogGcRetirement::retire_whole_dead_object_chunks(
             &mut backend,
             &[],
             &[PersistentRecoveredRecordLocation {
@@ -2252,8 +2321,8 @@ mod tests {
 
         let mut backend =
             MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::Pinned(0)).unwrap();
-        TxDurableLogBackend::ensure_type_layout(&mut backend.regions[0], &layout).unwrap();
-        TxDurableLogBackend::ensure_type_layout(&mut backend.regions[1], &layout).unwrap();
+        TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[0], &layout).unwrap();
+        TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[1], &layout).unwrap();
         append_committed_publication_to_region_log(&mut backend.regions[0], 12, &publication_v1)
             .unwrap();
         append_committed_publication_to_region_log(&mut backend.regions[1], 12, &publication_v2)
@@ -2270,7 +2339,7 @@ mod tests {
         )
         .unwrap();
 
-        let recovered = TxDurableLogBackend::recover_region_snapshot(&backend)
+        let recovered = TxDurableLogRecovery::recover_region_snapshot(&backend)
             .unwrap()
             .unwrap();
         let winners = recovered.materialize_reachable_objects().unwrap();
@@ -2290,7 +2359,7 @@ mod tests {
         assert_eq!(observed, expected_record);
 
         let mut callback_seen = false;
-        TxDurableLogBackend::with_recovered_region_snapshot(&backend, &mut |recovered, source| {
+        TxDurableLogRecovery::with_recovered_region_snapshot(&backend, &mut |recovered, source| {
             let source = source.expect("merged region recovery should provide a mapped source");
             let winner = recovered.materialize_reachable_objects()?.remove(0);
             let mut callback_record = Vec::new();
@@ -2314,8 +2383,8 @@ mod tests {
 
         let mut backend =
             MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::Pinned(0)).unwrap();
-        TxDurableLogBackend::ensure_type_layout(&mut backend.regions[0], &layout).unwrap();
-        TxDurableLogBackend::ensure_type_layout(&mut backend.regions[1], &layout).unwrap();
+        TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[0], &layout).unwrap();
+        TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[1], &layout).unwrap();
         append_committed_publication_to_region_log(
             &mut backend.regions[0],
             12,
@@ -2362,7 +2431,7 @@ mod tests {
         )
         .unwrap();
 
-        let recovered = TxDurableLogBackend::recover_region_snapshot(&backend)
+        let recovered = TxDurableLogRecovery::recover_region_snapshot(&backend)
             .unwrap()
             .unwrap();
         let mut winners = recovered.materialize_reachable_objects().unwrap();

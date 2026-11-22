@@ -634,7 +634,7 @@ pub(crate) trait ConcurrencyControl {
     /// own write set. Not `#[cfg(test)]`: removing the never-called impl
     /// bodies repartitions the release (CGU 16) build and changes Zero
     /// machine code; gated together with two storage-tier members
-    /// (`TxDurableLogBackend::validate_gc_object_ref`,
+    /// (`TxDurableLogGcCopy::validate_gc_object_ref`,
     /// `MappedRegionSource::store_rebuildable_forward_cell`) it slowed Zero
     /// warm reads by up to 4% on Selene (A/B of 2026-11-21), and again by up
     /// to 6.4% (table cold transactions) when retried on 2026-11-22.
