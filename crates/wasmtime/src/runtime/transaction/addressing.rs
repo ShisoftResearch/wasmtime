@@ -384,13 +384,13 @@ pub(crate) trait ExternAddressing: Addressing {
     const EXCEPTION_PAYLOAD_CONVERTS: bool;
 
     /// The value of a Store extern bridge word.
-    fn extern_ref_value(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<ObjectValue>;
+    fn extern_ref_value(store: &mut StoreOpaque, raw: Self::Ref) -> Result<ObjectValue>;
     /// The word that stands for a durable extern identity.
     fn extern_raw_for_identity(
         store: &mut StoreOpaque,
         identity: DurableExternIdentity,
         context: &str,
-    ) -> Result<TransactionRefBits>;
+    ) -> Result<Self::Ref>;
     /// Refresh the native extern bindings after a native GC may have moved
     /// their referents.
     fn refresh_extern_bindings(store: &mut StoreOpaque) -> Result<()>;
@@ -398,7 +398,7 @@ pub(crate) trait ExternAddressing: Addressing {
     /// called at a quiescent transaction boundary.
     fn prune_extern_roots(store: &mut StoreOpaque) -> Result<()>;
     /// The native 32-bit extern slot a Store extern bridge word names.
-    fn extern_native_raw(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<u32>;
+    fn extern_native_raw(store: &mut StoreOpaque, raw: Self::Ref) -> Result<u32>;
     /// Register an explicit durable binding for a native extern.
     fn register_durable_extern(
         store: &mut StoreOpaque,
@@ -411,12 +411,12 @@ pub(crate) trait ExternAddressing: Addressing {
     /// (`EXCEPTION_PAYLOAD_CONVERTS` false); generated code calls it only
     /// when the fact is true. The escape mark of a transaction-local object a
     /// payload names is taken for every mode by the `throw_ref` libcall.
-    fn exception_payload_word(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<u32>;
+    fn exception_payload_word(store: &mut StoreOpaque, raw: Self::Ref) -> Result<u32>;
     /// The current reference word for a payload name at catch. A name whose
     /// object is gone (an aborted transaction's object, or one collected while
     /// the exception was held across a quiescent boundary) yields a stale
     /// handle that fails on use, as any stale volatile word does.
-    fn exception_payload_ref(store: &mut StoreOpaque, word: u32) -> Result<TransactionRefBits>;
+    fn exception_payload_ref(store: &mut StoreOpaque, word: u32) -> Result<Self::Ref>;
 }
 
 /// The per-Store mutator of an addressing mode (`Addressing::Mutator`):
@@ -804,18 +804,18 @@ impl ReferenceAddressing for ObjectTableAddressing {
 impl ExternAddressing for ObjectTableAddressing {
     const EXCEPTION_PAYLOAD_CONVERTS: bool = false;
 
-    fn extern_ref_value(_store: &mut StoreOpaque, _raw: TransactionRefBits) -> Result<ObjectValue> {
+    fn extern_ref_value(_store: &mut StoreOpaque, _raw: TableRef) -> Result<ObjectValue> {
         bail!("object-table references have no extern bridge words")
     }
     fn extern_raw_for_identity(
         store: &mut StoreOpaque,
         identity: DurableExternIdentity,
         context: &str,
-    ) -> Result<TransactionRefBits> {
+    ) -> Result<TableRef> {
         let (durable_refs, _, _) = store.transaction_durable_refs_state_and_object_table_mut();
         durable_refs
             .resolve_extern_identity(identity)
-            .map(TransactionRefBits::from)
+            .map(TableRef)
             .with_context(|| format!("{context} durable external identity is not registered"))
     }
     #[inline(always)]
@@ -826,7 +826,7 @@ impl ExternAddressing for ObjectTableAddressing {
     fn prune_extern_roots(_store: &mut StoreOpaque) -> Result<()> {
         Ok(())
     }
-    fn extern_native_raw(_store: &mut StoreOpaque, _raw: TransactionRefBits) -> Result<u32> {
+    fn extern_native_raw(_store: &mut StoreOpaque, _raw: TableRef) -> Result<u32> {
         bail!("object-table references have no extern bridge words")
     }
     #[inline]
@@ -839,12 +839,12 @@ impl ExternAddressing for ObjectTableAddressing {
         durable_refs.register_extern_ref(raw_gc_ref, identity)
     }
     #[inline(always)]
-    fn exception_payload_word(_store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<u32> {
-        Ok(u32::try_from(raw)?)
+    fn exception_payload_word(_store: &mut StoreOpaque, raw: TableRef) -> Result<u32> {
+        Ok(raw.bits())
     }
     #[inline(always)]
-    fn exception_payload_ref(_store: &mut StoreOpaque, word: u32) -> Result<TransactionRefBits> {
-        Ok(TransactionRefBits::from(word))
+    fn exception_payload_ref(_store: &mut StoreOpaque, word: u32) -> Result<TableRef> {
+        Ok(TableRef(word))
     }
 }
 

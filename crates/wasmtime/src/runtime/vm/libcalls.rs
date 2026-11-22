@@ -89,7 +89,10 @@ fn transaction_exception_payload_word(
     _instance: InstanceId,
     raw_ref: TransactionRefBits,
 ) -> Result<u32> {
-    SelectedAddressing::exception_payload_word(store.store_opaque_mut(), raw_ref)
+    SelectedAddressing::exception_payload_word(
+        store.store_opaque_mut(),
+        SelectedRef::from_bits(raw_ref),
+    )
 }
 
 /// The current transactional reference for a native exception payload name at
@@ -100,7 +103,7 @@ fn transaction_exception_payload_ref(
     word: u32,
 ) -> Result<NullableTransactionRef> {
     SelectedAddressing::exception_payload_ref(store.store_opaque_mut(), word)
-        .map(NullableTransactionRef)
+        .map(|word| NullableTransactionRef(word.bits()))
 }
 
 /// Nullable transactional reference transported with an excluded unwind word.
@@ -1936,7 +1939,8 @@ fn rooted_extern_word(
         root.owner == store.id(),
         "native extern wrapper belongs to another Store"
     );
-    SelectedAddressing::extern_native_raw(store, TransactionRefBits::try_from(root.bridge)?)
+    let bridge = SelectedRef::from_bits(TransactionRefBits::try_from(root.bridge)?);
+    SelectedAddressing::extern_native_raw(store, bridge)
 }
 
 fn stage_transaction_global_snapshot(
@@ -2265,7 +2269,8 @@ fn materialize_transaction_global_snapshot(
                     store,
                     identity,
                     "MVCC transactional global",
-                )?,
+                )?
+                .bits(),
             ));
         }
 
@@ -3291,7 +3296,9 @@ fn transaction_snapshot_value(
     match SelectedAddressing::classify_ref(SelectedRef::from_bits(raw))? {
         RefClass::Null => return Ok(ObjectValue::Ref(None)),
         RefClass::I31(value) => return Ok(ObjectValue::I31(value)),
-        RefClass::Extern(_) => return SelectedAddressing::extern_ref_value(store, raw),
+        RefClass::Extern(_) => {
+            return SelectedAddressing::extern_ref_value(store, SelectedRef::from_bits(raw));
+        }
         RefClass::Persistent | RefClass::Volatile(_) => {}
     }
     let (state, objects) = store.transaction_state_and_object_table_mut();
@@ -3306,7 +3313,8 @@ fn transaction_snapshot_raw_from_object_value(
     context: &str,
 ) -> Result<TransactionRefBits> {
     if let ObjectValue::ExternRef(identity) = value {
-        return SelectedAddressing::extern_raw_for_identity(store, identity, context);
+        return SelectedAddressing::extern_raw_for_identity(store, identity, context)
+            .map(RefWord::bits);
     }
     let (durable_refs, state, objects) =
         store.transaction_durable_refs_state_and_object_table_mut();
@@ -3338,7 +3346,8 @@ fn materialize_transaction_table_snapshot(
                     store,
                     identity,
                     "MVCC transactional table",
-                )?,
+                )?
+                .bits(),
             ));
         }
 

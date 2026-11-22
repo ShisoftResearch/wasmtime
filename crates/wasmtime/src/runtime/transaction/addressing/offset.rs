@@ -360,8 +360,8 @@ impl ReferenceAddressing for PersistentOffset {
 impl ExternAddressing for PersistentOffset {
     const EXCEPTION_PAYLOAD_CONVERTS: bool = true;
 
-    fn extern_ref_value(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<ObjectValue> {
-        let native = store.direct_extern_native_raw(raw)?;
+    fn extern_ref_value(store: &mut StoreOpaque, raw: OffsetRef) -> Result<ObjectValue> {
+        let native = store.direct_extern_native_raw(raw.0)?;
         let (durable_refs, _, _) = store.transaction_durable_refs_state_and_object_table_mut();
         Ok(ObjectValue::ExternRef(
             durable_refs.resolve_or_register_live_extern_ref(native)?,
@@ -372,8 +372,10 @@ impl ExternAddressing for PersistentOffset {
         store: &mut StoreOpaque,
         identity: DurableExternIdentity,
         _context: &str,
-    ) -> Result<TransactionRefBits> {
-        store.direct_extern_for_durable_identity(identity)
+    ) -> Result<OffsetRef> {
+        store
+            .direct_extern_for_durable_identity(identity)
+            .map(OffsetRef)
     }
     #[inline]
     fn refresh_extern_bindings(store: &mut StoreOpaque) -> Result<()> {
@@ -384,8 +386,8 @@ impl ExternAddressing for PersistentOffset {
         store.prune_direct_extern_roots()
     }
     #[inline]
-    fn extern_native_raw(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<u32> {
-        store.direct_extern_native_raw(raw)
+    fn extern_native_raw(store: &mut StoreOpaque, raw: OffsetRef) -> Result<u32> {
+        store.direct_extern_native_raw(raw.0)
     }
     fn register_durable_extern(
         store: &mut StoreOpaque,
@@ -394,19 +396,21 @@ impl ExternAddressing for PersistentOffset {
     ) -> Result<()> {
         store.register_direct_durable_extern_ref(raw_gc_ref, identity)
     }
-    fn exception_payload_word(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<u32> {
+    fn exception_payload_word(store: &mut StoreOpaque, raw: OffsetRef) -> Result<u32> {
         let (durable_refs, state, objects) =
             store.transaction_durable_refs_state_and_object_table_mut();
-        state.direct_exception_payload_word(objects, raw, |raw| {
+        state.direct_exception_payload_word(objects, raw.0, |raw| {
             durable_refs.names_registered_live_ref(raw)
         })
     }
-    fn exception_payload_ref(store: &mut StoreOpaque, word: u32) -> Result<TransactionRefBits> {
+    fn exception_payload_ref(store: &mut StoreOpaque, word: u32) -> Result<OffsetRef> {
         let (durable_refs, state, objects) =
             store.transaction_durable_refs_state_and_object_table_mut();
-        state.direct_exception_payload_ref(objects, word, |raw| {
-            durable_refs.names_registered_live_ref(raw)
-        })
+        state
+            .direct_exception_payload_ref(objects, word, |raw| {
+                durable_refs.names_registered_live_ref(raw)
+            })
+            .map(OffsetRef)
     }
 }
 

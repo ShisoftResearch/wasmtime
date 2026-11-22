@@ -1578,7 +1578,7 @@ pub(super) fn semantic_transaction_global_snapshot(
             RefClass::Extern(_)
         )
     {
-        let native = SelectedAddressing::extern_native_raw(store, raw)?;
+        let native = SelectedAddressing::extern_native_raw(store, SelectedRef::from_bits(raw))?;
         return Ok(GlobalSnapshot::SelectedExternRef(
             SelectedAddressing::extern_durable_identity_for_native(store, native)?,
         ));
@@ -1641,7 +1641,8 @@ fn semantic_transaction_table_granule(
                         RefClass::Extern(_)
                     )
                 {
-                    let native = SelectedAddressing::extern_native_raw(store, raw)?;
+                    let native =
+                        SelectedAddressing::extern_native_raw(store, SelectedRef::from_bits(raw))?;
                     return Ok(TableElementSnapshot::SelectedExternRef(
                         SelectedAddressing::extern_durable_identity_for_native(store, native)?,
                     ));
