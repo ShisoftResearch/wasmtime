@@ -3347,9 +3347,12 @@ impl TransactionRegionRuntime {
             break;
         }
         // Notify before unregistering: a waiter that finds the holder
-        // unregistered then always sees a changed epoch.
+        // unregistered then always sees a changed epoch. Only a waiting
+        // policy registers timestamps (`begin`), so only it unregisters.
         authority.release_signal.notify();
-        authority.timestamps.unregister(transaction);
+        if super::concurrency::SELECTED_POLICY_WAITS {
+            authority.timestamps.unregister(transaction);
+        }
         #[cfg(test)]
         if authority.fail_release_transaction_once_for_test.load(Ordering::Acquire)
             && authority

@@ -21,6 +21,7 @@
 //! neither moves, which covers every authority access that the former global
 //! epoch covered for that granule.
 use super::*;
+use crate::runtime::transaction::concurrency::SELECTED_POLICY_WAITS;
 use crate::runtime::transaction::visibility::Visibility;
 use core::ops::{Deref, DerefMut};
 use std::sync::atomic::AtomicBool;
@@ -81,6 +82,8 @@ pub(super) struct LockAuthority {
     pub(super) timestamps: Arc<crate::runtime::transaction::concurrency::TransactionTimestamps>,
     /// Bumped (and broadcast) whenever a transaction releases its locks, is
     /// wounded, or ends its terminal commit; conflict waiters sleep on it.
+    /// Only a waiting policy (`ConcurrencyControl::WAITS`) has waiters, so
+    /// in every other build it is never touched.
     pub(super) release_signal: ReleaseSignal,
     /// The domain's one certification authority: MVCC commits and the
     /// single-version commits of a certifying policy take permits from it
@@ -95,6 +98,13 @@ pub(super) struct LockAuthority {
 /// A release epoch with a condition variable. Notifiers bump it after they
 /// have dropped every authority lock; waiters read it before acquiring and
 /// sleep only while it is unchanged, so no release is missed.
+///
+/// The only waiter is `wait_for_conflict_holder`, which only a waiting
+/// policy reaches (`SELECTED_POLICY_WAITS`). Under any other policy nothing
+/// reads the epoch or sleeps on the condition variable, so `notify` folds to
+/// nothing at compile time: it would otherwise lock the epoch and make a
+/// `FUTEX_WAKE` system call (`Condvar::notify_all` always does) on every
+/// release and terminal commit.
 #[derive(Debug, Default)]
 pub(super) struct ReleaseSignal {
     epoch: Mutex<u64>,
@@ -103,10 +113,14 @@ pub(super) struct ReleaseSignal {
 
 impl ReleaseSignal {
     pub(super) fn epoch(&self) -> u64 {
+        debug_assert!(SELECTED_POLICY_WAITS, "only a waiting policy reads the release epoch");
         *self.epoch.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub(super) fn notify(&self) {
+        if !SELECTED_POLICY_WAITS {
+            return;
+        }
         let mut epoch = self.epoch.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         *epoch = epoch.wrapping_add(1);
         drop(epoch);
@@ -116,6 +130,7 @@ impl ReleaseSignal {
     /// Sleeps until the epoch differs from `seen` or `timeout` passes.
     /// Returns whether the epoch changed.
     pub(super) fn wait_while(&self, seen: u64, timeout: std::time::Duration) -> bool {
+        debug_assert!(SELECTED_POLICY_WAITS, "only a waiting policy waits for a release");
         let epoch = self.epoch.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let (epoch, _) = self
             .changed
