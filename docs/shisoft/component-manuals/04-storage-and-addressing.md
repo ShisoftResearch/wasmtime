@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the log-backend dispatch (4.1, 4.4) describes `refactor/dispatch-audit-2026-11-21`; 4.5 describes `refactor/addressing-rehome-2026-11-21` (merged at `977da07280`); 4.5, 4.9 and 4.11 describe `refactor/review-pass-2026-11-22`; the reference word (4.5, 4.10) describes `refactor/ref-word-2026-11-22`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the log-backend dispatch (4.1, 4.4) describes `refactor/dispatch-audit-2026-11-21`; 4.5 describes `refactor/addressing-rehome-2026-11-21` (merged at `977da07280`); 4.5, 4.9 and 4.11 describe `refactor/review-pass-2026-11-22`; the reference word (4.5, 4.10) describes `refactor/ref-word-2026-11-22`; the `!` placeholders (4.1, 4.5, 4.10, 4.11) describe `refactor/never-type-2026-11-22`.
 
 # 4. Storage backends, durable region layout, and addressing
 
@@ -226,7 +226,7 @@ Each native policy implements the private `PmemPolicy` trait (`AVAILABLE`,
 `preflight_path`, `validate_mapping`, `recovery_identity`) in its own module
 (`storage/optane.rs`, `storage/cxl.rs`), each gated once on its `mod` line.
 `SelectedOptane` and `SelectedCxl` (one `cfg_select!` each) name the policy,
-or `UnavailablePmem`, which refuses every check, where the feature is off; the methods above dispatch on
+or `!` (`impl PmemPolicy for !`), which refuses every check, where the feature is off; the methods above dispatch on
 the enum to those aliases and carry no cfg.
 
 What each policy checks:
@@ -627,7 +627,7 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + Debug {
     type Gc: GcRecordFormat;           // the durable GC record format (below):
                                        // ObjectTableGcFormat, or the offsets' format of
                                        // this build (SelectedOffsetGcFormat)
-    type MovingEpoch: GcMovingEpoch;   // the GC moving epoch (below): NoMovingEpoch,
+    type MovingEpoch: GcMovingEpoch;   // the GC moving epoch (below): ! (none),
                                        // or OffsetMovingEpoch with transaction-gc-offset-moving
 }
 // The reference word: one #[repr(transparent)] newtype per mode over its
@@ -670,12 +670,15 @@ pub(crate) type SelectedOffsetGcFormat = /* cfg_select! on transaction-gc-offset
 // PersistentOffset: type Gc = SelectedOffsetGcFormat; offsets relocate objects
 //                   exactly when it has the moving epoch (GC_MOVING_EPOCH);
 //                   type MovingEpoch = SelectedOffsetMovingEpoch (one cfg_select!
-//                   in T/moving_epoch.rs: OffsetMovingEpoch or NoMovingEpoch)
+//                   in T/moving_epoch.rs: OffsetMovingEpoch or !)
 // The GC moving epoch (`T/moving_epoch.rs`). Shared GC code reaches the
 // epoch's control records and its capture moves only through these types;
-// `NoMovingEpoch` (object table, offsets without the feature) has records
+// `!` (no epoch: object table, offsets without the feature) has records
 // with no value (`NoMovingControl`, an empty enum) and a capture with no
 // moves (`NoCaptureMoves`, zero-sized), so its code is the non-moving path.
+// The records stay an empty enum rather than `!`: their values reach the
+// shared codec's moving arms, where rustc reports a use of a `!` expression
+// as unreachable code (ten `unreachable_code` warnings per non-moving build).
 pub(crate) trait GcMovingEpoch {
     type Control: MovingControlRecords;  // wire classes 7..=10; codec hooks used by
                                          // persist/gc_control.rs and gc_control/ranged.rs
@@ -1464,7 +1467,7 @@ sub-traits).
    `state/direct_mutator.rs`) and the `StateExt` type, reached through the
    `MutatorAddressing` hooks from `T/state/mutator.rs`; a `HomeKey` impl for
    `HomeAddressing::Key` (`T/home_versions.rs`: `ObjectId` names a home by identity,
-   `DirectHomeKey` by its record); `NoMovingEpoch` or an epoch of its own
+   `DirectHomeKey` by its record); `!` (no moving epoch) or an epoch of its own
    (`T/moving_epoch.rs`, M03).
 3. **Selection.** `T/addressing.rs`: an arm per mode in the `cfg_select!`
    that defines `SelectedAddressing` (with the mode's `mod` and `use`
@@ -1549,7 +1552,7 @@ must be named:
    `PmemPolicy` (`AVAILABLE = true`, `preflight_path`, `validate_mapping`,
    `recovery_identity`), declared in `transaction/storage/mod.rs` under
    `transaction-storage-<name>`, with a `Selected<Name>` alias in its own
-   `cfg_select!` (the type, or `UnavailablePmem` in the `_` arm). *Optional:* add the
+   `cfg_select!` (the type, or `!` in the `_` arm). *Optional:* add the
    feature to the `cxl_topology` `mod` gate if the policy reads sysfs
    topology through it.
 2. **Backend enum.** `transaction/storage/mod.rs`: a
