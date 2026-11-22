@@ -280,7 +280,9 @@ grep -rcE 'feature *= *"transaction-' crates --include='*.rs' \
 
 Totals: 1294, non-test 877 at `e251616af5`; 1290 and 873 after
 `refactor/review-pass-2026-11-22` (the MVCC image hook in its own module,
-the offsets' moving epoch in one `cfg_select!`). Earlier: 1309 and 892 at
+the offsets' moving epoch in one `cfg_select!`); 1278 and 869 after
+`refactor/ref-word-2026-11-22` (the reference word's facts replace five
+`transaction-address-offset` gate pairs, M04 4.5). Earlier: 1309 and 892 at
 `refactor/components-generic-2026-11-21`, 1327 and 910 at `db8a3000ff`,
 1421 and 1003 at `468c6a2490`. Per group, the non-test command with the
 group's feature prefix in the pattern (for example
@@ -291,7 +293,7 @@ group's feature prefix in the pattern (for example
 | logging (`transaction-logging-`) | 35 / 35 | selection, const-assert pins in `version_store.rs`, test-only helpers in shared files |
 | concurrency control (`transaction-cc-`) | 55 / 55 | selection, `compile_error!`, pins, inline tests of shared files |
 | `transaction-mvcc` | 236 / 234 | the MVCC-only snapshot variants (`GlobalSnapshot`, `TableElementSnapshot`) and their match arms in `state.rs` and `vm/libcalls.rs` (kept: a variant arm can change discriminants and niches in hot code), MVCC-only functions and test helpers, `region_runtime.rs`, `benchmark/storage.rs`; the per-transaction MVCC state is `Visibility::State` (0.1.1) |
-| `transaction-address-offset` | 264 / 264 | offset-only state in `persist.rs` (owned by the shared-attach work), `vm/table.rs`, `state.rs`, `block_region.rs` (M04 4.9) |
+| `transaction-address-offset` | 264 / 264 (260 after `refactor/ref-word-2026-11-22`) | offset-only state in `persist.rs` (owned by the shared-attach work), `vm/table.rs`, `state.rs`, `block_region.rs` (M04 4.9) |
 | `transaction-gc-offset-moving` | 192 / 190 | moving GC state machines in recovery (`semantic.rs`, `validation.rs`, `relocations.rs`), `control_retirement.rs`, `metadata.rs`, `state.rs` |
 | collector (`transaction-gc-(reference\|retained\|parallel\|batching)`) | 77 / 77 | parallel-snapshot and reference-collector code in shared GC files |
 | storage (`transaction-storage-`) | 12 / 12 | `mod` lines, the `PmemPolicy` aliases, the flush selection in `block_region.rs` |

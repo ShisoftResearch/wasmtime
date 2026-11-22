@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the log-backend dispatch (4.1, 4.4) describes `refactor/dispatch-audit-2026-11-21`; 4.5 describes `refactor/addressing-rehome-2026-11-21` (merged at `977da07280`); 4.5, 4.9 and 4.11 describe `refactor/review-pass-2026-11-22`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the log-backend dispatch (4.1, 4.4) describes `refactor/dispatch-audit-2026-11-21`; 4.5 describes `refactor/addressing-rehome-2026-11-21` (merged at `977da07280`); 4.5, 4.9 and 4.11 describe `refactor/review-pass-2026-11-22`; the reference word (4.5, 4.10) describes `refactor/ref-word-2026-11-22`.
 
 # 4. Storage backends, durable region layout, and addressing
 
@@ -572,6 +572,8 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + Debug {
                                        // TransactionStateG<Self::Components>. The bundle
                                        // bounds its mode by MutatorAddressing, which generic
                                        // state code (state/mutator.rs) calls
+    type Ref: RefWord;                 // the mode's reference word (below): TableRef (table),
+                                       // OffsetRef (offset); every reference hook takes it
     type Mutator;                      // per-Store mutator state (offset: direct mutator)
     type StateExt;                     // extra fields of TransactionStateG<K>
     type Commit: CommitStaging<Addressing = Self> + VisibilityCommitStaging;
@@ -586,6 +588,22 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + Debug {
     type MovingEpoch: GcMovingEpoch;   // the GC moving epoch (below): NoMovingEpoch,
                                        // or OffsetMovingEpoch with transaction-gc-offset-moving
 }
+// The reference word: one #[repr(transparent)] newtype per mode over its
+// reference ABI word. Generated code, Cranelift and wasmtime_environ keep the
+// machine word (TransactionRefBits); the runtime converts at the hook call.
+pub(crate) trait RefWord: Copy + Eq + Debug + Send + Sync + 'static {
+    type Bits: Copy + Eq + Debug;      // u32 table, u64 offset
+    const NAMES_PERSISTENT: bool;      // a word can name a persistent object by
+                                       // location (RefClass::Persistent): offsets only
+    const TAGS_EXTERN_BRIDGE: bool;    // a Store extern bridge has a word of its own
+                                       // (RefClass::Extern): offsets only
+    fn from_bits(bits: Self::Bits) -> Self;
+    fn bits(self) -> Self::Bits;
+}
+pub(crate) struct TableRef(u32);       // addressing.rs: neither fact
+pub(crate) struct OffsetRef(u64);      // offset.rs: a DirectRef word, both facts
+pub(crate) type SelectedRef = <SelectedAddressing as Addressing>::Ref;
+const _: () = assert_reference_abi::<SelectedAddressing>(); // Ref::Bits == TransactionRefBits
 // The durable GC record format (`T/addressing/gc_format.rs`): a provided type
 // of the mode. The GC reads the selected one, `SelectedGcFormat =
 // <SelectedAddressing as Addressing>::Gc`. Every format type is compiled into
@@ -650,17 +668,23 @@ pub(crate) struct NoRecoveryStaging<A>(PhantomData<fn() -> A>);
 // Otherwise the hooks stay sub-traits that every mode implements, split by
 // owner (statically dispatched):
 pub(crate) trait ReferenceAddressing: Addressing {
+    // every word argument and result is Self::Ref.
     // the word: classify_ref, is_persistent_ref, names_no_object,
     // encode_volatile, encode_extern, extern_bridge_handle,
     // detached_volatile_handle, decode_root_slot (a durable root slot,
     // ROOT_SLOT_BYTES wide); against state: cached_identity,
-    // persistent_reference_for_object, object_id_for_ref, live_ref_value
+    // persistent_reference_for_object, object_id_for_ref, live_ref_value.
+    // Provided: is_persistent_ref and names_no_object (they read the word's
+    // facts first); cached_identity, persistent_reference_for_object and
+    // live_ref_value for a word without NAMES_PERSISTENT (a const assertion
+    // fails the build for a word with it)
 }
 pub(crate) trait ExternAddressing: Addressing {
     const EXCEPTION_PAYLOAD_CONVERTS: bool; // false table, true offset (below)
     // every hook takes the Store: extern_ref_value, extern_raw_for_identity,
     // refresh_extern_bindings, prune_extern_roots, extern_native_raw,
-    // register_durable_extern, exception_payload_word, exception_payload_ref
+    // register_durable_extern, exception_payload_word, exception_payload_ref;
+    // word arguments and results are Self::Ref
 }
 pub(crate) trait MutatorAddressing: Addressing {
     // set_mutator_enabled, suspend/resume/retain segment,
@@ -675,6 +699,7 @@ pub(crate) trait MutatorAddressing: Addressing {
 // paths (the table record cache, or every offset chain module) into every
 // build, so it stays selected-only.
 pub(crate) trait ObjectAccessAddressing: Addressing {
+    // the word each hook reads or writes through is Self::Ref.
     // prepare_write_source (offsets: copy the visible source into the write
     //   workspace; object table: nothing), read_field -> ObjectFieldRead
     //   { Abi | Value }, read_array_len, copy_array_range,
@@ -715,9 +740,11 @@ pub(crate) trait MvccExternAddressing: ExternAddressing {
     // extern_durable_identity_for_native, extern_native_for_durable_identity
     // (their Store functions are MVCC-only, store/direct_extern_roots.rs)
 }
-pub(crate) struct ObjectTableAddressing;  // stable ObjectId names; Commit = NoCommitStaging<Self>,
+pub(crate) struct ObjectTableAddressing;  // stable ObjectId names; Ref = TableRef,
+                                          // Commit = NoCommitStaging<Self>,
                                           // Recovery = NoRecoveryStaging<Self>
-pub(crate) struct PersistentOffset;       // DirectRef words; Commit = DirectCommitStaging,
+pub(crate) struct PersistentOffset;       // DirectRef words; Ref = OffsetRef,
+                                          // Commit = DirectCommitStaging,
                                           // Recovery = DirectRecoveryStaging (offset.rs)
 pub(crate) type SelectedAddressing = /* by Cargo feature */;
 pub(crate) type SelectedCommitStaging = <SelectedAddressing as Addressing>::Commit;
@@ -798,14 +825,15 @@ those hooks); otherwise it stays a sub-trait on the mode, split by owner
 
 | Owner | Members | Count | Consumers | Where it lives |
 | --- | --- | --- | --- | --- |
-| **Addressing proper: facts about the word** | `KIND`, `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`, `ROOT_SLOT_BYTES` | 4 consts | `components.rs` mirrors, compatibility matrix, recovery root decoding | `Addressing` |
-| **Addressing proper: stateless codec** | `classify_ref`, `is_persistent_ref`, `names_no_object`, `encode_volatile`, `encode_extern`, `extern_bridge_handle`, `detached_volatile_handle`, `decode_root_slot`; the word is `wasmtime_environ::TransactionRefBits` (a cfg alias, `u64` or `u32`), not a member | 8 fns | `vm/libcalls.rs`, recovery (`vm/memory/tmemory/recovery.rs`, `recovery/nonobject_metadata/validation.rs`) | `ReferenceAddressing` (a per-mode word newtype `type Ref` is after-freeze work) |
-| **Addressing proper: resolving a word against state** | `cached_identity`, `persistent_reference_for_object`, `object_id_for_ref`, `live_ref_value` | 4 fns | `vm/libcalls.rs`, `state.rs`, `promotion.rs` | `ReferenceAddressing` |
+| **Addressing proper: facts about the word** | `KIND`, `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`, `ROOT_SLOT_BYTES`; the word's own facts `NAMES_PERSISTENT`, `TAGS_EXTERN_BRIDGE` | 4 consts, 2 on the word | `components.rs` mirrors, compatibility matrix, recovery root decoding; the provided reference and extern hooks, `mvcc/domains.rs` | `Addressing`; `RefWord` |
+| **Addressing proper: the word** | type `Ref` (`RefWord`: type `Bits`, `from_bits`, `bits`): `TableRef(u32)`, `OffsetRef(u64)`, `#[repr(transparent)]` | 1 type (1 type, 2 fns on the word) | every reference hook's argument and result; shared code converts its ABI word (`wasmtime_environ::TransactionRefBits`) at the call through `SelectedRef` | `Addressing::Ref` |
+| **Addressing proper: stateless codec** | `classify_ref`, `is_persistent_ref`, `names_no_object`, `encode_volatile`, `encode_extern`, `extern_bridge_handle`, `detached_volatile_handle`, `decode_root_slot` | 8 fns | `vm/libcalls.rs`, recovery (`vm/memory/tmemory/recovery.rs`, `recovery/nonobject_metadata/validation.rs`) | `ReferenceAddressing` |
+| **Addressing proper: resolving a word against state** | `cached_identity`, `persistent_reference_for_object`, `object_id_for_ref`, `live_ref_value` | 4 fns | `vm/libcalls.rs`, `state.rs`, `promotion.rs` | `ReferenceAddressing`; all but `object_id_for_ref` provided for a word without `NAMES_PERSISTENT` |
 | **Addressing proper: reads and writes through a word** | all of `ObjectAccessAddressing` (selected mode only) | 5 fns | object builtins in `vm/libcalls.rs` | `ObjectAccessAddressing` |
 | **Per-mode state** | types `Components`, `Mutator`, `StateExt` | 3 types | `TransactionStateG<K>` (M00 0.1.1) | `Addressing` |
 | **Mutator** | `MutatorAddressing` (two of its hooks serve `Visibility::ReadBackoff`) | 12 fns | `state/mutator.rs` | `MutatorAddressing` |
 | **Commit pipeline: the mode's staging** | the 14 hooks and the types `Prepared`, `Admission`, `Targets`, `PublicationPlan` of `CommitStaging`; in MVCC builds the 5 hooks of `MvccCommitStaging` (`publishes_native_graph`, `committed_targets`, `rewrite_committed_table_value`, `quarantined_owner`, `stage_native_commit_history`) | 19 fns, 4 types | every commit: `vm/libcalls.rs`, `vm/libcalls/single_version_commit.rs`, `vm/libcalls/mvcc_commit.rs`, `state.rs` publish path, `state/mvcc_commit.rs` | provided type `type Commit: CommitStaging<Addressing = Self> + VisibilityCommitStaging`: `NoCommitStaging<Self>` (object table), `DirectCommitStaging` (offsets, `offset.rs`; MVCC hooks in `mvcc.rs`) |
-| **Store extern bridge and exception payloads** | the 8 hooks that take `&mut StoreOpaque`, and `EXCEPTION_PAYLOAD_CONVERTS`; in MVCC builds `extern_durable_identity_for_native`, `extern_native_for_durable_identity` | 10 fns, 1 const | `vm/libcalls.rs`, `vm/libcalls/mvcc_commit.rs`, `store.rs`, `store/gc.rs` | sub-traits `ExternAddressing` and `MvccExternAddressing` (both modes write real bodies: no shared implementation) |
+| **Store extern bridge and exception payloads** | the 8 hooks that take `&mut StoreOpaque`, and `EXCEPTION_PAYLOAD_CONVERTS`; in MVCC builds `extern_durable_identity_for_native`, `extern_native_for_durable_identity` | 10 fns, 1 const | `vm/libcalls.rs`, `vm/libcalls/mvcc_commit.rs`, `store.rs`, `store/gc.rs` | sub-traits `ExternAddressing` and `MvccExternAddressing` (both modes write every hook; the object table bails from `extern_ref_value` and `extern_native_raw`, which read a bridge word its `TableRef` cannot tag) |
 | **GC durable record format** | type `Gc` (`GcRecordFormat`: `GC_SELECTION_MAGIC`, `GC_CERTIFICATE_MAGIC`, `GC_CLOSURE_TAG`, `CONTROL_CLASS_COUNT`, `GC_WITNESSES_SURVIVORS`, `GC_COPIES_SURVIVORS`, `GC_CHAIN_MEMBERS`, `GC_MOVING_EPOCH`, `validate_survivor_witness`); type `MovingEpoch` | 2 types (8 consts and 1 fn on the format) | `persist/gc_control.rs`, `persist/gc_copy/`, `collector.rs`, `components/derived.rs`, `state/control_capture*.rs`, `direct_gc.rs` | provided types `type Gc: GcRecordFormat`, `type MovingEpoch: GcMovingEpoch` |
 | **In-place homes** | `writes_home_in_place`, `validate_home_frame`, `finalize_home_updates`; type `Key` | 3 fns, 1 type | version store (M06), commit paths under Undo/Redo | sub-trait `HomeAddressing` |
 | **Recovery staging** | `prepare_recovered_install`, `install_recovered_staging`; type `Install` | 2 fns, 1 type | `store.rs` (open, recovery) | provided type `type Recovery: RecoveryStaging<Addressing = Self>`: `NoRecoveryStaging<Self>` (object table), `DirectRecoveryStaging` (offsets, `offset.rs`) |
@@ -820,8 +848,70 @@ check out of the offset module's codegen unit, which regrouped two cold
 functions of the offset+MVCC harness and the offset CLI
 (`GcCopyContext::note_committed`, `RangedCarrierScanCursor::new`: register
 assignment and store order only); the Selene A/B on Zero measured it. The
-object table now writes 39 hook bodies instead of 60, and one `= ()`
-associated type (`StateExt`) instead of six.
+object table wrote 39 hook bodies instead of 60 after the re-homing, and one
+`= ()` associated type (`StateExt`) instead of six; with the reference word
+(below) it writes 34.
+
+### Reference words
+
+Each mode has its own reference word, `Addressing::Ref: RefWord`:
+`TableRef(u32)` for the object table and `OffsetRef(u64)` for offsets
+(`addressing.rs`, `addressing/offset.rs`), both `#[repr(transparent)]`
+newtypes with `Copy + Eq + Debug`. Every reference hook of
+`ReferenceAddressing`, `ExternAddressing` and `ObjectAccessAddressing`
+takes and returns `Self::Ref`, so a word of one mode cannot reach a hook of
+the other. Before, the hooks took raw words (`u64`, or the cfg alias
+`TransactionRefBits`), and the object table, compiled into offset builds
+too, received 64-bit words there and narrowed them.
+
+The newtype stays inside the runtime. Generated code, Cranelift,
+`wasmtime_environ`, the libcall ABI and the `.cwasm` files keep the machine
+word `TransactionRefBits`; shared code converts at the hook call
+(`SelectedRef::from_bits(raw)`, `word.bits()`), and
+`assert_reference_abi::<SelectedAddressing>()` pins the selected word's
+`Bits` to `TransactionRefBits`.
+
+The word carries two facts, `NAMES_PERSISTENT` (a word can name a
+persistent object by its location) and `TAGS_EXTERN_BRIDGE` (a Store extern
+bridge handle has a word of its own). `TableRef` has neither, `OffsetRef`
+both. They replace the object table's stubs for these offset-only concepts:
+- the inline resolution hooks about persistent words (`cached_identity`,
+  `persistent_reference_for_object`, `live_ref_value`) are provided by
+  `ReferenceAddressing` for a word without `NAMES_PERSISTENT`. Each provided
+  body holds a `const` assertion on the fact: a mode whose word names
+  persistent objects and leaves the hook out fails the build where the hook
+  is called (checked by removing the offsets' `cached_identity`;
+  `cargo check` does not evaluate the assertion, `cargo build` does);
+- `is_persistent_ref` and `names_no_object` read the facts before decoding,
+  so the object table's `false` and `true` overrides are gone;
+- `TableRef` is 32 bits wide, so the object table's narrowing conversions
+  are gone (`classify_ref`'s "object handle does not fit u32" error, the
+  `u32::try_from` in `object_id_for_ref`, `detached_volatile_handle`,
+  `extern_bridge_handle` and `exception_payload_word`).
+
+Three stubs stay: the object table's bailing `decode_root_slot`,
+`extern_ref_value` and `extern_native_raw`. They are out of line, so offset
+builds compile them as well. Making them provided hooks too (with the same
+`const` assertions) removed them from offset builds; the offset machine code
+then differed in two cold functions only, but `.rodata` was 128 bytes
+shorter and every later function moved, and the Selene A/B measured the
+warm offset reads 6-8% slower (offset+MVCC up to 8%). That variant is on
+`experiment/ref-word-stub-defaults-2026-11-22`; with the three bodies kept,
+every Zero case of the branch tip measured within 3% of the base (worst:
+table `scalar_cast` +2.2%, offset cold +1.9%; Selene A/B, cold 3 x 20 and
+warm 3 x 6 with an A/A control, branch evidence).
+
+One assertion checks nothing in table builds and says so:
+`TransactionExternalizedRefHostData::new` (`durable_ref.rs`) asserts that a
+word cached without a root cell names no object, but `names_no_object` is
+true for every `TableRef` (it cannot tell a bridge from an object handle).
+Table builds rely on the caller instead (`transaction_textern_convert_tany`
+roots every word that resolves to a known object), and a table word is an
+identity name that no relocation rewrites.
+
+The facts also replace five `transaction-address-offset` gate pairs:
+`validate_transaction_snapshot_word` (`mvcc/domains.rs`) and four test
+helpers or assertions (M00 0.2).
 
 Codegen does not read the Cargo feature. `Tunables::transaction_addressing`
 (`environ/src/tunables.rs`) carries the mode:
@@ -1290,7 +1380,7 @@ that keeps the tree compiling. `T/` is `transaction/` (relative to
 `crates/wasmtime/src/runtime/`). Addressing is selected by one boolean
 feature (`transaction-address-offset`), and the mode fixes the reference ABI
 of generated code, so a third mode also reaches the compiler crates and must
-review the remaining `transaction-address-offset` gates (270 non-test gates,
+review the remaining `transaction-address-offset` gates (260 non-test gates,
 M00 0.2). Steps marked *optional* are needed only for the reason given. The
 contract of each item is in its `///` docs (`Addressing` and its
 sub-traits).
@@ -1298,8 +1388,8 @@ sub-traits).
 1. **Mode type.** `T/addressing/<name>.rs`, declared in `T/addressing.rs`
    under the mode's feature with its `pub(crate) use` (as `offset.rs` is): a
    unit type implementing `Addressing` with every fact and associated type
-   (`Components = BuildComponents<Self>`, `Mutator`, `StateExt`, `Commit`,
-   `Recovery`, `Gc` (step 8), `MovingEpoch`), and the sub-traits
+   (`Components = BuildComponents<Self>`, `Ref`, `Mutator`, `StateExt`,
+   `Commit`, `Recovery`, `Gc` (step 8), `MovingEpoch`), and the sub-traits
    `ReferenceAddressing`, `ExternAddressing`, `MutatorAddressing`,
    `HomeAddressing` (with its `Key`), `ObjectAccessAddressing` (only the
    selected mode implements it) and, for MVCC builds, `MvccExternAddressing`
@@ -1311,7 +1401,14 @@ sub-traits).
    `T/addressing/recovery_staging.rs`) with `type Addressing = NewMode`, as
    `DirectCommitStaging` and `DirectRecoveryStaging` do in `offset.rs`, and
    for MVCC builds `MvccCommitStaging` for its commit staging in
-   `T/addressing/mvcc.rs`. Beside the `impl Addressing`, add
+   `T/addressing/mvcc.rs`. *Reference word:* `Ref` is a
+   `#[repr(transparent)]` newtype over the mode's reference ABI word
+   implementing `RefWord` (`Bits`, `from_bits`, `bits`, and the facts
+   `NAMES_PERSISTENT` and `TAGS_EXTERN_BRIDGE`). A word without persistent
+   objects inherits the provided `cached_identity`,
+   `persistent_reference_for_object` and `live_ref_value`; a word with them
+   must implement those hooks, or the build fails at the call with the
+   provided body's assertion. Beside the `impl Addressing`, add
    `const _: () = assert_complete_addressing::<NewMode>();`: the checklist
    trait `CompleteAddressing` then reports a missing sub-trait as
    "`NewMode` is not a complete addressing mode", with a note naming the
@@ -1332,7 +1429,8 @@ sub-traits).
    check of step 6. The const asserts after it pin `KIND` to
    `TransactionBuildComponents::compiled().addressing`, each fact to its
    mirror, the checklist with `ObjectAccessAddressing`
-   (`assert_selected_addressing`), `OUT_OF_PLACE_HISTORY_IN_RECORDS == GC_CHAIN_MEMBERS`,
+   (`assert_selected_addressing`), the word's `Bits` to `TransactionRefBits`
+   (`assert_reference_abi`), `OUT_OF_PLACE_HISTORY_IN_RECORDS == GC_CHAIN_MEMBERS`,
    `GC_WITNESSES_SURVIVORS || GC_COPIES_SURVIVORS` and the exception-payload
    fact to the codegen mirror: extend the `KIND` match.
    `SELECTED_IS_OFFSET` names the offset mode; shared code branches on it.
@@ -1346,7 +1444,7 @@ sub-traits).
    `TransactionAddressing` variant, its `Display` arm and
    `exception_payload_converts`, and `Tunables::uses_persistent_offset`
    where it names the offset mode; `crates/environ/src/types.rs`
-   (`TransactionRefBits` width); the lowering gates in
+   (`TransactionRefBits` width, the `Bits` of the mode's `RefWord`); the lowering gates in
    `crates/cranelift/src/func_environ.rs` and `crates/environ/src/builtin.rs`.
    `crates/wasmtime/src/config.rs` derives the tunables from `KIND` and
    refuses an override ("transaction reference ABI must match"), and
