@@ -365,8 +365,8 @@ fn mvcc_is_visibility_not_concurrency_control() {
         TransactionConfig::default().concurrency_control(),
         TransactionConcurrencyPolicy::default_for_build()
     );
-    let visibility = SelectedVisibility::default();
-    assert!(visibility.is_multiversion());
+    let _visibility = SelectedVisibility::default();
+    assert!(<SelectedVisibility as Visibility>::MULTIVERSION);
 }
 
 fn mvcc_certification_granule(granule_index: u64) -> GranuleId {

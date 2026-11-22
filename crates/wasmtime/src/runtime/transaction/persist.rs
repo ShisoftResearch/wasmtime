@@ -850,7 +850,10 @@ pub(crate) trait DurableSink {
     /// True when `flush_*` returns only after the flushed bytes are durable
     /// (file-backed `msync(MS_SYNC)`), so no fence is needed to order them
     /// before a later write. False on DAX/CXL, where a flush only starts
-    /// write-back; the default keeps the fence.
+    /// write-back; the default keeps the fence. The bound region's
+    /// `TxDurableLogBackend::flush_orders_writes`, that is its
+    /// `DurableRegionStorage::flush_is_synchronous`; `Err` when the sink
+    /// cannot reach its publication's region.
     fn flush_orders_writes(&mut self) -> Result<bool> {
         Ok(false)
     }
@@ -912,7 +915,13 @@ impl<T: core::any::Any + core::fmt::Debug + Send + Sync> ErasedReaderCache for T
 /// order is the vtable layout). Checklist: component manual M04 4.7.
 pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     // ---- Core: flush ordering ----
-    /// See `DurableSink::flush_orders_writes`.
+    /// The backend's flushes are synchronous: `flush_*` returns only after
+    /// the flushed bytes are durable (file-backed `msync(MS_SYNC)`), so no
+    /// fence is needed to order them before a later write. False on DAX/CXL,
+    /// where a flush only starts write-back, and by default. The same fact as
+    /// `DurableRegionStorage::flush_is_synchronous`, which `DurableRegionLog`
+    /// forwards here; `TxDurableLogSink` forwards it as
+    /// `DurableSink::flush_orders_writes`.
     fn flush_orders_writes(&self) -> bool {
         false
     }
@@ -1461,7 +1470,12 @@ pub(crate) struct MultiRegionRecoveryTimingForTest {
 /// case B.
 pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
     // ---- Flush ordering, arenas and commit admission ----
-    /// See `DurableSink::flush_orders_writes`.
+    /// The region's flushes are synchronous: `flush_*` returns only after the
+    /// flushed bytes are durable (file-backed `msync(MS_SYNC)`), so no fence
+    /// is needed to order them before a later write. False on DAX/CXL, where
+    /// a flush only starts write-back, and by default. The fact
+    /// `TxDurableLogBackend::flush_orders_writes` and
+    /// `DurableSink::flush_orders_writes` report for this region.
     fn flush_is_synchronous(&self) -> bool {
         false
     }

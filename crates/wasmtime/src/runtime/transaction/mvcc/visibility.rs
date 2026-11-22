@@ -50,12 +50,6 @@ impl MvccVisibility {
         Ok(self.0.coordinator.metadata()?.quiescent)
     }
 
-    /// Test-only.
-    #[cfg(test)]
-    pub(crate) const fn is_multiversion(&self) -> bool {
-        true
-    }
-
     pub(in crate::runtime::transaction) fn begin_gc_barrier(&self) -> Result<MvccGcBarrierPermit> {
         self.0.coordinator.begin_gc_barrier()
     }
