@@ -28,6 +28,14 @@ struct MarkedSnapshot {
 /// (`transaction-gc-batching-experiment`, `parallel_snapshot/batching_experiment.rs`).
 /// Other builds count nothing: `()`, whose hooks are empty, and batch
 /// discovery.
+///
+/// # Implementing
+///
+/// Two implementations, selected by `SelectedMarkMeter`'s `cfg_select!`: `()`
+/// (every hook empty, discovery batched) and the experiment's
+/// `MarkMeasurements`. A new measurement implements every member and keeps
+/// `start` cheap; it is an experiment switch, not a component (manual M03
+/// 3.4.4).
 trait MarkMeter: Default + core::fmt::Debug + Send + 'static {
     /// The start of a mark (the wall clock, when measured).
     type Started;

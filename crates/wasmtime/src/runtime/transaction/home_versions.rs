@@ -87,6 +87,13 @@ pub(crate) struct HomeLoc {
 
 /// Reads and durably overwrites home records. Injected so the store is
 /// testable without storage.
+///
+/// # Implementing
+///
+/// Held as `Arc<dyn HomeIo>` (a test seam, manual M00 0.1.2): the production
+/// implementation is `RegionHomeIo` (`region_runtime/home_store.rs`), tests
+/// use fakes. Provide `read_home` and `write_home` (durable before it
+/// returns). Component manual M06 6.2.
 pub(crate) trait HomeIo: Send + Sync {
     /// Copy the bytes the home at `home` holds now: the `record_len` bytes of
     /// the object record after its data-record header, the same bytes a
@@ -109,6 +116,13 @@ pub(crate) trait HomeIo: Send + Sync {
 /// identity (`IDENTITY`, object-table addressing) needs no index; any other
 /// key is derived from the home at registration (`for_home`) and found again
 /// through the store's identity index while the chain exists.
+///
+/// # Implementing
+///
+/// One key per addressing mode, named as `HomeAddressing::Key`: state
+/// `IDENTITY` (and make `from_identity` return `Some` exactly then), derive
+/// the key of a home in `for_home`, and spread keys over the store's shards
+/// in `shard`. Checklist: component manual M04 4.10 step 2.
 pub(crate) trait HomeKey:
     Copy + Eq + core::hash::Hash + Ord + fmt::Debug + Send + Sync + 'static
 {
@@ -277,19 +291,35 @@ impl From<crate::Error> for HomeStoreError {
 // Pins
 
 /// The oldest snapshot an MVCC reader needs (coordinator `active_snapshots`).
+///
+/// Held as `Arc<dyn SnapshotPinSource>` (a test seam, manual M00 0.1.2); the
+/// production implementation is the MVCC coordinator's horizon
+/// (`mvcc/in_place.rs`). Provide `oldest_snapshot` only.
 pub(crate) trait SnapshotPinSource: Send + Sync {
+    /// The stamp of the oldest open snapshot, if any.
     fn oldest_snapshot(&self) -> Option<Stamp>;
 }
 
 /// Supplies the stamps readers still need. `min_pin()` is what the retention
 /// rule compares against.
+///
+/// Held as `Arc<dyn PinSource>` by the home version store (a test seam,
+/// manual M00 0.1.2); the production implementation is `PinSet`.
+///
+/// # Implementing
+///
+/// Provide `min_snapshot_pin` and `min_gc_pin`; keep `min_pin` the minimum
+/// of the two. The store's retention rule: component manual M06 6.2.
 pub(crate) trait PinSource: Send + Sync {
+    /// The oldest stamp an open MVCC snapshot reads, if any.
     fn min_snapshot_pin(&self) -> Option<Stamp>;
+    /// The oldest stamp a GC E view pins, if any.
     fn min_gc_pin(&self) -> Option<Stamp>;
     /// Drop every GC pin (store reset under recovery). Returns how many.
     fn clear_gc_pins(&self) -> usize {
         0
     }
+    /// The oldest stamp any reader needs: the retention bound.
     fn min_pin(&self) -> Option<Stamp> {
         match (self.min_snapshot_pin(), self.min_gc_pin()) {
             (Some(a), Some(b)) => Some(a.min(b)),

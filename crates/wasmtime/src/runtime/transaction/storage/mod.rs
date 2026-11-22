@@ -25,6 +25,13 @@ mod optane;
 /// DAX region format and `DaxPmemMapping` (fsdax file, `MAP_SYNC` mapping,
 /// CLWB/SFENCE persistence). A policy must fail closed: anything it cannot
 /// positively qualify is an error, never a fallback.
+///
+/// # Implementing
+///
+/// Provide a unit type in `storage/<name>.rs` with `AVAILABLE = true` and the
+/// three checks, a `Selected<Name>` alias (`UnavailablePmem` in its `_`
+/// arm), and a `PersistentStorageBackend` variant that dispatches to the
+/// alias. Checklist: component manual M04 4.11 steps 1 and 2.
 trait PmemPolicy {
     /// The policy is compiled into this build.
     const AVAILABLE: bool;

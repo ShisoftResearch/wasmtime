@@ -30,6 +30,15 @@ use super::super::{Addressing, MutatorAddressing, SelectedAddressing};
 
 /// One implementation of each component of the transaction state. Dispatch
 /// through the bundle is static: it is a type, never a value.
+///
+/// # Implementing
+///
+/// Nothing to implement for a new variant of a component: `BuildComponents<A>`
+/// is the one implementation, and it names the build's `Selected*` aliases,
+/// so a new variant is reached by its alias's `cfg_select!` arm. A new kind
+/// of component adds an associated type here (bounded by its trait), the
+/// matching `Selected*` in `BuildComponents`, and its part of
+/// `TransactionStateG<K>`. Checklist: component manual M00 0.1.1.
 pub(crate) trait TransactionComponents:
     'static + Sized + Send + Sync + Default + core::fmt::Debug
 {

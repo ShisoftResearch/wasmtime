@@ -5,14 +5,46 @@ persistent WebAssembly runtime in this fork of Wasmtime. It is written for two
 readers: someone who wants to build, configure or extend a component, and the
 thesis, which cites the interfaces and their guarantees.
 
-The manuals describe the code at `9da5ed8d16` (2026-11-20), after the
-component-interface consolidation (`docs/shisoft/2026-11-19-interface-audit.md`,
-phases A and B); 0.1.1 and the visibility-state and addressing-bundle parts
-of M01 1.5 and M04 4.5 describe `refactor/components-generic-2026-11-21`, the
-first step of the generics phase; 0.1.2 (dispatch) and the log-backend parts
-of M04 4.1 and 4.4 describe `refactor/dispatch-audit-2026-11-21`. They cite
-files and item names rather than line numbers. Paths
-are relative to `crates/wasmtime/src/runtime/` unless they start with a crate
+The manuals describe the main line `research/interface-consolidation-2026-11-19`
+at `e251616af5` (2026-11-21), with the changes of `refactor/review-pass-2026-11-22`
+(not merged; listed below). They were written against `9da5ed8d16`
+(2026-11-20, after phases A and B of the consolidation,
+`docs/shisoft/2026-11-19-interface-audit.md`) and brought forward by the
+branches merged since, each updating the sections it changed, in merge
+order: `refactor/cfg-shared-2026-11-21`, `fix/cc-integration-tests-2026-11-21`
+(`468c6a2490`), `fix/shared-attach-cohort-2026-11-21`,
+`refactor/cfg-modules-2026-11-21` (`db8a3000ff`),
+`refactor/components-generic-2026-11-21` (`0792512e5a`: 0.1.1, the
+visibility-state and addressing-bundle parts of M01 1.5 and M04 4.5),
+`docs/component-interface-2026-11-21`, `refactor/dispatch-audit-2026-11-21`
+(0.1.2, the log-backend parts of M04 4.1 and 4.4),
+`refactor/pre-freeze-addressing-2026-11-21`, `docs/manual-fixes-2026-11-21`
+(`6d34ebf0b3`), `refactor/addressing-rehome-2026-11-21` and
+`refactor/test-only-cfg-2026-11-21` (`e251616af5`). A section none of these
+touched was last checked against `9da5ed8d16`; each manual's first line
+names the sections checked against a later commit.
+
+The review pass (`refactor/review-pass-2026-11-22`) changed: 0.1.2 (the
+`dyn FnMut` callbacks), 0.2 (gate counts, selections); M01 1.2 (`WAITS`,
+the facade, the test-only members) and 1.9.1; M02 2.2
+(`MvccLoggingScheme`) and 2.7; M03 3.2.5 and 3.2.6 (`MOVING`); M04 4.5 (no
+`RELOCATION`; `SelectedOffsetMovingEpoch`), 4.9 (the former open questions)
+and 4.11. Its kept code steps leave the Zero machine code of the compared
+binaries unchanged (`.text`-identical to `e251616af5`). Six reviewed
+changes that moved Zero code between codegen units were measured on Selene
+and not kept; each is on its own branch: removing
+`ConcurrencyControl::release_transaction_result`
+(`experiment/review-pass-F5b-2026-11-22`), tightening the concurrency
+facade's trait impl (`-F4-`, `-F4-gated-`), the dead `dyn Any` path of
+`NoCommitStaging::publish_relocated` (`-F8-`), `HomeStoreVisibility<K>` for
+the visibility's home-store hooks (`-F9-`), the medium name of
+`UnavailablePmem` (`-F14-`), deleting four uncalled storage-tier members
+(`-12-`) and gating three test-only members (`-14-`); all branches are
+`experiment/review-pass-<step>-2026-11-22`, and the full set is
+`experiment/review-pass-full-2026-11-22`.
+
+The manuals cite files and item names rather than line numbers. Paths are
+relative to `crates/wasmtime/src/runtime/` unless they start with a crate
 or a top-level directory; `transaction/` is the runtime's transaction module.
 
 ## 0.1 Component map
@@ -111,6 +143,7 @@ measurement notes below the table.
 | Mapped bytes, block region, log storage (`DurableMappedBytes`, `BlockRegionBackend`, `DurableRegionStorage`) | static: `DurableRegionLog<R>` is generic, `DaxPmemBlockRegion` holds a `DaxPmemMapping` | the log backend | – | none |
 | Log backend `TxDurableLogBackend` (`TxDurableLog::storage: Box<dyn …>`; the sink's `publication_backend` returns `&mut dyn`) | **dynamic** | `TransactionStorageConfig` per Store (run time): `InMemoryTxDurableLog`, `DurableRegionLog<FileBackedMemoryBlockRegion>`, `DurableRegionLog<DaxPmemBlockRegion>` (Optane, CXL), `MultiRegionDurableLogBackend<_>` (retained cohorts, region sets); recording backends in tests | the medium is a playground option, and a type parameter would make `TransactionState` and `Store` generic over it; a closed enum was measured and rejected (below) | backend method entries (gdb; an upper bound on its vtable calls): 66 per offset write commit, 43 per table write commit, 3 per offset read-only transaction, 0 per table read-only transaction; none per read |
 | Mapped region reads `MappedRegionSource` (`Arc<dyn>`, `&dyn`; slice callbacks `&mut dyn FnMut`) | dynamic | `FileBackedMapping` (file and DAX), `CompositeMappedRegionSource` (region sets), `RecordBytesSource` (retained views); 26 test sources | the byte seam shared by recovery, GC and the object heap; not a local change | per warm read: 2 calls (offset: two coordination-key checks), 7 plus one callback (table: six key checks and `with_mapped_slice`); 8 per read-only transaction |
+| Callbacks passed as `&mut dyn FnMut`: `HomeAddressing::validate_home_frame`'s `read` (called from `overwrite_object_home_in_region`, `persist.rs`); the log backend's retain callbacks (`retire_mixed_object_chunk_step`, `retire_gc_history_step`, `retire_dead_object_chunks_step`) and `with_recovered_region_snapshot`'s `f` | dynamic (the callee calls the closure through its vtable) | the caller's closure | one signature per hook, object-safe on the `TxDurableLogBackend` trait object | none on a Zero transaction: `validate_home_frame` runs once per in-place home overwrite, so Undo/Redo only (the object table's default ignores `read`; offsets read the frame); the retain callbacks run in GC post-mark maintenance and the mixed-chunk cleaner, the snapshot callback in recovery and GC setup (cold) |
 | Offset reader cache `ErasedReaderCache` (`dyn Any`) | dynamic | one type, `DirectUserAddressSpace` | type-erased slot in `TxDurableLog` | 2 calls (`as_any`, `type_id`) per direct-mutator segment, about one per offset transaction: below the A/B noise, so left; a typed slot would change `TxDurableLog`'s layout in every build |
 | Transactional linear memory `TMemoryBackendStorage` (`Box<dyn>` in `TMemory`), `LinearRegionBackend` (region sets) | dynamic | `TransactionConfig::tmemory_backend` (run time): volatile, file-backed, DAX | per tmemory access, only in modules with transactional linear memory (native PMEM rejects it); the A/B harness has no tmemory case, so a change could not be measured | none for object, global and table workloads |
 | Persistent GC policy `TransactionPersistentGc`, `TransactionMvccGcView` | dynamic | one production policy (`CurrentStatePersistentGc`); tests install a recording policy | test seam | per GC call |
@@ -189,7 +222,7 @@ modules are linked.
   concurrency-control features and both logging features.
 - Each cfg-selected `Selected*` alias (addressing, visibility, logging
   scheme, concurrency control, the Optane and CXL policies, the GC mark
-  meter, the offsets' GC record format) is defined by one `cfg_select!`
+  meter, the offsets' GC record format and moving epoch) is defined by one `cfg_select!`
   (stable since Rust 1.95; the workspace `rust-version` is 1.96), one arm
   per implementation, first match wins. Where no implementation is a valid
   build the last arm is `compile_error!` (concurrency control); where two
@@ -231,24 +264,43 @@ enum), and variant-only state is an associated type that is zero-sized there
 accepted records do not change. A test function keeps its gate, so the test inventory
 of every build is unchanged.
 
-Remaining non-test gates at `refactor/components-generic-2026-11-21` (lines
-matching `feature *= *"transaction-` under `crates/`, excluding `tests.rs`,
-`*_tests.rs`, `*_tests/`, `tests/` and `test_support.rs`; a line naming two
-groups counts in both). Total over all files 1309, non-test 892 (from 1327
-and 910 at `db8a3000ff`, 1421 and 1003 at `468c6a2490`). The pre-freeze
-addressing steps (`refactor/pre-freeze-addressing-2026-11-21`: the
-`cfg_select!` selections, the GC record format types) bring the totals to
-1295 and 878; the rows below are the counts before them:
+**Gate counts.** A gate is a line matching `feature *= *"transaction-` in a
+`.rs` file under `crates/`. From the repository root:
 
-| Feature group | Non-test gates | What remains |
+```sh
+# total
+grep -rcE 'feature *= *"transaction-' crates --include='*.rs' \
+  | awk -F: '{s+=$2} END {print s}'
+# non-test: the same, without test files (tests.rs, *_tests.rs, *_tests/, tests/, test_support.rs)
+grep -rcE 'feature *= *"transaction-' crates --include='*.rs' \
+  | grep -vE '(^|/)tests\.rs:|_tests\.rs:|_tests/|/tests/|test_support\.rs:' \
+  | awk -F: '{s+=$2} END {print s}'
+```
+
+Totals: 1294, non-test 877 at `e251616af5`; 1290 and 873 after
+`refactor/review-pass-2026-11-22` (the MVCC image hook in its own module,
+the offsets' moving epoch in one `cfg_select!`). Earlier: 1309 and 892 at
+`refactor/components-generic-2026-11-21`, 1327 and 910 at `db8a3000ff`,
+1421 and 1003 at `468c6a2490`. Per group, the non-test command with the
+group's feature prefix in the pattern (for example
+`'feature *= *"transaction-mvcc'`); a line naming two groups counts in both:
+
+| Feature group (pattern prefix) | Non-test gates at `e251616af5` / after the review pass | What remains |
 | --- | --- | --- |
-| logging (`-undo`, `-redo`) | 36 | selection, const-assert pins in `version_store.rs`, test-only helpers in shared files |
-| concurrency control (`transaction-cc-*`) | 55 | selection, `compile_error!`, pins, inline tests of shared files |
-| `transaction-mvcc` | 238 | the MVCC-only snapshot variants (`GlobalSnapshot`, `TableElementSnapshot`) and their match arms in `state.rs` and `vm/libcalls.rs` (kept: a variant arm can change discriminants and niches in hot code), MVCC-only functions and test helpers, `region_runtime.rs`, `benchmark/storage.rs`; the per-transaction MVCC state is `Visibility::State` (0.1.1) |
-| `transaction-address-offset` | 270 | offset-only state in `persist.rs` (owned by the shared-attach work), `vm/table.rs`, `state.rs`, `block_region.rs` (M04 4.9) |
-| `transaction-gc-offset-moving` | 196 | moving GC state machines in recovery (`semantic.rs`, `validation.rs`, `relocations.rs`), `control_retirement.rs`, `metadata.rs`, `state.rs` |
-| collector (`transaction-gc-*`) | 79 | parallel-snapshot and reference-collector code in shared GC files |
-| storage (`transaction-storage-*`) | 14 | `mod` lines, the `PmemPolicy` aliases, the flush selection in `block_region.rs` |
+| logging (`transaction-logging-`) | 35 / 35 | selection, const-assert pins in `version_store.rs`, test-only helpers in shared files |
+| concurrency control (`transaction-cc-`) | 55 / 55 | selection, `compile_error!`, pins, inline tests of shared files |
+| `transaction-mvcc` | 236 / 234 | the MVCC-only snapshot variants (`GlobalSnapshot`, `TableElementSnapshot`) and their match arms in `state.rs` and `vm/libcalls.rs` (kept: a variant arm can change discriminants and niches in hot code), MVCC-only functions and test helpers, `region_runtime.rs`, `benchmark/storage.rs`; the per-transaction MVCC state is `Visibility::State` (0.1.1) |
+| `transaction-address-offset` | 264 / 264 | offset-only state in `persist.rs` (owned by the shared-attach work), `vm/table.rs`, `state.rs`, `block_region.rs` (M04 4.9) |
+| `transaction-gc-offset-moving` | 192 / 190 | moving GC state machines in recovery (`semantic.rs`, `validation.rs`, `relocations.rs`), `control_retirement.rs`, `metadata.rs`, `state.rs` |
+| collector (`transaction-gc-(reference\|retained\|parallel\|batching)`) | 77 / 77 | parallel-snapshot and reference-collector code in shared GC files |
+| storage (`transaction-storage-`) | 12 / 12 | `mod` lines, the `PmemPolicy` aliases, the flush selection in `block_region.rs` |
+
+Variant-only hooks are traits of their own in a module gated once
+(`addressing/mvcc.rs`, `logging/mvcc.rs`). One trait member is still gated
+on a component feature: `TxDurableLogBackend::prepare_gc_direct_records`
+(`transaction-gc-offset-moving`, `persist.rs`), a member of the log
+backend's trait object (0.1.2); moving it would need a second trait object
+or a provided no-op, and was left out of the review pass.
 
 ## 0.3 Combination rules: the compatibility matrix
 

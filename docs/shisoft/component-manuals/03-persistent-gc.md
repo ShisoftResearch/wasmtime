@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the logging-scheme restrictions (3.2.5) describe `6d34ebf0b3`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the logging-scheme restrictions (3.2.5) describe `6d34ebf0b3`; 3.2.5 and 3.2.6 (`MOVING`) describe `refactor/review-pass-2026-11-22`.
 
 # 3. Persistent garbage collection and collectors
 
@@ -131,7 +131,7 @@ Copying under certificates stays unsafe for in-place homes, because a copy certi
 | `GC_CONTROL_CAPTURE` | `LoggingScheme` (mirror `TransactionLoggingScheme::gc_control_capture`) | Zero true (every cycle ends with the control capture, the recovery baseline); Undo/Redo false (survivors move only in the skippable `InPlaceCompact` step on the object table, or in the moving epoch on offsets). An in-place store on offsets still runs the capture, because the offsets' seal carries chain members (`GC_CHAIN_MEMBERS`, `derived::CONTROL_CAPTURE_RUNS`), but it only witnesses survivors there |
 | `GC_WITNESSES_SURVIVORS` | the addressing's GC record format `Addressing::Gc` (mirror `TransactionAddressingMode::gc_witnesses_survivors`) | the seal can certify a survivor where it lies with a GCIP1 witness: object table **true** (since item D, 2026-11-20; was false), offsets true |
 | `GC_COPIES_SURVIVORS` (not read by the rule) | `Addressing::Gc` | a compacting cycle copies survivors (GCRL2): object table true, offsets false. With `GC_WITNESSES_SURVIVORS` and the cycle's reclamation it selects the capture's proof (`addressing::survivor_proof`): offsets always witness; the object table copies in a `Compacting` cycle and witnesses in a `NonMoving` one |
-| `GC_MOVING_EPOCH` | `Addressing::Gc` (mirror `gc_moving_epoch`) | object table false; offsets true only in the moving format `OffsetMovingGcFormat`, selected by `transaction-gc-offset-moving` (offsets' `RELOCATION` reads it) |
+| `GC_MOVING_EPOCH` | `Addressing::Gc` (mirror `gc_moving_epoch`) | object table false; offsets true only in the moving format `OffsetMovingGcFormat`, selected by `transaction-gc-offset-moving`; the collector's manifest code reads it (`manifest_code`) |
 | `OFFSET_RELOCATION` | `PersistentCollector` (mirror `supports_offset_relocation`) | `RetainedGraph`, `ParallelSnapshot` true; `Reference` false |
 
 Rule: `NonMoving` is rejected if `GC_CONTROL_CAPTURE && !GC_WITNESSES_SURVIVORS` ("{scheme:?} logging with {addressing:?} addressing cannot witness survivors in its control capture, the recovery baseline, so it copies every survivor: NonMoving reclamation is unsupported"; no shipped addressing trips it since item D, it stays as the condition a new addressing must meet), or if `OFFSET_RELOCATION && GC_MOVING_EPOCH` ("{collector:?} collection relocates the live PersistentOffset graph when a cycle completes: NonMoving reclamation is unsupported", for `RetainedGraph` and `ParallelSnapshot`). Outcome:
@@ -161,8 +161,9 @@ pub(crate) trait PersistentCollector: 'static {
     const MOVING_EPOCH: bool;              // default: AVAILABLE && OFFSET_RELOCATION
                                            //   && the addressing's GcRecordFormat::GC_MOVING_EPOCH;
                                            //   selects the Store entry
-    const MOVING: bool;                    // default: AVAILABLE && (object table
-                                           //   || OFFSET_RELOCATION && GC_MOVING_EPOCH)
+    const MOVING: bool;                    // default: AVAILABLE && (GC_COPIES_SURVIVORS
+                                           //   || OFFSET_RELOCATION && GC_MOVING_EPOCH);
+                                           //   both facts of the addressing's GcRecordFormat
     const RECOVERS_RETAINED_CURSOR: bool;  // RetainedGraph only
     const CONTEXT_MARKER: u8;              // durable context byte: 0 RG, 1 PS, 2 Ref
     const RECOVERY_FORMAT: u8;             // manifest code 1-8, addressing-dependent

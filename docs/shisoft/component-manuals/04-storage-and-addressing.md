@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the log-backend dispatch (4.1, 4.4) describes `refactor/dispatch-audit-2026-11-21`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the log-backend dispatch (4.1, 4.4) describes `refactor/dispatch-audit-2026-11-21`; 4.5 describes `refactor/addressing-rehome-2026-11-21` (merged at `977da07280`); 4.5, 4.9 and 4.11 describe `refactor/review-pass-2026-11-22`.
 
 # 4. Storage backends, durable region layout, and addressing
 
@@ -305,7 +305,8 @@ geometry for the direct user reader.
 `PWRegionHeader`, `BlockEntry`, `ChunkHeader` and `LineMark` (`br.rs`)
 are Wizard-style in-RAM allocator structures. `BlockEntry` and `LineMark` are
 kept per block and per 256-byte Immix line in RAM. They are not part of the
-TRG5 on-media header (see Open questions).
+TRG5 on-media header; `PWRegionHeader` and `ChunkHeader` are not used at
+all (4.9).
 
 ### `BlockMeta`: the 32-byte descriptor
 
@@ -559,7 +560,6 @@ reference ABI (`Cargo.toml`).
 ```rust
 pub(crate) trait Addressing: 'static + Sized + Send + Sync + Debug {
     const KIND: TransactionAddressingMode;
-    const RELOCATION: bool;            // GC may move objects (offset: only with gc-offset-moving)
     const MUTABLE_HOMES: bool;         // records may be overwritten in place (object table only);
                                        // read by the compatibility matrix for Undo/Redo
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool; // an out-of-place version keeps the old one as a
@@ -607,8 +607,10 @@ pub(crate) struct ObjectTableGcFormat;   // GCSL0004 / GCCR0004 / closure v4
 pub(crate) struct OffsetGcFormat;        // GCSL0008 / GCCR0008 / closure v8-chain-members
 pub(crate) struct OffsetMovingGcFormat;  // GCSL0009 / GCCR0009 / closure v9-normalized-members
 pub(crate) type SelectedOffsetGcFormat = /* cfg_select! on transaction-gc-offset-moving */;
-// PersistentOffset: type Gc = SelectedOffsetGcFormat;
-//                   RELOCATION = <SelectedOffsetGcFormat>::GC_MOVING_EPOCH
+// PersistentOffset: type Gc = SelectedOffsetGcFormat; offsets relocate objects
+//                   exactly when it has the moving epoch (GC_MOVING_EPOCH);
+//                   type MovingEpoch = SelectedOffsetMovingEpoch (one cfg_select!
+//                   in T/moving_epoch.rs: OffsetMovingEpoch or NoMovingEpoch)
 // The GC moving epoch (`T/moving_epoch.rs`). Shared GC code reaches the
 // epoch's control records and its capture moves only through these types;
 // `NoMovingEpoch` (object table, offsets without the feature) has records
@@ -732,9 +734,12 @@ These go through `A::...`:
 - the GC record format (`A::Gc`, through `SelectedGcFormat`): the control
   records' identifiers and envelope size (`persist/gc_control.rs`) and the
   survivor-proof, chain-member and moving-epoch facts in the items below;
-- the collector contract (`collector.rs` reads `KIND` and `RELOCATION` of
-  `SelectedAddressing` and `GC_MOVING_EPOCH` of its format, and derives `MOVING`,
-  `MOVING_EPOCH` and the manifest code from them, `manifest_code`);
+- the collector contract (`collector.rs` reads `KIND` of `SelectedAddressing`
+  and `GC_MOVING_EPOCH` and `GC_COPIES_SURVIVORS` of its format, and derives
+  `MOVING`, `MOVING_EPOCH` and the manifest code from them, `manifest_code`;
+  the mode's former `RELOCATION` fact, read only there, was removed on
+  2026-11-22: offsets relocate exactly when their format has the moving epoch,
+  and the object table's relocation never changed a manifest code);
 - the compatibility matrix (`MUTABLE_HOMES`, rule 2; `GC_WITNESSES_SURVIVORS`
   and `GC_MOVING_EPOCH`, rule 5), through the `TransactionAddressingMode`
   mirrors;
@@ -793,7 +798,7 @@ those hooks); otherwise it stays a sub-trait on the mode, split by owner
 
 | Owner | Members | Count | Consumers | Where it lives |
 | --- | --- | --- | --- | --- |
-| **Addressing proper: facts about the word** | `KIND`, `RELOCATION`, `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`, `ROOT_SLOT_BYTES` | 5 consts | `components.rs` mirrors, compatibility matrix, recovery root decoding | `Addressing` |
+| **Addressing proper: facts about the word** | `KIND`, `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`, `ROOT_SLOT_BYTES` | 4 consts | `components.rs` mirrors, compatibility matrix, recovery root decoding | `Addressing` |
 | **Addressing proper: stateless codec** | `classify_ref`, `is_persistent_ref`, `names_no_object`, `encode_volatile`, `encode_extern`, `extern_bridge_handle`, `detached_volatile_handle`, `decode_root_slot`; the word is `wasmtime_environ::TransactionRefBits` (a cfg alias, `u64` or `u32`), not a member | 8 fns | `vm/libcalls.rs`, recovery (`vm/memory/tmemory/recovery.rs`, `recovery/nonobject_metadata/validation.rs`) | `ReferenceAddressing` (a per-mode word newtype `type Ref` is after-freeze work) |
 | **Addressing proper: resolving a word against state** | `cached_identity`, `persistent_reference_for_object`, `object_id_for_ref`, `live_ref_value` | 4 fns | `vm/libcalls.rs`, `state.rs`, `promotion.rs` | `ReferenceAddressing` |
 | **Addressing proper: reads and writes through a word** | all of `ObjectAccessAddressing` (selected mode only) | 5 fns | object builtins in `vm/libcalls.rs` | `ObjectAccessAddressing` |
@@ -1251,6 +1256,30 @@ WASMTIME_TEST_REAL_PMEM=1".
     persistent object outside a transaction resolves its newest record under
     source admission (about 0.6 µs per field, measured in the design note
     `docs/shisoft/2026-11-20-offset-exception-payload-disclosure.md`).
+17. Native PMEM stores configure transactional linear memory with
+    `RequireDaxPmem` (`TransactionConfig::with_dax_pmem_fsdax_path`,
+    `config.rs`), even on CXL, whose mapping engine uses `RequireCxlPmem`.
+    No effect today, because native backends reject linear memory (item 4);
+    allowing it would need the CXL mode there.
+18. Region creation makes the image durable with one flush and fence at the
+    end of `initialize_region_image` (`br.rs`). A crash before that fence can
+    leave a partial image; such a store is recreated, not recovered
+    (creation is not atomic, item 8).
+19. `IMMIX_LINE_MARK_META_KIND` is declared (`br.rs`) but nothing writes or
+    reads it: the image has one metadata descriptor (the type layout) and no
+    line-mark table.
+
+Questions an earlier revision left open, checked against the code on
+2026-11-22: the image starts with `RegionHeader`, and `PWRegionHeader` and
+`ChunkHeader` (`br.rs`) are never written or read (only their sizes are
+pinned, by a test in `vm/memory/tmemory.rs`), while `BlockEntry`, `ListKind`
+and `LineMark` are the in-RAM allocator's; interleaved marking
+does not depend on the addressing (`PersistentCollector::INTERLEAVED_MARKING`
+is `INCREMENTAL`, `collector.rs`), so the 2026-11-10 note that it is off in
+offset builds is stale; multi-region logs (`MultiRegionDurableLogBackend`)
+keep the default `supports_in_place_object_homes() == false`, so Undo and
+Redo on a region set publish objects out of place (M02 2.2, fallback), and
+under offsets such a commit fails (`derived::HOMES_NEED_IN_PLACE_LOG`).
 
 ---
 
@@ -1393,8 +1422,9 @@ must be named:
    `TransactionStorageConfig` variant (with doc lines) and its arm in
    `persistent_parts`.
 5. **Cargo feature.** `crates/wasmtime/Cargo.toml`:
-   `transaction-storage-<name> = ["transaction"]`. *Optional:* a root
-   `Cargo.toml` passthrough; none exists for the storage features today.
+   `transaction-storage-<name> = ["transaction"]`; root `Cargo.toml`: the
+   passthrough `transaction-storage-<name> = ["transaction", "wasmtime/transaction-storage-<name>"]`
+   (as `-optane` and `-cxl` have).
 6. **Durable log cleanup.** `transaction/persist.rs`,
    `from_native_pmem_backend`: map the backend to a
    `DurableLogCleanupBackend` (add a variant if reclaim authority must not
@@ -1418,36 +1448,3 @@ must be named:
    in `scripts/transaction_cc_bench_report.py`.
 10. **Manual.** 4.1 (media qualification), 4.4 and 4.8 of this manual, and
     M00 0.1.
-
----
-
-## Open questions
-
-1. **`PWRegionHeader` and friends.** `PWRegionHeader`, `ChunkHeader`, `BlockEntry`
-   and `ListKind` (`br.rs`) look like Wizard-era structures. The code
-   writes `RegionHeader` to block 0, not `PWRegionHeader`. Confirm whether
-   `PWRegionHeader` is still read anywhere or is dead.
-2. **Tmemory mode for native backends.** Optane and CXL stores set the tmemory
-   config through `with_dax_pmem_fsdax_path`, which yields `RequireDaxPmem`,
-   even for CXL. Because linear memory is rejected for native backends this has
-   no effect today. Should it become `RequireCxlPmem` when linear memory is
-   allowed?
-3. **Interleaved GC with offsets.** The 2026-11-10 integration note says
-   `supports_interleaved_marking()` is false in the offset build. In this commit
-   it equals `supports_incremental_collection()` (`collector.rs`), and the
-   `RetainedGraph` doc says interleaving works "with either addressing policy".
-   The note appears stale; confirm.
-4. **Region header durability on creation.** `initialize_region_image`
-   (`br.rs`) writes the header, table and type-layout block, then does one
-   flush and fence. A cut before that fence leaves a partial image. Is the
-   expected recovery "reject and recreate", as the non-atomic creation docs
-   imply?
-5. **`IMMIX_LINE_MARK_META_KIND`.** Declared (`br.rs`) but the image has
-   exactly one descriptor (type layout). Is a line-mark table planned?
-6. **Multi-region logs and in-place homes.** `DurableRegionLog<R>` reports
-   `supports_in_place_object_homes() == true` for both the FileBacked and DAX
-   regions (`transaction/persist.rs`); the trait default is `false`
-  , and `TxDurableLog` also requires non-volatile publication
-  . This section did not trace whether multi-region
-   (`MultiRegionDurableLogBackend`) logs are reachable with Undo/Redo; see the
-   logging section.

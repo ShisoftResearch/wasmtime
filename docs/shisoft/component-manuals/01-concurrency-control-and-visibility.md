@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the `ConcurrencyControl` interface (1.2) describes `6d34ebf0b3`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the `ConcurrencyControl` interface (1.2) describes `6d34ebf0b3`; 1.2 and 1.9.1 describe `refactor/review-pass-2026-11-22`.
 
 # 1. Concurrency control and visibility
 
@@ -104,7 +104,7 @@ pub(crate) trait ConcurrencyControl {
     // Facts (stated per policy, mirrored on `TransactionConcurrencyPolicy`,
     // checked by const asserts in `concurrency/mod.rs`):
     const KIND: TransactionConcurrencyPolicy;
-    const WAITS: bool;                        // derived: wait-die, wound-wait
+    const WAITS: bool;                        // default false; wait-die, wound-wait state true
     const READS_EXCLUDE_COMMITTER: bool;      // read locks / ownership exclude a committer
     const CERTIFIES_COMMITS: bool;            // single-version commits take a certification permit (all but strict 2PL)
     const HOLDS_WRITES_THROUGH_PUBLISH: bool; // default READS_EXCLUDE_COMMITTER || CERTIFIES_COMMITS:
@@ -154,7 +154,7 @@ Contracts, as the seven implementations and their callers use them:
 | `conflicting_holders` | Every other transaction whose lock conflicts with reading (`is_write == false`) or writing the granule. Default: the foreign owner from `owner_for_granule`. | The shared runtime takes the one-shard fast path only when it is empty (`acquire_granule_with`, `region_runtime.rs`), and the waiting policies use it to wait for a holder that has begun its terminal commit instead of wounding it (`check_terminal_owner_conflict`). |
 | `attach_transaction_timestamps` | The domain's shared `TransactionTimestamps`. Default: ignore. | Called by the facade when it builds a policy (`Default`, `sharing_certification`), so every shard of a domain sees one registry. Only the waiting policies keep it. |
 | `read_granules_for_transaction` | Footprint. | Read by the local (non-shared) path to list the reads to validate at commit (`TransactionState::active_read_granules`, `state.rs`), and by tests. The shared runtime and MVCC keep footprints in `TransactionState::read_granules`/`write_granules` instead, because each shard has its own policy instance. |
-| `write_granules_for_transaction` | Footprint. | Read only by tests (directly and through the lock authority's `#[cfg(test)]` footprint, `region_runtime/lock_authority.rs`). Commit validation iterates the state's own write set (`TransactionState::active_write_granules`). Deliberately not `#[cfg(test)]`: gating it changes the release (CGU 16) build's code partitioning and so Zero machine code; gated together with two storage-tier members it slowed Zero warm reads by up to 4% (Selene A/B, 2026-11-21). The facade's forwarding method is `#[cfg(test)]`. |
+| `write_granules_for_transaction` | Footprint. | Read only by tests (directly and through the lock authority's `#[cfg(test)]` footprint, `region_runtime/lock_authority.rs`). Commit validation iterates the state's own write set (`TransactionState::active_write_granules`). Deliberately not `#[cfg(test)]`: gating it changes the release (CGU 16) build's code partitioning and so Zero machine code; gated together with two storage-tier members (`TxDurableLogBackend::validate_gc_object_ref`, `MappedRegionSource::store_rebuildable_forward_cell`, also test-only and ungated for the same reason) it slowed Zero warm reads by up to 4% (Selene A/B, 2026-11-21); retried on top of `refactor/review-pass-2026-11-22`, it slowed Zero table cold transactions by 6.4% and MVCC warm `scalar_cast` by 5.2% against a base-vs-base control within 0.7% (Selene A/B, 2026-11-22; the attempt is on `experiment/review-pass-14-2026-11-22`). The facade's inherent forward is `#[cfg(test)]`; its trait forward is not. |
 | `commit_transaction_result` | — | Called once per lock domain after the commit is applied and its versions bumped, before `release_transaction` (`TransactionState::commit_transaction_authority`, `state.rs`; in a shared runtime once per touched shard, `region_runtime.rs`). Default: `Ok`. Only `TimestampOrdering` uses it in production (it raises each written granule's write timestamp); `LockBased` overrides it only to serve the test hooks `committed_transactions_for_test` and `fail_commit_transaction_once_for_test`. |
 
 All conflict errors are created with `bail!(kind.message())`. Each policy has a private `*ConflictKind` enum with a test alias (for example `concurrency/lock_based.rs`).
@@ -218,7 +218,8 @@ impl ConcurrencyControlState {
 - `for_config` (`#[cfg(test)]`, as is the facade's `write_granules_for_transaction`) calls `ensure_compiled_for_build` and returns the default state.
 - `sharing_certification` returns an empty policy that shares the same timestamp registry (attached to the new policy) and the same certification authority. The lock authority builds its 64 granule shards this way from one default template, and keeps the template's `timestamps()` and `optimistic_certification_authority()` (`LockAuthority::default`, `region_runtime/lock_authority.rs`). So policy state is **per shard**, and timestamps and certification are **per runtime**.
 - `timestamps()` is the registry in which the transaction state registers and unregisters attempts on the local path when the policy `WAITS` (`state.rs`).
-- The facade also implements the trait by delegation (`concurrency/mod.rs`): the stated facts and every required method go to the policy, as do the inherent methods and test hooks above. The trait impl keeps the default `attach_transaction_timestamps` (the facade attaches at construction) and the default test hooks; callers reach the forwarding test hooks as inherent methods.
+- The facade also implements the trait by delegation (`concurrency/mod.rs`): the stated facts and every required method go to the policy, as do the inherent methods and test hooks above. The trait impl keeps the default `attach_transaction_timestamps` (the facade attaches at construction) and the default test hooks; callers reach the forwarding test hooks as inherent methods. Reached only by the contract test (`tests.rs`, `assert_contract`). Both ways of tightening it were tried on 2026-11-22 and changed Zero machine code (the release build's codegen partitioning) without any change on the hot path: `#[cfg(test)]` on the impl (`experiment/review-pass-F4-gated-2026-11-22`), and forwarding every member including `attach_transaction_timestamps` and the test hooks (`experiment/review-pass-F4-2026-11-22`, which failed the Selene A/B with the other code-changing steps). It stays as it was.
+- The facade's inherent forwards are written `self.policy.<name>(..)`, so where the policy type has an inherent method of the same name Rust calls that, not the trait method: every policy has inherent `validate_read`, `validate_write`, `refresh_read_version`, `release_transaction`, `release_transaction_result` and `owner_for_granule` (and timestamp ordering `commit_transaction_result`). The other forwards (`acquire_granule_read`/`_write`, `conflicting_holders`, `read_granules_for_transaction`, the remaining `commit_transaction_result`s) resolve to the trait methods, statically. Each policy's trait impl forwards to the same inherent methods, so both paths run the same code; the trait is the contract, but these calls do not go through it.
 - `acquire_mvcc_granule_write` is test-only (the MVCC tests' name, `tests/mvcc/`) and calls the same `acquire_granule_write` as the single-version path. The MVCC write path itself calls `acquire_granule_write`.
 
 ---
@@ -544,9 +545,10 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
    `map_conflict_result` with `bail!`, and a test alias
    `*ConflictKindForTest`. *Optional:* reuse the shared read/write lock table
    (`concurrency/lock_table.rs`) and add the feature to its `mod` line.
-2. **Waiting.** A policy that returns `WouldWait` must make `WAITS` true.
-   The default derives it from `KIND` (wait-die, wound-wait), so override
-   `WAITS` on the impl; otherwise the runtime turns the wait into an abort.
+2. **Waiting.** A policy that returns `WouldWait` must state
+   `const WAITS: bool = true;` on its impl (as `WaitDie` and `WoundWait`
+   do); the default is `false`, and a non-waiting policy's wait becomes an
+   abort.
 3. **Registration.** `concurrency/mod.rs`: `#[cfg(feature =
    "transaction-cc-<name>")] mod <name>;`, the `pub(crate) use` of the type,
    the test-only re-export of the conflict kind, and an arm of the

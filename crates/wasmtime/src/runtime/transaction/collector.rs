@@ -196,11 +196,15 @@ impl TransactionPersistentCollector {
     }
 }
 
-/// The selected addressing's identity, relocation capability and moving
-/// epoch: the only addressing facts a collector reads.
+/// The selected addressing's identity and its GC record format's moving
+/// epoch and survivor copying: the only addressing facts a collector reads.
+/// (Offsets relocate objects exactly when their format has the epoch; the
+/// object table's format has none, and its relocation does not change a
+/// manifest code.)
 const SELECTED_KIND: TransactionAddressingMode = <SelectedAddressing as Addressing>::KIND;
-const SELECTED_RELOCATION: bool = <SelectedAddressing as Addressing>::RELOCATION;
 const SELECTED_GC_MOVING_EPOCH: bool = <SelectedGcFormat as GcRecordFormat>::GC_MOVING_EPOCH;
+const SELECTED_GC_COPIES_SURVIVORS: bool =
+    <SelectedGcFormat as GcRecordFormat>::GC_COPIES_SURVIVORS;
 
 const fn is_object_table(kind: TransactionAddressingMode) -> bool {
     matches!(kind, TransactionAddressingMode::ObjectTable)
@@ -209,25 +213,26 @@ const fn is_object_table(kind: TransactionAddressingMode) -> bool {
 /// Manifest recovery-format code of a collector under an addressing, the one
 /// table (codes 1-8 are durable and never change):
 ///
-/// | collector | object table | offsets | offsets + relocation |
+/// | collector | object table | offsets | offsets + moving epoch |
 /// |---|---|---|---|
 /// | retained graph | 1 | 2 | 3 |
 /// | parallel snapshot | 4 | 5 | 8 |
 /// | reference | 6 | 7 | 7 |
 ///
-/// A collector that runs the offset moving epoch has its own code under
-/// relocating offsets, so a store that may hold moving controls never opens
-/// in a non-moving offset build (codes 3 and 8). Reference never runs the
-/// epoch and keeps 7.
+/// `moving_epoch` is the GC record format's `GC_MOVING_EPOCH` (offsets
+/// relocate exactly then); it is ignored for the object table. A collector
+/// that runs the offset moving epoch has its own code under moving offsets,
+/// so a store that may hold moving controls never opens in a non-moving
+/// offset build (codes 3 and 8). Reference never runs the epoch and keeps 7.
 pub(crate) const fn manifest_code(
     collector: TransactionPersistentCollector,
     kind: TransactionAddressingMode,
-    relocation: bool,
+    moving_epoch: bool,
 ) -> u8 {
     let offsets = !is_object_table(kind);
     match collector {
         TransactionPersistentCollector::RetainedGraph => {
-            if offsets && relocation {
+            if offsets && moving_epoch {
                 3
             } else if offsets {
                 2
@@ -236,7 +241,7 @@ pub(crate) const fn manifest_code(
             }
         }
         TransactionPersistentCollector::ParallelSnapshot => {
-            if offsets && relocation {
+            if offsets && moving_epoch {
                 8
             } else if offsets {
                 5
@@ -307,13 +312,15 @@ pub(crate) trait PersistentCollector: 'static {
     const MOVING_EPOCH: bool =
         Self::AVAILABLE && Self::OFFSET_RELOCATION && SELECTED_GC_MOVING_EPOCH;
     /// Includes moving persistent compaction in this build: a capability.
-    /// The object table relocates through identities (the shared mixed
-    /// cleaner and control copies); offsets move only in the moving epoch.
+    /// A format that copies survivors (`GcRecordFormat::GC_COPIES_SURVIVORS`:
+    /// the object table, which relocates through identities in the shared
+    /// mixed cleaner and control copies) moves in every cycle that may;
+    /// offsets move only in the moving epoch.
     /// A `TransactionGcReclamation::NonMoving` cycle never moves an object,
     /// even when this is true; the compatibility matrix (rule 5) admits that
     /// mode only where every survivor-moving step of a cycle is skippable.
     const MOVING: bool = Self::AVAILABLE
-        && (is_object_table(SELECTED_KIND)
+        && (SELECTED_GC_COPIES_SURVIVORS
             || (Self::OFFSET_RELOCATION && SELECTED_GC_MOVING_EPOCH));
     /// Recovery may resume a retained root-scan cursor; the others import a
     /// completed mark and must find an unstarted cursor (structural).
@@ -364,7 +371,7 @@ impl PersistentCollector for Reference {
     const RECOVERS_RETAINED_CURSOR: bool = false;
     const OFFSET_RELOCATION: bool = false;
     const CONTEXT_MARKER: u8 = 2;
-    const RECOVERY_FORMAT: u8 = manifest_code(Self::KIND, SELECTED_KIND, SELECTED_RELOCATION);
+    const RECOVERY_FORMAT: u8 = manifest_code(Self::KIND, SELECTED_KIND, SELECTED_GC_MOVING_EPOCH);
 }
 
 impl PersistentCollector for RetainedGraph {
@@ -374,7 +381,7 @@ impl PersistentCollector for RetainedGraph {
     const RECOVERS_RETAINED_CURSOR: bool = true;
     const OFFSET_RELOCATION: bool = true;
     const CONTEXT_MARKER: u8 = 0;
-    const RECOVERY_FORMAT: u8 = manifest_code(Self::KIND, SELECTED_KIND, SELECTED_RELOCATION);
+    const RECOVERY_FORMAT: u8 = manifest_code(Self::KIND, SELECTED_KIND, SELECTED_GC_MOVING_EPOCH);
 }
 
 impl PersistentCollector for ParallelSnapshot {
@@ -384,7 +391,7 @@ impl PersistentCollector for ParallelSnapshot {
     const RECOVERS_RETAINED_CURSOR: bool = false;
     const OFFSET_RELOCATION: bool = true;
     const CONTEXT_MARKER: u8 = 1;
-    const RECOVERY_FORMAT: u8 = manifest_code(Self::KIND, SELECTED_KIND, SELECTED_RELOCATION);
+    const RECOVERY_FORMAT: u8 = manifest_code(Self::KIND, SELECTED_KIND, SELECTED_GC_MOVING_EPOCH);
 }
 
 #[cfg(test)]

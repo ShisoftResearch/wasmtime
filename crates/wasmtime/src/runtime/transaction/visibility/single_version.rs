@@ -8,14 +8,6 @@ use crate::prelude::*;
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct SingleVersionVisibility;
 
-impl SingleVersionVisibility {
-    /// Test-only.
-    #[cfg(test)]
-    pub(crate) const fn is_multiversion(&self) -> bool {
-        false
-    }
-}
-
 /// Single-version visibility keeps nothing beyond the shared transaction
 /// state: no commit outlives the call that began it.
 #[derive(Clone, Copy, Debug, Default)]

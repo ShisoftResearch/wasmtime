@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the fallback rule (2.2), the guard table (2.5.4), the scheme comparison (2.6) and known limits (2.9) describe `6d34ebf0b3`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the fallback rule (2.2), the guard table (2.5.4), the scheme comparison (2.6) and known limits (2.9) describe `6d34ebf0b3`; the trait listing (2.2) and 2.7 describe `refactor/review-pass-2026-11-22`.
 
 # 2. Durability logging schemes and transaction publication
 
@@ -101,10 +101,16 @@ pub(crate) trait LoggingScheme: 'static {
     const IMAGE_LOG: DurableDataStream;        // TMemoryUndo (Zero, Undo) | RedoImage (Redo)
     fn prepare_tmemory_image(tmemory: &TMemory, owner_instance: Option<u32>, memory_index: u32,
                              granule_index: u64, bytes: &[u8]) -> Result<Self::TMemoryImage>;
-    #[cfg(feature = "transaction-mvcc")]                     // a granule beyond the old size
-    fn prepare_tmemory_image_within_capacity(/* same */) -> Result<Self::TMemoryImage>;
     fn publish_tmemory_image(state: &mut TransactionState, stream_id: u32, txid: u32,
                              image: &Self::TMemoryImage) -> Result<PendingCommitLogEntry>;
+}
+
+// transaction/logging/mvcc.rs (MVCC builds; the module is gated once, on its
+// `mod` line): the image hook only an MVCC terminal commit needs.
+trait MvccLoggingScheme: LoggingScheme {
+    fn prepare_tmemory_image_within_capacity(/* as prepare_tmemory_image */)
+        -> Result<Self::TMemoryImage>;          // a granule beyond the old size, within the
+                                                // capacity the commit reserved
 }
 
 // vm/libcalls/commit_sequence.rs (single-version builds): steps that need the
@@ -893,7 +899,9 @@ is in its `///` docs (`LoggingScheme`, `CommitSequence`,
    `VersionStore` type, `TMemoryImage`, `IMAGE_LOG` and the prepare hooks
    (the `undo_image_hooks!` macro gives the undo-image ones). Override a
    derived constant (`IMAGE_RETIREMENT_NEEDS_FLOORS`, `CERTIFIED_COPY_ALLOWED`,
-   `GC_CONTROL_CAPTURE`) only where it really differs.
+   `GC_CONTROL_CAPTURE`) only where it really differs. In
+   `transaction/logging/mvcc.rs` (MVCC builds), `impl MvccLoggingScheme`
+   (`undo_image_mvcc_hooks!` for an undo-image scheme).
 2. **Selection.** `transaction/logging/mod.rs`: an arm for the new feature
    in the `cfg_select!` that defines `SelectedLoggingScheme` (before the
    `_` arm, which is Zero), and the new pairs in its first arm, which
@@ -912,9 +920,10 @@ is in its `///` docs (`LoggingScheme`, `CommitSequence`,
 5. **Cargo feature.** `crates/wasmtime/Cargo.toml`:
    `transaction-logging-<name> = ["transaction", …]`; decide whether it
    enables `transaction-gc-reference` (Undo and Redo do: the default
-   collector of in-place homes). *Optional:* a root `Cargo.toml` passthrough;
-   none exists for the logging features today, so they are selected with
-   `-p wasmtime --features`.
+   collector of in-place homes). Root `Cargo.toml`: the passthrough
+   `transaction-logging-<name> = ["transaction", "wasmtime/transaction-logging-<name>"]`
+   (as `-undo` and `-redo` have), so the CLI and the root integration tests
+   select it by its own name.
 6. **Build-script check.** `crates/wasmtime/build.rs`: the `LOGGING` list
    and the message of `check_transaction_component_selection` (at most one
    primary scheme).

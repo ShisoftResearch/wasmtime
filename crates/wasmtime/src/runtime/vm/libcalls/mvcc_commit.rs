@@ -8,6 +8,7 @@ use crate::runtime::transaction::{
     InstalledDomainKeys, MvccRuntime, MvccTerminalDecision, SelectedMvccTerminalCommitState,
     PreparedDomainValues, PreparedObjectValue, PreparedValue, TMEMORY_GRANULE_SIZE,
 };
+use crate::runtime::transaction::logging::mvcc::MvccLoggingScheme;
 use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
 
@@ -872,7 +873,7 @@ fn log_mvcc_memory_image_if_needed(
         // The scheme's image: an undo before-image (Zero, Undo) or a redo
         // after-image (Redo).
         if within_capacity {
-            <SelectedLoggingScheme as LoggingScheme>::prepare_tmemory_image_within_capacity(
+            <SelectedLoggingScheme as MvccLoggingScheme>::prepare_tmemory_image_within_capacity(
                 tmemory,
                 instance,
                 memory_index,

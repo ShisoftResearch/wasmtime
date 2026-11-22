@@ -4298,7 +4298,24 @@ pub(crate) const IMMIX_LINE_MARK_RESET_VALUE: u8 = 0;
 pub(crate) const LINE_FREE: u8 = 0;
 pub(crate) const LINE_MARKED: u8 = 1;
 
+/// The byte seam shared by recovery, the persistent collector and the object
+/// heap: read access to a mapped region (and the forwarding-cell primitives
+/// of the offset moving epoch) without the log's lock. Held as
+/// `Arc<dyn MappedRegionSource>` (manual M00 0.1.2): `FileBackedMapping` (file
+/// and DAX), `CompositeMappedRegionSource` (region sets), `RecordBytesSource`
+/// (retained views) and test sources.
+///
+/// # Implementing
+///
+/// Provide `with_mapped_slice`; every other member is provided and refuses
+/// (or returns `None`/`false`) for a source without a native backing, which
+/// keeps the callers on their locked read fallback. A source over a native
+/// mapping overrides the identity members (`storage_coordination_key`,
+/// `storage_coordination_key_for_range`, `backing_lifetime_pin`) and, for the
+/// moving epoch, the forwarding-cell members. Object-safe; do not reorder
+/// members. Checklist: component manual M04 4.7, case B.
 pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
+    // ---- Borrowed reads and forwarding cells ----
     /// Optionally pin a bounded range in an independently owned native mapping.
     /// This cold acquisition preserves an address, not payload immutability or
     /// source liveness. Only a reader retaining actual User admission and a
@@ -4384,6 +4401,10 @@ pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
     /// primitive is for initialization/repair. Unaligned cells are rejected.
     /// Call only after releasing mapped-slice callbacks: their byte
     /// borrows hold exclusive exclusion and cannot overlap any cell write.
+    /// Called only by tests (production stores go through
+    /// `store_rebuildable_forward_cell_with_owner`). Not `#[cfg(test)]`: see
+    /// `ConcurrencyControl::write_granules_for_transaction`, with which it was
+    /// gated and measured (Zero code layout).
     fn store_rebuildable_forward_cell(&self, _offset: usize, _value: u64) -> Result<()> {
         bail!("mapped source does not support rebuildable forward cell stores")
     }
@@ -4402,6 +4423,7 @@ pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
         bail!("mapped source does not support owned rebuildable forward cell stores")
     }
 
+    // ---- Backing identity ----
     /// Authenticate the actual backing and its local offset for a source range.
     /// Composite virtual offsets must resolve to a single physical segment.
     fn storage_coordination_key_for_range(
@@ -4411,12 +4433,20 @@ pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
     ) -> Result<Option<(StorageCoordinationKey, usize)>> {
         Ok(None)
     }
+    /// A pin that keeps the authenticated backing alive while held (storage
+    /// backing pins of a block region).
     fn backing_lifetime_pin(&self) -> Result<Arc<StorageBackingPin>> {
         bail!("mapped source has no authenticated backing lifetime pin")
     }
+    /// The key that identifies the backing storage (reader checks against the
+    /// log's storage).
     fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
         bail!("mapped source has no authenticated backing identity")
     }
+
+    // ---- Reads ----
+    /// Run `f` on the mapped bytes `[offset, offset + len)`, borrowed in place
+    /// where the source allows it. `f` must not call back into the source.
     fn with_mapped_slice(
         &self,
         offset: usize,
@@ -4484,18 +4514,44 @@ pub(crate) fn synthetic_recovered_winner_source_for_test(
     source.clone() as Arc<dyn MappedRegionSource>
 }
 
+/// Chunk allocation and block metadata over one region image: what the
+/// transactional linear memory and the log's region types build on
+/// (`VMemoryBlockRegion`, `FileBackedMemoryBlockRegion`, `DaxPmemBlockRegion`,
+/// linear-region sets, read-only projections). Used through generics and
+/// `&dyn` views.
+///
+/// # Implementing
+///
+/// Provide the geometry (`block_size`, `num_blocks`, `bytes_len`,
+/// `line_mark_count`), `alloc_chunk` (a contiguous run whose metadata is
+/// durably `Active` before it returns) and the byte primitives (`read`,
+/// `write`, `flush`, `fence`, with `DurableMappedBytes`' contracts). A
+/// persistent backend leaves `volatile_replay_incarnation` `None`, exposes
+/// `block_meta` and, if it can grow, `grow_to_blocks`. Checklist: component
+/// manual M04 4.7, case B.
 pub(crate) trait BlockRegionBackend: Sync {
+    // ---- Identity and geometry ----
     /// Explicit process-local identity for a backend without durable storage.
     /// Persistent backends must leave this absent; corrupt headers cannot opt
     /// into volatile replay or bypass strict storage-format validation.
     fn volatile_replay_incarnation(&self) -> Option<StorageIncarnation> {
         None
     }
+    /// Bytes per block.
     fn block_size(&self) -> usize;
+    /// Blocks in the region.
     fn num_blocks(&self) -> usize;
+    /// Bytes of the whole image.
     fn bytes_len(&self) -> usize;
+    /// Immix line marks per block.
     fn line_mark_count(&self) -> usize;
+
+    // ---- Allocation and block metadata ----
+    /// Allocate a contiguous chunk of `block_count` blocks, durably `Active`
+    /// before it returns.
     fn alloc_chunk(&mut self, block_count: usize) -> Result<RegionChunk>;
+    /// The metadata of `block`; the default refuses (a backend without a
+    /// block table).
     fn block_meta(&self, _block: u32) -> Result<BlockMeta> {
         bail!("transactional block region backend does not expose block metadata")
     }
@@ -4506,6 +4562,9 @@ pub(crate) trait BlockRegionBackend: Sync {
             .map(|block| self.block_meta(u32::try_from(block)?))
             .collect()
     }
+
+    // ---- Bytes ----
+    /// Run `f` on `[offset, offset + len)`; the default copies through `read`.
     fn with_mapped_slice(
         &self,
         offset: usize,
@@ -4515,16 +4574,27 @@ pub(crate) trait BlockRegionBackend: Sync {
         let bytes = self.read(offset, len)?;
         f(&bytes)
     }
+    /// Copy `[offset, offset + len)` out of the image.
     fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>>;
+    /// Copy `bytes` into the image at `offset`; durable after `flush` and
+    /// `fence`.
     fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()>;
+    /// Start write-back of `[offset, offset + len)`.
     fn flush(&self, offset: usize, len: usize) -> Result<()>;
+    /// Complete and order every earlier flush.
     fn fence(&self) -> Result<()>;
+
+    // ---- Growth and backing ----
+    /// Grow the image to `new_len` bytes; the default refuses.
     fn resize_bytes(&mut self, _new_len: usize) -> Result<()> {
         bail!("transactional block region backend cannot resize bytes")
     }
+    /// The region's mapped source, for reads outside the region's lock; `None`
+    /// for a volatile region.
     fn mapped_region_source(&self) -> Option<Arc<dyn MappedRegionSource>> {
         None
     }
+    /// Pins that keep the region's backing alive (from `mapped_region_source`).
     fn storage_backing_pins(&self) -> Result<Vec<Arc<StorageBackingPin>>> {
         match self.mapped_region_source() {
             Some(source) => Ok(vec![source.backing_lifetime_pin()?]),
@@ -4532,9 +4602,13 @@ pub(crate) trait BlockRegionBackend: Sync {
         }
     }
 
+    /// Grow to `new_block_count` blocks, returning the new free chunk; the
+    /// default refuses.
     fn grow_to_blocks(&mut self, _new_block_count: usize) -> Result<Option<RegionChunk>> {
         bail!("transactional block region backend cannot grow")
     }
+    /// Grow a linear-memory region's payload to `new_payload_block_count`
+    /// blocks; the default is `grow_to_blocks`.
     fn grow_linear_payload_to_blocks(
         &mut self,
         new_payload_block_count: usize,
@@ -4747,21 +4821,47 @@ impl BlockRegionBackend for MappedGcReadBackend {
     }
 }
 
+/// Block-metadata access and chunk retirement for the persistent collector,
+/// over a native region (`FileBackedMemoryBlockRegion`, `DaxPmemBlockRegion`).
+/// Statically dispatched.
+///
+/// # Implementing
+///
+/// Provide the metadata primitives (`gc_view`, `gc_num_blocks`,
+/// `gc_block_meta`, `gc_mark_block_large_free`, `gc_write_block_meta`,
+/// `gc_flush_block_meta_range`, `gc_fence`) and the stream tails
+/// (`gc_current_log_block`, `gc_current_data_chunk`); the retirement members
+/// are provided on top of them and must not be overridden to retire a
+/// writable tail or a reused address. Checklist: component manual M04 4.7,
+/// case B.
 pub(crate) trait PersistentGcRegion {
+    // ---- Metadata primitives ----
+    /// A read view of the region's block metadata.
     fn gc_view(&self) -> BlockRegionBackendView<'_>;
+    /// Blocks in the region.
     fn gc_num_blocks(&self) -> usize;
     /// Read current physical allocation metadata, not only allocator caches.
     fn gc_block_meta(&self, block: u32) -> Result<BlockMeta>;
+    /// Return `block` to the large free list.
     fn gc_mark_block_large_free(&mut self, block: usize) -> Result<()>;
+    /// The native mutation guard a retirement holds; `None` where there is
+    /// no execution ownership.
     fn gc_mutation_guard(&self) -> Result<Option<append_policy::NativeMutationGuard>> {
         Ok(None)
     }
+    /// Write `block`'s metadata (durable after `gc_flush_block_meta_range`
+    /// and `gc_fence`).
     fn gc_write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()>;
+    /// Start write-back of `count` metadata entries from `start`.
     fn gc_flush_block_meta_range(&self, start: usize, count: usize) -> Result<()>;
+    /// Complete and order every earlier flush.
     fn gc_fence(&self) -> Result<()>;
+    /// The writable log block of `stream`, if any.
     fn gc_current_log_block(&self, stream: u32) -> Option<u32>;
+    /// The writable data chunk of `stream`, if any.
     fn gc_current_data_chunk(&self, stream: u32) -> Option<u32>;
 
+    // ---- Retirement (provided) ----
     /// Caller holds the scoped source-retirement token and selected authority.
     fn retire_control_extent(
         &mut self,
@@ -4807,10 +4907,13 @@ pub(crate) trait PersistentGcRegion {
         Ok(true)
     }
 
+    /// `gc_block_meta` by `usize` index.
     fn gc_block_meta_at(&self, block: usize) -> Result<BlockMeta> {
         self.gc_block_meta(u32::try_from(block).context("persistent GC block index overflow")?)
     }
 
+    /// Retire the chunk at `chunk_start_block` if it is active or sealed and
+    /// of `expected_kind`, after validating every span.
     fn retire_chunk_for_gc(
         &mut self,
         chunk_start_block: u32,
@@ -4872,6 +4975,8 @@ pub(crate) trait PersistentGcRegion {
         self.gc_flush_block_meta_range(chunk_start, chunk_blocks)
     }
 
+    /// Retire the linear-memory undo chunks at `chunk_starts`, returning
+    /// those retired.
     fn retire_linear_undo_chunks<I>(&mut self, chunk_starts: I) -> Result<Vec<u32>>
     where
         I: IntoIterator<Item = u32>,
@@ -4898,6 +5003,7 @@ pub(crate) trait PersistentGcRegion {
         Ok(retired)
     }
 
+    /// Retire one linear-memory undo chunk if its generation still matches.
     fn retire_linear_undo_chunk_generation(
         &mut self,
         chunk_start_block: u32,
@@ -4924,6 +5030,8 @@ pub(crate) trait PersistentGcRegion {
         }
     }
 
+    /// Retire the object chunks that hold records in `unreachable` and none
+    /// in `reachable`, returning their start blocks.
     fn retire_whole_dead_object_chunks(
         &mut self,
         reachable: &[PersistentRecoveredRecordLocation],

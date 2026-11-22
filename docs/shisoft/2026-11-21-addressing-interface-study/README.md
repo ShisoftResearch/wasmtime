@@ -40,7 +40,7 @@ Ranked by how much each helps someone adding a third addressing mode, per unit o
 | 4 | **GC record-format facts to a provided type** (`type Gc: GcRecordFormat`, 8 consts); the `cfg!` inside four consts becomes a choice of type | before freeze | none: consts only; toy disassembly identical | `component AddrGc` with `def` fields; folds |
 | 5 | **`cfg_select!` for the 19 cfg-gated `Selected*` definitions**, with an explicit `compile_error!` arm; keep the `build.rs` check | before freeze | none (pure cfg) | the file list of the build script; two modes at once is a `TypeRedefined` error |
 | 6 | **Delete `Addressing::RefBits`** (zero uses) | before freeze | none | n/a |
-| 7 | **Commit staging as a provided protocol with a shared `NoCommitStaging`** (removes about 19 no-op hooks and 4 `= ()` types from each mode without staging) | after freeze | hot: every commit; Selene A/B on Zero | `NoCommitStaging.v3` added to the mode's file set. Static and inlinable. |
+| 7 | *(Historical, at `0792512e5a`; implemented, see the **Implemented** note above.)* **Commit staging as a provided protocol with a shared `NoCommitStaging`** (removes about 19 no-op hooks and 4 `= ()` types from each mode without staging) | after freeze | hot: every commit; Selene A/B on Zero | `NoCommitStaging.v3` added to the mode's file set. Static and inlinable. |
 | 8 | **Extern bridge, homes, recovery staging as provided protocols** | after freeze | mixed (section 1.5) | one role component each |
 | 9 | **Per-mode word newtype (`type Ref`)** | after freeze | hot everywhere; reaches `wasmtime_environ` | `type RefWord(raw: u64) #unboxed`; unboxed |
 | 10 | **`!` for the associated types of an uncompiled variant** | after a toolchain bump | none | no never type; `void` covers "stores nothing" only |
@@ -50,6 +50,10 @@ Still not recommended: merging into four traits, specialization, `fn_delegation`
 ---
 
 ## Part 1. Diagnosis
+
+> **Historical.** Sections 1.1 to 1.5 describe the interface at `0792512e5a`, before it was re-homed: see the
+> **Implemented** note at the top of this file and component manual M04 4.5 for the interface as it is now. Section
+> 1.6 and Parts 2 and 3 are not affected.
 
 ### 1.1 What the interface is today
 

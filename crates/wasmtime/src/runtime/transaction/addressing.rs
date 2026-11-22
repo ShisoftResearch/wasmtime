@@ -161,13 +161,6 @@ pub(crate) enum RefClass {
 pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// The addressing mode this type stands for.
     const KIND: TransactionAddressingMode;
-    /// The mode lets persistent GC relocate a live object while references to
-    /// it stay valid (object table: identities are indirect; offsets: only
-    /// with the forwarding machinery of `transaction-gc-offset-moving`).
-    /// Whether a cycle actually moves objects also needs the collector's
-    /// `PersistentCollector::MOVING`. Interleaved marking is a collector
-    /// property and deliberately not part of this trait.
-    const RELOCATION: bool;
     /// A published record may be one object's home, whose application frame
     /// (object header and payload) commits of an in-place logging scheme
     /// overwrite in place; its outer header and metadata stay immutable. The
@@ -234,6 +227,13 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
 /// is encoded (in a register and in a durable root slot), and how it resolves
 /// to an object identity. No hook takes the Store; the Store's extern bridge
 /// is [`ExternAddressing`].
+///
+/// # Implementing
+///
+/// Every mode implements it beside its `impl Addressing`; provide the codec
+/// and resolution hooks (`is_persistent_ref` and `names_no_object` are
+/// provided). Required by `CompleteAddressing`. Checklist: component manual
+/// M04 4.10 step 1.
 pub(crate) trait ReferenceAddressing: Addressing {
     /// Decode a reference word. The object table has no persistent words:
     /// every object handle is `Volatile`.
@@ -359,6 +359,15 @@ pub(crate) trait ExternAddressing: Addressing {
 
 /// The per-Store mutator of an addressing mode (`Addressing::Mutator`):
 /// its admitted segment and workspace epoch, around safepoints and polls.
+///
+/// # Implementing
+///
+/// Every mode implements it; its hooks act on the mode's `Addressing::Mutator`.
+/// The bundle bounds its mode by it, and generic state code
+/// (`state/mutator.rs`) calls it. A
+/// mode with no read back-off keeps the provided `take_read_backoff` and
+/// `restore_read_backoff`. Required by `CompleteAddressing`. Checklist:
+/// component manual M04 4.10 steps 1 and 2.
 pub(crate) trait MutatorAddressing: Addressing {
     /// Enable or disable the mutator for the current Store thread; returns
     /// whether an admitted segment was dropped.
@@ -515,6 +524,14 @@ pub(crate) const fn survivor_proof<A: Addressing>(
 /// The in-place home side of an addressing mode (logging schemes with
 /// in-place object homes, `LoggingScheme::IN_PLACE_OBJECTS`). Zero logging
 /// never reaches these hooks with a home.
+///
+/// # Implementing
+///
+/// Every mode implements it: name the version store's `Key` (a `HomeKey`)
+/// and state `writes_home_in_place`; override `validate_home_frame` and
+/// `finalize_home_updates` if the mode checks or rewrites a home frame
+/// (offsets do). Required by `CompleteAddressing`. Checklist: component
+/// manual M04 4.10 steps 1 and 2.
 pub(crate) trait HomeAddressing: Addressing {
     /// What names an in-place home in the version store: the object identity
     /// (object table) or the home record's location (offsets).
@@ -614,7 +631,6 @@ pub(crate) struct ObjectTableAddressing;
 
 impl Addressing for ObjectTableAddressing {
     const KIND: TransactionAddressingMode = TransactionAddressingMode::ObjectTable;
-    const RELOCATION: bool = true;
     const MUTABLE_HOMES: bool = true;
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool = false;
     const ROOT_SLOT_BYTES: usize = 8;

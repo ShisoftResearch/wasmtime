@@ -42,6 +42,11 @@ use super::version_store::{
 };
 use crate::runtime::vm::TMemory;
 
+/// The MVCC-only hooks of a scheme (`MvccLoggingScheme`), declared once for
+/// MVCC builds.
+#[cfg(feature = "transaction-mvcc")]
+pub(crate) mod mvcc;
+
 // At most one primary logging feature is enforced by `build.rs`
 // (`check_transaction_component_selection`).
 
@@ -146,17 +151,6 @@ pub(crate) trait LoggingScheme: 'static {
         bytes: &[u8],
     ) -> Result<Self::TMemoryImage>;
 
-    /// [`Self::prepare_tmemory_image`] for a granule beyond the current size,
-    /// within the capacity an MVCC commit reserved for its growth.
-    #[cfg(feature = "transaction-mvcc")]
-    fn prepare_tmemory_image_within_capacity(
-        tmemory: &TMemory,
-        owner_instance: Option<u32>,
-        memory_index: u32,
-        granule_index: u64,
-        bytes: &[u8],
-    ) -> Result<Self::TMemoryImage>;
-
     /// Log one granule image before the commit point.
     fn publish_tmemory_image(
         state: &mut TransactionState,
@@ -217,22 +211,6 @@ macro_rules! undo_image_hooks {
             bytes: &[u8],
         ) -> Result<PendingGranuleUndo> {
             tmemory.prepare_tmemory_undo_record(owner_instance, memory_index, granule_index, bytes)
-        }
-
-        #[cfg(feature = "transaction-mvcc")]
-        fn prepare_tmemory_image_within_capacity(
-            tmemory: &TMemory,
-            owner_instance: Option<u32>,
-            memory_index: u32,
-            granule_index: u64,
-            bytes: &[u8],
-        ) -> Result<PendingGranuleUndo> {
-            tmemory.prepare_tmemory_undo_record_within_capacity_for_mvcc(
-                owner_instance,
-                memory_index,
-                granule_index,
-                bytes,
-            )
         }
 
         fn publish_tmemory_image(
@@ -347,22 +325,6 @@ impl LoggingScheme for RedoLogging {
         bytes: &[u8],
     ) -> Result<PendingGranuleRedo> {
         tmemory.prepare_tmemory_redo_record(owner_instance, memory_index, granule_index, bytes)
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    fn prepare_tmemory_image_within_capacity(
-        tmemory: &TMemory,
-        owner_instance: Option<u32>,
-        memory_index: u32,
-        granule_index: u64,
-        bytes: &[u8],
-    ) -> Result<PendingGranuleRedo> {
-        tmemory.prepare_tmemory_redo_record_within_capacity_for_mvcc(
-            owner_instance,
-            memory_index,
-            granule_index,
-            bytes,
-        )
     }
 
     fn publish_tmemory_image(
