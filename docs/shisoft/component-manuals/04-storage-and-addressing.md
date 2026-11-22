@@ -607,7 +607,9 @@ pub(crate) struct OffsetGcFormat;        // GCSL0008 / GCCR0008 / closure v8-cha
 pub(crate) struct OffsetMovingGcFormat;  // GCSL0009 / GCCR0009 / closure v9-normalized-members
 pub(crate) type SelectedOffsetGcFormat = /* cfg_select! on transaction-gc-offset-moving */;
 // PersistentOffset: type Gc = SelectedOffsetGcFormat; offsets relocate objects
-//                   exactly when it has the moving epoch (GC_MOVING_EPOCH)
+//                   exactly when it has the moving epoch (GC_MOVING_EPOCH);
+//                   type MovingEpoch = SelectedOffsetMovingEpoch (one cfg_select!
+//                   in T/moving_epoch.rs: OffsetMovingEpoch or NoMovingEpoch)
 // The GC moving epoch (`T/moving_epoch.rs`). Shared GC code reaches the
 // epoch's control records and its capture moves only through these types;
 // `NoMovingEpoch` (object table, offsets without the feature) has records

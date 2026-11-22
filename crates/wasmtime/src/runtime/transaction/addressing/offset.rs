@@ -24,10 +24,7 @@ impl Addressing for PersistentOffset {
     type Commit = DirectCommitStaging;
     type Recovery = DirectRecoveryStaging;
     type Gc = SelectedOffsetGcFormat;
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    type MovingEpoch = super::super::moving_epoch::offset_moving::OffsetMovingEpoch;
-    #[cfg(not(feature = "transaction-gc-offset-moving"))]
-    type MovingEpoch = super::super::moving_epoch::NoMovingEpoch;
+    type MovingEpoch = super::super::moving_epoch::SelectedOffsetMovingEpoch;
 }
 
 // Offsets implement every sub-trait (checklist `CompleteAddressing`).
