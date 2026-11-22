@@ -320,8 +320,7 @@ pub(crate) trait PersistentCollector: 'static {
     /// even when this is true; the compatibility matrix (rule 5) admits that
     /// mode only where every survivor-moving step of a cycle is skippable.
     const MOVING: bool = Self::AVAILABLE
-        && (SELECTED_GC_COPIES_SURVIVORS
-            || (Self::OFFSET_RELOCATION && SELECTED_GC_MOVING_EPOCH));
+        && (SELECTED_GC_COPIES_SURVIVORS || (Self::OFFSET_RELOCATION && SELECTED_GC_MOVING_EPOCH));
     /// Recovery may resume a retained root-scan cursor; the others import a
     /// completed mark and must find an unstarted cursor (structural).
     const RECOVERS_RETAINED_CURSOR: bool;

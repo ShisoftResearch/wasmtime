@@ -4,11 +4,11 @@
 //! `<SelectedVisibility as CommitDriver>`; the in-place home steps that differ
 //! by logging scheme are the hooks of `MvccCommitSequence`.
 use super::*;
+use crate::runtime::transaction::logging::mvcc::MvccLoggingScheme;
 use crate::runtime::transaction::{
     InstalledDomainKeys, MvccRuntime, MvccTerminalDecision, SelectedMvccTerminalCommitState,
     PreparedDomainValues, PreparedObjectValue, PreparedValue, TMEMORY_GRANULE_SIZE,
 };
-use crate::runtime::transaction::logging::mvcc::MvccLoggingScheme;
 use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
 
