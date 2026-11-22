@@ -1146,7 +1146,9 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     }
     /// Validate a whole object record reference in one call. Read only by
     /// tests (directly and through the region set's forward); copies validate
-    /// incrementally through `gc_validate_object_step`.
+    /// incrementally through `gc_validate_object_step`. Not `#[cfg(test)]`:
+    /// see `ConcurrencyControl::write_granules_for_transaction`, with which it
+    /// was gated and measured (Zero code layout).
     fn validate_gc_object_ref(&self, _: GcObjectRecordRef) -> Result<()> {
         bail!("durable backend does not support object copy validation")
     }

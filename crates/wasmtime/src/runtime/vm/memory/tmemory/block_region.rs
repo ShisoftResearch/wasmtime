@@ -4401,6 +4401,10 @@ pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
     /// primitive is for initialization/repair. Unaligned cells are rejected.
     /// Call only after releasing mapped-slice callbacks: their byte
     /// borrows hold exclusive exclusion and cannot overlap any cell write.
+    /// Called only by tests (production stores go through
+    /// `store_rebuildable_forward_cell_with_owner`). Not `#[cfg(test)]`: see
+    /// `ConcurrencyControl::write_granules_for_transaction`, with which it was
+    /// gated and measured (Zero code layout).
     fn store_rebuildable_forward_cell(&self, _offset: usize, _value: u64) -> Result<()> {
         bail!("mapped source does not support rebuildable forward cell stores")
     }
