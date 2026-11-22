@@ -13,9 +13,6 @@ pub(crate) struct PersistentOffset;
 
 impl Addressing for PersistentOffset {
     const KIND: TransactionAddressingMode = TransactionAddressingMode::PersistentOffset;
-    /// Offsets relocate exactly when their GC record format has the moving
-    /// epoch (`transaction-gc-offset-moving`, `SelectedOffsetGcFormat`).
-    const RELOCATION: bool = <SelectedOffsetGcFormat as GcRecordFormat>::GC_MOVING_EPOCH;
     const MUTABLE_HOMES: bool = true;
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool = true;
     const ROOT_SLOT_BYTES: usize = 16;

@@ -559,7 +559,6 @@ reference ABI (`Cargo.toml`).
 ```rust
 pub(crate) trait Addressing: 'static + Sized + Send + Sync + Debug {
     const KIND: TransactionAddressingMode;
-    const RELOCATION: bool;            // GC may move objects (offset: only with gc-offset-moving)
     const MUTABLE_HOMES: bool;         // records may be overwritten in place (object table only);
                                        // read by the compatibility matrix for Undo/Redo
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool; // an out-of-place version keeps the old one as a
@@ -607,8 +606,8 @@ pub(crate) struct ObjectTableGcFormat;   // GCSL0004 / GCCR0004 / closure v4
 pub(crate) struct OffsetGcFormat;        // GCSL0008 / GCCR0008 / closure v8-chain-members
 pub(crate) struct OffsetMovingGcFormat;  // GCSL0009 / GCCR0009 / closure v9-normalized-members
 pub(crate) type SelectedOffsetGcFormat = /* cfg_select! on transaction-gc-offset-moving */;
-// PersistentOffset: type Gc = SelectedOffsetGcFormat;
-//                   RELOCATION = <SelectedOffsetGcFormat>::GC_MOVING_EPOCH
+// PersistentOffset: type Gc = SelectedOffsetGcFormat; offsets relocate objects
+//                   exactly when it has the moving epoch (GC_MOVING_EPOCH)
 // The GC moving epoch (`T/moving_epoch.rs`). Shared GC code reaches the
 // epoch's control records and its capture moves only through these types;
 // `NoMovingEpoch` (object table, offsets without the feature) has records
@@ -732,9 +731,12 @@ These go through `A::...`:
 - the GC record format (`A::Gc`, through `SelectedGcFormat`): the control
   records' identifiers and envelope size (`persist/gc_control.rs`) and the
   survivor-proof, chain-member and moving-epoch facts in the items below;
-- the collector contract (`collector.rs` reads `KIND` and `RELOCATION` of
-  `SelectedAddressing` and `GC_MOVING_EPOCH` of its format, and derives `MOVING`,
-  `MOVING_EPOCH` and the manifest code from them, `manifest_code`);
+- the collector contract (`collector.rs` reads `KIND` of `SelectedAddressing`
+  and `GC_MOVING_EPOCH` of its format, and derives `MOVING`, `MOVING_EPOCH`
+  and the manifest code from them, `manifest_code`;
+  the mode's former `RELOCATION` fact, read only there, was removed on
+  2026-11-22: offsets relocate exactly when their format has the moving epoch,
+  and the object table's relocation never changed a manifest code);
 - the compatibility matrix (`MUTABLE_HOMES`, rule 2; `GC_WITNESSES_SURVIVORS`
   and `GC_MOVING_EPOCH`, rule 5), through the `TransactionAddressingMode`
   mirrors;
@@ -793,7 +795,7 @@ those hooks); otherwise it stays a sub-trait on the mode, split by owner
 
 | Owner | Members | Count | Consumers | Where it lives |
 | --- | --- | --- | --- | --- |
-| **Addressing proper: facts about the word** | `KIND`, `RELOCATION`, `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`, `ROOT_SLOT_BYTES` | 5 consts | `components.rs` mirrors, compatibility matrix, recovery root decoding | `Addressing` |
+| **Addressing proper: facts about the word** | `KIND`, `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`, `ROOT_SLOT_BYTES` | 4 consts | `components.rs` mirrors, compatibility matrix, recovery root decoding | `Addressing` |
 | **Addressing proper: stateless codec** | `classify_ref`, `is_persistent_ref`, `names_no_object`, `encode_volatile`, `encode_extern`, `extern_bridge_handle`, `detached_volatile_handle`, `decode_root_slot`; the word is `wasmtime_environ::TransactionRefBits` (a cfg alias, `u64` or `u32`), not a member | 8 fns | `vm/libcalls.rs`, recovery (`vm/memory/tmemory/recovery.rs`, `recovery/nonobject_metadata/validation.rs`) | `ReferenceAddressing` (a per-mode word newtype `type Ref` is after-freeze work) |
 | **Addressing proper: resolving a word against state** | `cached_identity`, `persistent_reference_for_object`, `object_id_for_ref`, `live_ref_value` | 4 fns | `vm/libcalls.rs`, `state.rs`, `promotion.rs` | `ReferenceAddressing` |
 | **Addressing proper: reads and writes through a word** | all of `ObjectAccessAddressing` (selected mode only) | 5 fns | object builtins in `vm/libcalls.rs` | `ObjectAccessAddressing` |

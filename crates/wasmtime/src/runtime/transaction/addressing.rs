@@ -161,13 +161,6 @@ pub(crate) enum RefClass {
 pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// The addressing mode this type stands for.
     const KIND: TransactionAddressingMode;
-    /// The mode lets persistent GC relocate a live object while references to
-    /// it stay valid (object table: identities are indirect; offsets: only
-    /// with the forwarding machinery of `transaction-gc-offset-moving`).
-    /// Whether a cycle actually moves objects also needs the collector's
-    /// `PersistentCollector::MOVING`. Interleaved marking is a collector
-    /// property and deliberately not part of this trait.
-    const RELOCATION: bool;
     /// A published record may be one object's home, whose application frame
     /// (object header and payload) commits of an in-place logging scheme
     /// overwrite in place; its outer header and metadata stay immutable. The
@@ -614,7 +607,6 @@ pub(crate) struct ObjectTableAddressing;
 
 impl Addressing for ObjectTableAddressing {
     const KIND: TransactionAddressingMode = TransactionAddressingMode::ObjectTable;
-    const RELOCATION: bool = true;
     const MUTABLE_HOMES: bool = true;
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool = false;
     const ROOT_SLOT_BYTES: usize = 8;
