@@ -354,16 +354,17 @@ impl LockAuthority {
         })
     }
 
-    /// The shards in `mask`, ascending.
-    pub(super) fn granules(&self, mask: u64) -> Result<Vec<(usize, GranuleGuard<'_>)>> {
-        let mut guards = Vec::with_capacity(mask.count_ones() as usize);
+    /// Takes the shards in `mask`, ascending, into `guards` (empty on
+    /// entry). Filled in place: the guards are not moved afterwards.
+    pub(super) fn granules<'a>(&'a self, guards: &mut ShardGuards<'a>, mask: u64) -> Result<()> {
+        debug_assert!(guards.is_empty());
         let mut rest = mask;
         while rest != 0 {
             let shard = rest.trailing_zeros() as usize;
             rest &= rest - 1;
-            guards.push((shard, self.granule(shard)?));
+            guards.push(shard, self.granule(shard)?);
         }
-        Ok(guards)
+        Ok(())
     }
 
     pub(super) fn all(&self) -> Result<AllGuard<'_>> {
@@ -458,6 +459,69 @@ impl LockAuthority {
     #[cfg(all(test, not(feature = "transaction-mvcc")))]
     pub(super) fn epoch_for_test(&self, shard: usize) -> u64 {
         self.epochs[shard].0.load(Ordering::Acquire)
+    }
+}
+
+/// Held granule shards in ascending order (`LockAuthority::granules`). A
+/// transaction touches few shards (a Zero cold transaction two), so the
+/// first `INLINE_GUARDS` are kept inline and only more than that allocate.
+/// It is filled in place and never moved, which would copy the inline slots.
+pub(super) struct ShardGuards<'a> {
+    inline: [Option<(usize, GranuleGuard<'a>)>; INLINE_GUARDS],
+    spill: Vec<(usize, GranuleGuard<'a>)>,
+    len: usize,
+}
+
+const INLINE_GUARDS: usize = 4;
+
+impl<'a> ShardGuards<'a> {
+    pub(super) const fn new() -> Self {
+        Self {
+            inline: [const { None }; INLINE_GUARDS],
+            spill: Vec::new(),
+            len: 0,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    fn push(&mut self, shard: usize, guard: GranuleGuard<'a>) {
+        match self.inline.get_mut(self.len) {
+            Some(slot) => *slot = Some((shard, guard)),
+            None => self.spill.push((shard, guard)),
+        }
+        self.len += 1;
+    }
+
+    /// Releases every held shard, in ascending order.
+    pub(super) fn clear(&mut self) {
+        for slot in &mut self.inline {
+            *slot = None;
+        }
+        self.spill.clear();
+        self.len = 0;
+    }
+
+    fn entries_mut(&mut self) -> impl Iterator<Item = &mut (usize, GranuleGuard<'a>)> {
+        self.inline
+            .iter_mut()
+            .take(self.len)
+            .flatten()
+            .chain(self.spill.iter_mut())
+    }
+
+    /// Every held shard, ascending.
+    pub(super) fn iter_mut(&mut self) -> impl Iterator<Item = &mut GranuleShard> {
+        self.entries_mut().map(|(_, guard)| &mut **guard)
+    }
+
+    /// The held shard `shard`, if it is one of them.
+    pub(super) fn shard_mut(&mut self, shard: usize) -> Option<&mut GranuleShard> {
+        self.entries_mut()
+            .find(|(held, _)| *held == shard)
+            .map(|(_, guard)| &mut **guard)
     }
 }
 

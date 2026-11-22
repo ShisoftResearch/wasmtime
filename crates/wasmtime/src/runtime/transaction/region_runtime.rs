@@ -3321,31 +3321,35 @@ impl TransactionRegionRuntime {
     /// in ascending order, then its status shard.
     pub(crate) fn release_transaction(&self, transaction: TransactionId) -> Result<()> {
         let authority = &self.0.lock_authority;
+        let mut shards = lock_authority::ShardGuards::new();
         let mut mask = authority.touched(transaction)?;
-        loop {
-            let mut shards = {
-                let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new(
-                    "w_cc_authority",
-                );
-                authority.granules(mask)?
-            };
-            let mut status = self.lock_authority_status(transaction)?;
+        let mut status = loop {
+            {
+                let _timed =
+                    crate::runtime::vm::block_region::wait_timer::Timed::new("w_cc_authority");
+                authority.granules(&mut shards, mask)?;
+            }
+            let status = self.lock_authority_status(transaction)?;
             let touched = status.touched_by(transaction);
             if touched & !mask != 0 {
                 // Only this transaction adds to its mask; take the new shards.
+                drop(status);
+                shards.clear();
                 mask |= touched;
                 continue;
             }
-            for (_, shard) in &mut shards {
-                shard.concurrency.release_transaction(transaction);
-            }
-            status.conflict_aborted_transactions.remove(&transaction);
-            if status.terminal_commits.remove(&transaction) {
-                authority.terminal_ended();
-            }
-            status.forget_touched(transaction);
-            break;
+            break status;
+        };
+        for shard in shards.iter_mut() {
+            shard.concurrency.release_transaction(transaction);
         }
+        status.conflict_aborted_transactions.remove(&transaction);
+        if status.terminal_commits.remove(&transaction) {
+            authority.terminal_ended();
+        }
+        status.forget_touched(transaction);
+        drop(status);
+        drop(shards);
         // Notify before unregistering: a waiter that finds the holder
         // unregistered then always sees a changed epoch. Only a waiting
         // policy registers timestamps (`begin`), so only it unregisters.
@@ -3367,11 +3371,12 @@ impl TransactionRegionRuntime {
     pub(crate) fn commit_transaction_result(&self, transaction: TransactionId) -> Result<()> {
         let authority = &self.0.lock_authority;
         let mask = authority.touched(transaction)?;
-        let mut shards = {
+        let mut shards = lock_authority::ShardGuards::new();
+        {
             let _timed =
                 crate::runtime::vm::block_region::wait_timer::Timed::new("w_cc_authority");
-            authority.granules(mask)?
-        };
+            authority.granules(&mut shards, mask)?;
+        }
         #[cfg(test)]
         if authority.fail_commit_transaction_once_for_test.load(Ordering::Acquire)
             && authority
@@ -3380,7 +3385,7 @@ impl TransactionRegionRuntime {
         {
             bail!("injected commit transaction failure");
         }
-        for (_, shard) in &mut shards {
+        for shard in shards.iter_mut() {
             shard.concurrency.commit_transaction_result(transaction)?;
         }
         Ok(())
@@ -3561,35 +3566,34 @@ impl TransactionRegionRuntime {
         let mask = granules
             .iter()
             .fold(0u64, |mask, (shard, _)| mask | (1 << shard));
-        let mut shards = {
+        let mut shards = lock_authority::ShardGuards::new();
+        {
             let _timed =
                 crate::runtime::vm::block_region::wait_timer::Timed::new("w_cc_authority");
-            self.0.lock_authority.granules(mask)?
-        };
-        let held = |shard: usize| {
-            let index = shards
-                .iter()
-                .position(|(held, _)| *held == shard)
-                .expect("every bumped granule's shard is held");
-            index
-        };
+            self.0.lock_authority.granules(&mut shards, mask)?;
+        }
+        const HELD: &str = "every bumped granule's shard is held";
         let updates = granules
             .iter()
             .map(|(shard, granule)| {
-                let index = held(*shard);
-                let version = shards[index]
-                    .1
+                let version = shards
+                    .shard_mut(*shard)
+                    .expect(HELD)
                     .granule_versions
                     .get(granule)
                     .copied()
                     .unwrap_or(0)
                     .checked_add(1)
                     .context("transaction granule version overflow")?;
-                Ok((index, *granule, version))
+                Ok((*shard, *granule, version))
             })
             .collect::<Result<Vec<_>>>()?;
-        for (index, granule, version) in updates {
-            shards[index].1.granule_versions.insert(granule, version);
+        for (shard, granule, version) in updates {
+            shards
+                .shard_mut(shard)
+                .expect(HELD)
+                .granule_versions
+                .insert(granule, version);
         }
         Ok(())
     }

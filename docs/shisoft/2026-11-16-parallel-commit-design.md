@@ -186,6 +186,15 @@ Selene without root):
   abort another transaction, takes every shard in order. Read witnesses
   carry the shard's epoch and a global terminal generation. A panic poisons
   all shards at once. At 8 workers the wait is 0.8 µs per commit.
+  Later (2026-11-22) commit, release and version bumps hold the guards of
+  the shards they take inline (`ShardGuards`, up to four before spilling)
+  instead of in a heap `Vec`, which removed two allocations per Zero cold
+  transaction. On Selene, Zero cold transactions became 1.6-2.4% faster and
+  scaling was unchanged (8 workers 47.0 vs 46.0 µs, 10 alternating runs).
+  Taking a release's shards with try-locks while holding its status shard,
+  to save the second status lock, gave no clear win (Zero MVCC warm reads
+  4-6% slower from code placement) and is kept on
+  `experiment/zero-cc-try-release-2026-11-22` with its TLA+ model.
 - **Lease validation.** Each commit validated its append lease 16 times
   under the policy-slot mutex. A plain snapshot whose revision equals the
   lease's is sufficient: plain means no recovery pending, revisions only
