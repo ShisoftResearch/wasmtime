@@ -453,7 +453,9 @@ impl ObjectAccessAddressing for PersistentOffset {
             None => {
                 let object = state.object_id_for_transaction_ref_handle(objects, raw)?;
                 Ok(ObjectFieldRead::Value(
-                    state.read_object_request(objects, object, read)?.into_value()?,
+                    state
+                        .read_object_request(objects, object, read)?
+                        .into_value()?,
                 ))
             }
         }

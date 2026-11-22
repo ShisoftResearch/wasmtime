@@ -926,7 +926,7 @@ impl TransactionRegionRuntime {
     /// Caller holds `gc_state`. Never wraps: it saturates at `u64::MAX`, and
     /// consumers must treat that value as "never reuse facts".
     pub(super) fn bump_collective_generation(&self) {
-        let _ = self.0.collective_generation.fetch_update(
+        let _ = self.0.collective_generation.try_update(
             Ordering::AcqRel,
             Ordering::Acquire,
             |g| Some(g.saturating_add(1)),

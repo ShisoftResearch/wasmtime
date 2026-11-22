@@ -1,0 +1,8 @@
+# The transactional research fork builds on one pinned stable release. The
+# channel is an exact release, not "stable", so a later rustup update does not
+# change the compiler (and with it the machine code that the Zero A/B
+# comparisons measure). Raise it together with `rust-version` in Cargo.toml.
+[toolchain]
+channel = "1.100"
+components = ["rustfmt", "clippy", "rust-src", "llvm-tools"]
+targets = ["wasm32-unknown-unknown", "wasm32-wasip1", "wasm32-wasip2"]

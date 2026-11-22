@@ -16,11 +16,13 @@ impl MarkMeter for MarkMeasurements {
     type Collected = Option<Self>;
 
     fn batched() -> Result<bool> {
-        Ok(match std::env::var("WASMTIME_GC_MARK_BATCHING").as_deref() {
-            Ok("baseline") => false,
-            Ok("batched") | Err(_) => true,
-            Ok(value) => bail!("invalid WASMTIME_GC_MARK_BATCHING: {value}"),
-        })
+        Ok(
+            match std::env::var("WASMTIME_GC_MARK_BATCHING").as_deref() {
+                Ok("baseline") => false,
+                Ok("batched") | Err(_) => true,
+                Ok(value) => bail!("invalid WASMTIME_GC_MARK_BATCHING: {value}"),
+            },
+        )
     }
     fn start() -> std::time::Instant {
         std::time::Instant::now()

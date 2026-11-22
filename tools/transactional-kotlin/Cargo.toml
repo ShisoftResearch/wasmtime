@@ -2,7 +2,7 @@
 name = "twasm-kotlin"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.96.0"
+rust-version = "1.100.0"
 license = "Apache-2.0 WITH LLVM-exception"
 description = "Compile and lower Kotlin/Wasm to experimental transactional WebAssembly"
 default-run = "twasm-kotlin"
@@ -14,7 +14,7 @@ members = ["."]
 [workspace.package]
 version = "0.258.0"
 edition = "2024"
-rust-version = "1.85.0"
+rust-version = "1.100.0"
 license = "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
 
 [workspace.dependencies]
