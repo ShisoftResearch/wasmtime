@@ -243,10 +243,10 @@ GROUPS = [
      "<code>transaction-gc-*</code> features, then the store's configuration", "03-persistent-gc.md", "collector",
      ["PersistentCollector", "CollectorTrace", "TransactionPersistentGc", "MarkMeter"]),
     ("store", "Storage backend",
-     "Where log records and images live: volatile memory, a file, DAX PMEM, Optane or CXL. Chosen when a Store's runtime is opened, so the log calls its backend through a trait object (<code>Box&lt;dyn TxDurableLogBackend&gt;</code>; manual M00 0.1.2).",
+     "Where log records and images live: volatile memory, a file, DAX PMEM, Optane or CXL. Chosen when a Store's runtime is opened, so the log calls its backend through a trait object (<code>Box&lt;dyn TxDurableLogBackend&gt;</code>; manual M00 0.1.2). The log backend and the per-region log storage are each the union of capability groups (supertraits), listed after each; paired groups share a suffix (manual M04 4.1).",
      "<code>TransactionStorageConfig</code> at run time; <code>transaction-storage-optane</code> / <code>-cxl</code> compile the native media",
      "04-storage-and-addressing.md", "storage",
-     ["TxDurableLogBackend", "DurableRegionStorage", "DurableSink", "DurableMappedBytes", "BlockRegionBackend", "PersistentGcRegion", "MappedRegionSource", "PinSource", "SnapshotPinSource", "PmemPolicy"]),
+     ["TxDurableLogBackend", "TxDurableLogFlushOrdering", "TxDurableLogObjectHomes", "TxDurableLogDirectRecords", "TxDurableLogControl", "TxDurableLogPublication", "TxDurableLogAppend", "TxDurableLogTypeLayouts", "TxDurableLogRecovery", "TxDurableLogGcStream", "TxDurableLogGcPages", "TxDurableLogGcCopy", "TxDurableLogGcRetirement", "TxDurableLogTestHooks", "DurableRegionStorage", "DurableRegionAppend", "DurableRegionTypeLayouts", "DurableRegionObjectHomes", "DurableRegionDirectRecords", "DurableRegionControl", "DurableRegionPublication", "DurableRegionArenas", "DurableRegionImage", "DurableRegionGcStream", "DurableRegionGcCopy", "DurableRegionGcRetirement", "DurableRegionRecovery", "DurableRegionTestHooks", "DurableSink", "DurableMappedBytes", "BlockRegionBackend", "PersistentGcRegion", "MappedRegionSource", "PinSource", "SnapshotPinSource", "PmemPolicy"]),
 ]
 
 # ---------- rendering ----------
