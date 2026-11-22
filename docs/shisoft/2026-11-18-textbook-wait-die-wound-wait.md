@@ -49,9 +49,10 @@ readers when `T` writes):
      transaction's read version, and retry until no conflicting holder is
      left.
 
-  The epoch is a `Mutex<u64>` plus `Condvar` (`ReleaseSignal`). It is bumped
-  after every lock release, wound and end of a terminal commit, always after
-  the authority locks are dropped. Because the waiter reads the epoch before
+  The epoch is a `Mutex<u64>` plus `Condvar` (`ReleaseSignal`). Under a
+  waiting policy it is bumped after every lock release, wound and end of a
+  terminal commit, always after the authority locks are dropped. Under any
+  other policy it is never touched (see the last item). Because the waiter reads the epoch before
   it acquires, no release between the acquisition and the wait is missed.
 - **Wound safety.** A holder that has begun its terminal commit is never
   wounded: `check_terminal_owner_conflict` turns an older requester's
@@ -60,9 +61,27 @@ readers when `T` writes):
   conflict, its commit, or when it wakes from a wait. A waiting victim is
   woken by the wound's notify.
 - **Policies that do not wait** (lock-based, no-wait, strict 2PL, optimistic
-  validation, timestamp ordering) are unchanged. Lock-based now differs from
-  wound-wait: it wounds an older-owned granule's younger owner, but a younger
-  requester aborts instead of waiting.
+  validation, timestamp ordering) decide conflicts as before. Lock-based now
+  differs from wound-wait: it wounds an older-owned granule's younger owner,
+  but a younger requester aborts instead of waiting.
+
+  Correction (2026-11-22). As first committed (9a30d636e1), this note said
+  these policies were "unchanged", but their hot path was not: every
+  release and every end of a terminal commit bumped the release epoch and
+  called `Condvar::notify_all` (two `FUTEX_WAKE` system calls per
+  transaction, since Rust's `notify_all` always enters the kernel), every
+  release locked the timestamp registry to unregister an attempt that was
+  never registered, and every acquisition locked the epoch mutex to read
+  `conflict_wait_epoch` first. Their decisions were unchanged, but Zero cold
+  transactions became 6-13% slower than on the commit's parent (table,
+  offset, offset+MVCC; Selene A/B on Rust 1.100, 2026-11-22). The only
+  waiter on the epoch is `wait_for_conflict_holder`, which only a waiting
+  policy reaches, so all three now depend on the policy's `WAITS` fact
+  (`SELECTED_POLICY_WAITS`, a constant): `ReleaseSignal::notify` does
+  nothing, `release_transaction` does not unregister (as `begin` does not
+  register), and `TransactionState::acquire_granule_authority` makes one
+  attempt without reading the epoch. Wait-die and wound-wait are not
+  affected.
 
 ## Deviations from the textbook, and why
 

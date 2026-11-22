@@ -3204,7 +3204,7 @@ impl TransactionState {
     ) -> Result<bool> {
         self.ensure_active()?;
         let transaction = self.active_transaction_required()?;
-        let action = self.acquire_granule_authority_waiting(
+        let action = self.acquire_granule_authority(
             transaction,
             granule,
             current_version,
@@ -3230,7 +3230,7 @@ impl TransactionState {
             return Ok(false);
         }
         let transaction = self.active_transaction_required()?;
-        let action = self.acquire_granule_authority_waiting(
+        let action = self.acquire_granule_authority(
             transaction,
             granule,
             current_version,
@@ -3500,7 +3500,10 @@ impl TransactionState {
         if let Some(runtime) = &self.shared_region_runtime {
             runtime.release_transaction(transaction)
         } else {
-            self.concurrency.timestamps().unregister(transaction);
+            // Only a waiting policy registers timestamps (`begin`).
+            if concurrency::SELECTED_POLICY_WAITS {
+                self.concurrency.timestamps().unregister(transaction);
+            }
             self.concurrency.release_transaction_result(transaction)
         }
     }
@@ -3557,10 +3560,46 @@ impl TransactionState {
         }
     }
 
-    /// Acquire through the selected policy, blocking on `WouldWait` and
-    /// retrying after each wound (wait-die, wound-wait). Other policies make
-    /// one attempt, as before. A `WouldWait` on a local (unshared) authority
-    /// is returned: its holder can only be on this thread.
+    /// Acquire through the selected policy. A policy that waits
+    /// (`ConcurrencyControl::WAITS`: wait-die, wound-wait) goes through
+    /// `acquire_granule_authority_waiting`; the others make one attempt and
+    /// read no release epoch, since nothing they do ever waits on it.
+    #[inline]
+    fn acquire_granule_authority(
+        &mut self,
+        transaction: TransactionId,
+        granule: GranuleId,
+        hint_version: u64,
+        kind: GranuleAcquireKind,
+    ) -> Result<TransactionConflictAction> {
+        if concurrency::SELECTED_POLICY_WAITS {
+            return self.acquire_granule_authority_waiting(transaction, granule, hint_version, kind);
+        }
+        let current_version = self.current_version_for_granule(granule, hint_version)?;
+        self.acquire_granule_authority_once(transaction, granule, current_version, kind)
+    }
+
+    fn acquire_granule_authority_once(
+        &mut self,
+        transaction: TransactionId,
+        granule: GranuleId,
+        current_version: u64,
+        kind: GranuleAcquireKind,
+    ) -> Result<TransactionConflictAction> {
+        match kind {
+            GranuleAcquireKind::Read => {
+                self.acquire_granule_read_authority(transaction, granule, current_version)
+            }
+            GranuleAcquireKind::Write => {
+                self.acquire_granule_write_authority(transaction, granule, current_version)
+            }
+        }
+    }
+
+    /// Acquire through a waiting policy (wait-die, wound-wait), blocking on
+    /// `WouldWait` and retrying after each wound. A `WouldWait` on a local
+    /// (unshared) authority is returned: its holder can only be on this
+    /// thread.
     fn acquire_granule_authority_waiting(
         &mut self,
         transaction: TransactionId,
@@ -3568,23 +3607,15 @@ impl TransactionState {
         hint_version: u64,
         kind: GranuleAcquireKind,
     ) -> Result<TransactionConflictAction> {
+        debug_assert!(concurrency::SELECTED_POLICY_WAITS);
         loop {
             let epoch = self
                 .shared_region_runtime
                 .as_ref()
                 .map(|runtime| runtime.conflict_wait_epoch());
             let current_version = self.current_version_for_granule(granule, hint_version)?;
-            let action = match kind {
-                GranuleAcquireKind::Read => {
-                    self.acquire_granule_read_authority(transaction, granule, current_version)?
-                }
-                GranuleAcquireKind::Write => {
-                    self.acquire_granule_write_authority(transaction, granule, current_version)?
-                }
-            };
-            if !concurrency::SELECTED_POLICY_WAITS {
-                return Ok(action);
-            }
+            let action =
+                self.acquire_granule_authority_once(transaction, granule, current_version, kind)?;
             match action {
                 TransactionConflictAction::WouldWait(holder) => {
                     let (Some(runtime), Some(epoch)) = (self.shared_region_runtime.clone(), epoch)
