@@ -1574,7 +1574,7 @@ pub(super) fn semantic_transaction_global_snapshot(
     if SELECTED_IS_OFFSET
         && let GlobalSnapshot::TxnRef(raw) = snapshot
         && matches!(
-            SelectedAddressing::classify_ref(u64::from(raw))?,
+            SelectedAddressing::classify_ref(SelectedRef::from_bits(raw))?,
             RefClass::Extern(_)
         )
     {
@@ -1637,7 +1637,7 @@ fn semantic_transaction_table_granule(
                 if SELECTED_IS_OFFSET
                     && let TableElementSnapshot::TxnRef(raw) = element
                     && matches!(
-                        SelectedAddressing::classify_ref(u64::from(raw))?,
+                        SelectedAddressing::classify_ref(SelectedRef::from_bits(raw))?,
                         RefClass::Extern(_)
                     )
                 {

@@ -2658,8 +2658,8 @@ impl StoreOpaque {
         reference: Rooted<ExternRef>,
     ) -> Result<wasmtime_environ::TransactionRefBits> {
         fn encode(handle: u32) -> Result<wasmtime_environ::TransactionRefBits> {
-            use crate::runtime::transaction::{ReferenceAddressing, SelectedAddressing};
-            SelectedAddressing::encode_extern(handle)
+            use crate::runtime::transaction::{RefWord, ReferenceAddressing, SelectedAddressing};
+            SelectedAddressing::encode_extern(handle).map(RefWord::bits)
         }
         for (&handle, rooted) in &self.transaction_extern_roots_by_handle {
             if Rooted::<ExternRef>::_ref_eq(self, &reference, rooted)? {
@@ -2701,8 +2701,10 @@ impl StoreOpaque {
         handle: wasmtime_environ::TransactionRefBits,
     ) -> Option<Rooted<ExternRef>> {
         let handle = {
-            use crate::runtime::transaction::{ReferenceAddressing, SelectedAddressing};
-            SelectedAddressing::extern_bridge_handle(handle)?
+            use crate::runtime::transaction::{
+                RefWord, ReferenceAddressing, SelectedAddressing, SelectedRef,
+            };
+            SelectedAddressing::extern_bridge_handle(SelectedRef::from_bits(handle))?
         };
         let owned = self
             .transaction_extern_roots_by_handle

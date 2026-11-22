@@ -11,6 +11,28 @@ use crate::runtime::vm::RecoveredRegion;
 #[derive(Debug)]
 pub(crate) struct PersistentOffset;
 
+/// The offsets' reference word: a 64-bit tagged word (`direct_address::DirectRef`)
+/// that is null, an i31 immediate, a volatile object handle, a Store extern
+/// bridge handle, or a persistent record's physical location.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct OffsetRef(u64);
+
+impl RefWord for OffsetRef {
+    type Bits = u64;
+
+    #[inline(always)]
+    fn from_bits(bits: u64) -> Self {
+        Self(bits)
+    }
+    #[inline(always)]
+    fn bits(self) -> u64 {
+        self.0
+    }
+}
+
+const _: () = assert!(core::mem::size_of::<OffsetRef>() == core::mem::size_of::<u64>());
+
 impl Addressing for PersistentOffset {
     const KIND: TransactionAddressingMode = TransactionAddressingMode::PersistentOffset;
     const MUTABLE_HOMES: bool = true;
@@ -18,6 +40,7 @@ impl Addressing for PersistentOffset {
     const ROOT_SLOT_BYTES: usize = 16;
 
     type Components = super::super::BuildComponents<Self>;
+    type Ref = OffsetRef;
     type Mutator = super::super::state::DirectMutatorState;
     type StateExt = super::super::state::DirectStateExt;
 
@@ -211,7 +234,7 @@ impl CommitStaging for DirectCommitStaging {
                 // finalization never retains or traverses; resolving it would only
                 // take a source lease and mark an inert escape. Every other word
                 // (volatile, local, extern) keeps the identity lookup.
-                if PersistentOffset::is_persistent_ref(u64::from(raw)) {
+                if PersistentOffset::is_persistent_ref(OffsetRef(raw)) {
                     return Ok(raw);
                 }
                 if let Some(object) = state.known_object_id_for_transaction_ref_handle(objects, raw)
@@ -228,9 +251,9 @@ impl CommitStaging for DirectCommitStaging {
 
 impl ReferenceAddressing for PersistentOffset {
     #[inline]
-    fn classify_ref(raw: u64) -> Result<RefClass> {
+    fn classify_ref(raw: OffsetRef) -> Result<RefClass> {
         use super::super::direct_address::DirectRef;
-        Ok(match DirectRef::decode(raw)? {
+        Ok(match DirectRef::decode(raw.0)? {
             DirectRef::Null => RefClass::Null,
             DirectRef::I31(value) => RefClass::I31(value),
             DirectRef::Volatile(handle) => RefClass::Volatile(handle),
@@ -239,15 +262,19 @@ impl ReferenceAddressing for PersistentOffset {
         })
     }
     #[inline]
-    fn encode_volatile(handle: u32) -> Result<TransactionRefBits> {
-        super::super::direct_address::DirectRef::Volatile(handle).as_raw()
+    fn encode_volatile(handle: u32) -> Result<OffsetRef> {
+        super::super::direct_address::DirectRef::Volatile(handle)
+            .as_raw()
+            .map(OffsetRef)
     }
     #[inline]
-    fn encode_extern(handle: u32) -> Result<TransactionRefBits> {
-        super::super::direct_address::DirectRef::Extern(handle).as_raw()
+    fn encode_extern(handle: u32) -> Result<OffsetRef> {
+        super::super::direct_address::DirectRef::Extern(handle)
+            .as_raw()
+            .map(OffsetRef)
     }
     #[inline]
-    fn extern_bridge_handle(raw: TransactionRefBits) -> Option<u32> {
+    fn extern_bridge_handle(raw: OffsetRef) -> Option<u32> {
         match Self::classify_ref(raw).ok()? {
             RefClass::Extern(handle) => Some(handle),
             _ => None,
@@ -256,27 +283,29 @@ impl ReferenceAddressing for PersistentOffset {
     #[inline]
     fn cached_identity(
         state: &mut TransactionStateG<Self::Components>,
-        raw: TransactionRefBits,
+        raw: OffsetRef,
     ) -> Result<Option<ObjectId>> {
-        state.cached_direct_identity(raw)
+        state.cached_direct_identity(raw.0)
     }
     #[inline]
     fn persistent_reference_for_object(
         state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
         object: ObjectId,
-    ) -> Result<Option<TransactionRefBits>> {
-        state.direct_persistent_reference_for_object(objects, object)
+    ) -> Result<Option<OffsetRef>> {
+        state
+            .direct_persistent_reference_for_object(objects, object)
+            .map(|raw| raw.map(OffsetRef))
     }
     #[inline]
     fn object_id_for_ref(
         state: &TransactionStateG<Self::Components>,
         objects: &ObjectTable,
-        raw: TransactionRefBits,
+        raw: OffsetRef,
     ) -> Result<ObjectId> {
-        state.direct_object_id_for_ref(objects, raw)
+        state.direct_object_id_for_ref(objects, raw.0)
     }
-    fn detached_volatile_handle(raw: TransactionRefBits) -> Result<u32> {
+    fn detached_volatile_handle(raw: OffsetRef) -> Result<u32> {
         match Self::classify_ref(raw)? {
             RefClass::Volatile(handle) => Ok(handle),
             _ => bail!("direct persistent reference requires an attached transaction state"),
@@ -303,18 +332,18 @@ impl ReferenceAddressing for PersistentOffset {
     fn live_ref_value(
         state: Option<&TransactionStateG<Self::Components>>,
         objects: &mut ObjectTable,
-        raw: u64,
+        raw: OffsetRef,
     ) -> Result<Option<ObjectValue>> {
         Ok(Some(match Self::classify_ref(raw)? {
             RefClass::Persistent => {
                 let state = state
                     .context("direct persistent reference requires attached transaction state")?;
                 ObjectValue::Ref(Some(
-                    state.object_id_for_transaction_ref_handle(objects, raw)?,
+                    state.object_id_for_transaction_ref_handle(objects, raw.0)?,
                 ))
             }
             RefClass::Volatile(handle) => ObjectValue::Ref(Some(match state {
-                Some(state) => state.object_id_for_transaction_ref_handle(objects, raw)?,
+                Some(state) => state.object_id_for_transaction_ref_handle(objects, raw.0)?,
                 None => objects.object_id_for_transaction_ref_handle(handle)?,
             })),
             RefClass::I31(value) => ObjectValue::I31(value),

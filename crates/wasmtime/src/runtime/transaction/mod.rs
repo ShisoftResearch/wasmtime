@@ -99,8 +99,9 @@ mod object_value;
 #[cfg(feature = "transaction")]
 pub(crate) use addressing::{
     Addressing, CommitStaging, ExternAddressing, GcRecordFormat, MutatorAddressing,
-    ObjectAccessAddressing, ObjectFieldRead, RecoveryStaging, RefClass, ReferenceAddressing,
-    SelectedAddressing, SelectedCommitStaging, SelectedGcFormat, SelectedRecoveryStaging,
+    ObjectAccessAddressing, ObjectFieldRead, RecoveryStaging, RefClass, RefWord,
+    ReferenceAddressing, SelectedAddressing, SelectedCommitStaging, SelectedGcFormat,
+    SelectedRecoveryStaging, SelectedRef,
 };
 #[cfg(feature = "transaction-mvcc")]
 pub(crate) use addressing::{MvccCommitStaging, MvccExternAddressing};

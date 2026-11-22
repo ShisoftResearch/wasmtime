@@ -1,7 +1,12 @@
 //! Persistent addressing modes. A mode names what a persistent reference word
 //! denotes and how a read resolves it.
 //!
-//! [`Addressing`] holds a mode's facts and associated types. A hook group is
+//! [`Addressing`] holds a mode's facts and associated types, among them the
+//! mode's reference word `Addressing::Ref` (a [`RefWord`]: [`TableRef`] for
+//! the object table, `OffsetRef` for offsets), which every hook takes and
+//! returns instead of a raw machine word. Shared code holds the generated-code
+//! ABI word (`wasmtime_environ::TransactionRefBits`) and converts at the hook
+//! call (`SelectedRef::from_bits`, `RefWord::bits`). A hook group is
 //! a *provided type* of the mode (an associated type naming another trait's
 //! impl) where a mode can take a shared implementation; otherwise it is a
 //! sub-trait the mode implements, split by owner. The sub-traits, each
@@ -117,6 +122,60 @@ pub(crate) enum RefClass {
     Persistent,
 }
 
+/// A reference word of one addressing mode (`Addressing::Ref`): the value a
+/// transactional reference holds in a register, a global, a table slot or an
+/// object field, as a type of its own per mode. Each mode's word is a
+/// `#[repr(transparent)]` newtype over its machine word, so it costs nothing
+/// at run time; a word of one mode cannot be passed to a hook of another.
+///
+/// The machine word itself (`Bits`) is the reference ABI that generated code
+/// and the libcalls carry. Generated code, Cranelift and `wasmtime_environ`
+/// never see the newtype: the runtime converts at the hook call
+/// (`from_bits`, `bits`), and the selected mode's `Bits` is
+/// `wasmtime_environ::TransactionRefBits` (asserted after
+/// `SelectedAddressing`).
+///
+/// # Implementing
+///
+/// Declare a `#[repr(transparent)]` newtype with
+/// `#[derive(Clone, Copy, Debug, Eq, PartialEq)]` over the mode's ABI word
+/// and implement the two conversions; name it as the mode's
+/// `Addressing::Ref` and add the mode's reference ABI width to
+/// `TransactionRefBits` (`crates/environ/src/types.rs`). Checklist:
+/// component manual M04 4.10, step 1.
+pub(crate) trait RefWord: Copy + Eq + core::fmt::Debug + Send + Sync + 'static {
+    /// The machine word of this mode's reference ABI (`u32` for the object
+    /// table, `u64` for offsets), as generated code and the libcalls pass it.
+    type Bits: Copy + Eq + core::fmt::Debug;
+
+    /// The word that `bits` holds. Every bit pattern is a word; a pattern the
+    /// mode does not use is rejected when it is decoded
+    /// (`ReferenceAddressing::classify_ref`).
+    fn from_bits(bits: Self::Bits) -> Self;
+    /// The machine word of this reference word.
+    fn bits(self) -> Self::Bits;
+}
+
+/// The object table's reference word: a 32-bit object-table name (null, an
+/// i31 immediate, or an object or Store extern bridge handle). It never names
+/// a persistent record, so it has no wider form.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct TableRef(u32);
+
+impl RefWord for TableRef {
+    type Bits = u32;
+
+    #[inline(always)]
+    fn from_bits(bits: u32) -> Self {
+        Self(bits)
+    }
+    #[inline(always)]
+    fn bits(self) -> u32 {
+        self.0
+    }
+}
+
 /// Persistent addressing: what a persistent reference word names.
 ///
 /// The mode fixes the reference ABI generated code targets
@@ -192,6 +251,9 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// `K::Addressing`. Each mode's is `BuildComponents<Self>`, the build's
     /// selection of the other components.
     type Components: TransactionComponents<Addressing = Self>;
+    /// The reference word of this mode ([`RefWord`]): what every reference
+    /// hook takes and returns. Its `Bits` is the mode's reference ABI word.
+    type Ref: RefWord;
     /// Per-Store mutator state, kept behind one lock in the transaction state.
     type Mutator: Default + Send + core::fmt::Debug;
     /// Other per-Store mode state (direct commit publication state in offset
@@ -237,46 +299,46 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
 pub(crate) trait ReferenceAddressing: Addressing {
     /// Decode a reference word. The object table has no persistent words:
     /// every object handle is `Volatile`.
-    fn classify_ref(raw: u64) -> Result<RefClass>;
+    fn classify_ref(raw: Self::Ref) -> Result<RefClass>;
     /// The word names a persistent object (never true for the object table).
     #[inline]
-    fn is_persistent_ref(raw: u64) -> bool {
+    fn is_persistent_ref(raw: Self::Ref) -> bool {
         matches!(Self::classify_ref(raw), Ok(RefClass::Persistent))
     }
     /// The word names no transaction object: null, i31 or an extern bridge.
     /// The object table cannot tell extern bridges apart and reports true.
     #[inline]
-    fn names_no_object(raw: u64) -> bool {
+    fn names_no_object(raw: Self::Ref) -> bool {
         matches!(
             Self::classify_ref(raw),
             Ok(RefClass::Null | RefClass::I31(_) | RefClass::Extern(_))
         )
     }
     /// Wrap an object handle as a reference word.
-    fn encode_volatile(handle: u32) -> Result<TransactionRefBits>;
+    fn encode_volatile(handle: u32) -> Result<Self::Ref>;
     /// Wrap a Store extern bridge handle as a reference word.
-    fn encode_extern(handle: u32) -> Result<TransactionRefBits>;
+    fn encode_extern(handle: u32) -> Result<Self::Ref>;
     /// The extern bridge handle a reference word carries, if it is one.
-    fn extern_bridge_handle(raw: TransactionRefBits) -> Option<u32>;
+    fn extern_bridge_handle(raw: Self::Ref) -> Option<u32>;
     /// The object id cached for a persistent word.
     fn cached_identity(
         state: &mut TransactionStateG<Self::Components>,
-        raw: TransactionRefBits,
+        raw: Self::Ref,
     ) -> Result<Option<ObjectId>>;
     /// The physical reference word of a persistent object, when it has one.
     fn persistent_reference_for_object(
         state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
         object: ObjectId,
-    ) -> Result<Option<TransactionRefBits>>;
+    ) -> Result<Option<Self::Ref>>;
     /// Resolve an object reference word to its identity.
     fn object_id_for_ref(
         state: &TransactionStateG<Self::Components>,
         objects: &ObjectTable,
-        raw: TransactionRefBits,
+        raw: Self::Ref,
     ) -> Result<ObjectId>;
     /// The volatile handle of a word read without an attached transaction state.
-    fn detached_volatile_handle(raw: TransactionRefBits) -> Result<u32>;
+    fn detached_volatile_handle(raw: Self::Ref) -> Result<u32>;
     /// Decode one durable root slot (`Addressing::ROOT_SLOT_BYTES` wide).
     /// `Some` names the physical record the slot points at and the object
     /// identity cached beside it; `None` is a slot that references no object.
@@ -288,7 +350,7 @@ pub(crate) trait ReferenceAddressing: Addressing {
     fn live_ref_value(
         state: Option<&TransactionStateG<Self::Components>>,
         objects: &mut ObjectTable,
-        raw: u64,
+        raw: Self::Ref,
     ) -> Result<Option<ObjectValue>>;
 }
 
@@ -636,6 +698,7 @@ impl Addressing for ObjectTableAddressing {
     const ROOT_SLOT_BYTES: usize = 8;
 
     type Components = super::BuildComponents<Self>;
+    type Ref = TableRef;
     type Mutator = super::state::TableMutatorState;
     type StateExt = ();
 
@@ -662,42 +725,44 @@ impl HomeAddressing for ObjectTableAddressing {
 }
 
 impl ReferenceAddressing for ObjectTableAddressing {
+    // A `TableRef` is 32 bits wide: an object handle always fits, so the
+    // hooks below have no narrowing conversion to fail.
     #[inline]
-    fn classify_ref(raw: u64) -> Result<RefClass> {
+    fn classify_ref(raw: TableRef) -> Result<RefClass> {
+        let handle = raw.bits();
+        let raw = u64::from(handle);
         if raw == 0 {
             Ok(RefClass::Null)
         } else if ObjectTable::is_raw_i31_ref(raw) {
             Ok(RefClass::I31(ObjectTable::decode_raw_i31_ref(raw)?))
         } else {
-            Ok(RefClass::Volatile(
-                u32::try_from(raw).context("object handle does not fit u32")?,
-            ))
+            Ok(RefClass::Volatile(handle))
         }
     }
     #[inline(always)]
-    fn is_persistent_ref(_raw: u64) -> bool {
+    fn is_persistent_ref(_raw: TableRef) -> bool {
         false
     }
     #[inline(always)]
-    fn names_no_object(_raw: u64) -> bool {
+    fn names_no_object(_raw: TableRef) -> bool {
         true
     }
     #[inline(always)]
-    fn encode_volatile(handle: u32) -> Result<TransactionRefBits> {
-        Ok(handle.into())
+    fn encode_volatile(handle: u32) -> Result<TableRef> {
+        Ok(TableRef(handle))
     }
     #[inline(always)]
-    fn encode_extern(handle: u32) -> Result<TransactionRefBits> {
-        Ok(handle.into())
+    fn encode_extern(handle: u32) -> Result<TableRef> {
+        Ok(TableRef(handle))
     }
     #[inline(always)]
-    fn extern_bridge_handle(raw: TransactionRefBits) -> Option<u32> {
-        u32::try_from(raw).ok()
+    fn extern_bridge_handle(raw: TableRef) -> Option<u32> {
+        Some(raw.bits())
     }
     #[inline(always)]
     fn cached_identity(
         _state: &mut TransactionStateG<Self::Components>,
-        _raw: TransactionRefBits,
+        _raw: TableRef,
     ) -> Result<Option<ObjectId>> {
         Ok(None)
     }
@@ -706,20 +771,20 @@ impl ReferenceAddressing for ObjectTableAddressing {
         _state: &mut TransactionStateG<Self::Components>,
         _objects: &mut ObjectTable,
         _object: ObjectId,
-    ) -> Result<Option<TransactionRefBits>> {
+    ) -> Result<Option<TableRef>> {
         Ok(None)
     }
     #[inline]
     fn object_id_for_ref(
         state: &TransactionStateG<Self::Components>,
         objects: &ObjectTable,
-        raw: TransactionRefBits,
+        raw: TableRef,
     ) -> Result<ObjectId> {
-        state.object_id_for_volatile_handle(objects, u32::try_from(raw)?)
+        state.object_id_for_volatile_handle(objects, raw.bits())
     }
     #[inline(always)]
-    fn detached_volatile_handle(raw: TransactionRefBits) -> Result<u32> {
-        Ok(u32::try_from(raw)?)
+    fn detached_volatile_handle(raw: TableRef) -> Result<u32> {
+        Ok(raw.bits())
     }
     fn decode_root_slot(
         _slot: &[u8],
@@ -730,7 +795,7 @@ impl ReferenceAddressing for ObjectTableAddressing {
     fn live_ref_value(
         _state: Option<&TransactionStateG<Self::Components>>,
         _objects: &mut ObjectTable,
-        _raw: u64,
+        _raw: TableRef,
     ) -> Result<Option<ObjectValue>> {
         Ok(None)
     }
@@ -855,6 +920,23 @@ cfg_select! {
 
 // The selected mode is complete and has the object reads and writes.
 const _: () = assert_selected_addressing::<SelectedAddressing>();
+
+/// The reference word of the selected mode.
+pub(crate) type SelectedRef = <SelectedAddressing as Addressing>::Ref;
+
+/// Compile-time check that `A`'s reference word carries the generated-code
+/// reference ABI word (`wasmtime_environ::TransactionRefBits`), so shared
+/// code converts between the two with `RefWord::from_bits` and
+/// `RefWord::bits`; called for the selected mode.
+pub(crate) const fn assert_reference_abi<A: Addressing<Ref: RefWord<Bits = TransactionRefBits>>>() {
+}
+
+// The selected mode's word is the ABI word, wrapped; every word is a
+// transparent newtype of the same size.
+const _: () = assert_reference_abi::<SelectedAddressing>();
+const _: () =
+    assert!(core::mem::size_of::<SelectedRef>() == core::mem::size_of::<TransactionRefBits>());
+const _: () = assert!(core::mem::size_of::<TableRef>() == core::mem::size_of::<u32>());
 
 /// The key the selected mode files in-place homes under.
 pub(crate) type SelectedHomeKey = <SelectedAddressing as HomeAddressing>::Key;

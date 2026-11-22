@@ -1,5 +1,5 @@
 use super::type_layout::TypeLayoutId;
-use super::{ReferenceAddressing, SelectedAddressing};
+use super::{RefWord, ReferenceAddressing, SelectedAddressing, SelectedRef};
 use crate::prelude::*;
 use alloc::collections::BTreeMap;
 
@@ -201,7 +201,7 @@ impl TransactionExternalizedRefHostData {
     ) -> Self {
         if native_root.is_none() {
             assert!(
-                SelectedAddressing::names_no_object(u64::from(raw_ref)),
+                SelectedAddressing::names_no_object(SelectedRef::from_bits(raw_ref)),
                 "externalized transaction object requires a registered root cell"
             );
         }

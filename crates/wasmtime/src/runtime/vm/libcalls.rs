@@ -118,7 +118,8 @@ use crate::runtime::store::{Asyncness, AutoAssertNoGc, InstanceId, StoreOpaque};
 use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
 use crate::runtime::transaction::{
     Addressing, CommitStaging, ExternAddressing, ObjectAccessAddressing, ObjectFieldRead, RefClass,
-    ReferenceAddressing, SelectedAddressing, SelectedCommitStaging, TransactionAddressingMode,
+    RefWord, ReferenceAddressing, SelectedAddressing, SelectedCommitStaging, SelectedRef,
+    TransactionAddressingMode,
 };
 use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme, SelectedVisibility, Visibility};
 use crate::runtime::transaction::{TMemoryGranuleSnapshot, collect_tmemory_access_versions};
@@ -650,7 +651,7 @@ pub(crate) fn transaction_preserve_tref_result_impl(
         // A persistent direct word names a persistent object, whose escape
         // record is inert (finalization neither retains nor traverses it), and
         // lookup errors are discarded below; skip the leased resolution.
-        if SelectedAddressing::is_persistent_ref(u64::from(raw_ref)) {
+        if SelectedAddressing::is_persistent_ref(SelectedRef::from_bits(raw_ref)) {
             return Ok(());
         }
 
@@ -2006,7 +2007,7 @@ fn stage_transaction_global_snapshot(
         return Ok(());
     }
     if let GlobalSnapshot::TxnRef(raw) = snapshot {
-        if SelectedAddressing::classify_ref(u64::from(raw))? == RefClass::Persistent {
+        if SelectedAddressing::classify_ref(SelectedRef::from_bits(raw))? == RefClass::Persistent {
             transaction_snapshot_value(store.store_opaque_mut(), raw)?;
             store
                 .store_opaque_mut()
@@ -3287,7 +3288,7 @@ fn transaction_snapshot_value(
     store: &mut StoreOpaque,
     raw: TransactionRefBits,
 ) -> Result<ObjectValue> {
-    match SelectedAddressing::classify_ref(u64::from(raw))? {
+    match SelectedAddressing::classify_ref(SelectedRef::from_bits(raw))? {
         RefClass::Null => return Ok(ObjectValue::Ref(None)),
         RefClass::I31(value) => return Ok(ObjectValue::I31(value)),
         RefClass::Extern(_) => return SelectedAddressing::extern_ref_value(store, raw),
@@ -4774,7 +4775,7 @@ fn transaction_object_ref_handle_for_shared_object_id(
     let handle = object_table.transaction_ref_handle_for_object_id_avoiding(object_id, |raw| {
         live_ref_raw_is_registered(durable_refs, raw)
     })?;
-    let handle = SelectedAddressing::encode_volatile(handle)?;
+    let handle = SelectedAddressing::encode_volatile(handle)?.bits();
     NonZeroTransactionRef::new(handle).context("transaction object ref handle cannot be zero")
 }
 
@@ -5380,7 +5381,8 @@ fn live_ref_value_from_raw(
         let object_id = match state {
             Some(state) => state.object_id_for_transaction_ref_handle(object_table, handle)?,
             None => {
-                let handle = SelectedAddressing::detached_volatile_handle(handle)?;
+                let handle =
+                    SelectedAddressing::detached_volatile_handle(SelectedRef::from_bits(handle))?;
                 object_table.object_id_for_transaction_ref_handle(handle)?
             }
         };
@@ -5389,7 +5391,9 @@ fn live_ref_value_from_raw(
     if matches!(
         live_ref_kind,
         OBJECT_VALUE_ABI_LIVE_REF_KIND_GC | OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED
-    ) && let Some(value) = SelectedAddressing::live_ref_value(state, object_table, raw)?
+    ) && let Ok(word) = TransactionRefBits::try_from(raw)
+        && let Some(value) =
+            SelectedAddressing::live_ref_value(state, object_table, SelectedRef::from_bits(word))?
     {
         return Ok(value);
     }
@@ -7584,7 +7588,7 @@ mod tests {
         let handle = objects
             .transaction_ref_handle_for_object_id(object)
             .unwrap();
-        SelectedAddressing::encode_volatile(handle).unwrap()
+        SelectedAddressing::encode_volatile(handle).unwrap().bits()
     }
 
     fn assert_selected_abi_object(

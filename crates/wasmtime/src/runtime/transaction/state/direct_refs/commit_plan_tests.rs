@@ -132,7 +132,7 @@ fn relocation_keeps_a_volatile_word_whose_handle_mapping_is_gone() -> Result<()>
     let state = TransactionState::default();
     let objects = ObjectTable::default();
     let targets = BTreeMap::new();
-    let stale = SelectedAddressing::encode_volatile(6)?;
+    let stale = SelectedAddressing::encode_volatile(6)?.bits();
     assert_eq!(
         state.relocate_direct_reference(&objects, stale, &targets)?,
         stale
