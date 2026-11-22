@@ -1532,36 +1532,32 @@ pub(crate) trait TxDurableLogGcRetirement: TxDurableLogGcCopy {
     }
 }
 
-/// Test hooks, every member `#[cfg(test)]` (the group is empty outside test
-/// builds): log entries and blocks, recovery planning and timing, region
+/// Test hooks, compiled in test builds only (outside them the empty
+/// stand-in below takes the group's place): log entries and blocks, recovery planning and timing, region
 /// counts and per-region lookups, and GC stream rollover.
 /// `log_entries_for_test` and `data_chunk_stream_id_for_data_block_for_test`
 /// are required. Its defaults read type layouts (earlier in the chain).
 /// Paired with `DurableRegionTestHooks`.
+#[cfg(test)]
 pub(crate) trait TxDurableLogTestHooks: TxDurableLogGcRetirement {
     /// Test hook: force the GC stream onto new log and/or data blocks.
-    #[cfg(test)]
     fn force_gc_stream_rollover_for_test(&mut self, _: u32, _: bool, _: bool) -> Result<()> {
         bail!("rollover hook requires native backend")
     }
     /// Test hook: the log entries of `stream_id`.
-    #[cfg(test)]
     fn log_entries_for_test(&self, stream_id: u32) -> Vec<TxLogEntry>;
 
     /// Active or sealed log blocks in the region (native logs only).
-    #[cfg(test)]
     fn live_log_blocks_for_test(&self) -> usize {
         0
     }
 
     /// Test hook: the worker counts the last parallel recovery planned.
-    #[cfg(test)]
     fn latest_planned_recovery_worker_counts_for_test(&self) -> Vec<usize> {
         Vec::new()
     }
 
     /// Test hook: the last multi-region recovery's timings.
-    #[cfg(test)]
     fn latest_multi_region_recovery_timing_for_test(
         &self,
     ) -> Option<MultiRegionRecoveryTimingForTest> {
@@ -1569,13 +1565,11 @@ pub(crate) trait TxDurableLogTestHooks: TxDurableLogGcRetirement {
     }
 
     /// Test hook: the number of regions (1 for a leaf).
-    #[cfg(test)]
     fn region_count_for_test(&self) -> usize {
         1
     }
 
     /// Test hook: `log_entries_for_test` of one region.
-    #[cfg(test)]
     fn log_entries_for_region_for_test(
         &self,
         region_index: usize,
@@ -1588,7 +1582,6 @@ pub(crate) trait TxDurableLogTestHooks: TxDurableLogGcRetirement {
     }
 
     /// Test hook: `has_type_layout` of one region.
-    #[cfg(test)]
     fn has_type_layout_for_region_for_test(
         &self,
         region_index: usize,
@@ -1601,9 +1594,15 @@ pub(crate) trait TxDurableLogTestHooks: TxDurableLogGcRetirement {
     }
 
     /// Test hook: the stream id of the data chunk that holds `data_block`.
-    #[cfg(test)]
     fn data_chunk_stream_id_for_data_block_for_test(&self, data_block: u32) -> Result<u32>;
 }
+
+/// Outside test builds the test hooks are compiled out: the group is
+/// empty and every type has it.
+#[cfg(not(test))]
+pub(crate) trait TxDurableLogTestHooks {}
+#[cfg(not(test))]
+impl<T> TxDurableLogTestHooks for T {}
 
 #[cfg(test)]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -2005,15 +2004,23 @@ pub(super) trait DurableRegionRecovery {
     fn object_data_chunk_start_for_block(&self, data_block: u32) -> Result<Option<u32>>;
 }
 
-/// Test hooks, every member `#[cfg(test)]` (the group is empty outside test
-/// builds). Paired with `TxDurableLogTestHooks`.
+/// Test hooks, compiled in test builds only (outside them the empty
+/// stand-in below takes the group's place). Paired with
+/// `TxDurableLogTestHooks`.
+#[cfg(test)]
 pub(super) trait DurableRegionTestHooks {
     /// Test hook: force the GC stream onto new log and/or data blocks.
-    #[cfg(test)]
     fn force_gc_stream_rollover_for_test(&mut self, _: u32, _: bool, _: bool) -> Result<()> {
         bail!("rollover hook requires native region")
     }
 }
+
+/// Outside test builds the test hooks are compiled out: the group is
+/// empty and every type has it.
+#[cfg(not(test))]
+pub(super) trait DurableRegionTestHooks {}
+#[cfg(not(test))]
+impl<T> DurableRegionTestHooks for T {}
 
 #[derive(Debug)]
 struct InMemoryTxDurableLog {
@@ -3143,8 +3150,8 @@ impl TxDurableLogGcCopy for InMemoryTxDurableLog {}
 
 impl TxDurableLogGcRetirement for InMemoryTxDurableLog {}
 
+#[cfg(test)]
 impl TxDurableLogTestHooks for InMemoryTxDurableLog {
-    #[cfg(test)]
     fn log_entries_for_test(&self, stream_id: u32) -> Vec<TxLogEntry> {
         self.streams
             .get(&stream_id)
@@ -3152,7 +3159,6 @@ impl TxDurableLogTestHooks for InMemoryTxDurableLog {
             .unwrap_or_default()
     }
 
-    #[cfg(test)]
     fn data_chunk_stream_id_for_data_block_for_test(&self, _data_block: u32) -> Result<u32> {
         bail!("in-memory transaction log has no file-backed data chunk headers")
     }
@@ -3623,8 +3629,8 @@ impl DurableRegionRecovery for FileBackedMemoryBlockRegion {
     }
 }
 
+#[cfg(test)]
 impl DurableRegionTestHooks for FileBackedMemoryBlockRegion {
-    #[cfg(test)]
     fn force_gc_stream_rollover_for_test(
         &mut self,
         stream: u32,
@@ -3939,8 +3945,8 @@ impl DurableRegionRecovery for DaxPmemBlockRegion {
     }
 }
 
+#[cfg(test)]
 impl DurableRegionTestHooks for DaxPmemBlockRegion {
-    #[cfg(test)]
     fn force_gc_stream_rollover_for_test(
         &mut self,
         stream: u32,
@@ -4737,11 +4743,11 @@ where
     }
 }
 
+#[cfg(test)]
 impl<R> TxDurableLogTestHooks for DurableRegionLog<R>
 where
     R: DurableRegionStorage,
 {
-    #[cfg(test)]
     fn force_gc_stream_rollover_for_test(
         &mut self,
         stream: u32,
@@ -4754,7 +4760,6 @@ where
         })
     }
 
-    #[cfg(test)]
     fn live_log_blocks_for_test(&self) -> usize {
         let view = self.region.view();
         (0..view.num_blocks())
@@ -4771,7 +4776,6 @@ where
             .count()
     }
 
-    #[cfg(test)]
     fn log_entries_for_test(&self, stream_id: u32) -> Vec<TxLogEntry> {
         let mut entries = Vec::new();
         let view = self.region.view();
@@ -4791,7 +4795,6 @@ where
         entries
     }
 
-    #[cfg(test)]
     fn data_chunk_stream_id_for_data_block_for_test(&self, data_block: u32) -> Result<u32> {
         let view = self.region.view();
         for block in 1..view.num_blocks() {

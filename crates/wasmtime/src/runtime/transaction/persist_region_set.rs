@@ -1,5 +1,3 @@
-#[cfg(test)]
-use super::persist::MultiRegionRecoveryTimingForTest;
 use super::persist::{
     DurableDataRecordPointer, DurableDataStream, DurableRegionLog, DurableRegionStorage,
     GcMixedRetirementCursor, GcMixedRetirementReport, GcObjectChunkRead, GcObjectChunkRef,
@@ -8,9 +6,11 @@ use super::persist::{
     LogAppendReceipt, PendingCommitLogEntry, TxDurableLogAppend, TxDurableLogBackend,
     TxDurableLogControl, TxDurableLogDirectRecords, TxDurableLogFlushOrdering, TxDurableLogGcCopy,
     TxDurableLogGcPages, TxDurableLogGcRetirement, TxDurableLogGcStream, TxDurableLogObjectHomes,
-    TxDurableLogPublication, TxDurableLogRecovery, TxDurableLogTestHooks, TxDurableLogTypeLayouts,
+    TxDurableLogPublication, TxDurableLogRecovery, TxDurableLogTypeLayouts,
 };
 use super::persist::{GcSmallCopyBatch, GcSmallCopyProgress};
+#[cfg(test)]
+use super::persist::{MultiRegionRecoveryTimingForTest, TxDurableLogTestHooks};
 #[cfg(test)]
 use super::persist::{bind_opened_file_backed_region, bind_region_allocator_lock};
 use super::type_layout::{PersistentTypeLayout, TypeLayoutId};
@@ -1308,11 +1308,11 @@ where
     }
 }
 
+#[cfg(test)]
 impl<R> TxDurableLogTestHooks for MultiRegionDurableLogBackend<R>
 where
     R: DurableRegionStorage,
 {
-    #[cfg(test)]
     fn force_gc_stream_rollover_for_test(
         &mut self,
         stream: u32,
@@ -1326,7 +1326,6 @@ where
         self.regions[0].force_gc_stream_rollover_for_test(stream, logs, data)
     }
 
-    #[cfg(test)]
     fn log_entries_for_test(&self, stream_id: u32) -> Vec<TxLogEntry> {
         let index = self
             .selected_region_index()
@@ -1334,24 +1333,20 @@ where
         self.log_entries_for_region_for_test(index, stream_id)
     }
 
-    #[cfg(test)]
     fn latest_planned_recovery_worker_counts_for_test(&self) -> Vec<usize> {
         MultiRegionDurableLogBackend::latest_planned_recovery_worker_counts_for_test(self)
     }
 
-    #[cfg(test)]
     fn latest_multi_region_recovery_timing_for_test(
         &self,
     ) -> Option<MultiRegionRecoveryTimingForTest> {
         MultiRegionDurableLogBackend::latest_recovery_timing_for_test(self)
     }
 
-    #[cfg(test)]
     fn region_count_for_test(&self) -> usize {
         self.regions.len()
     }
 
-    #[cfg(test)]
     fn log_entries_for_region_for_test(
         &self,
         region_index: usize,
@@ -1363,7 +1358,6 @@ where
             .unwrap_or_default()
     }
 
-    #[cfg(test)]
     fn has_type_layout_for_region_for_test(
         &self,
         region_index: usize,
@@ -1375,7 +1369,6 @@ where
         }
     }
 
-    #[cfg(test)]
     fn data_chunk_stream_id_for_data_block_for_test(&self, data_block: u32) -> Result<u32> {
         self.selected_region()?
             .data_chunk_stream_id_for_data_block_for_test(data_block)

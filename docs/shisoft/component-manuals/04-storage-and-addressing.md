@@ -81,7 +81,7 @@ group of the same suffix. Log groups in their chain order:
 | GC pages and manifests (`gc_pages.rs`) | `TxDurableLogGcPages` (5) | – (read through `DurableRegionImage::view`) |
 | GC object scans, validation and copies | `TxDurableLogGcCopy` (10) | `DurableRegionGcCopy` (4, raw copies) |
 | GC retirement | `TxDurableLogGcRetirement` (4) | `DurableRegionGcRetirement` (2) |
-| Test hooks | `TxDurableLogTestHooks` (9) | `DurableRegionTestHooks` (1) |
+| Test hooks (`#[cfg(test)]` groups; outside test builds an empty stand-in every type implements) | `TxDurableLogTestHooks` (9) | `DurableRegionTestHooks` (1) |
 | Arenas and commit admission | – | `DurableRegionArenas` (4) |
 | Storage identity and the mapped image | – | `DurableRegionImage` (4) |
 
