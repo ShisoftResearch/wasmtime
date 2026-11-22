@@ -9,7 +9,7 @@ use crate::runtime::transaction::{ObjectId, TransactionRegionRuntime};
 #[cfg(feature = "transaction-address-offset")]
 fn fixture_chain_timestamp() -> Result<u64> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+    NEXT.try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
         value.checked_add(1).filter(|next| *next < u64::MAX)
     })
     .map_err(|_| crate::format_err!("fixture chain timestamp exhausted"))
