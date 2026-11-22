@@ -280,6 +280,7 @@ impl TransactionStateG<BuildComponents<ObjectTableAddressing>> {
 mod object_access {
     use super::*;
     use crate::runtime::transaction::ObjectFieldRead;
+    use crate::runtime::transaction::addressing::TableRef;
     use crate::runtime::transaction::object_heap::TableObjectRead;
 
     impl TransactionState {
@@ -571,17 +572,17 @@ mod object_access {
         fn prepare_write_source(
             _state: &mut TransactionStateG<Self::Components>,
             _objects: &mut ObjectTable,
-            _raw: TransactionRefBits,
+            _raw: TableRef,
         ) -> Result<()> {
             Ok(())
         }
         fn read_field(
             state: &mut TransactionStateG<Self::Components>,
             objects: &mut ObjectTable,
-            raw: TransactionRefBits,
+            raw: TableRef,
             read: ObjectRead,
         ) -> Result<ObjectFieldRead> {
-            let object = state.object_id_for_transaction_ref_handle(objects, raw)?;
+            let object = state.object_id_for_transaction_ref_handle(objects, raw.bits())?;
             match state.read_object_scalar_abi_or_value(objects, object, read)? {
                 TableObjectRead::ScalarAbi(abi) => Ok(ObjectFieldRead::Abi(abi)),
                 TableObjectRead::Result(result) => Ok(ObjectFieldRead::Value(result.into_value()?)),
@@ -590,22 +591,22 @@ mod object_access {
         fn read_array_len(
             state: &mut TransactionStateG<Self::Components>,
             objects: &mut ObjectTable,
-            raw: TransactionRefBits,
+            raw: TableRef,
         ) -> Result<usize> {
-            let object = state.object_id_for_transaction_ref_handle(objects, raw)?;
+            let object = state.object_id_for_transaction_ref_handle(objects, raw.bits())?;
             state.read_array_len(objects, object)
         }
         fn copy_array_range(
             state: &mut TransactionStateG<Self::Components>,
             objects: &mut ObjectTable,
-            _dst: TransactionRefBits,
+            _dst: TableRef,
             dst_object: ObjectId,
             dst_index: usize,
-            src: TransactionRefBits,
+            src: TableRef,
             src_index: usize,
             len: usize,
         ) -> Result<()> {
-            let src_object = state.object_id_for_transaction_ref_handle(objects, src)?;
+            let src_object = state.object_id_for_transaction_ref_handle(objects, src.bits())?;
             state.copy_array_range(objects, dst_object, dst_index, src_object, src_index, len)
         }
         fn read_cached_object(

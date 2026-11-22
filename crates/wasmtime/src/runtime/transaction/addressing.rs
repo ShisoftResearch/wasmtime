@@ -1,7 +1,12 @@
 //! Persistent addressing modes. A mode names what a persistent reference word
 //! denotes and how a read resolves it.
 //!
-//! [`Addressing`] holds a mode's facts and associated types. A hook group is
+//! [`Addressing`] holds a mode's facts and associated types, among them the
+//! mode's reference word `Addressing::Ref` (a [`RefWord`]: [`TableRef`] for
+//! the object table, `OffsetRef` for offsets), which every hook takes and
+//! returns instead of a raw machine word. Shared code holds the generated-code
+//! ABI word (`wasmtime_environ::TransactionRefBits`) and converts at the hook
+//! call (`SelectedRef::from_bits`, `RefWord::bits`). A hook group is
 //! a *provided type* of the mode (an associated type naming another trait's
 //! impl) where a mode can take a shared implementation; otherwise it is a
 //! sub-trait the mode implements, split by owner. The sub-traits, each
@@ -111,10 +116,95 @@ pub(crate) enum RefClass {
     I31(i32),
     /// A process-local object handle.
     Volatile(u32),
-    /// A Store extern bridge handle (offset addressing only).
+    /// A Store extern bridge handle (only a mode whose words tag bridges:
+    /// `RefWord::TAGS_EXTERN_BRIDGE`, offsets).
     Extern(u32),
-    /// A word that names a persistent object by its physical location.
+    /// A word that names a persistent object by its physical location (only
+    /// a mode whose words name persistent objects: `RefWord::NAMES_PERSISTENT`,
+    /// offsets).
     Persistent,
+}
+
+/// A reference word of one addressing mode (`Addressing::Ref`): the value a
+/// transactional reference holds in a register, a global, a table slot or an
+/// object field, as a type of its own per mode. Each mode's word is a
+/// `#[repr(transparent)]` newtype over its machine word, so it costs nothing
+/// at run time; a word of one mode cannot be passed to a hook of another.
+///
+/// The word's two facts say which offset-only concepts it can carry: a
+/// persistent object's location (`NAMES_PERSISTENT`) and a Store extern
+/// bridge handle of its own (`TAGS_EXTERN_BRIDGE`). The inline hooks about a
+/// concept the word cannot carry are provided (`ReferenceAddressing`), so a
+/// mode without the concept writes no stub for them; the provided body fails
+/// the build (a post-monomorphization assertion) for a mode whose word has
+/// the concept. Three out-of-line hooks stay required (`decode_root_slot`,
+/// `ExternAddressing::extern_ref_value`, `extern_native_raw`; see
+/// `ExternAddressing`).
+///
+/// The machine word itself (`Bits`) is the reference ABI that generated code
+/// and the libcalls carry. Generated code, Cranelift and `wasmtime_environ`
+/// never see the newtype: the runtime converts at the hook call
+/// (`from_bits`, `bits`), and the selected mode's `Bits` is
+/// `wasmtime_environ::TransactionRefBits` (asserted after
+/// `SelectedAddressing`).
+///
+/// # Implementing
+///
+/// Declare a `#[repr(transparent)]` newtype with
+/// `#[derive(Clone, Copy, Debug, Eq, PartialEq)]` over the mode's ABI word
+/// and implement the two conversions and the two facts; name it as the mode's
+/// `Addressing::Ref` and add the mode's reference ABI width to
+/// `TransactionRefBits` (`crates/environ/src/types.rs`). Checklist:
+/// component manual M04 4.10, step 1.
+pub(crate) trait RefWord: Copy + Eq + core::fmt::Debug + Send + Sync + 'static {
+    /// The machine word of this mode's reference ABI (`u32` for the object
+    /// table, `u64` for offsets), as generated code and the libcalls pass it.
+    type Bits: Copy + Eq + core::fmt::Debug;
+
+    /// A word can name a persistent object by its physical location
+    /// (`RefClass::Persistent`). False for the object table, which names
+    /// every object through a volatile handle and resolves its identity:
+    /// then no word has a cached identity or a persistent reference word, and
+    /// the hooks for them are provided (`ReferenceAddressing::cached_identity`,
+    /// `persistent_reference_for_object`, `live_ref_value`), and
+    /// `ReferenceAddressing::is_persistent_ref` is false without decoding.
+    const NAMES_PERSISTENT: bool;
+    /// A Store extern bridge handle has a word of its own, which
+    /// `ReferenceAddressing::classify_ref` tells apart from an object handle
+    /// (`RefClass::Extern`). False for the object table, whose bridge word is
+    /// the bridge handle itself: then no word classifies as a bridge, so
+    /// `ReferenceAddressing::names_no_object` cannot rule one out and is true
+    /// for every word.
+    const TAGS_EXTERN_BRIDGE: bool;
+
+    /// The word that `bits` holds. Every bit pattern is a word; a pattern the
+    /// mode does not use is rejected when it is decoded
+    /// (`ReferenceAddressing::classify_ref`).
+    fn from_bits(bits: Self::Bits) -> Self;
+    /// The machine word of this reference word.
+    fn bits(self) -> Self::Bits;
+}
+
+/// The object table's reference word: a 32-bit object-table name (null, an
+/// i31 immediate, or an object or Store extern bridge handle). It never names
+/// a persistent record, so it has no wider form.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct TableRef(u32);
+
+impl RefWord for TableRef {
+    type Bits = u32;
+    const NAMES_PERSISTENT: bool = false;
+    const TAGS_EXTERN_BRIDGE: bool = false;
+
+    #[inline(always)]
+    fn from_bits(bits: u32) -> Self {
+        Self(bits)
+    }
+    #[inline(always)]
+    fn bits(self) -> u32 {
+        self.0
+    }
 }
 
 /// Persistent addressing: what a persistent reference word names.
@@ -192,6 +282,9 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// `K::Addressing`. Each mode's is `BuildComponents<Self>`, the build's
     /// selection of the other components.
     type Components: TransactionComponents<Addressing = Self>;
+    /// The reference word of this mode ([`RefWord`]): what every reference
+    /// hook takes and returns. Its `Bits` is the mode's reference ABI word.
+    type Ref: RefWord;
     /// Per-Store mutator state, kept behind one lock in the transaction state.
     type Mutator: Default + Send + core::fmt::Debug;
     /// Other per-Store mode state (direct commit publication state in offset
@@ -231,65 +324,109 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
 /// # Implementing
 ///
 /// Every mode implements it beside its `impl Addressing`; provide the codec
-/// and resolution hooks (`is_persistent_ref` and `names_no_object` are
-/// provided). Required by `CompleteAddressing`. Checklist: component manual
+/// and resolution hooks. `is_persistent_ref` and `names_no_object` are
+/// provided for every mode. The resolution hooks about persistent words
+/// (`cached_identity`, `persistent_reference_for_object`, `live_ref_value`)
+/// are provided only for a mode whose word never names a persistent object
+/// (`RefWord::NAMES_PERSISTENT` false); a mode whose word does implements
+/// them, or the provided body's assertion fails the build where the hook is
+/// called. `decode_root_slot` stays required (a mode without physical root
+/// slots bails, as the object table does) for the layout reason given on
+/// `ExternAddressing`. Required by `CompleteAddressing`. Checklist: component manual
 /// M04 4.10 step 1.
 pub(crate) trait ReferenceAddressing: Addressing {
     /// Decode a reference word. The object table has no persistent words:
     /// every object handle is `Volatile`.
-    fn classify_ref(raw: u64) -> Result<RefClass>;
-    /// The word names a persistent object (never true for the object table).
+    fn classify_ref(raw: Self::Ref) -> Result<RefClass>;
+    /// The word names a persistent object. False without decoding for a
+    /// mode whose words never name one (`RefWord::NAMES_PERSISTENT`).
     #[inline]
-    fn is_persistent_ref(raw: u64) -> bool {
-        matches!(Self::classify_ref(raw), Ok(RefClass::Persistent))
+    fn is_persistent_ref(raw: Self::Ref) -> bool {
+        <Self::Ref as RefWord>::NAMES_PERSISTENT
+            && matches!(Self::classify_ref(raw), Ok(RefClass::Persistent))
     }
     /// The word names no transaction object: null, i31 or an extern bridge.
-    /// The object table cannot tell extern bridges apart and reports true.
+    /// A mode whose words cannot tell a bridge from an object handle
+    /// (`RefWord::TAGS_EXTERN_BRIDGE` false: the object table) cannot rule a
+    /// bridge out and reports true for every word.
     #[inline]
-    fn names_no_object(raw: u64) -> bool {
-        matches!(
-            Self::classify_ref(raw),
-            Ok(RefClass::Null | RefClass::I31(_) | RefClass::Extern(_))
-        )
+    fn names_no_object(raw: Self::Ref) -> bool {
+        !<Self::Ref as RefWord>::TAGS_EXTERN_BRIDGE
+            || matches!(
+                Self::classify_ref(raw),
+                Ok(RefClass::Null | RefClass::I31(_) | RefClass::Extern(_))
+            )
     }
     /// Wrap an object handle as a reference word.
-    fn encode_volatile(handle: u32) -> Result<TransactionRefBits>;
+    fn encode_volatile(handle: u32) -> Result<Self::Ref>;
     /// Wrap a Store extern bridge handle as a reference word.
-    fn encode_extern(handle: u32) -> Result<TransactionRefBits>;
+    fn encode_extern(handle: u32) -> Result<Self::Ref>;
     /// The extern bridge handle a reference word carries, if it is one.
-    fn extern_bridge_handle(raw: TransactionRefBits) -> Option<u32>;
-    /// The object id cached for a persistent word.
+    fn extern_bridge_handle(raw: Self::Ref) -> Option<u32>;
+    /// The object id cached for a persistent word. Provided for a mode
+    /// whose words never name a persistent object: no word has one.
+    #[inline(always)]
     fn cached_identity(
-        state: &mut TransactionStateG<Self::Components>,
-        raw: TransactionRefBits,
-    ) -> Result<Option<ObjectId>>;
+        _state: &mut TransactionStateG<Self::Components>,
+        _raw: Self::Ref,
+    ) -> Result<Option<ObjectId>> {
+        const { assert_no_persistent_words::<Self::Ref>() };
+        Ok(None)
+    }
     /// The physical reference word of a persistent object, when it has one.
+    /// Provided for a mode whose words never name a persistent object: no
+    /// object has one.
+    #[inline(always)]
     fn persistent_reference_for_object(
-        state: &mut TransactionStateG<Self::Components>,
-        objects: &mut ObjectTable,
-        object: ObjectId,
-    ) -> Result<Option<TransactionRefBits>>;
+        _state: &mut TransactionStateG<Self::Components>,
+        _objects: &mut ObjectTable,
+        _object: ObjectId,
+    ) -> Result<Option<Self::Ref>> {
+        const { assert_no_persistent_words::<Self::Ref>() };
+        Ok(None)
+    }
     /// Resolve an object reference word to its identity.
     fn object_id_for_ref(
         state: &TransactionStateG<Self::Components>,
         objects: &ObjectTable,
-        raw: TransactionRefBits,
+        raw: Self::Ref,
     ) -> Result<ObjectId>;
     /// The volatile handle of a word read without an attached transaction state.
-    fn detached_volatile_handle(raw: TransactionRefBits) -> Result<u32>;
+    fn detached_volatile_handle(raw: Self::Ref) -> Result<u32>;
     /// Decode one durable root slot (`Addressing::ROOT_SLOT_BYTES` wide).
     /// `Some` names the physical record the slot points at and the object
     /// identity cached beside it; `None` is a slot that references no object.
+    /// Required even of a mode whose words never name a persistent object
+    /// (the object table bails): see the trait's `# Implementing`.
     fn decode_root_slot(
         slot: &[u8],
     ) -> Result<Option<(super::direct_address::PersistentDirectRef, super::ObjectId)>>;
     /// A live GC or untyped reference word classified without ambiguity;
-    /// `None` leaves it to the ordinary live-reference resolution.
+    /// `None` leaves it to the ordinary live-reference resolution. Provided
+    /// for a mode whose words never name a persistent object, which leaves
+    /// every word to that resolution.
+    #[inline(always)]
     fn live_ref_value(
-        state: Option<&TransactionStateG<Self::Components>>,
-        objects: &mut ObjectTable,
-        raw: u64,
-    ) -> Result<Option<ObjectValue>>;
+        _state: Option<&TransactionStateG<Self::Components>>,
+        _objects: &mut ObjectTable,
+        _raw: Self::Ref,
+    ) -> Result<Option<ObjectValue>> {
+        const { assert_no_persistent_words::<Self::Ref>() };
+        Ok(None)
+    }
+}
+
+/// Compile-time check behind the `ReferenceAddressing` hooks provided for a
+/// mode whose words never name a persistent object: evaluated where such a
+/// provided body is compiled for a mode, it fails the build if the mode's
+/// word can name one (`RefWord::NAMES_PERSISTENT`), which then implements
+/// the hook itself. A post-monomorphization check: `cargo build` reports it
+/// where the hook is called, `cargo check` does not evaluate it.
+const fn assert_no_persistent_words<R: RefWord>() {
+    assert!(
+        !R::NAMES_PERSISTENT,
+        "a mode whose reference word names persistent objects implements this ReferenceAddressing hook"
+    );
 }
 
 /// The Store's extern bridge of an addressing mode, and the words native
@@ -303,8 +440,15 @@ pub(crate) trait ReferenceAddressing: Addressing {
 /// # Implementing
 ///
 /// Implement it beside the mode's `ReferenceAddressing` impl (the object
-/// table's in this file, offsets' in `addressing/offset.rs`); a mode without
-/// bridge words bails from the hooks that read one, as the object table does.
+/// table's in this file, offsets' in `addressing/offset.rs`). A mode whose
+/// words do not tag bridges (`RefWord::TAGS_EXTERN_BRIDGE` false) bails from
+/// the hooks that read a bridge word (`extern_ref_value`,
+/// `extern_native_raw`), as the object table does. They stay required, not
+/// provided: the object table's bodies are out of line, so offset builds
+/// compile them too, and dropping them from those builds moved the Zero
+/// offset builds' code layout enough to slow the warm offset reads by 6-8% on
+/// Selene (branch `experiment/ref-word-stub-defaults-2026-11-22`; component
+/// manual M04 4.5).
 /// State `EXCEPTION_PAYLOAD_CONVERTS` with its generated-code mirror
 /// (`wasmtime_environ::TransactionAddressing::exception_payload_converts`),
 /// which the assertions after `SelectedAddressing` pin. MVCC builds also
@@ -321,14 +465,16 @@ pub(crate) trait ExternAddressing: Addressing {
     /// `wasmtime_environ::TransactionAddressing::exception_payload_converts`.
     const EXCEPTION_PAYLOAD_CONVERTS: bool;
 
-    /// The value of a Store extern bridge word.
-    fn extern_ref_value(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<ObjectValue>;
+    /// The value of a Store extern bridge word. Required even of a mode
+    /// whose words do not tag bridges (the object table bails): see the
+    /// trait's `# Implementing`.
+    fn extern_ref_value(store: &mut StoreOpaque, raw: Self::Ref) -> Result<ObjectValue>;
     /// The word that stands for a durable extern identity.
     fn extern_raw_for_identity(
         store: &mut StoreOpaque,
         identity: DurableExternIdentity,
         context: &str,
-    ) -> Result<TransactionRefBits>;
+    ) -> Result<Self::Ref>;
     /// Refresh the native extern bindings after a native GC may have moved
     /// their referents.
     fn refresh_extern_bindings(store: &mut StoreOpaque) -> Result<()>;
@@ -336,7 +482,9 @@ pub(crate) trait ExternAddressing: Addressing {
     /// called at a quiescent transaction boundary.
     fn prune_extern_roots(store: &mut StoreOpaque) -> Result<()>;
     /// The native 32-bit extern slot a Store extern bridge word names.
-    fn extern_native_raw(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<u32>;
+    /// Required even of a mode whose words do not tag bridges (the object
+    /// table bails): see the trait's `# Implementing`.
+    fn extern_native_raw(store: &mut StoreOpaque, raw: Self::Ref) -> Result<u32>;
     /// Register an explicit durable binding for a native extern.
     fn register_durable_extern(
         store: &mut StoreOpaque,
@@ -349,12 +497,12 @@ pub(crate) trait ExternAddressing: Addressing {
     /// (`EXCEPTION_PAYLOAD_CONVERTS` false); generated code calls it only
     /// when the fact is true. The escape mark of a transaction-local object a
     /// payload names is taken for every mode by the `throw_ref` libcall.
-    fn exception_payload_word(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<u32>;
+    fn exception_payload_word(store: &mut StoreOpaque, raw: Self::Ref) -> Result<u32>;
     /// The current reference word for a payload name at catch. A name whose
     /// object is gone (an aborted transaction's object, or one collected while
     /// the exception was held across a quiescent boundary) yields a stale
     /// handle that fails on use, as any stale volatile word does.
-    fn exception_payload_ref(store: &mut StoreOpaque, word: u32) -> Result<TransactionRefBits>;
+    fn exception_payload_ref(store: &mut StoreOpaque, word: u32) -> Result<Self::Ref>;
 }
 
 /// The per-Store mutator of an addressing mode (`Addressing::Mutator`):
@@ -457,31 +605,31 @@ pub(crate) trait ObjectAccessAddressing: Addressing {
     fn prepare_write_source(
         state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
-        raw: TransactionRefBits,
+        raw: Self::Ref,
     ) -> Result<()>;
     /// Read a struct field or array element (`ObjectRead::StructField`,
     /// `ObjectRead::ArrayElement`) through `raw`.
     fn read_field(
         state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
-        raw: TransactionRefBits,
+        raw: Self::Ref,
         read: ObjectRead,
     ) -> Result<ObjectFieldRead>;
     /// The length of the array `raw` names.
     fn read_array_len(
         state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
-        raw: TransactionRefBits,
+        raw: Self::Ref,
     ) -> Result<usize>;
     /// Copy `len` elements of the array `src` names from `src_index` into the
     /// array `dst` (resolved to `dst_object`) at `dst_index`.
     fn copy_array_range(
         state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
-        dst: TransactionRefBits,
+        dst: Self::Ref,
         dst_object: ObjectId,
         dst_index: usize,
-        src: TransactionRefBits,
+        src: Self::Ref,
         src_index: usize,
         len: usize,
     ) -> Result<()>;
@@ -636,6 +784,7 @@ impl Addressing for ObjectTableAddressing {
     const ROOT_SLOT_BYTES: usize = 8;
 
     type Components = super::BuildComponents<Self>;
+    type Ref = TableRef;
     type Mutator = super::state::TableMutatorState;
     type StateExt = ();
 
@@ -662,95 +811,66 @@ impl HomeAddressing for ObjectTableAddressing {
 }
 
 impl ReferenceAddressing for ObjectTableAddressing {
+    // A `TableRef` is 32 bits wide: an object handle always fits, so the
+    // hooks below have no narrowing conversion to fail.
     #[inline]
-    fn classify_ref(raw: u64) -> Result<RefClass> {
+    fn classify_ref(raw: TableRef) -> Result<RefClass> {
+        let handle = raw.bits();
+        let raw = u64::from(handle);
         if raw == 0 {
             Ok(RefClass::Null)
         } else if ObjectTable::is_raw_i31_ref(raw) {
             Ok(RefClass::I31(ObjectTable::decode_raw_i31_ref(raw)?))
         } else {
-            Ok(RefClass::Volatile(
-                u32::try_from(raw).context("object handle does not fit u32")?,
-            ))
+            Ok(RefClass::Volatile(handle))
         }
     }
     #[inline(always)]
-    fn is_persistent_ref(_raw: u64) -> bool {
-        false
+    fn encode_volatile(handle: u32) -> Result<TableRef> {
+        Ok(TableRef(handle))
     }
     #[inline(always)]
-    fn names_no_object(_raw: u64) -> bool {
-        true
+    fn encode_extern(handle: u32) -> Result<TableRef> {
+        Ok(TableRef(handle))
     }
     #[inline(always)]
-    fn encode_volatile(handle: u32) -> Result<TransactionRefBits> {
-        Ok(handle.into())
-    }
-    #[inline(always)]
-    fn encode_extern(handle: u32) -> Result<TransactionRefBits> {
-        Ok(handle.into())
-    }
-    #[inline(always)]
-    fn extern_bridge_handle(raw: TransactionRefBits) -> Option<u32> {
-        u32::try_from(raw).ok()
-    }
-    #[inline(always)]
-    fn cached_identity(
-        _state: &mut TransactionStateG<Self::Components>,
-        _raw: TransactionRefBits,
-    ) -> Result<Option<ObjectId>> {
-        Ok(None)
-    }
-    #[inline(always)]
-    fn persistent_reference_for_object(
-        _state: &mut TransactionStateG<Self::Components>,
-        _objects: &mut ObjectTable,
-        _object: ObjectId,
-    ) -> Result<Option<TransactionRefBits>> {
-        Ok(None)
+    fn extern_bridge_handle(raw: TableRef) -> Option<u32> {
+        Some(raw.bits())
     }
     #[inline]
     fn object_id_for_ref(
         state: &TransactionStateG<Self::Components>,
         objects: &ObjectTable,
-        raw: TransactionRefBits,
+        raw: TableRef,
     ) -> Result<ObjectId> {
-        state.object_id_for_volatile_handle(objects, u32::try_from(raw)?)
+        state.object_id_for_volatile_handle(objects, raw.bits())
     }
     #[inline(always)]
-    fn detached_volatile_handle(raw: TransactionRefBits) -> Result<u32> {
-        Ok(u32::try_from(raw)?)
+    fn detached_volatile_handle(raw: TableRef) -> Result<u32> {
+        Ok(raw.bits())
     }
     fn decode_root_slot(
         _slot: &[u8],
     ) -> Result<Option<(super::direct_address::PersistentDirectRef, super::ObjectId)>> {
         bail!("object-table addressing has no direct root slots")
     }
-    #[inline(always)]
-    fn live_ref_value(
-        _state: Option<&TransactionStateG<Self::Components>>,
-        _objects: &mut ObjectTable,
-        _raw: u64,
-    ) -> Result<Option<ObjectValue>> {
-        Ok(None)
-    }
 }
 
 impl ExternAddressing for ObjectTableAddressing {
     const EXCEPTION_PAYLOAD_CONVERTS: bool = false;
 
-    fn extern_ref_value(_store: &mut StoreOpaque, _raw: TransactionRefBits) -> Result<ObjectValue> {
+    fn extern_ref_value(_store: &mut StoreOpaque, _raw: TableRef) -> Result<ObjectValue> {
         bail!("object-table references have no extern bridge words")
     }
     fn extern_raw_for_identity(
         store: &mut StoreOpaque,
         identity: DurableExternIdentity,
         context: &str,
-    ) -> Result<TransactionRefBits> {
+    ) -> Result<TableRef> {
         let (durable_refs, _, _) = store.transaction_durable_refs_state_and_object_table_mut();
         durable_refs
             .resolve_extern_identity(identity)
-            .map(TransactionRefBits::from)
+            .map(TableRef)
             .with_context(|| format!("{context} durable external identity is not registered"))
     }
     #[inline(always)]
@@ -761,7 +881,7 @@ impl ExternAddressing for ObjectTableAddressing {
     fn prune_extern_roots(_store: &mut StoreOpaque) -> Result<()> {
         Ok(())
     }
-    fn extern_native_raw(_store: &mut StoreOpaque, _raw: TransactionRefBits) -> Result<u32> {
+    fn extern_native_raw(_store: &mut StoreOpaque, _raw: TableRef) -> Result<u32> {
         bail!("object-table references have no extern bridge words")
     }
     #[inline]
@@ -774,12 +894,12 @@ impl ExternAddressing for ObjectTableAddressing {
         durable_refs.register_extern_ref(raw_gc_ref, identity)
     }
     #[inline(always)]
-    fn exception_payload_word(_store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<u32> {
-        Ok(u32::try_from(raw)?)
+    fn exception_payload_word(_store: &mut StoreOpaque, raw: TableRef) -> Result<u32> {
+        Ok(raw.bits())
     }
     #[inline(always)]
-    fn exception_payload_ref(_store: &mut StoreOpaque, word: u32) -> Result<TransactionRefBits> {
-        Ok(TransactionRefBits::from(word))
+    fn exception_payload_ref(_store: &mut StoreOpaque, word: u32) -> Result<TableRef> {
+        Ok(TableRef(word))
     }
 }
 
@@ -855,6 +975,23 @@ cfg_select! {
 
 // The selected mode is complete and has the object reads and writes.
 const _: () = assert_selected_addressing::<SelectedAddressing>();
+
+/// The reference word of the selected mode.
+pub(crate) type SelectedRef = <SelectedAddressing as Addressing>::Ref;
+
+/// Compile-time check that `A`'s reference word carries the generated-code
+/// reference ABI word (`wasmtime_environ::TransactionRefBits`), so shared
+/// code converts between the two with `RefWord::from_bits` and
+/// `RefWord::bits`; called for the selected mode.
+pub(crate) const fn assert_reference_abi<A: Addressing<Ref: RefWord<Bits = TransactionRefBits>>>() {
+}
+
+// The selected mode's word is the ABI word, wrapped; every word is a
+// transparent newtype of the same size.
+const _: () = assert_reference_abi::<SelectedAddressing>();
+const _: () =
+    assert!(core::mem::size_of::<SelectedRef>() == core::mem::size_of::<TransactionRefBits>());
+const _: () = assert!(core::mem::size_of::<TableRef>() == core::mem::size_of::<u32>());
 
 /// The key the selected mode files in-place homes under.
 pub(crate) type SelectedHomeKey = <SelectedAddressing as HomeAddressing>::Key;

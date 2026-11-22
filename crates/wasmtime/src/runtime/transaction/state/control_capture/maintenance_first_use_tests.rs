@@ -79,16 +79,8 @@ fn node(id: u64, value: i32) -> Result<(PendingPublication, u64)> {
 }
 
 fn selected_fixture_handle(raw: u32) -> wasmtime_environ::TransactionRefBits {
-    #[cfg(feature = "transaction-address-offset")]
-    {
-        crate::runtime::transaction::direct_address::DirectRef::Volatile(raw)
-            .as_raw()
-            .unwrap()
-    }
-    #[cfg(not(feature = "transaction-address-offset"))]
-    {
-        raw
-    }
+    use crate::runtime::transaction::{RefWord, ReferenceAddressing, SelectedAddressing};
+    SelectedAddressing::encode_volatile(raw).unwrap().bits()
 }
 
 #[cfg_attr(

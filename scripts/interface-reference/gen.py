@@ -233,7 +233,7 @@ GROUPS = [
     ("addr", "Addressing",
      "What a persistent reference word names (an object-table id or a durable offset), the per-Store mutator, and the mode's reference, extern-bridge and home hooks. <code>CompleteAddressing</code> is the checklist a new mode must satisfy. Commit and recovery staging are provided types (<code>Addressing::Commit</code>, <code>Addressing::Recovery</code>) with a shared <code>NoCommitStaging</code> / <code>NoRecoveryStaging</code> for a mode that stages nothing, and <code>Addressing::Gc</code> names its durable GC record format.",
      "<code>transaction-address-offset</code>", "04-storage-and-addressing.md", "addressing",
-     ["Addressing", "CompleteAddressing", "ReferenceAddressing", "ExternAddressing", "MutatorAddressing", "ObjectAccessAddressing", "HomeAddressing", "MvccExternAddressing", "CommitStaging", "MvccCommitStaging", "RecoveryStaging", "GcRecordFormat"]),
+     ["Addressing", "RefWord", "CompleteAddressing", "ReferenceAddressing", "ExternAddressing", "MutatorAddressing", "ObjectAccessAddressing", "HomeAddressing", "MvccExternAddressing", "CommitStaging", "MvccCommitStaging", "RecoveryStaging", "GcRecordFormat"]),
     ("move", "Moving epoch",
      "The offset collector's moving epoch: the control records it writes and the moves a control capture carries. Reached through <code>Addressing::MovingEpoch</code>, so a new epoch comes with an addressing mode: see the <a href=\"#addr\">addressing</a> checklist.",
      "<code>transaction-gc-offset-moving</code> (offset builds)", None, None,

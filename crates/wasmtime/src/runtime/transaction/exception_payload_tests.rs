@@ -216,8 +216,9 @@ fn caught_raw(store: &mut Store<()>, instance: Instance) -> u64 {
 }
 
 fn names_persistent_record(raw: u64) -> bool {
-    use super::addressing::ReferenceAddressing;
-    SelectedAddressing::is_persistent_ref(raw)
+    use super::addressing::{RefWord, ReferenceAddressing, SelectedRef};
+    let raw = wasmtime_environ::TransactionRefBits::try_from(raw).unwrap();
+    SelectedAddressing::is_persistent_ref(SelectedRef::from_bits(raw))
 }
 
 #[test]

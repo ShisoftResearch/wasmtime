@@ -1,5 +1,5 @@
 use super::type_layout::TypeLayoutId;
-use super::{ReferenceAddressing, SelectedAddressing};
+use super::{RefWord, ReferenceAddressing, SelectedAddressing, SelectedRef};
 use crate::prelude::*;
 use alloc::collections::BTreeMap;
 
@@ -199,9 +199,18 @@ impl TransactionExternalizedRefHostData {
         raw_ref: wasmtime_environ::TransactionRefBits,
         native_root: Option<(u32, alloc::sync::Arc<()>)>,
     ) -> Self {
+        // A word that names an object must be cached through a registered
+        // root cell, which relocation rewrites. Only an offset word can be
+        // checked here: a `TableRef` cannot tell a Store extern bridge handle
+        // from an object handle (`RefWord::TAGS_EXTERN_BRIDGE` false), so
+        // `names_no_object` is true for every table word and this assertion
+        // checks nothing in table builds. There the guarantee is the
+        // caller's (`transaction_textern_convert_tany`, `vm/libcalls.rs`):
+        // it roots every word that resolves to a known object, and a table
+        // word is an identity name that no relocation rewrites.
         if native_root.is_none() {
             assert!(
-                SelectedAddressing::names_no_object(u64::from(raw_ref)),
+                SelectedAddressing::names_no_object(SelectedRef::from_bits(raw_ref)),
                 "externalized transaction object requires a registered root cell"
             );
         }

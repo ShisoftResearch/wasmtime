@@ -89,7 +89,10 @@ fn transaction_exception_payload_word(
     _instance: InstanceId,
     raw_ref: TransactionRefBits,
 ) -> Result<u32> {
-    SelectedAddressing::exception_payload_word(store.store_opaque_mut(), raw_ref)
+    SelectedAddressing::exception_payload_word(
+        store.store_opaque_mut(),
+        SelectedRef::from_bits(raw_ref),
+    )
 }
 
 /// The current transactional reference for a native exception payload name at
@@ -100,7 +103,7 @@ fn transaction_exception_payload_ref(
     word: u32,
 ) -> Result<NullableTransactionRef> {
     SelectedAddressing::exception_payload_ref(store.store_opaque_mut(), word)
-        .map(NullableTransactionRef)
+        .map(|word| NullableTransactionRef(word.bits()))
 }
 
 /// Nullable transactional reference transported with an excluded unwind word.
@@ -118,7 +121,8 @@ use crate::runtime::store::{Asyncness, AutoAssertNoGc, InstanceId, StoreOpaque};
 use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
 use crate::runtime::transaction::{
     Addressing, CommitStaging, ExternAddressing, ObjectAccessAddressing, ObjectFieldRead, RefClass,
-    ReferenceAddressing, SelectedAddressing, SelectedCommitStaging, TransactionAddressingMode,
+    RefWord, ReferenceAddressing, SelectedAddressing, SelectedCommitStaging, SelectedRef,
+    TransactionAddressingMode,
 };
 use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme, SelectedVisibility, Visibility};
 use crate::runtime::transaction::{TMemoryGranuleSnapshot, collect_tmemory_access_versions};
@@ -650,7 +654,7 @@ pub(crate) fn transaction_preserve_tref_result_impl(
         // A persistent direct word names a persistent object, whose escape
         // record is inert (finalization neither retains nor traverses it), and
         // lookup errors are discarded below; skip the leased resolution.
-        if SelectedAddressing::is_persistent_ref(u64::from(raw_ref)) {
+        if SelectedAddressing::is_persistent_ref(SelectedRef::from_bits(raw_ref)) {
             return Ok(());
         }
 
@@ -1935,7 +1939,8 @@ fn rooted_extern_word(
         root.owner == store.id(),
         "native extern wrapper belongs to another Store"
     );
-    SelectedAddressing::extern_native_raw(store, TransactionRefBits::try_from(root.bridge)?)
+    let bridge = SelectedRef::from_bits(TransactionRefBits::try_from(root.bridge)?);
+    SelectedAddressing::extern_native_raw(store, bridge)
 }
 
 fn stage_transaction_global_snapshot(
@@ -2006,7 +2011,7 @@ fn stage_transaction_global_snapshot(
         return Ok(());
     }
     if let GlobalSnapshot::TxnRef(raw) = snapshot {
-        if SelectedAddressing::classify_ref(u64::from(raw))? == RefClass::Persistent {
+        if SelectedAddressing::classify_ref(SelectedRef::from_bits(raw))? == RefClass::Persistent {
             transaction_snapshot_value(store.store_opaque_mut(), raw)?;
             store
                 .store_opaque_mut()
@@ -2264,7 +2269,8 @@ fn materialize_transaction_global_snapshot(
                     store,
                     identity,
                     "MVCC transactional global",
-                )?,
+                )?
+                .bits(),
             ));
         }
 
@@ -3287,10 +3293,12 @@ fn transaction_snapshot_value(
     store: &mut StoreOpaque,
     raw: TransactionRefBits,
 ) -> Result<ObjectValue> {
-    match SelectedAddressing::classify_ref(u64::from(raw))? {
+    match SelectedAddressing::classify_ref(SelectedRef::from_bits(raw))? {
         RefClass::Null => return Ok(ObjectValue::Ref(None)),
         RefClass::I31(value) => return Ok(ObjectValue::I31(value)),
-        RefClass::Extern(_) => return SelectedAddressing::extern_ref_value(store, raw),
+        RefClass::Extern(_) => {
+            return SelectedAddressing::extern_ref_value(store, SelectedRef::from_bits(raw));
+        }
         RefClass::Persistent | RefClass::Volatile(_) => {}
     }
     let (state, objects) = store.transaction_state_and_object_table_mut();
@@ -3305,7 +3313,8 @@ fn transaction_snapshot_raw_from_object_value(
     context: &str,
 ) -> Result<TransactionRefBits> {
     if let ObjectValue::ExternRef(identity) = value {
-        return SelectedAddressing::extern_raw_for_identity(store, identity, context);
+        return SelectedAddressing::extern_raw_for_identity(store, identity, context)
+            .map(RefWord::bits);
     }
     let (durable_refs, state, objects) =
         store.transaction_durable_refs_state_and_object_table_mut();
@@ -3337,7 +3346,8 @@ fn materialize_transaction_table_snapshot(
                     store,
                     identity,
                     "MVCC transactional table",
-                )?,
+                )?
+                .bits(),
             ));
         }
 
@@ -4171,7 +4181,7 @@ fn transaction_tstruct_set_impl(
     let value = object_value_from_persistent_slot_abi(store.store_opaque_mut(), abi)?;
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
-    SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
+    SelectedAddressing::prepare_write_source(state, object_table, SelectedRef::from_bits(gc_ref))?;
     let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
     state.stage_struct_field(object_table, object_id, field, value)
 }
@@ -4212,7 +4222,7 @@ fn transaction_tstruct_get_abi_impl(
         match SelectedAddressing::read_field(
             state,
             object_table,
-            gc_ref,
+            SelectedRef::from_bits(gc_ref),
             crate::runtime::transaction::ObjectRead::StructField(field),
         )? {
             ObjectFieldRead::Abi(abi) => return Ok(abi),
@@ -4774,7 +4784,7 @@ fn transaction_object_ref_handle_for_shared_object_id(
     let handle = object_table.transaction_ref_handle_for_object_id_avoiding(object_id, |raw| {
         live_ref_raw_is_registered(durable_refs, raw)
     })?;
-    let handle = SelectedAddressing::encode_volatile(handle)?;
+    let handle = SelectedAddressing::encode_volatile(handle)?.bits();
     NonZeroTransactionRef::new(handle).context("transaction object ref handle cannot be zero")
 }
 
@@ -4809,7 +4819,7 @@ fn transaction_tarray_set_impl(
     let value = object_value_from_persistent_slot_abi(store.store_opaque_mut(), abi)?;
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
-    SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
+    SelectedAddressing::prepare_write_source(state, object_table, SelectedRef::from_bits(gc_ref))?;
     let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
     state.stage_array_element(object_table, object_id, index, value)
 }
@@ -4848,7 +4858,7 @@ fn transaction_tarray_fill_impl(
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
     ensure!(gc_ref != 0, "null tarray reference");
-    SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
+    SelectedAddressing::prepare_write_source(state, object_table, SelectedRef::from_bits(gc_ref))?;
     let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
     state.fill_array_range(object_table, object_id, index, len, value)
 }
@@ -4891,10 +4901,10 @@ fn transaction_tarray_copy_impl(
     SelectedAddressing::copy_array_range(
         state,
         object_table,
-        dst_gc_ref,
+        SelectedRef::from_bits(dst_gc_ref),
         dst_object_id,
         dst_index,
-        src_gc_ref,
+        SelectedRef::from_bits(src_gc_ref),
         src_index,
         len,
     )
@@ -4958,7 +4968,11 @@ fn transaction_tarray_init_data_impl(
     let object_id = {
         let store_opaque = store.store_opaque_mut();
         let (state, object_table) = store_opaque.transaction_state_and_object_table_mut();
-        SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
+        SelectedAddressing::prepare_write_source(
+            state,
+            object_table,
+            SelectedRef::from_bits(gc_ref),
+        )?;
         let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
         ensure!(
             dst_end <= state.read_array_len(object_table, object_id)?,
@@ -5037,7 +5051,11 @@ fn transaction_tarray_init_elem_impl(
     let object_id = {
         let store_opaque = store.store_opaque_mut();
         let (state, object_table) = store_opaque.transaction_state_and_object_table_mut();
-        SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
+        SelectedAddressing::prepare_write_source(
+            state,
+            object_table,
+            SelectedRef::from_bits(gc_ref),
+        )?;
         let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
         ensure!(
             dst_end <= state.read_array_len(object_table, object_id)?,
@@ -5112,7 +5130,7 @@ fn transaction_tarray_get_abi_impl(
         match SelectedAddressing::read_field(
             state,
             object_table,
-            gc_ref,
+            SelectedRef::from_bits(gc_ref),
             crate::runtime::transaction::ObjectRead::ArrayElement(index),
         )? {
             ObjectFieldRead::Abi(abi) => return Ok(abi),
@@ -5158,7 +5176,7 @@ fn transaction_tarray_len_bytes_impl(
     let len = {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
-        SelectedAddressing::read_array_len(state, object_table, gc_ref)?
+        SelectedAddressing::read_array_len(state, object_table, SelectedRef::from_bits(gc_ref))?
     };
     let len = u32::try_from(len).context("transactional array length does not fit i32")?;
     let abi = ObjectValueAbi::from_object_value(&ObjectValue::I32(i32::from_ne_bytes(
@@ -5380,7 +5398,8 @@ fn live_ref_value_from_raw(
         let object_id = match state {
             Some(state) => state.object_id_for_transaction_ref_handle(object_table, handle)?,
             None => {
-                let handle = SelectedAddressing::detached_volatile_handle(handle)?;
+                let handle =
+                    SelectedAddressing::detached_volatile_handle(SelectedRef::from_bits(handle))?;
                 object_table.object_id_for_transaction_ref_handle(handle)?
             }
         };
@@ -5389,7 +5408,9 @@ fn live_ref_value_from_raw(
     if matches!(
         live_ref_kind,
         OBJECT_VALUE_ABI_LIVE_REF_KIND_GC | OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED
-    ) && let Some(value) = SelectedAddressing::live_ref_value(state, object_table, raw)?
+    ) && let Ok(word) = TransactionRefBits::try_from(raw)
+        && let Some(value) =
+            SelectedAddressing::live_ref_value(state, object_table, SelectedRef::from_bits(word))?
     {
         return Ok(value);
     }
@@ -7584,7 +7605,7 @@ mod tests {
         let handle = objects
             .transaction_ref_handle_for_object_id(object)
             .unwrap();
-        SelectedAddressing::encode_volatile(handle).unwrap()
+        SelectedAddressing::encode_volatile(handle).unwrap().bits()
     }
 
     fn assert_selected_abi_object(
@@ -8214,19 +8235,21 @@ mod tests {
             ObjectValue::ExternRef(identity),
             "test extern reference",
         )?;
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        let word = SelectedRef::from_bits(raw);
+        if <SelectedRef as RefWord>::TAGS_EXTERN_BRIDGE {
+            // The word tags the bridge, which names the native extern slot.
             assert!(matches!(
-                crate::runtime::transaction::direct_address::DirectRef::decode(raw)?,
-                crate::runtime::transaction::direct_address::DirectRef::Extern(_)
+                SelectedAddressing::classify_ref(word)?,
+                RefClass::Extern(_)
             ));
             assert_eq!(
-                store.as_context_mut().0.direct_extern_native_raw(raw)?,
+                SelectedAddressing::extern_native_raw(store.as_context_mut().0, word)?,
                 native
             );
+        } else {
+            // An untagged bridge word is the native extern slot itself.
+            assert_eq!(u64::from(raw), u64::from(native));
         }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        assert_eq!(raw, native);
         Ok(())
     }
 

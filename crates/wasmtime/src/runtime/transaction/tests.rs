@@ -36,29 +36,13 @@ use wasmtime_environ::TransactionRefBits;
 // ObjectTable's allocator owns native volatile handles; the selected ABI wraps
 // those handles explicitly, while persistent references resolve through State.
 fn transaction_volatile_ref_for_test(handle: u32) -> TransactionRefBits {
-    #[cfg(feature = "transaction-address-offset")]
-    {
-        super::direct_address::DirectRef::Volatile(handle)
-            .as_raw()
-            .unwrap()
-    }
-    #[cfg(not(feature = "transaction-address-offset"))]
-    {
-        handle
-    }
+    SelectedAddressing::encode_volatile(handle).unwrap().bits()
 }
 
 fn native_volatile_handle_for_test(raw: TransactionRefBits) -> u32 {
-    #[cfg(feature = "transaction-address-offset")]
-    {
-        match super::direct_address::DirectRef::decode(raw).unwrap() {
-            super::direct_address::DirectRef::Volatile(handle) => handle,
-            other => panic!("expected a volatile reference fixture, got {other:?}"),
-        }
-    }
-    #[cfg(not(feature = "transaction-address-offset"))]
-    {
-        raw
+    match SelectedAddressing::classify_ref(SelectedRef::from_bits(raw)).unwrap() {
+        RefClass::Volatile(handle) => handle,
+        other => panic!("expected a volatile reference fixture, got {other:?}"),
     }
 }
 

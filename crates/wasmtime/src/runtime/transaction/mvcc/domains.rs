@@ -1362,24 +1362,31 @@ fn prepare_typed<T: Clone>(
     Ok(predecessor)
 }
 
+/// An MVCC snapshot keeps identities, not words that a commit may rewrite.
+/// Where words name persistent objects by location
+/// (`RefWord::NAMES_PERSISTENT`, offsets), every object word, persistent or
+/// volatile, is a physical alias that promotion and relocation rewrite, so an
+/// object snapshot must hold the `ObjectId`. Where words tag Store extern
+/// bridges (`RefWord::TAGS_EXTERN_BRIDGE`), a bridge word is Store-local, so
+/// an extern snapshot must hold the durable identity. An object-table word is
+/// an identity name and passes both.
 fn validate_transaction_snapshot_word(raw: wasmtime_environ::TransactionRefBits) -> Result<()> {
-    #[cfg(feature = "transaction-address-offset")]
-    {
-        use crate::runtime::transaction::direct_address::DirectRef;
+    use crate::runtime::transaction::{
+        RefClass, RefWord, ReferenceAddressing, SelectedAddressing, SelectedRef,
+    };
+    let physical = <SelectedRef as RefWord>::NAMES_PERSISTENT;
+    let bridges = <SelectedRef as RefWord>::TAGS_EXTERN_BRIDGE;
+    if physical || bridges {
+        let class = SelectedAddressing::classify_ref(SelectedRef::from_bits(raw))?;
         ensure!(
-            !matches!(
-                DirectRef::decode(raw)?,
-                DirectRef::Persistent(_) | DirectRef::Volatile(_)
-            ),
+            !(physical && matches!(class, RefClass::Persistent | RefClass::Volatile(_))),
             "MVCC transaction object snapshot must retain ObjectId, not a physical reference"
         );
         ensure!(
-            !matches!(DirectRef::decode(raw)?, DirectRef::Extern(_)),
+            !(bridges && matches!(class, RefClass::Extern(_))),
             "MVCC external snapshot must retain durable identity, not a Store-local bridge"
         );
     }
-    #[cfg(not(feature = "transaction-address-offset"))]
-    let _ = raw;
     Ok(())
 }
 

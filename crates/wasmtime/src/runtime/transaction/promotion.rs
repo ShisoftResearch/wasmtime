@@ -242,7 +242,7 @@ impl TransactionState {
         raw: TransactionRefBits,
     ) -> Result<Option<ObjectId>> {
         if matches!(
-            SelectedAddressing::classify_ref(u64::from(raw))?,
+            SelectedAddressing::classify_ref(SelectedRef::from_bits(raw))?,
             RefClass::Null | RefClass::I31(_) | RefClass::Extern(_)
         ) {
             return Ok(None);
@@ -262,7 +262,7 @@ impl TransactionState {
         if let Some(promoted) = self.promoted_objects.get(&object) {
             return Ok(Some(*promoted));
         }
-        if SelectedAddressing::classify_ref(u64::from(raw))? == RefClass::Persistent {
+        if SelectedAddressing::classify_ref(SelectedRef::from_bits(raw))? == RefClass::Persistent {
             return Ok(Some(object));
         }
         ensure!(
@@ -278,7 +278,9 @@ impl TransactionState {
         raw: TransactionRefBits,
     ) -> Result<()> {
         if let Some(object) = self.transaction_snapshot_object_id(object_table, raw)? {
-            if SelectedAddressing::classify_ref(u64::from(raw))? == RefClass::Persistent {
+            if SelectedAddressing::classify_ref(SelectedRef::from_bits(raw))?
+                == RefClass::Persistent
+            {
                 return Ok(());
             }
             self.promote_transaction_object_graph(object_table, object)?;

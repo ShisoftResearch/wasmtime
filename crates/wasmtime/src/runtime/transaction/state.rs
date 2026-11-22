@@ -4189,14 +4189,14 @@ impl TransactionState {
         if let Some(raw) =
             SelectedAddressing::persistent_reference_for_object(self, object_table, object_id)?
         {
-            return Ok(raw);
+            return Ok(raw.bits());
         }
         let handle = self.volatile_handle_for_object_id_avoiding(
             object_table,
             object_id,
             is_reserved_live_ref_raw,
         )?;
-        SelectedAddressing::encode_volatile(handle)
+        SelectedAddressing::encode_volatile(handle).map(RefWord::bits)
     }
 
     pub(crate) fn known_object_id_for_transaction_ref_handle(
@@ -4213,7 +4213,7 @@ impl TransactionState {
         object_table: &ObjectTable,
         handle: TransactionRefBits,
     ) -> Result<ObjectId> {
-        SelectedAddressing::object_id_for_ref(self, object_table, handle)
+        SelectedAddressing::object_id_for_ref(self, object_table, SelectedRef::from_bits(handle))
     }
 
     fn volatile_handle_for_object_id_avoiding<F>(
@@ -5528,7 +5528,7 @@ impl TransactionState {
         object_table: &mut ObjectTable,
         handle: TransactionRefBits,
     ) -> Result<bool> {
-        let cached = SelectedAddressing::cached_identity(self, handle)?;
+        let cached = SelectedAddressing::cached_identity(self, SelectedRef::from_bits(handle))?;
         let Some(object_id) = cached
             .or_else(|| self.known_object_id_for_transaction_ref_handle(object_table, handle))
         else {
@@ -5545,7 +5545,7 @@ impl TransactionState {
         object_table: &mut ObjectTable,
         handle: TransactionRefBits,
     ) -> Result<bool> {
-        let cached = SelectedAddressing::cached_identity(self, handle)?;
+        let cached = SelectedAddressing::cached_identity(self, SelectedRef::from_bits(handle))?;
         let Some(object_id) = cached
             .or_else(|| self.known_object_id_for_transaction_ref_handle(object_table, handle))
         else {
