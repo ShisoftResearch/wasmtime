@@ -223,7 +223,8 @@ modules are linked.
 - Each cfg-selected `Selected*` alias (addressing, visibility, logging
   scheme, concurrency control, the Optane and CXL policies, the GC mark
   meter, the offsets' GC record format and moving epoch) is defined by one `cfg_select!`
-  (stable since Rust 1.95; the workspace `rust-version` is 1.96), one arm
+  (stable since Rust 1.95; the workspace pins Rust 1.100 in
+  `rust-toolchain.toml` and `rust-version`), one arm
   per implementation, first match wins. Where no implementation is a valid
   build the last arm is `compile_error!` (concurrency control); where two
   are invalid and the pair list is short the first arm is (logging).

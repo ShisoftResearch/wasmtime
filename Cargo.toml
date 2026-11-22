@@ -242,8 +242,9 @@ version = "49.0.0-dev"
 authors = ["The Wasmtime Project Developers"]
 edition = "2024"
 # Wasmtime's current policy is that this number can be no larger than the
-# current stable release of Rust minus 2.
-rust-version = "1.96.0"
+# current stable release of Rust minus 2. The transactional research fork
+# instead pins one stable release in `rust-toolchain.toml` and requires it here.
+rust-version = "1.100.0"
 
 [workspace.lints.rust]
 # Turn on some lints which are otherwise allow-by-default in rustc.
