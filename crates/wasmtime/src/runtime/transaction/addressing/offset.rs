@@ -20,6 +20,8 @@ pub(crate) struct OffsetRef(u64);
 
 impl RefWord for OffsetRef {
     type Bits = u64;
+    const NAMES_PERSISTENT: bool = true;
+    const TAGS_EXTERN_BRIDGE: bool = true;
 
     #[inline(always)]
     fn from_bits(bits: u64) -> Self {
