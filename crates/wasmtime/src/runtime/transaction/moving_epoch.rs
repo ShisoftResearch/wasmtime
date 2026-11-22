@@ -39,6 +39,13 @@ pub(crate) trait GcMovingEpoch: 'static {
 /// The survivor moves of one control capture: loaded from the predecessor
 /// control's selection during initialization, reused for proved resident
 /// survivors while copies are prepared, and handed to finalization.
+///
+/// # Implementing
+///
+/// A moving epoch names one as `GcMovingEpoch::CaptureMoves`: `NoCaptureMoves`
+/// (zero-sized, no moves) without one, or the epoch's own type in a module
+/// compiled only for it (`state/control_capture/moving.rs`). Checklist:
+/// `GcMovingEpoch`'s `# Implementing`, component manual M04 4.10 step 2.
 pub(crate) trait CaptureMoves: Default + core::fmt::Debug + Send + 'static {
     /// The predecessor's moves keyed by replacement, while initialization
     /// loads them one per step.

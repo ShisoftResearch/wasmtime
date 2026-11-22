@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the log-backend dispatch (4.1, 4.4) describes `refactor/dispatch-audit-2026-11-21`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the log-backend dispatch (4.1, 4.4) describes `refactor/dispatch-audit-2026-11-21`; 4.5 describes `refactor/addressing-rehome-2026-11-21` (merged at `977da07280`); 4.1, 4.5, 4.9 and 4.11 describe `refactor/review-pass-2026-11-22`.
 
 # 4. Storage backends, durable region layout, and addressing
 
@@ -305,7 +305,8 @@ geometry for the direct user reader.
 `PWRegionHeader`, `BlockEntry`, `ChunkHeader` and `LineMark` (`br.rs`)
 are Wizard-style in-RAM allocator structures. `BlockEntry` and `LineMark` are
 kept per block and per 256-byte Immix line in RAM. They are not part of the
-TRG5 on-media header (see Open questions).
+TRG5 on-media header; `PWRegionHeader` and `ChunkHeader` are not used at
+all (4.9).
 
 ### `BlockMeta`: the 32-byte descriptor
 
@@ -1255,6 +1256,30 @@ WASMTIME_TEST_REAL_PMEM=1".
     persistent object outside a transaction resolves its newest record under
     source admission (about 0.6 µs per field, measured in the design note
     `docs/shisoft/2026-11-20-offset-exception-payload-disclosure.md`).
+17. Native PMEM stores configure transactional linear memory with
+    `RequireDaxPmem` (`TransactionConfig::with_dax_pmem_fsdax_path`,
+    `config.rs`), even on CXL, whose mapping engine uses `RequireCxlPmem`.
+    No effect today, because native backends reject linear memory (item 4);
+    allowing it would need the CXL mode there.
+18. Region creation makes the image durable with one flush and fence at the
+    end of `initialize_region_image` (`br.rs`). A crash before that fence can
+    leave a partial image; such a store is recreated, not recovered
+    (creation is not atomic, item 8).
+19. `IMMIX_LINE_MARK_META_KIND` is declared (`br.rs`) but nothing writes or
+    reads it: the image has one metadata descriptor (the type layout) and no
+    line-mark table.
+
+Questions an earlier revision left open, checked against the code on
+2026-11-22: the image starts with `RegionHeader`, and `PWRegionHeader` and
+`ChunkHeader` (`br.rs`) are never written or read (only their sizes are
+pinned, by a test in `vm/memory/tmemory.rs`), while `BlockEntry`, `ListKind`
+and `LineMark` are the in-RAM allocator's; interleaved marking
+does not depend on the addressing (`PersistentCollector::INTERLEAVED_MARKING`
+is `INCREMENTAL`, `collector.rs`), so the 2026-11-10 note that it is off in
+offset builds is stale; multi-region logs (`MultiRegionDurableLogBackend`)
+keep the default `supports_in_place_object_homes() == false`, so Undo and
+Redo on a region set publish objects out of place (M02 2.2, fallback), and
+under offsets such a commit fails (`derived::HOMES_NEED_IN_PLACE_LOG`).
 
 ---
 
@@ -1423,36 +1448,3 @@ must be named:
    in `scripts/transaction_cc_bench_report.py`.
 10. **Manual.** 4.1 (media qualification), 4.4 and 4.8 of this manual, and
     M00 0.1.
-
----
-
-## Open questions
-
-1. **`PWRegionHeader` and friends.** `PWRegionHeader`, `ChunkHeader`, `BlockEntry`
-   and `ListKind` (`br.rs`) look like Wizard-era structures. The code
-   writes `RegionHeader` to block 0, not `PWRegionHeader`. Confirm whether
-   `PWRegionHeader` is still read anywhere or is dead.
-2. **Tmemory mode for native backends.** Optane and CXL stores set the tmemory
-   config through `with_dax_pmem_fsdax_path`, which yields `RequireDaxPmem`,
-   even for CXL. Because linear memory is rejected for native backends this has
-   no effect today. Should it become `RequireCxlPmem` when linear memory is
-   allowed?
-3. **Interleaved GC with offsets.** The 2026-11-10 integration note says
-   `supports_interleaved_marking()` is false in the offset build. In this commit
-   it equals `supports_incremental_collection()` (`collector.rs`), and the
-   `RetainedGraph` doc says interleaving works "with either addressing policy".
-   The note appears stale; confirm.
-4. **Region header durability on creation.** `initialize_region_image`
-   (`br.rs`) writes the header, table and type-layout block, then does one
-   flush and fence. A cut before that fence leaves a partial image. Is the
-   expected recovery "reject and recreate", as the non-atomic creation docs
-   imply?
-5. **`IMMIX_LINE_MARK_META_KIND`.** Declared (`br.rs`) but the image has
-   exactly one descriptor (type layout). Is a line-mark table planned?
-6. **Multi-region logs and in-place homes.** `DurableRegionLog<R>` reports
-   `supports_in_place_object_homes() == true` for both the FileBacked and DAX
-   regions (`transaction/persist.rs`); the trait default is `false`
-  , and `TxDurableLog` also requires non-volatile publication
-  . This section did not trace whether multi-region
-   (`MultiRegionDurableLogBackend`) logs are reachable with Undo/Redo; see the
-   logging section.

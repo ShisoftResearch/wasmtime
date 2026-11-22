@@ -87,6 +87,13 @@ pub(crate) struct HomeLoc {
 
 /// Reads and durably overwrites home records. Injected so the store is
 /// testable without storage.
+///
+/// # Implementing
+///
+/// Held as `Arc<dyn HomeIo>` (a test seam, manual M00 0.1.2): the production
+/// implementation is `RegionHomeIo` (`region_runtime/home_store.rs`), tests
+/// use fakes. Provide `read_home` and `write_home` (durable before it
+/// returns). Component manual M06 6.2.
 pub(crate) trait HomeIo: Send + Sync {
     /// Copy the bytes the home at `home` holds now: the `record_len` bytes of
     /// the object record after its data-record header, the same bytes a
@@ -109,6 +116,13 @@ pub(crate) trait HomeIo: Send + Sync {
 /// identity (`IDENTITY`, object-table addressing) needs no index; any other
 /// key is derived from the home at registration (`for_home`) and found again
 /// through the store's identity index while the chain exists.
+///
+/// # Implementing
+///
+/// One key per addressing mode, named as `HomeAddressing::Key`: state
+/// `IDENTITY` (and make `from_identity` return `Some` exactly then), derive
+/// the key of a home in `for_home`, and spread keys over the store's shards
+/// in `shard`. Checklist: component manual M04 4.10 step 2.
 pub(crate) trait HomeKey:
     Copy + Eq + core::hash::Hash + Ord + fmt::Debug + Send + Sync + 'static
 {

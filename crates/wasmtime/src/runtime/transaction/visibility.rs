@@ -41,6 +41,14 @@ const _: () = assert!(
 /// (`Visibility::State`): a per-variant struct, zero-sized for a visibility
 /// that keeps nothing (`SingleVersionState`). The active transaction's lives
 /// in the state; a suspended transaction's moves into its workspace.
+///
+/// # Implementing
+///
+/// Provide a `Default + Debug` struct (zero-sized if the visibility keeps
+/// nothing) and name it as the visibility's `State<A>`; implement the four
+/// hooks (the terminal-commit check and the workspace move). A zero-sized
+/// state is const-asserted below for the visibility that is not selected.
+/// Checklist: component manual M01 1.9.2 step 1.
 pub(crate) trait VisibilityState: Default + core::fmt::Debug {
     /// A terminal commit that outlives the call that began it is in flight;
     /// the unwind boundary keeps its workspace. Only an MVCC commit does.
@@ -58,6 +66,13 @@ pub(crate) trait VisibilityState: Default + core::fmt::Debug {
 /// (`Visibility::READ_WITNESSES`): while set, the record cache is not used
 /// until the workspace is reset. `bool` where reads carry witnesses, the
 /// zero-sized `NoReadBackoff` (`mvcc/visibility.rs`) where they never do.
+///
+/// # Implementing
+///
+/// A visibility whose reads carry witnesses names `bool`; one whose reads
+/// never fail a witness names a zero-sized type whose `set` does nothing and
+/// whose `is_set` is `false` (`NoReadBackoff`). Checklist: component manual
+/// M01 1.9.2 step 1.
 pub(crate) trait ReadBackoff: Copy + Default + core::fmt::Debug + Send {
     /// The cache backed off.
     fn is_set(self) -> bool;

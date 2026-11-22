@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the logging-scheme restrictions (3.2.5) describe `6d34ebf0b3`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the logging-scheme restrictions (3.2.5) describe `6d34ebf0b3`; 3.2.5 and 3.2.6 (`MOVING`) describe `refactor/review-pass-2026-11-22`.
 
 # 3. Persistent garbage collection and collectors
 

@@ -28,6 +28,16 @@ mod undo;
 /// the VM store and the commit's rollback journal. The scheme types implement
 /// it beside [`LoggingScheme`]; the commit point between these steps is
 /// shared.
+///
+/// # Implementing
+///
+/// Every scheme implements it, in its own
+/// `single_version_commit/commit_sequence/<name>.rs` (Zero in this file).
+/// Name `HomeCommit` (`()` for a scheme without in-place homes) and provide
+/// `abort_homes`; override the provided hooks a scheme with in-place homes
+/// needs (`install_homes_before_commit`, `before_commit_point`,
+/// `at_commit_point`, `finish_after_commit`). Zero takes every default.
+/// Checklist: component manual M02 2.7 step 4.
 pub(super) trait CommitSequence: LoggingScheme + Sized {
     /// The scheme's part of the commit's rollback state: the in-place home
     /// entries the commit registered in the region's version store, and

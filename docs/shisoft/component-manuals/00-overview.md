@@ -5,14 +5,35 @@ persistent WebAssembly runtime in this fork of Wasmtime. It is written for two
 readers: someone who wants to build, configure or extend a component, and the
 thesis, which cites the interfaces and their guarantees.
 
-The manuals describe the code at `9da5ed8d16` (2026-11-20), after the
-component-interface consolidation (`docs/shisoft/2026-11-19-interface-audit.md`,
-phases A and B); 0.1.1 and the visibility-state and addressing-bundle parts
-of M01 1.5 and M04 4.5 describe `refactor/components-generic-2026-11-21`, the
-first step of the generics phase; 0.1.2 (dispatch) and the log-backend parts
-of M04 4.1 and 4.4 describe `refactor/dispatch-audit-2026-11-21`. They cite
-files and item names rather than line numbers. Paths
-are relative to `crates/wasmtime/src/runtime/` unless they start with a crate
+The manuals describe the main line `research/interface-consolidation-2026-11-19`
+at `e251616af5` (2026-11-21), with the changes of `refactor/review-pass-2026-11-22`
+(not merged; listed below). They were written against `9da5ed8d16`
+(2026-11-20, after phases A and B of the consolidation,
+`docs/shisoft/2026-11-19-interface-audit.md`) and brought forward by the
+branches merged since, each updating the sections it changed, in merge
+order: `refactor/cfg-shared-2026-11-21`, `fix/cc-integration-tests-2026-11-21`
+(`468c6a2490`), `fix/shared-attach-cohort-2026-11-21`,
+`refactor/cfg-modules-2026-11-21` (`db8a3000ff`),
+`refactor/components-generic-2026-11-21` (`0792512e5a`: 0.1.1, the
+visibility-state and addressing-bundle parts of M01 1.5 and M04 4.5),
+`docs/component-interface-2026-11-21`, `refactor/dispatch-audit-2026-11-21`
+(0.1.2, the log-backend parts of M04 4.1 and 4.4),
+`refactor/pre-freeze-addressing-2026-11-21`, `docs/manual-fixes-2026-11-21`
+(`6d34ebf0b3`), `refactor/addressing-rehome-2026-11-21` and
+`refactor/test-only-cfg-2026-11-21` (`e251616af5`). A section none of these
+touched was last checked against `9da5ed8d16`; each manual's first line
+names the sections checked against a later commit.
+
+The review pass (`refactor/review-pass-2026-11-22`) changed: 0.1.2 (the
+`dyn FnMut` callbacks), 0.2 (gate counts, selections); M01 1.2
+(`release_transaction`, the facade), 1.5 (`HomeStoreVisibility`), 1.9.1
+and 1.9.2; M02 2.2 (`MvccLoggingScheme`) and 2.7; M03 3.2.5 and 3.2.6
+(`MOVING`); M04 4.1, 4.5 (no `RELOCATION`; `SelectedOffsetMovingEpoch`;
+`NoCommitStaging::publish_relocated`), 4.9 (the former open questions) and
+4.11; M06 6.9.
+
+The manuals cite files and item names rather than line numbers. Paths are
+relative to `crates/wasmtime/src/runtime/` unless they start with a crate
 or a top-level directory; `transaction/` is the runtime's transaction module.
 
 ## 0.1 Component map
@@ -232,24 +253,43 @@ enum), and variant-only state is an associated type that is zero-sized there
 accepted records do not change. A test function keeps its gate, so the test inventory
 of every build is unchanged.
 
-Remaining non-test gates at `refactor/components-generic-2026-11-21` (lines
-matching `feature *= *"transaction-` under `crates/`, excluding `tests.rs`,
-`*_tests.rs`, `*_tests/`, `tests/` and `test_support.rs`; a line naming two
-groups counts in both). Total over all files 1309, non-test 892 (from 1327
-and 910 at `db8a3000ff`, 1421 and 1003 at `468c6a2490`). The pre-freeze
-addressing steps (`refactor/pre-freeze-addressing-2026-11-21`: the
-`cfg_select!` selections, the GC record format types) bring the totals to
-1295 and 878; the rows below are the counts before them:
+**Gate counts.** A gate is a line matching `feature *= *"transaction-` in a
+`.rs` file under `crates/`. From the repository root:
 
-| Feature group | Non-test gates | What remains |
+```sh
+# total
+grep -rcE 'feature *= *"transaction-' crates --include='*.rs' \
+  | awk -F: '{s+=$2} END {print s}'
+# non-test: the same, without test files (tests.rs, *_tests.rs, *_tests/, tests/, test_support.rs)
+grep -rcE 'feature *= *"transaction-' crates --include='*.rs' \
+  | grep -vE '(^|/)tests\.rs:|_tests\.rs:|_tests/|/tests/|test_support\.rs:' \
+  | awk -F: '{s+=$2} END {print s}'
+```
+
+Totals: 1294, non-test 877 at `e251616af5`; 1290 and 873 after
+`refactor/review-pass-2026-11-22` (the MVCC image hook in its own module,
+the offsets' moving epoch in one `cfg_select!`). Earlier: 1309 and 892 at
+`refactor/components-generic-2026-11-21`, 1327 and 910 at `db8a3000ff`,
+1421 and 1003 at `468c6a2490`. Per group, the non-test command with the
+group's feature prefix in the pattern (for example
+`'feature *= *"transaction-mvcc'`); a line naming two groups counts in both:
+
+| Feature group (pattern prefix) | Non-test gates at `e251616af5` / after the review pass | What remains |
 | --- | --- | --- |
-| logging (`-undo`, `-redo`) | 36 | selection, const-assert pins in `version_store.rs`, test-only helpers in shared files |
-| concurrency control (`transaction-cc-*`) | 55 | selection, `compile_error!`, pins, inline tests of shared files |
-| `transaction-mvcc` | 238 | the MVCC-only snapshot variants (`GlobalSnapshot`, `TableElementSnapshot`) and their match arms in `state.rs` and `vm/libcalls.rs` (kept: a variant arm can change discriminants and niches in hot code), MVCC-only functions and test helpers, `region_runtime.rs`, `benchmark/storage.rs`; the per-transaction MVCC state is `Visibility::State` (0.1.1) |
-| `transaction-address-offset` | 270 | offset-only state in `persist.rs` (owned by the shared-attach work), `vm/table.rs`, `state.rs`, `block_region.rs` (M04 4.9) |
-| `transaction-gc-offset-moving` | 196 | moving GC state machines in recovery (`semantic.rs`, `validation.rs`, `relocations.rs`), `control_retirement.rs`, `metadata.rs`, `state.rs` |
-| collector (`transaction-gc-*`) | 79 | parallel-snapshot and reference-collector code in shared GC files |
-| storage (`transaction-storage-*`) | 14 | `mod` lines, the `PmemPolicy` aliases, the flush selection in `block_region.rs` |
+| logging (`transaction-logging-`) | 35 / 35 | selection, const-assert pins in `version_store.rs`, test-only helpers in shared files |
+| concurrency control (`transaction-cc-`) | 55 / 55 | selection, `compile_error!`, pins, inline tests of shared files |
+| `transaction-mvcc` | 236 / 234 | the MVCC-only snapshot variants (`GlobalSnapshot`, `TableElementSnapshot`) and their match arms in `state.rs` and `vm/libcalls.rs` (kept: a variant arm can change discriminants and niches in hot code), MVCC-only functions and test helpers, `region_runtime.rs`, `benchmark/storage.rs`; the per-transaction MVCC state is `Visibility::State` (0.1.1) |
+| `transaction-address-offset` | 264 / 264 | offset-only state in `persist.rs` (owned by the shared-attach work), `vm/table.rs`, `state.rs`, `block_region.rs` (M04 4.9) |
+| `transaction-gc-offset-moving` | 192 / 190 | moving GC state machines in recovery (`semantic.rs`, `validation.rs`, `relocations.rs`), `control_retirement.rs`, `metadata.rs`, `state.rs` |
+| collector (`transaction-gc-(reference\|retained\|parallel\|batching)`) | 77 / 77 | parallel-snapshot and reference-collector code in shared GC files |
+| storage (`transaction-storage-`) | 12 / 12 | `mod` lines, the `PmemPolicy` aliases, the flush selection in `block_region.rs` |
+
+Variant-only hooks are traits of their own in a module gated once
+(`addressing/mvcc.rs`, `logging/mvcc.rs`). One trait member is still gated
+on a component feature: `TxDurableLogBackend::prepare_gc_direct_records`
+(`transaction-gc-offset-moving`, `persist.rs`), a member of the log
+backend's trait object (0.1.2); moving it would need a second trait object
+or a provided no-op, and was left out of the review pass.
 
 ## 0.3 Combination rules: the compatibility matrix
 

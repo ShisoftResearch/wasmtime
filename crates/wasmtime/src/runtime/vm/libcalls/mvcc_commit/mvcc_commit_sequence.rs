@@ -26,6 +26,14 @@ mod undo;
 /// whose effect differs by scheme. The commit's in-place state
 /// (`MvccInPlaceHomes`) is shared: registration, logging, relocation and
 /// rollback act on it the same way for every scheme.
+///
+/// # Implementing
+///
+/// Every scheme implements it, in its own
+/// `mvcc_commit/mvcc_commit_sequence/<name>.rs` (Zero in this file, with
+/// the defaults: no in-place homes). A scheme with in-place homes overrides
+/// `write_homes_before_commit` and `publish_homes`. Checklist: component
+/// manual M02 2.7 step 4.
 pub(super) trait MvccCommitSequence: LoggingScheme {
     /// Before the commit point, after every in-place image is logged: write
     /// the homes (Undo). Each undo image is durable before any home is

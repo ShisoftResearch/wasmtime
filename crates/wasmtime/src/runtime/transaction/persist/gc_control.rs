@@ -119,6 +119,14 @@ type MovingClass = <MovingControl as MovingControlRecords>::Class;
 /// 7..=10); in every other build [`NoMovingControl`], which has no value, so
 /// those builds accept no moving class and the shared codec's moving arms
 /// cannot be reached. The codec reaches the records only through these hooks.
+///
+/// # Implementing
+///
+/// A moving epoch names one as `GcMovingEpoch::Control`: `NoMovingControl`
+/// (an empty enum) without one, or the epoch's records in a module compiled
+/// only for it (`gc_control/moving.rs`), with wire classes no other control
+/// record uses. Checklist: `GcMovingEpoch`'s `# Implementing`, component
+/// manual M04 4.10 step 2.
 pub(crate) trait MovingControlRecords:
     Clone + core::fmt::Debug + Eq + Send + Sync + 'static
 {
