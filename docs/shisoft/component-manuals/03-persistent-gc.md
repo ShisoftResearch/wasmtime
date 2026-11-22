@@ -161,8 +161,9 @@ pub(crate) trait PersistentCollector: 'static {
     const MOVING_EPOCH: bool;              // default: AVAILABLE && OFFSET_RELOCATION
                                            //   && the addressing's GcRecordFormat::GC_MOVING_EPOCH;
                                            //   selects the Store entry
-    const MOVING: bool;                    // default: AVAILABLE && (object table
-                                           //   || OFFSET_RELOCATION && GC_MOVING_EPOCH)
+    const MOVING: bool;                    // default: AVAILABLE && (GC_COPIES_SURVIVORS
+                                           //   || OFFSET_RELOCATION && GC_MOVING_EPOCH);
+                                           //   both facts of the addressing's GcRecordFormat
     const RECOVERS_RETAINED_CURSOR: bool;  // RetainedGraph only
     const CONTEXT_MARKER: u8;              // durable context byte: 0 RG, 1 PS, 2 Ref
     const RECOVERY_FORMAT: u8;             // manifest code 1-8, addressing-dependent

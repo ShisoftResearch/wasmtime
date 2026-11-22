@@ -197,11 +197,14 @@ impl TransactionPersistentCollector {
 }
 
 /// The selected addressing's identity and its GC record format's moving
-/// epoch: the only addressing facts a collector reads. (Offsets relocate
-/// objects exactly when their format has the epoch; the object table's
-/// format has none, and its relocation does not change a manifest code.)
+/// epoch and survivor copying: the only addressing facts a collector reads.
+/// (Offsets relocate objects exactly when their format has the epoch; the
+/// object table's format has none, and its relocation does not change a
+/// manifest code.)
 const SELECTED_KIND: TransactionAddressingMode = <SelectedAddressing as Addressing>::KIND;
 const SELECTED_GC_MOVING_EPOCH: bool = <SelectedGcFormat as GcRecordFormat>::GC_MOVING_EPOCH;
+const SELECTED_GC_COPIES_SURVIVORS: bool =
+    <SelectedGcFormat as GcRecordFormat>::GC_COPIES_SURVIVORS;
 
 const fn is_object_table(kind: TransactionAddressingMode) -> bool {
     matches!(kind, TransactionAddressingMode::ObjectTable)
@@ -309,13 +312,15 @@ pub(crate) trait PersistentCollector: 'static {
     const MOVING_EPOCH: bool =
         Self::AVAILABLE && Self::OFFSET_RELOCATION && SELECTED_GC_MOVING_EPOCH;
     /// Includes moving persistent compaction in this build: a capability.
-    /// The object table relocates through identities (the shared mixed
-    /// cleaner and control copies); offsets move only in the moving epoch.
+    /// A format that copies survivors (`GcRecordFormat::GC_COPIES_SURVIVORS`:
+    /// the object table, which relocates through identities in the shared
+    /// mixed cleaner and control copies) moves in every cycle that may;
+    /// offsets move only in the moving epoch.
     /// A `TransactionGcReclamation::NonMoving` cycle never moves an object,
     /// even when this is true; the compatibility matrix (rule 5) admits that
     /// mode only where every survivor-moving step of a cycle is skippable.
     const MOVING: bool = Self::AVAILABLE
-        && (is_object_table(SELECTED_KIND)
+        && (SELECTED_GC_COPIES_SURVIVORS
             || (Self::OFFSET_RELOCATION && SELECTED_GC_MOVING_EPOCH));
     /// Recovery may resume a retained root-scan cursor; the others import a
     /// completed mark and must find an unstarted cursor (structural).

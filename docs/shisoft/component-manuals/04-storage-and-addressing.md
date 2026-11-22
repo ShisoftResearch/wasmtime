@@ -732,8 +732,8 @@ These go through `A::...`:
   records' identifiers and envelope size (`persist/gc_control.rs`) and the
   survivor-proof, chain-member and moving-epoch facts in the items below;
 - the collector contract (`collector.rs` reads `KIND` of `SelectedAddressing`
-  and `GC_MOVING_EPOCH` of its format, and derives `MOVING`, `MOVING_EPOCH`
-  and the manifest code from them, `manifest_code`;
+  and `GC_MOVING_EPOCH` and `GC_COPIES_SURVIVORS` of its format, and derives
+  `MOVING`, `MOVING_EPOCH` and the manifest code from them, `manifest_code`;
   the mode's former `RELOCATION` fact, read only there, was removed on
   2026-11-22: offsets relocate exactly when their format has the moving epoch,
   and the object table's relocation never changed a manifest code);
