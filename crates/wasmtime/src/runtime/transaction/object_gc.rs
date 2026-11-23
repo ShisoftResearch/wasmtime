@@ -35,11 +35,52 @@ pub(super) enum GcMvccMode {
 /// Metadata made available to an MVCC-aware persistent collector after every
 /// historical version has been rebased into the current object state.
 ///
-/// This deliberately exposes no object payloads, version chains, or roots.
+/// This deliberately exposes no object payloads, version chains, or roots:
+/// only the MVCC coordinator's timestamps and whether it is quiescent, read
+/// once under the GC barrier, after the rebase moved the baseline to the
+/// visible timestamp (`MvccCoordinator::complete_gc_rebase`).
+///
+/// Implemented only by `mvcc::MvccGcMetadata` (MVCC builds; a plain copy of
+/// the coordinator state, `gc_metadata`). No `Selected*` alias: it is passed
+/// as `Option<&dyn TransactionMvccGcView>` to every [`TransactionPersistentGc`]
+/// method by `TransactionState::with_persistent_gc_admission`. The MVCC
+/// admission (`state/gc_admission_mvcc.rs`) passes `Some` only when the
+/// policy's `mvcc_mode` is `GcMvccMode::MvccCompliant` and the call took the
+/// full barrier and rebased (not a retained trace or preparation step, and
+/// no GC E pin held at admission); the single-version admission always
+/// passes `None`. The production policy, `CurrentStatePersistentGc`, is
+/// `CurrentStateOnly` and refuses a view, so today only test policies
+/// (`transaction/tests/mvcc.rs`) receive one. Contract: the values stay
+/// valid for the whole call, since the barrier permit is held until the
+/// policy returns. Manual M01 1.7, M03 3.4.2.
+///
+/// # Implementing
+///
+/// Return values captured under the GC barrier after the full rebase, never
+/// live coordinator reads; a new visibility with history implements it for
+/// its own metadata snapshot and passes it from its admission.
 pub(super) trait TransactionMvccGcView {
+    /// The begin timestamp of the oldest registered open snapshot (the first
+    /// key of the coordinator's `active_snapshots`), or `None` when no
+    /// snapshot is open. Read only by test policies today; a collector would
+    /// use it to keep versions an open snapshot still reads.
     fn oldest_active_snapshot(&self) -> Option<CommitTimestamp>;
+    /// The coordinator's visible timestamp: the commit timestamp of the
+    /// newest commit readers can see when the view was taken. Equal to
+    /// [`Self::baseline_timestamp`] in every view, since the rebase that
+    /// precedes it moves the baseline here. Read only by test policies today.
     fn visible_timestamp(&self) -> CommitTimestamp;
+    /// The MVCC baseline: the timestamp up to which history is folded into
+    /// the current object state. After the full rebase it equals
+    /// [`Self::visible_timestamp`], so no version chain older than the
+    /// current state remains. Read only by test policies today.
     fn baseline_timestamp(&self) -> CommitTimestamp;
+    /// True when no snapshot is open, no commit is registered with the
+    /// coordinator and still unpublished (`pending_commits == 0`), and the
+    /// coordinator admits work (offset builds: no publication recovery is
+    /// required). The default
+    /// [`TransactionPersistentGc::collect_volatile_objects`] refuses a view
+    /// that is not quiescent; tests also assert it.
     fn is_quiescent(&self) -> bool;
 }
 

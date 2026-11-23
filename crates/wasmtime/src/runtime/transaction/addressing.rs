@@ -81,27 +81,63 @@ cfg_select! {
     feature = "transaction-mvcc" => {
         mod mvcc;
         pub(crate) use mvcc::{MvccCommitStaging, MvccExternAddressing};
+        /// MVCC builds: the commit-staging hooks MVCC needs are
+        /// [`MvccCommitStaging`], required of every `Addressing::Commit`
+        /// through this name. See the single-version definition for the role.
         pub(crate) use mvcc::MvccCommitStaging as VisibilityCommitStaging;
+        /// MVCC builds: the addressing hooks MVCC needs are
+        /// [`MvccExternAddressing`], required of every compiled mode through
+        /// [`CompleteAddressing`] under this name.
         pub(crate) use mvcc::MvccExternAddressing as VisibilityAddressing;
     }
     _ => {
         /// The addressing hooks the selected visibility needs from every
-        /// mode: none in a single-version build (`MvccExternAddressing` in an
-        /// MVCC build). Part of [`CompleteAddressing`].
+        /// mode, as one name the shared bounds can use without a cfg: none in
+        /// a single-version build (this empty trait), `MvccExternAddressing`
+        /// in an MVCC build (a re-export under this name, chosen by the
+        /// `transaction-mvcc` feature in this `cfg_select!`).
+        ///
+        /// No hooks and no callers: its only uses are as a supertrait of
+        /// [`CompleteAddressing`] and in that trait's blanket impl, so the
+        /// `assert_complete_addressing` / `assert_selected_addressing` const
+        /// checks require the MVCC hooks of a mode exactly when MVCC is
+        /// compiled. Implemented by every type through the blanket impl below;
+        /// there is no `Selected*` alias (the selected mode is
+        /// `SelectedAddressing`). Under MVCC the implementors are
+        /// `ObjectTableAddressing` and, in offset builds, `PersistentOffset`.
+        /// Manual M04 4.5.
         ///
         /// # Implementing
         ///
-        /// Nothing to implement: every type has the blanket impl.
+        /// Nothing to implement in a single-version build: every type has the
+        /// blanket impl. A new mode in an MVCC build implements
+        /// `MvccExternAddressing` (`addressing/mvcc.rs`); a new visibility
+        /// that needs addressing hooks of its own adds an arm here that
+        /// re-exports its hook trait under this name.
         pub(crate) trait VisibilityAddressing {}
         impl<A: ?Sized> VisibilityAddressing for A {}
 
         /// The commit-staging hooks the selected visibility needs from every
-        /// mode's `Addressing::Commit`: none in a single-version build
-        /// (`MvccCommitStaging` in an MVCC build).
+        /// mode's `Addressing::Commit`, as one name the `Addressing::Commit`
+        /// bound can use without a cfg: none in a single-version build (this
+        /// empty trait), `MvccCommitStaging` in an MVCC build (a re-export
+        /// under this name, chosen by the `transaction-mvcc` feature).
+        ///
+        /// No hooks and no callers: its only use is the bound
+        /// `type Commit: CommitStaging<Addressing = Self> + VisibilityCommitStaging`
+        /// on [`Addressing`], which makes a mode's staging type carry the MVCC
+        /// terminal-commit hooks exactly when MVCC is compiled. Implemented by
+        /// every type through the blanket impl below; the build's staging is
+        /// `SelectedCommitStaging`. Under MVCC the implementors are
+        /// `NoCommitStaging<A>` (object table) and, in offset builds,
+        /// `DirectCommitStaging`. Manual M04 4.5, M02 2.3.6.
         ///
         /// # Implementing
         ///
-        /// Nothing to implement: every type has the blanket impl.
+        /// Nothing to implement in a single-version build: every type has the
+        /// blanket impl. A new staging type in an MVCC build implements
+        /// `MvccCommitStaging` (`addressing/mvcc.rs`); a new visibility with
+        /// its own commit-staging hooks re-exports them under this name.
         pub(crate) trait VisibilityCommitStaging {}
         impl<C: ?Sized> VisibilityCommitStaging for C {}
     }
