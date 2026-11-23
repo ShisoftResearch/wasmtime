@@ -7,6 +7,8 @@ src.json comes from extract.py over <repo-root>/crates/wasmtime/src/runtime.
 """
 import html, json, os, re, sys
 
+import gen_graphs
+
 REPO, COMMIT, SRC, OUT = sys.argv[1:5]
 D = json.load(open(SRC))
 TR, IM = D["traits"], D["impls"]
@@ -233,7 +235,7 @@ GROUPS = [
     ("addr", "Addressing",
      "What a persistent reference word names (an object-table id or a durable offset), the per-Store mutator, and the mode's reference, extern-bridge and home hooks. <code>CompleteAddressing</code> is the checklist a new mode must satisfy. Commit and recovery staging are provided types (<code>Addressing::Commit</code>, <code>Addressing::Recovery</code>) with a shared <code>NoCommitStaging</code> / <code>NoRecoveryStaging</code> for a mode that stages nothing, and <code>Addressing::Gc</code> names its durable GC record format.",
      "<code>transaction-address-offset</code>", "04-storage-and-addressing.md", "addressing",
-     ["Addressing", "RefWord", "CompleteAddressing", "ReferenceAddressing", "ExternAddressing", "MutatorAddressing", "ObjectAccessAddressing", "HomeAddressing", "MvccExternAddressing", "CommitStaging", "MvccCommitStaging", "RecoveryStaging", "GcRecordFormat"]),
+     ["Addressing", "RefWord", "CompleteAddressing", "ReferenceAddressing", "ExternAddressing", "MutatorAddressing", "ObjectAccessAddressing", "HomeAddressing", "MvccExternAddressing", "VisibilityAddressing", "CommitStaging", "MvccCommitStaging", "VisibilityCommitStaging", "RecoveryStaging", "GcRecordFormat"]),
     ("move", "Moving epoch",
      "The offset collector's moving epoch: the control records it writes and the moves a control capture carries. Reached through <code>Addressing::MovingEpoch</code>, so a new epoch comes with an addressing mode: see the <a href=\"#addr\">addressing</a> checklist.",
      "<code>transaction-gc-offset-moving</code> (offset builds)", None, None,
@@ -241,13 +243,58 @@ GROUPS = [
     ("gc", "Persistent collector",
      "Reclaims persistent objects without read or write barriers. The build compiles a set of collectors; each store's configuration picks one at run time.",
      "<code>transaction-gc-*</code> features, then the store's configuration", "03-persistent-gc.md", "collector",
-     ["PersistentCollector", "CollectorTrace", "TransactionPersistentGc", "MarkMeter"]),
+     ["PersistentCollector", "CollectorTrace", "TransactionPersistentGc", "TransactionMvccGcView", "MarkMeter"]),
     ("store", "Storage backend",
      "Where log records and images live: volatile memory, a file, DAX PMEM, Optane or CXL. Chosen when a Store's runtime is opened, so the log calls its backend through a trait object (<code>Box&lt;dyn TxDurableLogBackend&gt;</code>; manual M00 0.1.2). The log backend and the per-region log storage are each the union of capability groups (supertraits), listed after each; paired groups share a suffix (manual M04 4.1).",
      "<code>TransactionStorageConfig</code> at run time; <code>transaction-storage-optane</code> / <code>-cxl</code> compile the native media",
      "04-storage-and-addressing.md", "storage",
      ["TxDurableLogBackend", "TxDurableLogFlushOrdering", "TxDurableLogObjectHomes", "TxDurableLogDirectRecords", "TxDurableLogControl", "TxDurableLogPublication", "TxDurableLogAppend", "TxDurableLogTypeLayouts", "TxDurableLogRecovery", "TxDurableLogGcStream", "TxDurableLogGcPages", "TxDurableLogGcCopy", "TxDurableLogGcRetirement", "TxDurableLogTestHooks", "DurableRegionStorage", "DurableRegionAppend", "DurableRegionTypeLayouts", "DurableRegionObjectHomes", "DurableRegionDirectRecords", "DurableRegionControl", "DurableRegionPublication", "DurableRegionArenas", "DurableRegionImage", "DurableRegionGcStream", "DurableRegionGcCopy", "DurableRegionGcRetirement", "DurableRegionRecovery", "DurableRegionTestHooks", "DurableSink", "DurableMappedBytes", "BlockRegionBackend", "PersistentGcRegion", "MappedRegionSource", "PinSource", "SnapshotPinSource", "PmemPolicy"]),
 ]
+
+# ---------- interface graphs (gen_graphs.py) ----------
+# One graph per component, drawn at the top of its section. Two components are
+# drawn as several graphs, each with one claim:
+# - addressing (13 traits): the modes and their hook sub-traits; the provided
+#   types (`Addressing::{Ref, Commit, Recovery, Gc}`) with their impls and
+#   aliases; and its edges to other components;
+# - storage (36 traits): the log backend's capability groups, the per-region log
+#   storage's groups, and the remaining storage seams.
+# Each entry: (graph id, title, traits, umbrella trait or None, scope); the
+# scope (gen_graphs.SCOPES) says which edges the graph draws.
+ADDR_MODES = ["Addressing", "CompleteAddressing", "ReferenceAddressing", "ExternAddressing", "MutatorAddressing",
+              "ObjectAccessAddressing", "HomeAddressing", "MvccExternAddressing", "VisibilityAddressing"]
+
+
+def graphs_of(g):
+    gid, title, traits = g[0], g[1], g[6]
+    if gid == "addr":
+        types = [t for t in traits if t not in ADDR_MODES]
+        return [("addr-modes", "Addressing: modes and hook sub-traits", ADDR_MODES, "Addressing", "local"),
+                ("addr-types", "Addressing: provided types", types, None, "inner"),
+                ("addr-cross", "Addressing: edges to other components", traits, None, "cross")]
+    if gid != "store":
+        return [(gid, title, traits, traits[0])]
+    log = [t for t in traits if t.startswith("TxDurableLog")]
+    region = [t for t in traits if t.startswith("DurableRegion")]
+    rest = [t for t in traits if t not in log and t not in region]
+    return [("store-log", "Storage: log backend", log, "TxDurableLogBackend"),
+            ("store-region", "Storage: per-region log storage", region, "DurableRegionStorage"),
+            ("store-seams", "Storage: byte, region and pin seams", rest, None)]
+
+
+GRAPHS = {g[0]: graphs_of(g) for g in GROUPS}
+GCTX = gen_graphs.Ctx(TR, IM, D.get("aliases", []), D.get("extra_traits", {}), GROUPS, GRAPHS, D.get("reexports", {}))
+GSTATS = []
+
+
+def graph_block(gid):
+    out = []
+    for gr in GRAPHS[gid]:
+        h, st = gen_graphs.figure(GCTX, gr)
+        GSTATS.append(st)
+        out.append(h)
+    return "".join(out)
+
 
 # ---------- rendering ----------
 def badges(it):
@@ -341,6 +388,7 @@ def group_block(g):
 <p class="role">{role}</p>
 <dl class="kv"><div><dt>Chosen by</dt><dd>{chosen}</dd></div><div><dt>Traits</dt><dd class="tl">{tlist}</dd></div></dl>
 </div>
+{graph_block(gid)}
 {adding}
 {"".join(trait_block(t) for t in traits)}
 </section>'''
@@ -426,6 +474,8 @@ pre.sig { margin: 0; background: var(--code-bg); border-radius: 6px; padding: 9p
 pre.sig code { font-size: 13px; white-space: pre; }
 pre.head { border-left: 3px solid var(--accent); }
 .md { font-size: 15px; }
+/* Long paths and names wrap rather than widen the page on phones. */
+.md code, .ret code, .mn, .mn code { overflow-wrap: anywhere; min-width: 0; }
 .md ul, .md ol { margin: 4px 0 8px; padding-left: 22px; }
 .md li { margin: 2px 0; }
 .md pre { background: var(--code-bg); border-radius: 6px; padding: 9px 12px; overflow-x: auto; font-size: 13px; }
@@ -476,7 +526,7 @@ page = f'''<title>Component Interface Reference</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Source+Sans+3:wght@400;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap">
-<style>{CSS}</style>
+<style>{CSS}{gen_graphs.CSS}</style>
 <div class="wrap">
 <aside>
 <div><label for="q">Filter members</label><input id="q" type="search" placeholder="name or word, e.g. commit" autocomplete="off"><div id="qinfo" class="nores"></div></div>
@@ -502,3 +552,7 @@ page = f'''<title>Component Interface Reference</title>
 '''
 open(OUT, "w").write(page)
 print(f"ok traits={ntr} methods={nfn} members={len(items)} documented={ndoc_pct}%")
+nbad = sum(len(st["bad"]) for st in GSTATS)
+print(f"graphs={len(GSTATS)} nodes={sum(st['nodes'] for st in GSTATS)} edges={sum(st['edges'] for st in GSTATS)} label_collisions={nbad}")
+for st in GSTATS:
+    print(f"  {st['id']}: {st['nodes']} nodes, {st['edges']} edges, {st['W']}x{st['H']}px" + (f", {len(st['bad'])} label collisions" if st["bad"] else ""))
