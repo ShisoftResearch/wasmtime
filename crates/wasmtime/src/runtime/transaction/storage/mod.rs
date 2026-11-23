@@ -18,6 +18,16 @@ mod optane;
 /// The device checks of a native PMEM policy. A policy whose feature is off
 /// is `!`, which refuses every check.
 ///
+/// Implemented by `OptanePmem` (`storage/optane.rs`) and `CxlPmem`
+/// (`storage/cxl.rs`), selected as `SelectedOptane` and `SelectedCxl`, and by
+/// `!`. Only `PersistentStorageBackend` calls it, after
+/// `validate_available` has refused a medium whose policy is not compiled
+/// in; `FileBacked` storage has no policy. Callers of those methods: `Store`
+/// storage setup (`preflight_path`), the DAX mapping constructors
+/// (`validate_mapping`) and the checked-module manifest
+/// (`create_recovery_identity`, `verify_recovery_identity`). What each
+/// policy checks: M04 4.1, media qualification.
+///
 /// One policy per native medium, in its own `storage/<name>.rs` declared
 /// once under its `transaction-storage-<name>` feature and named by a
 /// `Selected*` alias here; `PersistentStorageBackend` dispatches to the
@@ -32,21 +42,35 @@ mod optane;
 /// three checks, a `Selected<Name>` alias (`!` in its `_` arm), and a
 /// `PersistentStorageBackend` variant that dispatches to the alias. Checklist: component manual M04 4.11 steps 1 and 2.
 trait PmemPolicy {
-    /// The policy is compiled into this build.
+    /// The policy is compiled into this build: `true` for every real
+    /// policy, `false` only for `!`. Read by
+    /// `PersistentStorageBackend::validate_available`, which refuses the
+    /// medium (`requires transaction-storage-<name>`) when it is `false`, so
+    /// no check of `!` runs in practice.
     const AVAILABLE: bool;
     /// Qualify `path` before any storage is created or opened
-    /// (`Store` storage setup, after the manifest paths are validated): open
+    /// (`Store` storage setup, after the manifest paths are validated, and on
+    /// reopen after the manifest is verified): open
     /// the path, or its nearest existing parent when it does not exist yet,
     /// and check that it lies on a medium of this kind (fsdax, device
     /// topology). Must not create or change anything.
     fn preflight_path(path: &Path) -> Result<()>;
     /// Qualify the file actually opened for the mapping (`file`, at `path`),
-    /// after the shared fsdax check and before it is mapped and used, on
-    /// creation and on every reopen: the open file descriptor is the
-    /// authority, so a path swapped after preflight is still refused. An
-    /// `Err` aborts the open (on creation the new file is removed).
+    /// after the shared fsdax check and before the storage is used, on
+    /// creation (before the file is mapped) and on every reopen (after it is
+    /// mapped, before the execution owner claims it): the open file
+    /// descriptor is the authority, so a path swapped after preflight is
+    /// still refused. An `Err` aborts the open (on creation the new file is
+    /// removed).
     fn validate_mapping(file: &File, path: &Path) -> Result<()>;
-    /// The device identity that recovery must find unchanged.
+    /// The device identity that recovery must find unchanged: the bytes
+    /// written into the checked-module manifest when storage is created
+    /// (`create_recovery_identity`) and compared byte for byte on reopen
+    /// (`verify_recovery_identity`; a change refuses recovery). CXL binds the
+    /// namespace UUID and each device's serial and dirty-shutdown count.
+    /// Only the CXL arm calls it: `create_recovery_identity` returns an empty
+    /// identity for Optane without asking the policy, so
+    /// `OptanePmem::recovery_identity` (also empty) is never called.
     fn recovery_identity(path: &Path) -> Result<Vec<u8>>;
 }
 
