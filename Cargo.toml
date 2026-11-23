@@ -153,12 +153,41 @@ rand = { workspace = true }
 # `wasmtime::Error`.
 anyhow-for-testing = { workspace = true }
 
-# depend again on wasmtime to activate its default features for tests
+# depend again on wasmtime to activate its default features for tests.
+# The list is wasmtime's `default` without its concurrency-control policy
+# (`transaction-cc-lockbased`): naming `default` here would force that policy
+# into every test build. This crate's own `default` selects it instead, so a
+# test build picks another one with `--no-default-features`
+# (`scripts/transaction-root-integration-rows.py`; that script also checks that
+# this list still matches wasmtime's `default`).
 [dev-dependencies.wasmtime]
 workspace = true
 features = [
-  'default',
   'anyhow',
+  'async',
+  'backtrace',
+  'cache',
+  'gc',
+  'gc-drc',
+  'gc-null',
+  'wat',
+  'profiling',
+  'parallel-compilation',
+  'cranelift',
+  'pooling-allocator',
+  'demangle',
+  'addr2line',
+  'coredump',
+  'debug-builtins',
+  'runtime',
+  'component-model',
+  'threads',
+  'stack-switching',
+  'std',
+  'debug',
+  'compile-time-builtins',
+  'wit-parser',
+  'transaction-gc-retained',
   'winch',
   'pulley',
   'all-arch',

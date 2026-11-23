@@ -218,7 +218,10 @@ cargo build -p wasmtime --features transaction-logging-undo,transaction-mvcc
 `scripts/transaction-cc-bench.py` holds the default feature list
 (`BASE_FEATURES`); `scripts/transaction-component-modules-check.py` builds the
 concurrency-control × visibility profiles and checks that only the selected
-modules are linked.
+modules are linked. The root crate's integration tests (`tests/transaction_*.rs`)
+pick a policy the same way; `scripts/transaction-root-integration-rows.py
+--cc <policy> [--rows ...] [--run --output-dir DIR]` prints or runs them
+(M01 1.4, Selection).
 
 **What keeps a build honest.**
 
