@@ -42,6 +42,13 @@ const _: () = assert!(
 /// that keeps nothing (`SingleVersionState`). The active transaction's lives
 /// in the state; a suspended transaction's moves into its workspace.
 ///
+/// Implemented by `SingleVersionState` (`visibility/single_version.rs`) and
+/// `MvccState<A>` (`state/mvcc_commit.rs`, the terminal commit in flight);
+/// the state's field has type `VisibilityStateOf<K>`. Called by
+/// `TransactionState` only: `ensure_active` (every transaction operation),
+/// `take_workspace` / `install_workspace` (suspend and resume) and the unwind
+/// boundary (`state/unwind.rs`). M01 1.5.
+///
 /// # Implementing
 ///
 /// Provide a `Default + Debug` struct (zero-sized if the visibility keeps
@@ -52,13 +59,31 @@ const _: () = assert!(
 pub(crate) trait VisibilityState: Default + core::fmt::Debug {
     /// A terminal commit that outlives the call that began it is in flight;
     /// the unwind boundary keeps its workspace. Only an MVCC commit does.
+    /// Read by `unwind_workspace_is_protected` (`state/unwind.rs`) for the
+    /// active state and for each suspended workspace's copy; a `true` answer
+    /// keeps that workspace through unwind cleanup so the next commit call can
+    /// finish it. `SingleVersionState` returns `false`.
     fn terminal_commit_pending(&self) -> bool;
     /// Refuse a transaction operation while a terminal commit retry is
-    /// pending (`TransactionState::ensure_active`).
+    /// pending: the last check of `TransactionState::ensure_active`, which
+    /// the state's transactional operations run first. MVCC fails with
+    /// "MVCC terminal commit retry is pending"; single-version returns `Ok`.
+    /// The libcall entry points finish a pending commit before they reach the
+    /// state (`CommitDriver::finish_terminal_commit`, from
+    /// `ensure_active_transaction`, `transaction_begin` and
+    /// `transaction_enter_tfunc`).
     fn ensure_no_terminal_commit(&self) -> Result<()>;
     /// The part a suspended workspace takes with it; Store-level parts stay.
+    /// Called by `TransactionState::take_workspace` when the active
+    /// transaction is suspended; it leaves `self` as a fresh state for the
+    /// next workspace. MVCC moves the terminal commit out (test builds also
+    /// the benchmark's); its Store-level counter stays.
     fn take_workspace(&mut self) -> Self;
-    /// Install the part a resumed workspace carried.
+    /// Install the part a resumed workspace carried, the inverse of
+    /// `take_workspace`. Called by `TransactionState::install_workspace` on
+    /// resume and when a fresh workspace (`TransactionWorkspace::default`) is
+    /// installed; MVCC overwrites its terminal commit slot with the
+    /// workspace's.
     fn install_workspace(&mut self, workspace: Self);
 }
 
@@ -73,10 +98,22 @@ pub(crate) trait VisibilityState: Default + core::fmt::Debug {
 /// never fail a witness names a zero-sized type whose `set` does nothing and
 /// whose `is_set` is `false` (`NoReadBackoff`). Checklist: component manual
 /// M01 1.9.2 step 1.
+///
+/// The flag lives in `TableMutatorState` (`state/table_mutator.rs`); the
+/// object table's mutator hooks move it into and out of a suspended
+/// workspace (`MutatorAddressing::take_read_backoff`,
+/// `restore_read_backoff`), and a workspace reset restores `Default`. The
+/// offset mode keeps no such cache and never reads it.
 pub(crate) trait ReadBackoff: Copy + Default + core::fmt::Debug + Send {
-    /// The cache backed off.
+    /// Whether the table mutator's record cache backed off in this
+    /// workspace. Read by `TableMutatorState::eligible` before every borrowed
+    /// cache read: while `true` the read takes the canonical path. Always
+    /// `false` for `NoReadBackoff`.
     fn is_set(self) -> bool;
-    /// Back off.
+    /// Back off: called by `TableMutatorState::back_off` when a borrowed
+    /// read's witness is missing or fails revalidation
+    /// (`validate_object_read_witness`), after the cache entries are cleared.
+    /// A no-op for `NoReadBackoff`.
     fn set(&mut self);
 }
 
@@ -103,6 +140,18 @@ impl ReadBackoff for bool {
 /// side (prepare, certification, publication) is the build's `CommitDriver`
 /// (`vm/libcalls.rs`), not a hook of this trait.
 ///
+/// Implemented by `SingleVersionVisibility` (`visibility/single_version.rs`,
+/// a unit struct whose reads all call `current`) and `MvccVisibility`
+/// (`mvcc/visibility.rs`, an `Arc<MvccRuntime>`); [`SelectedVisibility`]
+/// names the build's (`transaction-mvcc`). Callers: `TransactionState` at
+/// begin and end (`begin_snapshot`, `finish_snapshot`); the read paths
+/// through `VisibilityReadContext` (`state.rs`) and the libcalls' typed
+/// reads (`vm/libcalls.rs`, `state/direct_chain_read.rs`); the region's home
+/// version store setup (`region_runtime/home_store.rs`); and the persistent
+/// GC call (`gc_step.rs` admission, resident cleanup, moving-GC deferral).
+/// Contract: a snapshot's reads are repeatable for its lifetime, and a
+/// version a registered snapshot can read is not pruned. M01 1.5 to 1.7.
+///
 /// # Implementing
 ///
 /// Provide the runtime type and its `TransactionVisibilityMode` variant
@@ -119,9 +168,21 @@ impl ReadBackoff for bool {
 /// a visibility with snapshots overrides them. Checklist: component manual
 /// M01 1.9.2.
 pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
-    /// The visibility mode this type stands for.
+    /// The public `TransactionVisibilityMode` variant this type stands for.
+    /// Read by `TransactionBuildComponents::compiled` (`components.rs`), which
+    /// reports it and which `validate` compares a requested mode with, and by
+    /// the const assert above that pins `MULTIVERSION` to the variant's
+    /// `multiversion()` mirror.
     const KIND: super::TransactionVisibilityMode;
     /// Reads resolve through a per-transaction snapshot of retained versions.
+    /// Derived from `KIND`; do not override. The build's derived facts read
+    /// it: the certification constants (`concurrency/mod.rs`), the version
+    /// store facts (`SNAPSHOT_PINS_VERSION_STORE`, `VALIDATED_HOME_READS`,
+    /// `version_store.rs`), `RECLAIM_NEEDS_QUIESCENCE` (`gc_step.rs`) and
+    /// compatibility rules 1 and 3 (through the mirror). When true, reads of
+    /// snapshot-served granules take no read admission from the policy
+    /// (`TransactionState::acquire_granule_read`), and the libcalls commit a
+    /// published write outside a transaction as its own commit.
     const MULTIVERSION: bool = matches!(Self::KIND, super::TransactionVisibilityMode::Mvcc);
     /// A read outside the granule lock carries an epoch witness of the
     /// shard it read under, which the lock authority revalidates (the
@@ -141,7 +202,10 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     /// there.
     type State<A: super::Addressing>: VisibilityState;
     /// The object table mutator's read back-off (`READ_WITNESSES`): `bool`
-    /// for single-version reads, zero-sized under MVCC.
+    /// for single-version reads, zero-sized `NoReadBackoff` under MVCC. Held
+    /// by `TableMutatorState` and by each suspended workspace
+    /// (`ReadBackoffOf<K>`); a const assert above checks that it is
+    /// non-zero-sized exactly when `READ_WITNESSES` holds.
     type ReadBackoff: ReadBackoff;
 
     /// Begin a transaction's snapshot: fix what its reads will see.
@@ -176,7 +240,10 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     /// `"MVCC chain has no visible value"` when a chain exists but holds no
     /// version at `snapshot`. MVCC calls `current` under its domains mutex, so
     /// `current` must not take the MVCC domains lock. The same contract holds
-    /// for every `read_*` below.
+    /// for every `read_*` below. Called through
+    /// `VisibilityReadContext::read_memory` (`state.rs`), which passes the
+    /// workspace's snapshot timestamp, from the tmemory read path
+    /// (`collect_tmemory_snapshot`, `vm/libcalls.rs`) for unstaged granules.
     fn read_memory<F>(
         &self,
         snapshot: CommitTimestamp,
@@ -188,7 +255,11 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
 
     /// The size (in pages) of the linear memory `granule` (a
     /// `GranuleId::TMemorySize`) visible at `snapshot`; `current` reads the
-    /// live size. Contract as `read_memory`.
+    /// live size. Contract as `read_memory`. Called through
+    /// `VisibilityReadContext::read_memory_size` from
+    /// `snapshot_visible_tmemory_pages` (`vm/libcalls.rs`): the size query and
+    /// the bounds check of a tmemory read when the transaction has not staged
+    /// a size.
     fn read_memory_size<F>(
         &self,
         snapshot: CommitTimestamp,
@@ -200,7 +271,10 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
 
     /// The value of the transactional global `granule` (a `GranuleId::TGlobal`)
     /// visible at `snapshot`; `current` reads the live value. Contract as
-    /// `read_memory`.
+    /// `read_memory`. Called through `VisibilityReadContext::read_global` by
+    /// the global read libcall (`vm/libcalls.rs`) when the transaction has
+    /// not staged the global; see `global_version_is_identity` for how a
+    /// reference version is turned back into a word.
     fn read_global<F>(
         &self,
         snapshot: CommitTimestamp,
@@ -230,7 +304,9 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
 
     /// The elements of the table granule `granule` (a `GranuleId::TTable`,
     /// 16 elements) visible at `snapshot`; `current` reads the live granule.
-    /// Contract as `read_memory`.
+    /// Contract as `read_memory`. Called through
+    /// `VisibilityReadContext::read_table` by the table get libcalls
+    /// (`vm/libcalls.rs`) for a granule the transaction has not staged.
     fn read_table<F>(
         &self,
         snapshot: CommitTimestamp,
@@ -242,7 +318,9 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
 
     /// The length of the table `granule` (a `GranuleId::TTableSize`) visible
     /// at `snapshot`; `current` reads the live length. Contract as
-    /// `read_memory`.
+    /// `read_memory`. Called through `VisibilityReadContext::read_table_size`
+    /// from `snapshot_visible_ttable_size` (`vm/libcalls.rs`): the table size
+    /// query and the bounds check of a table get.
     fn read_table_size<F>(
         &self,
         snapshot: CommitTimestamp,
@@ -328,13 +406,21 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     // so the defaults are the single-version answers.
 
     /// The store's snapshot pin: no snapshot reads below it. `None`: no
-    /// snapshot ever reads the store.
+    /// snapshot ever reads the store. Called once, when a region runtime
+    /// builds its home version store (`RegionHomeVersions::for_selected_scheme`,
+    /// `region_runtime/home_store.rs`); the pin goes into the store's
+    /// `PinSet`, which keeps every version at or above it. MVCC returns the
+    /// coordinator's published horizon, read without the coordinator mutex
+    /// (`MvccRuntime::in_place_snapshot_pin`).
     fn home_version_snapshot_pin(&self) -> Option<Arc<dyn SnapshotPinSource>> {
         None
     }
 
     /// Let snapshot reads, certification and the full rebase see the store's
-    /// versions. Once per runtime.
+    /// versions. Called once per runtime, right after the store is built
+    /// (`RegionHomeVersions::for_selected_scheme`), which treats an `Err` as
+    /// a bug. MVCC keeps the store in a once-cell and fails if one is already
+    /// attached; the default ignores the store.
     fn attach_home_version_store(&self, store: Arc<SelectedHomeStore>) -> Result<()> {
         let _ = store;
         Ok(())
@@ -344,7 +430,11 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     /// committed `InHome` entry and that no reader can need again. Without
     /// snapshots nothing reads a collapsed chain, so every one goes; MVCC
     /// keeps those certification or the domains still need. Returns how many
-    /// were released.
+    /// were released; MVCC returns 0 if its lock is poisoned (the chains are
+    /// only memory). Called after a successful install drain of the store
+    /// (`drain_installs_with`, the install service in `state.rs`) and by the
+    /// moving GC's drained-homes check after `VersionStore::advance`
+    /// (`state/direct_moving_gc.rs`).
     fn release_collapsed_home_chains(&self, store: &SelectedHomeStore) -> usize {
         store.release_collapsed_chains()
     }
@@ -356,13 +446,22 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     // are the answers of that barrier.
 
     /// The stamp of the state a GC cycle's E cut captures: no snapshot at or
-    /// after it can reach an object that is garbage at E.
+    /// after it can reach an object that is garbage at E. Called in every
+    /// build when a GC call starts or recovers a cycle's E
+    /// (`TransactionState::note_gc_cut`), and by `gc_step_admits` when the
+    /// cycle was adopted from storage; the state keeps it as
+    /// `gc_snapshot_floor`. MVCC returns its visible timestamp (and records
+    /// the oldest open snapshot's age); single-version `BASELINE_TIMESTAMP`.
     fn gc_cut_timestamp(&self) -> Result<CommitTimestamp> {
         Ok(BASELINE_TIMESTAMP)
     }
 
     /// Whether `need` holds now, for a step of a call under a trace
-    /// admission.
+    /// admission. Called only by `TransactionState::gc_step_admits` while
+    /// `gc_call_traced` is set (MVCC; a full-barrier call never asks), with
+    /// the step's need at the cycle's floor (`GcStep::need`). `Ok(false)` is
+    /// a deferral, not an error: the call stops with the cycle intact. MVCC
+    /// counts each deferral and never meets `Quiescent` here.
     fn gc_need_met(&self, need: GcVisibilityNeed) -> Result<bool> {
         let _ = need;
         Ok(true)
@@ -372,19 +471,33 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     /// and no commit is pending. A step that needs it
     /// ([`GcStep::Quiescent`](super::gc_step::GcStep), such as the offset
     /// moving epoch over in-place homes) defers instead of failing while it
-    /// cannot be taken.
+    /// cannot be taken. Called by the moving GC's drained-homes check
+    /// (`drained_homes_deferral`, `state/direct_moving_gc.rs`, where
+    /// `MOVE_NEEDS_DRAINED_HOMES` holds); `false` defers the move
+    /// (`DirectMoveDeferral::Snapshot`). MVCC also answers `false` while a GC
+    /// call or trace is active, and fails while publication recovery is
+    /// required.
     fn gc_barrier_available(&self) -> Result<bool> {
         Ok(true)
     }
 
     /// A reclaiming GC step collected `object`: drop whatever history the
-    /// visibility still keeps for it.
+    /// visibility still keeps for it. Called in every build by the resident
+    /// cleanup of a paged GC cycle (`advance_paged_gc_cycle`, `state.rs`) for
+    /// each unmarked object below the birth frontier, after the shared region
+    /// (if any) forgot its persistent metadata. MVCC
+    /// removes the object's RAM chain and advances and releases its home
+    /// version store entries; an `Err` fails the cleanup step.
     fn forget_collected_object(&self, object: ObjectId) -> Result<()> {
         let _ = object;
         Ok(())
     }
 
-    /// Count the slices a GC call ran under a trace admission.
+    /// Count the slices a GC call ran under a trace admission. Called once
+    /// per successful GC call with `gc_call_traced` set, with the report's
+    /// `slices` (`state.rs`). MVCC adds them to its step-7 counters
+    /// (`MvccGcSnapshotCounters::trace_slices`), ignoring a poisoned lock;
+    /// only reporting and tests read the count.
     fn note_gc_trace_slices(&self, slices: u64) {
         let _ = slices;
     }

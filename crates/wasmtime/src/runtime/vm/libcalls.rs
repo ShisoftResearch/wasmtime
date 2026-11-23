@@ -1171,6 +1171,17 @@ fn transaction_commit_impl(store: &mut dyn VMStore, instance: InstanceId) -> Res
 /// implements this for its `SelectedVisibility`, so the shared entry points
 /// dispatch statically and name no visibility.
 ///
+/// The driver decides the order of a commit's steps (promotion, prepare,
+/// certification, durable publication, commit point, installs, release) for
+/// its visibility; the per-scheme steps are the hooks of `CommitSequence`
+/// (single-version) and `MvccCommitSequence` (MVCC). Only the libcalls of
+/// this file call it, always as `<SelectedVisibility as CommitDriver>`:
+/// `transaction_commit_impl` (every commit entry point), the MVCC
+/// self-commit of a published table write outside a transaction, the begin
+/// and entry points (`transaction_begin`, `transaction_enter_tfunc`,
+/// `ensure_active_transaction`) and the abort-on-error path. M02 2.3.3
+/// (single-version order), M02 2.3.6 (MVCC terminal commit).
+///
 /// # Implementing
 ///
 /// A new visibility implements it for its own type in its own commit module
@@ -1183,19 +1194,39 @@ fn transaction_commit_impl(store: &mut dyn VMStore, instance: InstanceId) -> Res
     note = "call it through `SelectedVisibility`; a new visibility adds its own module (component manual M01 1.9.2, step 5)"
 )]
 pub(super) trait CommitDriver: Visibility {
-    /// Commits the active transaction.
+    /// Commits the active transaction of `store`; `instance` is the calling
+    /// instance, the owner of staged records that name none. Called by
+    /// `transaction_commit_impl` after it flushed the pending tmemory store
+    /// and checked that a transaction is active (a pending structured
+    /// failure is cleared instead), and by `finish_terminal_commit`.
+    /// Single-version runs the whole commit in this call
+    /// (`transaction_commit_single_version_impl`). MVCC first drives a
+    /// pending terminal commit if there is one, else prepares a new one and
+    /// drives it (`drive_mvcc_terminal_commit`). `Ok` means the commit
+    /// completed and the transaction is released. An `Err` before the commit
+    /// point means it did not commit: a conflict aborts it, or (MVCC) a
+    /// failed admission leaves the terminal commit pending for the next call;
+    /// an outcome that may be durable is quarantined for recovery.
     fn commit(store: &mut dyn VMStore, instance: InstanceId) -> Result<()>;
 
     /// Whether a terminal commit an earlier call began is still in flight.
     /// Only an MVCC commit outlives the call that began it
-    /// (`MvccTerminalCommitState`); a single-version commit never does.
+    /// (`MvccTerminalCommitState`); a single-version commit never does, so
+    /// only the MVCC driver overrides it (`has_mvcc_terminal_commit`). Read
+    /// by `finish_terminal_commit` and by `abort_active_transaction_on_error`,
+    /// which leaves a pending terminal commit alone instead of aborting it.
     fn terminal_commit_pending(_store: &mut dyn VMStore) -> bool {
         false
     }
 
     /// Before a transaction starts (or a transactional function is entered),
     /// completes a terminal commit still in flight, and reports whether there
-    /// was one.
+    /// was one. Called first by `transaction_begin`,
+    /// `transaction_enter_tfunc` and `ensure_active_transaction` (the guard
+    /// of the transactional operation libcalls, which then begins a new
+    /// transaction when this returns `true`). The default drives `commit`
+    /// when `terminal_commit_pending`; an `Err` is the retried commit's and
+    /// fails the calling libcall. No impl overrides it.
     fn finish_terminal_commit(store: &mut dyn VMStore, instance: InstanceId) -> Result<bool> {
         if !Self::terminal_commit_pending(store) {
             return Ok(false);
