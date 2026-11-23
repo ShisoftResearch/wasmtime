@@ -252,12 +252,26 @@ GROUPS = [
 ]
 
 # ---------- interface graphs (gen_graphs.py) ----------
-# One graph per component, drawn at the top of its section. The storage
-# component's 36 traits are drawn as three graphs: the log backend's capability
-# groups, the per-region log storage's groups, and the remaining storage seams.
-# Each entry: (graph id, title, traits, umbrella trait or None).
+# One graph per component, drawn at the top of its section. Two components are
+# drawn as several graphs, each with one claim:
+# - addressing (13 traits): the modes and their hook sub-traits; the provided
+#   types (`Addressing::{Ref, Commit, Recovery, Gc}`) with their impls and
+#   aliases; and its edges to other components;
+# - storage (36 traits): the log backend's capability groups, the per-region log
+#   storage's groups, and the remaining storage seams.
+# Each entry: (graph id, title, traits, umbrella trait or None, scope); the
+# scope (gen_graphs.SCOPES) says which edges the graph draws.
+ADDR_MODES = ["Addressing", "CompleteAddressing", "ReferenceAddressing", "ExternAddressing", "MutatorAddressing",
+              "ObjectAccessAddressing", "HomeAddressing", "MvccExternAddressing"]
+
+
 def graphs_of(g):
     gid, title, traits = g[0], g[1], g[6]
+    if gid == "addr":
+        types = [t for t in traits if t not in ADDR_MODES]
+        return [("addr-modes", "Addressing: modes and hook sub-traits", ADDR_MODES, "Addressing", "local"),
+                ("addr-types", "Addressing: provided types", types, None, "inner"),
+                ("addr-cross", "Addressing: edges to other components", traits, None, "cross")]
     if gid != "store":
         return [(gid, title, traits, traits[0])]
     log = [t for t in traits if t.startswith("TxDurableLog")]
