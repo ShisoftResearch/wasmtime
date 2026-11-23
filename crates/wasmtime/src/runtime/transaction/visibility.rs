@@ -480,5 +480,10 @@ mod tests {
                 .unwrap(),
             Some(object)
         );
+        // Single-version global versions are words, which a global read
+        // validates (`global_version_is_identity`).
+        for value in [GlobalSnapshot::TxnRef(4), GlobalSnapshot::GcRef(4)] {
+            assert!(!SingleVersionVisibility::global_version_is_identity(&value));
+        }
     }
 }
