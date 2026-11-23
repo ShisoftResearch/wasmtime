@@ -14,8 +14,15 @@ use core::sync::atomic::{AtomicU64, Ordering};
 /// chains: no rule B, no counters.
 pub(crate) const RULE_B: bool = <SelectedAddressing as Addressing>::OUT_OF_PLACE_HISTORY_IN_RECORDS;
 
-/// Counter slots of [`DirectChainCounters`]: none where rule B does not apply.
-const RULE_B_SLOTS: usize = if RULE_B { 2 } else { 0 };
+/// Counter words of [`DirectChainCounters`]: one cache line (eight words,
+/// two of them used) where rule B applies, none elsewhere. A whole line
+/// moves every later field of the region runtime by a whole line, so their
+/// offsets modulo the line stay those of a build without the counters.
+/// Measured (Selene, Zero offset, `scalar_precast`): two words, a 16-byte
+/// shift of the runtime's later fields, cost 4.7-5.9% although they are
+/// never written there (an unused 16-byte field on the base did the same);
+/// a whole line, +1.9% (design 2026-11-20, 2026-11-23 notes).
+const RULE_B_SLOTS: usize = if RULE_B { 8 } else { 0 };
 pub(super) const ABORTED_BIRTHS_FORGOTTEN: usize = 0;
 pub(super) const ORPHAN_BIRTHS_DROPPED: usize = 1;
 
@@ -34,7 +41,7 @@ pub(super) const ORPHAN_BIRTHS_DROPPED: usize = 1;
 /// Neither runs on a commit's path. Relaxed: each is a statistic read by
 /// `DirectChain::counters`, ordered with nothing. Zero-sized where rule B
 /// does not apply ([`RULE_B`]), so those builds count nothing and keep their
-/// layout.
+/// layout; one cache line where it applies (`RULE_B_SLOTS`).
 #[derive(Debug, Default)]
 pub(crate) struct DirectChainCounters([AtomicU64; RULE_B_SLOTS]);
 
