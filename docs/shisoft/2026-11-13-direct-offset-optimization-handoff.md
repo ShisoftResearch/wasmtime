@@ -9,6 +9,9 @@ the 2026-11-13 record. The format-level barrier redesign is still not
 implemented. The research branch `research/offset-poll-retain-2026-11-13`
 (through `a2758f2d25`) is merged into `transaction`.
 
+2026-11-23: one further step on MVCC global reads, recorded in
+[its own note](#2026-11-23-note-mvcc-global-reads).
+
 ## Conclusion (2026-11-14)
 
 Question: is the remaining cold-transaction gap to the object table the price
@@ -198,6 +201,109 @@ Work tree `~/.cache/wasmtime-offset-opt-20261113/` (`src-next` = final
 source; binaries `bin/c7` = `13434b84db`, `bin/fin` = final; results in
 `results/final-fin.txt`, test logs `results/test-fin-*.log`). Model toolkit:
 `~/.cache/wasmtime-segment-model-20261114/`.
+
+## 2026-11-23 note: MVCC global reads
+
+One pre-freeze step on a leftover from the rounds above: "MVCC global reads
+resolve through the object table's latest location". Branch
+`perf/mvcc-global-read-2026-11-23` (base `d47f7c73a7`); code `35305b4de7`,
+tests `cde2a9326c`. The rest of this document is unchanged history.
+
+**Before.** A `tglobal.get` of an MVCC pglobal object reference received the
+identity its snapshot selected (`GlobalSnapshot::PersistentObjectRef`) and
+materialised it into a word: the object table's record source for the
+identity (`persistent_record_source`), then the word of that record from a
+frame the live segment had authenticated at that record offset for that
+object (`cached_direct_reference_for_record`, the memo of `04a7acaabd`), or a
+collective resolution that caches the frame. It then resolved the word back
+to an identity (`transaction_snapshot_value` → `direct_object_id_for_ref` →
+`cached_direct_identity_shared`), only to validate it, and discarded the
+result.
+
+**Now.** The second step is gone for a version that names an identity:
+`Visibility::global_version_is_identity` (default `false`; MVCC:
+`PersistentObjectRef`), guarded by `MULTIVERSION` so single-version builds
+fold it away before code generation (`live_transaction_global_snapshot_for_read`,
+`vm/libcalls.rs`). The word names the object by construction; it is a name,
+not an access, and every later use (cast, field read) checks admission and
+authenticates or resolves it. A stored word (single-version pglobals, a
+staged volatile handle) is still validated. Object-table MVCC builds skip
+the same handle-to-identity lookup.
+
+**Not applied: an identity-keyed memo instead of the record lookup.** The
+memo is keyed by the record offset the object table names, so a hit returns
+exactly the word the leased path would build (`RootMatchesSlowPath` in
+`tests/transaction_gc_tla/offset_segment_retention`, whose negative control
+`bad_root_match_object_only` is precisely an identity-only match). Looking
+the identity up in the receiver frames would return whichever alias of the
+object the segment met first: a parent field's older alias, or a record
+another Store has since superseded. Reads through any alias still select the
+snapshot's version, and a bounded TLC run of the model with
+`Fault = "MatchObjectOnly"` and every safety invariant except
+`RootMatchesSlowPath` exhausts without error (8,966,637 distinct states;
+Genoa evidence `tlc-objonly/`): inside a live segment such a hit is memory-
+and identity-safe. But the word is then held across host calls and polls,
+where the segment permit no longer protects it and only the snapshot or
+the alias's original source keeps a superseded record; the model has no
+held words, and the argument was not made. Measured as probe `v2`, it would
+save about 230 more instructions per read (scalar_cast 4197 → 3966). The
+forward-chain rule (no ObjectId-to-latest-address directory) concerns reads
+that start from an alias; an MVCC global read starts from an identity, and
+the object table lookup is the Store-local identity-to-record map that
+gives the current record.
+
+**Measurements.** User instructions per guest iteration of the focused loop
+(Genoa, `perf stat` with the harness FIFO gates, history 8, parents 16,
+medians of 3; cold: per transaction):
+
+| Zero offset + MVCC | base | now | Δ |
+|---|---:|---:|---:|
+| scalar_cast | 4362.7 | 4196.8 | −166 (−3.8%) |
+| array_scalar | 4923.1 | 4757.1 | −166 (−3.4%) |
+| round_robin | 8179.5 | 8013.5 | −166 (−2.0%) |
+| alias | 10926.6 | 10760.6 | −166 (−1.5%) |
+| own_write | 5859.0 | 5692.8 | −166 (−2.8%) |
+| cold_transactions | 30625.5 | 30459.6 | −166 (−0.5%) |
+| scalar_precast | 854.3 | 854.1 | 0 (one read per 1000 iterations) |
+| volatile | 4940.4 | 4940.4 | 0 (no pglobal read) |
+
+Single-version offset and table: identical instruction counts in all eight
+cases. Optane host (CPU 14, fsdax data dir, full protocol: cold 3×20 and
+warm 3×6 pooled, A/A copy, idle check per batch), ns per iteration (warm) or
+per transaction (cold), medians, vs base:
+
+| Case | base | now | Δ [95% CI] | A/A |
+|---|---:|---:|---:|---:|
+| mvcc scalar_cast | 521.3 | 481.2 | −7.7% [−10.6, −5.1] | −2.0% |
+| mvcc array_scalar | 555.7 | 529.5 | −4.7% [−8.3, −3.6] | +0.4% |
+| mvcc round_robin | 973.3 | 948.1 | −2.6% [−3.6, −1.6] | +0.3% |
+| mvcc alias | 1268.1 | 1244.2 | −1.9% [−2.6, −1.2] | +0.4% |
+| mvcc scalar_precast | 83.9 | 82.9 | −1.3% [−2.6, +0.5] | −0.5% |
+| mvcc cold_transactions | 5262 | 5292 | +0.6% [+0.1, +1.3] | −0.2% |
+
+The other eight Zero cases are within −2.5…+0.3% (worst offset round_robin
++0.3%); all 14 are within 3%. MVCC cold transactions execute 0.5% fewer
+instructions, below what the A/B resolves; pooling three more cold batches
+(6×20) gives +0.5% [−0.0, +1.2] against an A/A of −0.4%. Table cold
+transactions read −2.3% with per-function identical code: layout, not this
+change.
+
+Machine code (release CGU 16 at one build path; per-function normalized
+objdump diff): harness offset and table, and cli-table, identical; cli-offset
+differs only in which of the identical `Error::cause` bodies identical-code
+folding names (3 symbols); harness mvcc and cli-mvcc differ only in
+`live_transaction_global_snapshot_for_read`. All 27 `.cwasm` identical.
+Without the `MULTIVERSION` guard (first version `d6db98f77f`), cli-offset had
+four genuinely changed functions from a different inlining decision; a
+comment-only control showed the line shift alone changes nothing.
+
+Tests: `transaction/global_read_tests.rs` (every build; the two-Store cases
+MVCC only): repeated reads in one transaction, aliases across new versions
+and a new root, reads after two completed GC cycles (relocating in
+offset-moving builds), reads on both sides of a host call while another
+Store commits, and 20,000 reads in one segment while it commits
+concurrently. Evidence: Genoa `~/.cache/wasmtime-global-read-20261123/evidence`,
+Selene `/mnt/nvme-scratch/shisoft/global-read/evidence` (READMEs there).
 
 ## Where the work lives
 

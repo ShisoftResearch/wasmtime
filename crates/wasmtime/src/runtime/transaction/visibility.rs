@@ -210,6 +210,24 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     where
         F: FnOnce() -> Result<GlobalSnapshot>;
 
+    /// Whether `value`, a global version that `read_global` returned or the
+    /// transaction staged, names its object by identity instead of holding
+    /// a live reference word. The global read materialises such a version
+    /// into the object's word itself (the addressing's
+    /// `persistent_reference_for_object`, else the object's volatile handle),
+    /// so the word names that object by construction and the read does not
+    /// resolve it back to an identity to validate it, as it does a stored
+    /// word (`vm/libcalls.rs`, `live_transaction_global_snapshot_for_read`).
+    /// Single-version versions are always words: `false`. MVCC versions of
+    /// object references are identities (`GlobalSnapshot::PersistentObjectRef`),
+    /// because snapshots are shared across Stores and a word is one alias of
+    /// one Store's storage view.
+    #[inline(always)]
+    fn global_version_is_identity(value: &GlobalSnapshot) -> bool {
+        let _ = value;
+        false
+    }
+
     /// The elements of the table granule `granule` (a `GranuleId::TTable`,
     /// 16 elements) visible at `snapshot`; `current` reads the live granule.
     /// Contract as `read_memory`.
@@ -462,5 +480,10 @@ mod tests {
                 .unwrap(),
             Some(object)
         );
+        // Single-version global versions are words, which a global read
+        // validates (`global_version_is_identity`).
+        for value in [GlobalSnapshot::TxnRef(4), GlobalSnapshot::GcRef(4)] {
+            assert!(!SingleVersionVisibility::global_version_is_identity(&value));
+        }
     }
 }

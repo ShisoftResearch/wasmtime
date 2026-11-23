@@ -354,6 +354,7 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
         granule: GranuleId, current: F) -> Result<u64>;
     fn read_global<F: FnOnce() -> Result<GlobalSnapshot>>(&self, snapshot: CommitTimestamp,
         granule: GranuleId, current: F) -> Result<GlobalSnapshot>;
+    fn global_version_is_identity(value: &GlobalSnapshot) -> bool;           // false | MVCC: PersistentObjectRef
     fn read_table<F: FnOnce() -> Result<TableGranuleSnapshot>>(&self, snapshot: CommitTimestamp,
         granule: GranuleId, current: F) -> Result<TableGranuleSnapshot>;
     fn read_table_size<F: FnOnce() -> Result<u64>>(&self, snapshot: CommitTimestamp,
@@ -411,6 +412,14 @@ visibility's hooks instead of naming a visibility:
   workspace, `state/unwind.rs`), `ensure_no_terminal_commit`
   (`ensure_active`), and `take_workspace` / `install_workspace` (suspend and
   resume move the workspace part; Store-level parts stay).
+- `global_version_is_identity` (2026-11-23): whether a global version names
+  its object by identity rather than holding a reference word. A
+  `tglobal.get` materialises such a version into the object's word itself,
+  so it returns that word without resolving it back to an identity; a stored
+  word is still resolved, which validates it
+  (`live_transaction_global_snapshot_for_read`, `vm/libcalls.rs`; M04 4.5,
+  persistent offsets). Single-version: always `false`, and the call is
+  guarded by `MULTIVERSION`, so single-version builds compile as before.
 - `CommitDriver` (`vm/libcalls.rs`, implemented for `SelectedVisibility` in
   `vm/libcalls/single_version_commit.rs` and `vm/libcalls/mvcc_commit.rs`):
   `commit` runs `transaction.commit`; `terminal_commit_pending` (default

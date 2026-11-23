@@ -631,6 +631,8 @@ mod tests;
 #[cfg(test)]
 mod exception_payload_tests;
 #[cfg(test)]
+mod global_read_tests;
+#[cfg(test)]
 mod restart_undo_tests;
 #[cfg(test)]
 mod in_place_home_tests;

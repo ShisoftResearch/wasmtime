@@ -2323,12 +2323,30 @@ fn materialize_transaction_global_snapshot(
     Ok(snapshot)
 }
 
+/// The value a `tglobal.get` hands to Wasm. A stored reference word is
+/// resolved back to its object to validate it. A version that names its
+/// object by identity (`Visibility::global_version_is_identity`: an MVCC
+/// pglobal version) is materialised here into that object's word, which then
+/// names the object by construction (offsets: the word of the record at the
+/// object's current record offset, from a frame the live segment
+/// authenticated for that object or from a fresh resolution; object table:
+/// the object's handle). Its identity is not looked up again. A word is a
+/// name, not an access: every later use (cast, field read) checks admission
+/// and resolves or authenticates the word itself.
 fn live_transaction_global_snapshot_for_read(
     store: &mut dyn VMStore,
     snapshot: GlobalSnapshot,
     wasm_ty: WasmValType,
 ) -> Result<GlobalSnapshot> {
+    // Only a multiversion visibility keeps identities. The constant guard
+    // folds the check away before code generation in single-version builds,
+    // which then compile exactly as before.
+    let names_identity = <SelectedVisibility as Visibility>::MULTIVERSION
+        && SelectedVisibility::global_version_is_identity(&snapshot);
     let snapshot = materialize_transaction_global_snapshot(store.store_opaque_mut(), snapshot)?;
+    if names_identity {
+        return Ok(snapshot);
+    }
     if let WasmValType::Ref(ref_ty) = wasm_ty
         && ref_ty.is_transactional_ref()
         && ref_ty.heap_type.top() == WasmHeapTopType::Extern

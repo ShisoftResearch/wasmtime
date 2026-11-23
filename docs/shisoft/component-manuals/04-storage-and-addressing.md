@@ -1078,6 +1078,28 @@ Contracts:
   root can therefore return different words. `tref.eq` compares identities
   (`transaction_ref_eq`), so Wasm cannot tell them apart
   (`native_wasm_cyclic_direct_graph_survives_updates_and_cold_recovery`).
+- An MVCC pglobal read turns the identity its snapshot selected into a word
+  in two steps (`direct_persistent_reference_for_object`): the object
+  table's record source names the Store's current record of the object
+  (possibly newer than the snapshot: every read through a word selects the
+  snapshot's version from the chain member it names), then the word of that
+  record comes from a frame the live segment authenticated at that record
+  offset for that object (`cached_direct_reference_for_record`), or from a
+  resolution that caches the frame. Since 2026-11-23 the read returns that
+  word as it is (`Visibility::global_version_is_identity`); it used to
+  resolve it back to an identity only to validate it and discard the result,
+  166 instructions per read on Zero offset + MVCC. A word built from a
+  stored version (single-version pglobals, staged volatile handles) is still
+  resolved. The record lookup stays: a root hit must return the word the
+  leased path would compute (`RootMatchesSlowPath`,
+  `tests/transaction_gc_tla/offset_segment_retention`). Looking the identity
+  up in the receiver frames instead would save about 230 more instructions,
+  but would hand out whichever alias the segment met first, possibly a
+  superseded record, which is then held across host calls and polls where
+  only the snapshot and the alias's own source keep it alive; that argument
+  is outside the model and was not adopted (design note 2026-11-23 in
+  `docs/shisoft/2026-11-13-direct-offset-optimization-handoff.md`). Tests:
+  `transaction/global_read_tests.rs`.
 - A native exception payload field never holds an offset word. The commit's
   reference inventory (frame stack maps, host roots, workspaces) does not see
   into exception objects on the ordinary GC heap, so a word stored there would
