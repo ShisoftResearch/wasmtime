@@ -1,6 +1,6 @@
-//! Rule B on persistent offsets under MVCC (Zero, Undo, Redo): an aborted
-//! birth is garbage, not history (design 2026-11-20, Phase 3c notes; model
-//! `tests/transaction_gc_tla/aborted_births`).
+//! Rule B on persistent offsets (Zero, Undo, Redo; with and without MVCC):
+//! an aborted birth is garbage, not history (design 2026-11-20, Phase 3c
+//! notes; model `tests/transaction_gc_tla/aborted_births`).
 //!
 //! A commit that promotes an object and fails after the object's birth
 //! record is durable aborts in-process. The direct-chain registry forgets
@@ -11,10 +11,20 @@
 //! promotion was refused ("direct append predecessor is not the certified
 //! tail") after writing a second durable root, and a reopen then failed
 //! ("forked chain: multiple physical roots for one object").
+//!
+//! The registry counts both halves in every scheme
+//! (`direct_chain::DirectChainCounters`): the first two tests assert the
+//! counts in every build that compiles this module. The failure is the
+//! commit pipelines' shared one, after the durable publication and before
+//! the commit point (`fail_next_commit_before_lp_for_test`: the MVCC commit
+//! and the single-version commit); the last test drives the MVCC fault
+//! points.
 
+use super::direct_chain::DirectChainCountersSnapshot;
 use super::in_place_home_tests::call;
 use super::region_runtime::TransactionRegionRuntime;
-use super::{MvccCommitFaultPoint, ObjectId, TransactionPersistentCollector};
+use super::visibility::{SelectedVisibility, Visibility};
+use super::{LoggingScheme, ObjectId, SelectedLoggingScheme, TransactionPersistentCollector};
 use crate::prelude::*;
 use crate::{
     Config, Engine, Instance, Module, Store, TransactionComponentConfig,
@@ -36,6 +46,8 @@ const PROGRAM: &str = r#"(module
     (tglobal.set $volatile (tstruct.new $N (local.get 0) (tref.null $N))))
   (tfunc (export "set_and_promote") (param i32)
     (tstruct.set $N 0 (tref.cast_write (tglobal.get $root)) (local.get 0))
+    (tglobal.set $promoted (tglobal.get $volatile)))
+  (tfunc (export "promote")
     (tglobal.set $promoted (tglobal.get $volatile)))
   (tfunc (export "set") (param i32)
     (tstruct.set $N 0 (tref.cast_write (tglobal.get $root)) (local.get 0)))
@@ -91,8 +103,52 @@ fn runtime(store: &Store<()>) -> TransactionRegionRuntime {
         .clone()
 }
 
-fn fail_next_commit(store: &Store<()>, point: MvccCommitFaultPoint) -> Result<()> {
-    runtime(store).visibility().runtime().fail_commit_once_for_test(point)
+/// Fail the next commit after its durable publication (the promoted
+/// object's birth is durable), before its commit point.
+fn fail_after_durable_publication(store: &mut Store<()>) {
+    store
+        .transaction_state_mut()
+        .fail_next_commit_before_lp_for_test();
+}
+
+const FAILED_BEFORE_COMMIT_POINT: &str = "transaction test failure before commit LP";
+
+/// Single-version Undo writes its homes before the commit point and cannot
+/// restore them in RAM, so a failure there quarantines the Store for
+/// recovery (`CommitRollback::mark_irreversible_install`) instead of
+/// aborting in-process. There the failing commits promote without writing
+/// `$root`'s home, so they abort in-process as in every other scheme (MVCC
+/// Undo restores the homes it wrote and aborts).
+const PRE_COMMIT_POINT_HOMES_QUARANTINE: bool =
+    <SelectedLoggingScheme as LoggingScheme>::IN_PLACE_OBJECTS
+        && !<SelectedLoggingScheme as LoggingScheme>::HOMES_AFTER_COMMIT
+        && !<SelectedVisibility as Visibility>::MULTIVERSION;
+
+/// The failing promotion commit: `set_and_promote` (also overwrites `$root`)
+/// where its failure aborts in-process, else `promote`.
+fn fail_promotion(store: &mut Store<()>, instance: &Instance, value: i32) -> Result<()> {
+    fail_after_durable_publication(store);
+    let result = if PRE_COMMIT_POINT_HOMES_QUARANTINE {
+        instance
+            .get_typed_func::<(), ()>(&mut *store, "promote")?
+            .call(&mut *store, ())
+    } else {
+        call(store, instance, "set_and_promote", value)
+    };
+    let error = result.err().context("the injected failure did not fire")?;
+    ensure!(
+        format!("{error:#}").contains(FAILED_BEFORE_COMMIT_POINT),
+        "{error:#}"
+    );
+    Ok(())
+}
+
+/// Rule B's counters: every build that compiles this module applies it.
+fn rule_b(store: &Store<()>) -> Result<DirectChainCountersSnapshot> {
+    runtime(store)
+        .direct_chain()
+        .counters()
+        .context("rule B applies on persistent offsets in every logging scheme")
 }
 
 /// The seeded `$root` object (the Store's only persistent root after `seed`).
@@ -139,22 +195,18 @@ fn repromoting_after_a_failed_durable_promotion_commits_and_recovers() -> Result
         call(&mut store, &instance, "seed", 1)?;
         root = root_id(&store)?;
         call(&mut store, &instance, "make_volatile", 9)?;
-        fail_next_commit(&store, MvccCommitFaultPoint::AfterDurablePublication)?;
-        let error = call(&mut store, &instance, "set_and_promote", 4).unwrap_err();
-        assert!(
-            format!("{error:#}").contains("injected MVCC commit fault at AfterDurablePublication"),
-            "{error:#}"
-        );
+        assert_eq!(rule_b(&store)?, DirectChainCountersSnapshot::default());
+        fail_promotion(&mut store, &instance, 4)?;
         assert_eq!(values(&mut store, &instance)?, (1, -1), "the failed commit is invisible");
+        assert_eq!(rule_b(&store)?.aborted_births_forgotten, 1);
         // A second failure after the durable publication leaves a second
         // orphan birth of the same object.
-        fail_next_commit(&store, MvccCommitFaultPoint::AfterDurablePublication)?;
-        assert!(call(&mut store, &instance, "set_and_promote", 5).is_err());
+        fail_promotion(&mut store, &instance, 5)?;
         assert_eq!(values(&mut store, &instance)?, (1, -1));
-        // Under Undo and Redo the home version store reports rule B.
-        if let Some(counters) = runtime(&store).home_store_counters() {
-            assert_eq!(counters.aborted_births_forgotten, 2, "{counters:?}");
-        }
+        // Every scheme counts rule B (Zero has no home version store).
+        let counters = rule_b(&store)?;
+        assert_eq!(counters.aborted_births_forgotten, 2, "{counters:?}");
+        assert_eq!(counters.orphan_births_dropped, 0, "{counters:?}");
         call(&mut store, &instance, "set_and_promote", 6)?;
         assert_eq!(values(&mut store, &instance)?, (6, 9));
         let child = promoted_id(&store, root)?;
@@ -175,9 +227,9 @@ fn repromoting_after_a_failed_durable_promotion_commits_and_recovers() -> Result
             runtime(&store).direct_chain().object_member_count_for_test(child)? <= 1,
             "recovery kept an orphan birth"
         );
-        if let Some(counters) = runtime(&store).home_store_counters() {
-            assert_eq!(counters.orphan_births_dropped, 2, "{counters:?}");
-        }
+        let counters = rule_b(&store)?;
+        assert_eq!(counters.orphan_births_dropped, 2, "{counters:?}");
+        assert_eq!(counters.aborted_births_forgotten, 0, "{counters:?}");
         collect(&mut store)?;
         assert_eq!(values(&mut store, &instance)?, (7, 9));
         call(&mut store, &instance, "set", 8)?;
@@ -201,15 +253,15 @@ fn a_reopen_after_a_failed_durable_promotion_drops_the_orphan() -> Result<()> {
         call(&mut store, &instance, "seed", 1)?;
         root = root_id(&store)?;
         call(&mut store, &instance, "make_volatile", 9)?;
-        fail_next_commit(&store, MvccCommitFaultPoint::AfterDurablePublication)?;
-        assert!(call(&mut store, &instance, "set_and_promote", 4).is_err());
+        fail_promotion(&mut store, &instance, 4)?;
+        assert_eq!(rule_b(&store)?.aborted_births_forgotten, 1);
     }
     {
         let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
         assert_eq!(values(&mut store, &instance)?, (1, -1));
-        if let Some(counters) = runtime(&store).home_store_counters() {
-            assert_eq!(counters.orphan_births_dropped, 1, "{counters:?}");
-        }
+        let counters = rule_b(&store)?;
+        assert_eq!(counters.orphan_births_dropped, 1, "{counters:?}");
+        assert_eq!(counters.aborted_births_forgotten, 0, "{counters:?}");
         call(&mut store, &instance, "make_volatile", 11)?;
         call(&mut store, &instance, "set_and_promote", 5)?;
         assert_eq!(values(&mut store, &instance)?, (5, 11));
@@ -229,10 +281,15 @@ fn a_reopen_after_a_failed_durable_promotion_drops_the_orphan() -> Result<()> {
 /// crash (a reopen): recovery succeeds and reads either the old values or the
 /// committed ones, never a mix. If the Store stays usable after the fault,
 /// the same object is promoted again in-process before the crash; after the
-/// reopen a new object is promoted, and a second reopen keeps it.
+/// reopen a new object is promoted, and a second reopen keeps it. MVCC
+/// builds: the fault points are the MVCC commit's.
+#[cfg(feature = "transaction-mvcc")]
 #[test]
 fn a_promotion_fault_at_every_point_then_a_crash_recovers() -> Result<()> {
-    use MvccCommitFaultPoint::*;
+    use super::MvccCommitFaultPoint::{self, *};
+    let fail_next_commit = |store: &Store<()>, point: MvccCommitFaultPoint| {
+        runtime(store).visibility().runtime().fail_commit_once_for_test(point)
+    };
     let (engine, module) = module()?;
     let points = [
         AfterCertification,

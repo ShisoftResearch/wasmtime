@@ -267,7 +267,10 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// chains, the in-place version store), so reclaiming or moving a record
     /// never takes a version from a snapshot. Whether a build's snapshots
     /// actually read records also needs out-of-place versions: the derived
-    /// `components::derived::SNAPSHOT_HISTORY_IN_RECORDS`.
+    /// `components::derived::SNAPSHOT_HISTORY_IN_RECORDS`. The chain's roots
+    /// are promotions' durable births, so this fact also selects rule B (an
+    /// aborted or crashed promotion's birth is garbage) and its counters in
+    /// every logging scheme (`direct_chain::RULE_B`).
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool;
     /// Width of one root slot in a durable root publication payload
     /// (8: an identity; 16: a physical word and its cached identity, decoded

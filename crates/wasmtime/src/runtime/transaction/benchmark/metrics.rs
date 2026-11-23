@@ -201,10 +201,13 @@ pub(super) struct VersionMetrics {
 /// The in-place home version store's counters over the measurement window
 /// (`home_versions::HomeStoreCounters`), for the logging scheme compiled in.
 /// `version_store` names the scheme's store: `none` (Zero: no store, so no
-/// counters), `pre-image` (Undo) or `delayed-install` (Redo). `totals` are
-/// the running totals' differences; `levels` are the gauges and peaks at the
-/// window's end. The store versions objects written in place, so a workload
-/// over linear memory only leaves every counter at zero.
+/// store counters), `pre-image` (Undo) or `delayed-install` (Redo). `totals`
+/// are the running totals' differences; `levels` are the gauges and peaks at
+/// the window's end. The store versions objects written in place, so a
+/// workload over linear memory only leaves every counter at zero. Where rule
+/// B applies (offsets, every scheme, Zero included), `totals` also hold its
+/// two counters, `aborted_births_forgotten` and `orphan_births_dropped`
+/// (`direct_chain::DirectChainCounters`).
 #[derive(Clone, Debug, Default, Serialize)]
 pub(super) struct InPlaceMetrics {
     pub version_store: String,

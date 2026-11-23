@@ -608,10 +608,19 @@ predecessor (an aborted version of an existing object) is unchanged: it stays
 as routing history. Before rule B the re-promotion was refused ("direct
 append predecessor is not the certified tail") after writing a second durable
 root, and a reopen then failed ("forked chain: multiple physical roots for
-one object"). Tests: `offset_repromotion_tests` (Zero, Undo, Redo under
-MVCC). Under Undo and Redo the home version store counts both halves
-(`aborted_births_forgotten`, `orphan_births_dropped`, `HomeStoreCounters`);
-Zero builds have no store and count neither.
+one object"). Tests: `offset_repromotion_tests` (Zero, Undo, Redo, with
+and without MVCC; the every-fault-point test under MVCC). The direct-chain
+registry counts both halves in every scheme on offsets
+(`DirectChainCounters`: `aborted_births_forgotten` in
+`forget_aborted_births`, `orphan_births_dropped` in the offsets' recovery
+staging, `DirectRecoveryStaging::install_recovered_staging`, from the count
+the recovered chain's install returns; Relaxed totals, neither on a
+commit's path).
+`direct_chain::RULE_B` (the addressing's `OUT_OF_PLACE_HISTORY_IN_RECORDS`)
+selects them: the object table has no chains, applies no rule B, and its
+counter set is zero-sized. Until 2026-11-23 the counts lived in the home
+version store (`HomeStoreCounters`), so Zero, which has no store, reported
+neither.
 
 Linear memory under Redo logs its after-image before the commit point and is
 installed after it, before the record is stamped (`force_complete_mvcc_commit`).

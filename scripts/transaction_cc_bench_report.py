@@ -61,7 +61,10 @@ class RunData:
 # In-place home version store counters (Undo/Redo builds; `metrics.in_place`)
 # copied into the CSV. Totals cover the measurement window; the `_peak`
 # counters are levels at its end. Runs from before the counters were reported
-# leave these columns empty.
+# leave these columns empty. Rule B's two counters are the direct-chain
+# registry's: the Rust report puts them in the same totals for every scheme on
+# offsets, Zero (`version_store` "none") included, and leaves them out on the
+# object table (before 2026-11-23: Undo/Redo only, 0 on the object table).
 IN_PLACE_COUNTERS = (
     "installs",
     "installs_superseded",

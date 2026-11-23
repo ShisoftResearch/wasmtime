@@ -1,5 +1,6 @@
 use super::config::BackendKind;
 use crate::prelude::*;
+use crate::runtime::transaction::direct_chain::DirectChainCountersSnapshot;
 use crate::runtime::transaction::home_versions::HomeStoreCountersSnapshot;
 use crate::runtime::transaction::{
     GcMvccMode, ObjectTable, PersistentGcBudget, TransactionRegionRuntime, TransactionState,
@@ -65,6 +66,9 @@ pub(super) struct VersionCounterSnapshot {
     /// The in-place home version store's counters, when the compiled logging
     /// scheme keeps one (`LoggingScheme::VersionStore`: Undo, Redo).
     pub home_store: Option<HomeStoreCountersSnapshot>,
+    /// Rule B's counters, where it applies (`direct_chain::RULE_B`: offsets,
+    /// every logging scheme).
+    pub rule_b: Option<DirectChainCountersSnapshot>,
     /// How persistent GC calls met open snapshots (step 7).
     #[cfg(feature = "transaction-mvcc")]
     pub mvcc_gc: crate::runtime::transaction::mvcc::MvccGcSnapshotCounters,
@@ -409,6 +413,7 @@ impl BenchmarkStorage {
             resident,
             opportunistically_pruned,
             home_store: self.runtime.home_store_counters(),
+            rule_b: self.runtime.direct_chain().counters(),
             #[cfg(feature = "transaction-mvcc")]
             mvcc_gc: self.runtime.visibility_for_test().gc_snapshot_counters()?,
         })

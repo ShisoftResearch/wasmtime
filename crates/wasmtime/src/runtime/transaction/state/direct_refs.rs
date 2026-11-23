@@ -501,15 +501,11 @@ impl TransactionState {
                 }
             }
             // Rule B: the aborted publication's births leave the registry,
-            // so the same objects can be promoted again as new roots.
+            // so the same objects can be promoted again as new roots. The
+            // registry counts them (`DirectChainCounters`).
             if matches!(publication.outcome.state(), CommitState::Aborted) {
                 if let Some(runtime) = &self.shared_region_runtime {
-                    let forgotten = runtime.direct_chain().forget_aborted_births(publication.key)?;
-                    runtime.count_in_place(|counters| {
-                        counters
-                            .aborted_births_forgotten
-                            .fetch_add(forgotten, core::sync::atomic::Ordering::Relaxed);
-                    });
+                    runtime.direct_chain().forget_aborted_births(publication.key)?;
                 }
             }
         }

@@ -14,6 +14,9 @@ use core::num::NonZeroU64;
 use core::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
+mod counters;
+use counters::{ABORTED_BIRTHS_FORGOTTEN, ORPHAN_BIRTHS_DROPPED};
+pub(crate) use counters::{DirectChainCounters, DirectChainCountersSnapshot, RULE_B};
 #[cfg(all(test, feature = "transaction-address-offset"))]
 mod shortening_tests;
 
@@ -256,8 +259,25 @@ impl DirectChainInstallGuard<'_> {
 #[derive(Debug, Default)]
 pub(crate) struct DirectChain {
     state: Mutex<ChainState>,
+    counters: DirectChainCounters,
 }
 impl DirectChain {
+    /// Rule B's counters, where rule B applies ([`RULE_B`]).
+    pub(crate) fn counters(&self) -> Option<DirectChainCountersSnapshot> {
+        RULE_B.then(|| DirectChainCountersSnapshot {
+            aborted_births_forgotten: self.counters.load(ABORTED_BIRTHS_FORGOTTEN),
+            orphan_births_dropped: self.counters.load(ORPHAN_BIRTHS_DROPPED),
+        })
+    }
+
+    /// Count the orphan births scan recovery dropped (rule B's recovery
+    /// half, `direct_chain_recovery::finish`). Called once per recovery by
+    /// the offsets' recovery staging (`DirectRecoveryStaging`), on the live
+    /// runtime's registry, with the count its install returns.
+    pub(crate) fn count_orphan_births_dropped(&self, orphans: u64) {
+        self.counters.add(ORPHAN_BIRTHS_DROPPED, orphans);
+    }
+
     /// Drain an isolated recovery registry. The caller installs this state
     /// later under the complete live-runtime recovery lock set.
     pub(crate) fn take_prepared_state(&self) -> Result<PreparedDirectChainState> {
@@ -419,7 +439,8 @@ impl DirectChain {
     /// existing object.
     #[cold]
     #[inline(never)]
-    /// Returns how many births it forgot.
+    /// Returns how many births it forgot, which it also counts
+    /// (`DirectChainCounters`, `aborted_births_forgotten`).
     pub(crate) fn forget_aborted_births(&self, key: DirectPublicationKey) -> Result<u64> {
         let mut guard = self.lock_recovered_install()?;
         let state = &mut *guard.0;
@@ -458,6 +479,7 @@ impl DirectChain {
             state.objects.remove(&object);
         }
         state.revision = revision;
+        self.counters.add(ABORTED_BIRTHS_FORGOTTEN, forgotten);
         Ok(forgotten)
     }
 

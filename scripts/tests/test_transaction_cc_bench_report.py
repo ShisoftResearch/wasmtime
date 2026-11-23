@@ -481,6 +481,40 @@ class TransactionCcBenchReportTests(unittest.TestCase):
             self.assertIn("## MVCC GC beside snapshots", summary)
             self.assertIn("| 4 | 2 | 0 | 0 | 0 | 6 | 0 |", summary)
 
+    def test_rule_b_counters_of_a_storeless_scheme_reach_csv_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run_dir = make_run(directory)
+            raw_path = run_dir / "raw" / "optimistic.jsonl"
+            records = [json.loads(line) for line in raw_path.read_text().splitlines()]
+            for record in records:
+                if record.get("record_type") == "cell":
+                    # Zero on offsets: no version store, rule B's totals.
+                    record["metrics"]["in_place"] = {
+                        "version_store": "none",
+                        "totals": {
+                            "aborted_births_forgotten": 2,
+                            "orphan_births_dropped": 1,
+                        },
+                        "levels": {},
+                    }
+            write_jsonl(raw_path, records)
+
+            report.generate_reports(run_dir)
+            with (run_dir / "results.csv").open(newline="", encoding="utf-8") as stream:
+                rows = list(csv.DictReader(stream))
+            single = [
+                row for row in rows
+                if row["policy"] == "optimistic" and row["status"] == "completed"
+            ]
+            self.assertTrue(single)
+            for row in single:
+                self.assertEqual("none", row["in_place_version_store"])
+                self.assertEqual("2", row["in_place_aborted_births_forgotten"])
+                self.assertEqual("1", row["in_place_orphan_births_dropped"])
+                self.assertEqual("", row["in_place_installs"])
+            summary = (run_dir / "summary.md").read_text(encoding="utf-8")
+            self.assertNotIn("## In-place version store", summary)
+
     def test_unknown_in_place_version_store_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             run_dir = make_run(directory)

@@ -645,9 +645,9 @@ mod in_place_home_tests;
     )
 ))]
 mod in_place_offset_tests;
-// Rule B (aborted births) on persistent offsets under MVCC, every logging
-// scheme (design 2026-11-20, Phase 3c notes).
-#[cfg(all(test, unix, feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+// Rule B (aborted births) on persistent offsets, every logging scheme, with
+// and without MVCC (design 2026-11-20, Phase 3c notes).
+#[cfg(all(test, unix, feature = "transaction-address-offset"))]
 mod offset_repromotion_tests;
 #[cfg(all(
     test,

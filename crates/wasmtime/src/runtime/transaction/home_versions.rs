@@ -568,14 +568,10 @@ counters! {
     /// before the commit point, Redo right after it when nothing holds the
     /// image back), either addressing. Delayed Redo installs are `installs`.
     homes_written_in_place,
-    /// Rule B on offsets (design 2026-11-20, Phase 3c): births of an
-    /// aborted publication the direct-chain registry forgot in-process
-    /// (`DirectChain::forget_aborted_births`).
-    aborted_births_forgotten,
-    /// Rule B on offsets: orphan births (durable bodies of promotions that
-    /// never reached their commit point) that scan recovery dropped from the
-    /// recovered topology (`direct_chain_recovery`).
-    orphan_births_dropped,
+    // Rule B's `aborted_births_forgotten` and `orphan_births_dropped` are
+    // the direct-chain registry's (`direct_chain::DirectChainCounters`),
+    // counted in every logging scheme on offsets; the benchmark reports put
+    // them beside these in `metrics.in_place`.
     /// The offset moving epoch over in-place homes skipped after a
     /// completed cycle, by deferral cause (`state::DirectMoveDeferral`,
     /// design Phase 4 notes): an MVCC snapshot or a pending commit, a GC E

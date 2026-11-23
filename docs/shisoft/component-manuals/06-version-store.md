@@ -281,12 +281,22 @@ stay zero until a workload writes objects in place.
 
 In-place homes on offsets add (design 2026-11-20, phase 5; all also CSV
 columns): `homes_written_in_place` (commit-time home overwrites, either
-addressing; delayed Redo installs stay `installs`), rule B's
-`aborted_births_forgotten` and `orphan_births_dropped` (M02 2.3.6),
+addressing; delayed Redo installs stay `installs`),
 `moving_epochs_skipped_{snapshot,gc_pin,uninstalled_image,store_versions,image_body}`
 and `moving_bootstraps_deferred` (M03 3.4.7). They are incremented through
 `TransactionRegionRuntime::count_in_place`, which compiles out for Zero, off
 the commit and read paths except the one increment per in-place home write.
+
+Rule B's `aborted_births_forgotten` and `orphan_births_dropped` (M02 2.3.6)
+are not the store's: the direct-chain registry keeps them
+(`direct_chain::DirectChainCounters`, read by `DirectChain::counters`) in
+every scheme on offsets, Zero included, and the report puts their window
+differences into the same `in_place.totals` under the same names (and CSV
+columns `in_place_aborted_births_forgotten`, `in_place_orphan_births_dropped`).
+So a Zero offset cell has `version_store` `none` and totals holding only
+these two; an object-table cell (no rule B) has neither, with or without a
+store. Before 2026-11-23 they were `HomeStoreCounters` fields: Undo/Redo
+reported them (as 0 on the object table) and Zero offset did not.
 
 ## 6.8 Models
 

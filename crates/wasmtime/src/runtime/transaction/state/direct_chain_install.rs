@@ -238,12 +238,14 @@ impl PreparedDirectChainInstall {
     /// Apply after leaving recovery callbacks and all mapped-slice borrows.
     /// A failed cache write leaves the actual runtime quarantined; reopening
     /// repeats the entire rebuild and never trusts a partially repaired cell.
+    /// Returns the orphan births the recovery dropped (rule B), which the
+    /// recovery staging counts (`DirectChain::count_orphan_births_dropped`).
     pub(crate) fn install_staging(
         self,
         runtime: &TransactionRegionRuntime,
         staged: &TransactionRegionRuntime,
         permit: &region_runtime::PersistentGcRegionPermit,
-    ) -> Result<()> {
+    ) -> Result<u64> {
         runtime.validate_capture_admission(permit)?;
         let owner = runtime.storage_execution_owner()?;
         owner.validate(self.pin.key())?;
@@ -257,13 +259,7 @@ impl PreparedDirectChainInstall {
                 &owner,
             )?;
         }
-        let orphans = self.orphan_births;
-        runtime.count_in_place(|counters| {
-            counters
-                .orphan_births_dropped
-                .fetch_add(orphans, core::sync::atomic::Ordering::Relaxed);
-        });
-        Ok(())
+        Ok(self.orphan_births)
     }
 }
 

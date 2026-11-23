@@ -1165,11 +1165,14 @@ Design: `docs/shisoft/2026-11-20-inplace-offset-design.md`.
   validation of the seal checks frames, not payloads (risk R8).
 - **Counters** (`HomeStoreCounters`, in the benchmark reports' `in_place`
   block and `scripts/transaction_cc_bench_report.py`): `homes_written_in_place`,
-  rule B's `aborted_births_forgotten` and `orphan_births_dropped`, the epoch's
-  `moving_epochs_skipped_*` by cause and `moving_bootstraps_deferred`, beside
-  the store's own `preimage_*`, `installs*` and `redo_groups_retained*`. Zero
-  builds keep no store and count none of them (`count_in_place` compiles
-  out).
+  the epoch's `moving_epochs_skipped_*` by cause and
+  `moving_bootstraps_deferred`, beside the store's own `preimage_*`,
+  `installs*` and `redo_groups_retained*`. Zero builds keep no store and
+  count none of them (`count_in_place` compiles out). Rule B's
+  `aborted_births_forgotten` and `orphan_births_dropped` are the direct-chain
+  registry's (`DirectChainCounters`, since 2026-11-23), counted in every
+  scheme on offsets, Zero included, and reported in the same `in_place`
+  totals (M06 6.7).
 
 ---
 

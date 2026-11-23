@@ -1952,6 +1952,108 @@ and `…drops_the_orphan` check `aborted_births_forgotten` (2) and
 `orphan_births_dropped` (2 and 1) under Undo and Redo; the leftover test
 checks `homes_written_in_place` where installs are not delayed.
 
+**2026-11-23: rule B counted in every scheme** (pre-freeze, branch
+`feat/zero-rule-b-counters-2026-11-23`). Which Zero rows apply rule B:
+every row on offsets, with and without MVCC (and with the moving epoch).
+The abort half runs wherever a promotion commit fails after its durable
+publication and aborts in-process: the MVCC commit, and the single-version
+commit (Zero, and Redo, which writes no home before its commit point); both
+reach `abort_direct_chain_outcome` through `Addressing::abort_outcome`. The
+recovery half runs in every offset reopen (`direct_chain_recovery::finish`).
+Object-table rows have no direct chain and apply neither. So the gap above
+was wider than Zero offset + MVCC: Zero offset without MVCC counted nothing
+either.
+
+The two counters left `HomeStoreCounters` for the direct-chain registry,
+which every offset scheme has: `DirectChainCounters` on `DirectChain`
+(`T/direct_chain/counters.rs`), read by `DirectChain::counters`.
+`direct_chain::RULE_B` selects them, the addressing fact
+`OUT_OF_PLACE_HISTORY_IN_RECORDS` (an offset chain's roots are the births);
+on the object table the counter set is a zero-length array, so nothing is
+counted or stored there. Increments, Relaxed: `aborted_births_forgotten`
+inside `DirectChain::forget_aborted_births` (cold, not inlined; the abort
+site in `abort_direct_chain_outcome` is now just the call);
+`orphan_births_dropped` in the offsets' recovery staging
+(`DirectRecoveryStaging::install_recovered_staging`, the
+`RecoveryStaging` hook), from the count
+`PreparedDirectChainInstall::install_staging` now returns, on the live
+runtime's registry (`count_orphan_births_dropped`). Neither is on a commit's
+path. The counters live outside the registry's mutex and outside its swapped
+`ChainState`, so a recovered install does not reset them. Where rule B
+applies the counter set is one cache line (eight words, two used), not two
+words: see the Zero A/B below. No new `cfg` in the runtime.
+
+Reports: `in_place_metrics_between` adds rule B's window differences to
+`metrics.in_place.totals` under the same names, beside the store's, so the
+CSV columns `in_place_aborted_births_forgotten` and
+`in_place_orphan_births_dropped` keep their names; Undo/Redo offset rows
+report the same numbers, Zero offset rows now fill them (`version_store`
+`none`, totals holding only these two), object-table rows leave them empty
+(Undo/Redo on the table used to report 0 for a rule they do not apply). The
+script needed no code change (comment and a test of a store-less row).
+
+Tests: `offset_repromotion_tests` now compiles on every offset build (its
+`mod` line lost the MVCC term). The two counter tests use the commit
+pipelines' shared failure after the durable publication and before the
+commit point (`fail_next_commit_before_lp_for_test`, in both the MVCC and the
+single-version commit) and assert, in every build: 0/0 before, 1 then 2
+`aborted_births_forgotten` after the two failures (0 orphans), after the
+reopen 2 `orphan_births_dropped` (0 forgotten: a new runtime), and 1 orphan
+for the lonely orphan. Single-version Undo writes its homes before the
+commit point and cannot restore them in RAM, so a failure there quarantines
+the Store (`CommitRollback::mark_irreversible_install`); there the failing
+commits promote without writing `$root` (`promote`), and abort in-process
+like every other row. The every-fault-point test stays MVCC-only (it drives
+`MvccCommitFaultPoint`): one `#[cfg(feature = "transaction-mvcc")]` on that
+test, the one new feature-gate line (1278 → 1279), test code only.
+
+Verification (2026-11-23; code `fabf6f6696`, `8cde2b574d`, `4fa10e0c17` on
+`781e6f5007`; evidence on Genoa `~/.cache/wasmtime-rule-b-20261123/evidence`
+and Selene `/mnt/nvme-scratch/shisoft/rule-b/evidence`):
+
+- Zero A/B (Selene, offset-read-cost harness, Genoa same-path release CGU 16
+  builds, CPU 14, cold 3×20 and warm 3×6 pooled, A/A control, idle check per
+  batch). The first version (two counter words, the orphan count inside
+  `install_staging`) failed: offset `scalar_precast` +10.4%, offset + MVCC
+  `cold_transactions` +4.4%. Its offset build no longer inlined
+  `StableReadRange::with_range` into `DirectBorrowedView::read_admitted`;
+  bisected to the orphan count inside `install_staging` (codegen-unit
+  placement), which moved to the recovery staging. That (`8cde2b574d`)
+  still failed in one case only, offset `scalar_precast` +5.9%, and so did
+  every placement tried on it (counters in their own module +5.3%; `#[cold]`
+  counters, `#[inline(never)]` orphan count, the abort count in the caller,
+  a `#[cold]` recovery staging: +4.2..+7.6% in a screen). The hot functions
+  had the same code and size, only other offsets, and Genoa (Zen 4) showed
+  no difference (75,610 vs 75,689 ns per call), so a layout effect; a probe
+  then showed it was data layout: the base with one unused 16-byte field in
+  `DirectChain` +4.7%, the second version with the counters widened to a
+  cache line +1.9% (warm 3×6, offset only). With the line
+  (`4fa10e0c17`): all 14 Zero cases within 3% of the base, worst table
+  `scalar_cast` +1.6%, offset `scalar_precast` +0.4% [−0.7, +1.7], the rest
+  −3.7..+0.3%; A/A within ±0.9%.
+- Zero machine code (release CGU 16, one build path, six configs, against
+  `781e6f5007`): `.text` differs in all six. Per function: offset 118, MVCC
+  93, table 10, CLI table 12, CLI offset 157, CLI MVCC 96. Table and CLI table
+  differ only in recovery-thread glue and component-resource functions
+  (codegen-unit noise; the counter set is zero-sized there); offset and
+  offset + MVCC in the counted paths (`forget_aborted_births`,
+  `install_staging`, the `DirectChain` and counter `Debug`s,
+  `lock_recovered_install`) and code generation of unchanged functions;
+  `read_admitted` keeps its code. 27/27 `.cwasm` identical.
+- Correctness on `4fa10e0c17` (Genoa, against the leftover-flag round's final
+  matrix): 18 check rows rc 0 with identical normalized warnings; 66 test
+  lists: the 60 lib lists gain the new benchmark test and the 18
+  single-version offset lists also the two repromotion tests, nothing else
+  changes; 17 lib suites 0 failed (counts +1, or +3 on single-version offset
+  rows); 14 integration builds × 4 targets identical. The two counter tests
+  also passed on 12 offset rows (Zero, Undo, Redo, ± MVCC, moving epoch, two
+  CC policies). Selene (`PATH=$HOME/.cache/twasm-bin:$PATH`,
+  `TRANSACTION_KOTLIN_REQUIRE_GRADLE=1`): PMEM Zero/Undo/Redo 7/7/7, CXL 20
+  (1 ignored), root integration Zero/Undo/offset+MVCC/offset+Redo+MVCC/
+  moving+Undo 101/101/115/115/112, 0 failed, no skips; no Gradle daemon left.
+- Feature-gate lines 1278 → 1279 (the MVCC-only test). Interface reference:
+  traits 69, methods 369, members 461, documented 100%.
+
 ### Manuals
 
 M00 (rules 6 and 7 retired; limits: timestamp-ordering writer starvation,
