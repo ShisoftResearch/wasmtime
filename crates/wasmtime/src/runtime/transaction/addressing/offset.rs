@@ -567,6 +567,9 @@ impl RecoveryStaging for DirectRecoveryStaging {
         staged: &TransactionRegionRuntime,
         permit: &PersistentGcRegionPermit,
     ) -> Result<()> {
-        install.install_staging(runtime, staged, permit)
+        let orphans = install.install_staging(runtime, staged, permit)?;
+        // Rule B's recovery half, counted by the live runtime's registry.
+        runtime.direct_chain().count_orphan_births_dropped(orphans);
+        Ok(())
     }
 }

@@ -5,7 +5,6 @@
 //! object identity and an optional current-component ordinal per physical member.
 
 use super::ObjectId;
-use super::addressing::{Addressing, SelectedAddressing};
 use super::commit_record::{CommitRecord, CommitState};
 use crate::prelude::*;
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -15,6 +14,9 @@ use core::num::NonZeroU64;
 use core::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
+mod counters;
+use counters::{ABORTED_BIRTHS_FORGOTTEN, ORPHAN_BIRTHS_DROPPED};
+pub(crate) use counters::{DirectChainCounters, DirectChainCountersSnapshot, RULE_B};
 #[cfg(all(test, feature = "transaction-address-offset"))]
 mod shortening_tests;
 
@@ -254,84 +256,6 @@ impl DirectChainInstallGuard<'_> {
     }
 }
 
-/// Rule B (design 2026-11-20, Phase 3c notes) applies in the selected build:
-/// its addressing keeps physical version chains
-/// (`Addressing::OUT_OF_PLACE_HISTORY_IN_RECORDS`, offsets), whose roots in
-/// the direct-chain registry are the durable births of promotions. Every
-/// logging scheme then applies it (an aborted publication's births are
-/// forgotten, recovery drops orphan births), so every scheme counts it in
-/// [`DirectChainCounters`]. The object table resolves identities and keeps no
-/// chains: no rule B, no counters.
-pub(crate) const RULE_B: bool = <SelectedAddressing as Addressing>::OUT_OF_PLACE_HISTORY_IN_RECORDS;
-
-/// Counter slots of [`DirectChainCounters`]: none where rule B does not apply.
-const RULE_B_SLOTS: usize = if RULE_B { 2 } else { 0 };
-const ABORTED_BIRTHS_FORGOTTEN: usize = 0;
-const ORPHAN_BIRTHS_DROPPED: usize = 1;
-
-/// Rule B's counters, kept by the direct-chain registry of the region
-/// runtime in every logging scheme (the benchmark reports carry them in
-/// `metrics.in_place`): running totals of
-///
-/// - `aborted_births_forgotten`: births of an aborted publication that the
-///   registry forgot in-process ([`DirectChain::forget_aborted_births`], the
-///   abort path);
-/// - `orphan_births_dropped`: orphan births that scan recovery dropped from
-///   the recovered topology ([`DirectChain::count_orphan_births_dropped`],
-///   from `direct_chain_recovery`'s count).
-///
-/// Neither runs on a commit's path. Relaxed: each is a statistic read by
-/// [`DirectChain::counters`], ordered with nothing. Zero-sized where rule B
-/// does not apply ([`RULE_B`]), so those builds count nothing and keep their
-/// layout.
-#[derive(Default)]
-pub(crate) struct DirectChainCounters([AtomicU64; RULE_B_SLOTS]);
-
-impl DirectChainCounters {
-    #[inline]
-    fn add(&self, slot: usize, count: u64) {
-        if let Some(cell) = self.0.get(slot) {
-            cell.fetch_add(count, Ordering::Relaxed);
-        }
-    }
-
-    fn load(&self, slot: usize) -> u64 {
-        self.0
-            .get(slot)
-            .map_or(0, |cell| cell.load(Ordering::Relaxed))
-    }
-}
-
-impl core::fmt::Debug for DirectChainCounters {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("DirectChainCounters")
-            .field(
-                "aborted_births_forgotten",
-                &self.load(ABORTED_BIRTHS_FORGOTTEN),
-            )
-            .field("orphan_births_dropped", &self.load(ORPHAN_BIRTHS_DROPPED))
-            .finish()
-    }
-}
-
-/// A snapshot of [`DirectChainCounters`] ([`DirectChain::counters`]).
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) struct DirectChainCountersSnapshot {
-    pub(crate) aborted_births_forgotten: u64,
-    pub(crate) orphan_births_dropped: u64,
-}
-
-#[cfg(test)]
-impl DirectChainCountersSnapshot {
-    /// Every counter by name (benchmark reports; all running totals).
-    pub(crate) fn fields(&self) -> Vec<(&'static str, u64)> {
-        vec![
-            ("aborted_births_forgotten", self.aborted_births_forgotten),
-            ("orphan_births_dropped", self.orphan_births_dropped),
-        ]
-    }
-}
-
 #[derive(Debug, Default)]
 pub(crate) struct DirectChain {
     state: Mutex<ChainState>,
@@ -347,8 +271,9 @@ impl DirectChain {
     }
 
     /// Count the orphan births scan recovery dropped (rule B's recovery
-    /// half, `direct_chain_recovery::finish`). Called once per recovery, by
-    /// the recovery staging's install (`PreparedDirectChainInstall`).
+    /// half, `direct_chain_recovery::finish`). Called once per recovery by
+    /// the offsets' recovery staging (`DirectRecoveryStaging`), on the live
+    /// runtime's registry, with the count its install returns.
     pub(crate) fn count_orphan_births_dropped(&self, orphans: u64) {
         self.counters.add(ORPHAN_BIRTHS_DROPPED, orphans);
     }
