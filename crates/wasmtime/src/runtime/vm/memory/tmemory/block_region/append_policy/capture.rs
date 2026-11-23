@@ -1132,16 +1132,27 @@ impl DaxPmemBlockRegion {
                 .is_some_and(|end| end <= self.mapping.mapping.len()),
             "capture flush range exceeds mapping"
         );
-        // Only lines stored to since their last flush need write-back.
+        // Only lines stored to since their last flush need write-back. A
+        // failure re-marks the unflushed lines, as `DaxPmemMapping::flush`.
         let mapping_len = self.mapping.mapping.len();
-        for range in self.mapping.mapping.inner.native_exclusion.take_dirty(offset, len)? {
+        let native = &self.mapping.mapping.inner.native_exclusion;
+        let dirty = native.take_dirty(offset, len)?;
+        for (index, range) in dirty.iter().enumerate() {
             let range_len = range.end.min(mapping_len) - range.start;
-            self.mapping
+            let written = self
+                .mapping
                 .with_mapped_slice(range.start, range_len, &mut |bytes| {
-                    let ptr = NonNull::new(bytes.as_ptr() as *mut u8)
-                        .unwrap_or_else(NonNull::dangling);
+                    let ptr =
+                        NonNull::new(bytes.as_ptr() as *mut u8).unwrap_or_else(NonNull::dangling);
                     self.mapping.persist.flush(ptr, range_len)
-                })?;
+                });
+            if let Err(error) = written {
+                return Err(super::super::remark_unflushed_dirty(
+                    native,
+                    &dirty[index..],
+                    error,
+                ));
+            }
         }
         Ok(())
     }

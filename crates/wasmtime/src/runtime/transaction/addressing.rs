@@ -52,10 +52,7 @@
 use super::persist::{PendingCommitLogEntry, PendingPublication};
 use super::state::TransactionStateG;
 use super::visibility::ReadBackoffOf;
-use super::{
-    ObjectId, ObjectTable, TransactionAddressingMode, TransactionBuildComponents,
-    TransactionComponents,
-};
+use super::{ObjectId, ObjectTable, TransactionAddressingMode, TransactionComponents};
 use super::ObjectValueAbi;
 use super::object_value::{ObjectRead, ObjectReadResult};
 use super::{ObjectValue, durable_ref::DurableExternIdentity};
@@ -1330,19 +1327,30 @@ impl MutatorAddressing for ObjectTableAddressing {
 
 // The build's addressing mode: one arm per mode, first match wins. The
 // object table is the default and is compiled into every build; a mode with
-// a feature of its own declares its module in its arm. A third mode adds an
-// arm (and a first arm rejecting two modes, beside the `build.rs` check:
-// component manual M04 4.10, steps 3 and 6).
+// a feature of its own declares its module in its arm. Each arm pins the
+// selected type's `KIND` to the mode its feature names, so `KIND` (and
+// `TransactionBuildComponents::compiled().addressing`, which reports it)
+// agrees with the cargo feature. A third mode adds an arm with its pin (and a
+// first arm rejecting two modes, beside the `build.rs` check: component
+// manual M04 4.10, steps 3 and 6).
 cfg_select! {
     feature = "transaction-address-offset" => {
         mod offset;
         pub(crate) use offset::PersistentOffset;
         /// The addressing mode selected for this build.
         pub(crate) type SelectedAddressing = PersistentOffset;
+        const _: () = assert!(matches!(
+            <SelectedAddressing as Addressing>::KIND,
+            TransactionAddressingMode::PersistentOffset
+        ));
     }
     _ => {
         /// The addressing mode selected for this build.
         pub(crate) type SelectedAddressing = ObjectTableAddressing;
+        const _: () = assert!(matches!(
+            <SelectedAddressing as Addressing>::KIND,
+            TransactionAddressingMode::ObjectTable
+        ));
     }
 }
 
@@ -1374,21 +1382,6 @@ pub(crate) type SelectedCommitStaging = <SelectedAddressing as Addressing>::Comm
 
 /// The recovery staging of the selected mode.
 pub(crate) type SelectedRecoveryStaging = <SelectedAddressing as Addressing>::Recovery;
-
-// The selected addressing mode must be the one the build components report.
-const _: () = assert!(matches!(
-    (
-        <SelectedAddressing as Addressing>::KIND,
-        TransactionBuildComponents::compiled().addressing,
-    ),
-    (
-        TransactionAddressingMode::ObjectTable,
-        TransactionAddressingMode::ObjectTable,
-    ) | (
-        TransactionAddressingMode::PersistentOffset,
-        TransactionAddressingMode::PersistentOffset,
-    )
-));
 
 // The public enum mirrors `MUTABLE_HOMES` for the mode that is not compiled in;
 // the selected mode's type agrees.

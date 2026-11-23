@@ -2392,9 +2392,11 @@ pub(crate) trait DurableMappedBytes: core::fmt::Debug {
     /// Start write-back of `[offset, offset + len)`: file-backed `msync` of
     /// the whole range, DAX CLWB of only the lines stored to since their last
     /// flush. Durable only after a later `fence`. Both consume the range's
-    /// dirty-line marks. `FileBackedMapping` re-marks them when `msync`
-    /// fails, so a retry writes them back; `DaxPmemMapping` does not (on
-    /// x86_64 CLWB itself cannot fail; elsewhere the call always fails).
+    /// dirty-line marks and put back the ones not written back when they
+    /// fail, so a retry still writes them back: `FileBackedMapping` re-marks
+    /// the whole range when `msync` fails; `DaxPmemMapping` re-marks the
+    /// range whose write-back failed and every later one (on x86_64 CLWB
+    /// itself cannot fail; elsewhere every PMEM flush fails).
     fn flush(&self, offset: usize, len: usize) -> Result<()>;
     /// Complete and order every earlier `flush`: after it returns, flushed
     /// bytes are durable under the medium's persistence model (file-backed
@@ -3010,15 +3012,22 @@ impl DurableMappedBytes for DaxPmemMapping {
         );
         // Write back only lines stored to since they were last flushed. A
         // clean line needs no write-back, and CLWB costs ~29 ns per line even
-        // when clean (see `dirty_lines`).
-        for range in self.mapping.inner.native_exclusion.take_dirty(offset, len)? {
+        // when clean (see `dirty_lines`). A failed write-back re-marks its
+        // range and every later one dirty, so a retry still writes them back;
+        // the ranges before it were written back and stay clean.
+        let native = &self.mapping.inner.native_exclusion;
+        let dirty = native.take_dirty(offset, len)?;
+        for (index, range) in dirty.iter().enumerate() {
             let range_len = range.end.min(self.mapping.len()) - range.start;
             io_trace::record(b'F', self.trace_id(), range.start, range_len);
-            self.with_mapped_slice(range.start, range_len, &mut |bytes| {
+            let written = self.with_mapped_slice(range.start, range_len, &mut |bytes| {
                 let ptr =
                     NonNull::new(bytes.as_ptr() as *mut u8).unwrap_or_else(NonNull::dangling);
                 self.persist.flush(ptr, range_len)
-            })?;
+            });
+            if let Err(error) = written {
+                return Err(remark_unflushed_dirty(native, &dirty[index..], error));
+            }
         }
         Ok(())
     }
@@ -3036,6 +3045,34 @@ impl DurableMappedBytes for DaxPmemMapping {
             ensure_fsdax_path(self.mapping.path())?;
         }
         Ok(())
+    }
+}
+
+/// After a write-back of the ranges a `take_dirty` returned fails
+/// (`DaxPmemMapping::flush`, `DaxPmemBlockRegion::flush_for_capture`): re-mark
+/// `unflushed` (the failing range and every later one) dirty, so a retried
+/// flush still writes them back, and return `error`. Cold and out of line, so
+/// a flush that succeeds pays nothing for it. A range that cannot be
+/// re-marked (poisoned shard) does not stop the others; the first such
+/// failure is added to `error`.
+#[cold]
+#[inline(never)]
+fn remark_unflushed_dirty(
+    native: &append_policy::NativeExclusion,
+    unflushed: &[core::ops::Range<usize>],
+    error: crate::Error,
+) -> crate::Error {
+    let mut remark_error = None;
+    for range in unflushed {
+        if let Err(e) = native.mark_dirty(range.start, range.end - range.start) {
+            remark_error.get_or_insert(e);
+        }
+    }
+    match remark_error {
+        None => error,
+        Some(e) => error.context(format!(
+            "re-marking the unflushed dirty lines also failed: {e}"
+        )),
     }
 }
 
@@ -4083,6 +4120,45 @@ pub(crate) mod pmem_flush_counters_for_test {
     }
 }
 
+/// Unit-test PMEM flush failures, per thread: the pretend mode's flush never
+/// fails, and on x86_64 neither does CLWB, so the failure paths of its
+/// callers are reached only through this.
+#[cfg(test)]
+pub(crate) mod pmem_flush_fault_for_test {
+    use crate::prelude::*;
+    use core::cell::Cell;
+    std::thread_local! {
+        /// The non-empty flushes left until the one that fails; 0 is none.
+        static COUNTDOWN: Cell<usize> = const { Cell::new(0) };
+    }
+    /// Clears a pending fault when dropped.
+    #[must_use]
+    pub(crate) struct FaultGuard(());
+    impl Drop for FaultGuard {
+        fn drop(&mut self) {
+            COUNTDOWN.with(|countdown| countdown.set(0));
+        }
+    }
+    /// Make the `nth` non-empty `PersistEngine::flush` from now on this
+    /// thread fail, once, before it writes anything back.
+    pub(crate) fn fail_nth(nth: usize) -> FaultGuard {
+        assert!(nth > 0);
+        COUNTDOWN.with(|countdown| countdown.set(nth));
+        FaultGuard(())
+    }
+    pub(super) fn check() -> Result<()> {
+        let fail = COUNTDOWN.with(|countdown| match countdown.get() {
+            0 => false,
+            n => {
+                countdown.set(n - 1);
+                n == 1
+            }
+        });
+        ensure!(!fail, "injected PMEM flush fault");
+        Ok(())
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum PersistFlushKind {
     NoopResearch,
@@ -4119,6 +4195,8 @@ impl PersistEngine {
         if len == 0 {
             return Ok(());
         }
+        #[cfg(test)]
+        pmem_flush_fault_for_test::check()?;
         #[cfg(test)]
         pmem_flush_counters_for_test::record(len);
         match self.flush_kind {
@@ -12982,6 +13060,37 @@ mod tests {
         mapping.flush(0, 8).unwrap();
         mapping.fence().unwrap();
         assert_eq!(mapping.read(0, 8).unwrap(), b"research");
+    }
+
+    /// `DurableMappedBytes::flush` leaves its range dirty on failure: a DAX
+    /// write-back that fails part-way keeps the failing range and every later
+    /// one dirty, and a retried flush writes exactly those back.
+    #[test]
+    #[cfg(unix)]
+    fn dax_flush_failure_keeps_unflushed_lines_dirty() {
+        use pmem_flush_counters_for_test as flushes;
+        let mut mapping = DaxPmemMapping::new_research_temp(4096).unwrap();
+        // Three non-adjacent lines: three write-back ranges.
+        for offset in [0, 1024, 2048] {
+            mapping.write(offset, &[7; 8]).unwrap();
+        }
+        let native = mapping.mapping.inner.native_exclusion.clone();
+        let (calls, bytes) = flushes::snapshot();
+        let fault = pmem_flush_fault_for_test::fail_nth(2);
+        assert!(mapping.flush(0, 4096).is_err());
+        drop(fault);
+        // The first range was written back; the second failed; the third
+        // was not reached.
+        assert_eq!(flushes::snapshot(), (calls + 1, bytes + 64));
+        let dirty = native.take_dirty(0, 4096).unwrap();
+        assert_eq!(dirty.to_vec(), vec![1024..1088, 2048..2112]);
+        for range in &dirty {
+            native.mark_dirty(range.start, range.end - range.start).unwrap();
+        }
+        mapping.flush(0, 4096).unwrap();
+        assert_eq!(flushes::snapshot(), (calls + 3, bytes + 3 * 64));
+        assert!(native.take_dirty(0, 4096).unwrap().is_empty());
+        mapping.fence().unwrap();
     }
 
     #[cfg(all(test, target_os = "linux"))]
