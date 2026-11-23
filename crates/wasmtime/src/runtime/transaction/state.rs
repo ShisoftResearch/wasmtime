@@ -436,6 +436,15 @@ enum TraceStep {
 /// `state/parallel_snapshot.rs`. A collector compiled out of the build keeps
 /// its impl and reports that it is unavailable.
 ///
+/// Implementors: `collector::Reference`, `collector::RetainedGraph` and
+/// `collector::ParallelSnapshot`. No `Selected*` alias: callers reach the
+/// store's bound collector through `collector::dispatch_collector!`, from
+/// the paged cycle loop (`advance_trace`) and from
+/// `quiesce_trace_for_relocation` (`quiesce_for_relocation`). Contract:
+/// marks reach durable storage only through `cycle.collector`, so a crash
+/// at any step leaves a trace that recovery resumes or repeats. Manual M03
+/// 3.2.6 and 3.4.4.
+///
 /// # Implementing
 ///
 /// Implement it beside the other three impls below, for the collector's unit
@@ -484,6 +493,13 @@ trait CollectorTrace: collector::PersistentCollector {
     /// keeps logical identities, versions and the logical E graph. A
     /// collector whose marking only runs inside GC calls has nothing to
     /// release.
+    ///
+    /// The caller is `TransactionState::quiesce_trace_for_relocation`, from
+    /// the Store's direct moving GC (`store/transaction_direct_gc.rs`), which
+    /// skips the hook when no paged cycle exists. The default does nothing
+    /// (`Reference`, `RetainedGraph`); `ParallelSnapshot` overrides it to
+    /// join its workers. An `Err` fails the relocation before it writes
+    /// anything.
     fn quiesce_for_relocation(_cycle: &mut RuntimePagedGc) -> Result<()> {
         Ok(())
     }

@@ -120,6 +120,20 @@ type MovingClass = <MovingControl as MovingControlRecords>::Class;
 /// those builds accept no moving class and the shared codec's moving arms
 /// cannot be reached. The codec reaches the records only through these hooks.
 ///
+/// Decides the wire classes, normalized keys and canonical encoding of the
+/// moving epoch's control records. The build's implementation is
+/// [`MovingControl`] (`GcMovingEpoch::Control` of `SelectedMovingEpoch`).
+/// Callers: the shared control codec in this file (`ControlClass`,
+/// `ControlPayload`, `ControlCarrier::decode`, the batch accumulator's
+/// duplicate-key check) and the staged codec in `gc_control/ranged.rs`
+/// (`CarrierDecodeCursor`, read by recovery's control carriers, and the
+/// canonical re-encoder of `CarrierBatchVerifier`). Contract: every record
+/// round-trips (`decode(class(), encode_into bytes) == self`), its encoding is
+/// deterministic (batch digests cover it), staged and one-shot encodings are
+/// byte-identical, and decoding fails closed on any byte string the encoder
+/// would not produce. Wire classes must not collide with the shared classes
+/// 0..=6 and 11.
+///
 /// # Implementing
 ///
 /// A moving epoch names one as `GcMovingEpoch::Control`: `NoMovingControl`
@@ -130,62 +144,120 @@ type MovingClass = <MovingControl as MovingControlRecords>::Class;
 pub(crate) trait MovingControlRecords:
     Clone + core::fmt::Debug + Eq + Send + Sync + 'static
 {
-    /// The wire classes of these records ([`ControlClass::Moving`]).
+    /// The wire classes of these records, carried as
+    /// [`ControlClass::Moving`]. `NoMovingControl` uses itself (no value);
+    /// the offset moving epoch uses `MovingClass` (`Move`, `PhysicalRoot`,
+    /// `MovingEpoch`, `TraceRebind`: wire 7..=10).
     type Class: Copy + core::fmt::Debug + Eq + Send + Sync + 'static;
-    /// Normalized duplicate keys; [`PayloadKey`] orders them after chain
-    /// members and before roots.
+    /// Normalized duplicate keys, carried as [`PayloadKey::Moving`];
+    /// [`PayloadKey`] orders them after chain members and before roots. A
+    /// batch admits at most one record per key (the accumulator and the
+    /// staged verifier reject duplicates). The offset epoch uses `MovingKey`
+    /// (a move per replacement object and version, one epoch record, one
+    /// trace rebind); its physical roots use the shared root key space
+    /// instead, so a physical root and an ordinary root of the same slot
+    /// collide.
     type Key: core::fmt::Debug + Ord;
-    /// The state of a record decoded one unit at a time (`ranged.rs`).
+    /// The state of a record decoded one unit at a time by the staged
+    /// decoder (`ranged.rs`, `DecodePhase::Moving`). The offset epoch uses
+    /// `PhysicalRootDecode` (a physical root's slots so far).
     type StagedDecode: core::fmt::Debug;
 
-    /// The class a wire value names, if it is one of these records'.
+    /// The class a wire value names, if it is one of these records'. Called
+    /// by `ControlClass::decode` for every wire value outside the shared
+    /// classes; `None` makes the carrier fail with "unknown control carrier
+    /// class", which is how a non-moving build refuses moving controls.
     fn class_from_wire(n: u32) -> Option<Self::Class>;
-    /// The wire value of a class.
+    /// The wire value of a class: the inverse of `class_from_wire`. Called by
+    /// `ControlClass::wire`, which writes the carrier's class word and
+    /// indexes the envelope's per-class counts, so it must be below
+    /// `CONTROL_CLASS_COUNT`.
     fn class_wire(class: Self::Class) -> u32;
     /// The wire class of this record; `class_wire(self.class())` is the
     /// class word its carrier frame stores, and `decode` of that class must
-    /// accept the record's encoding.
+    /// accept the record's encoding. Called by `ControlPayload::class`.
     fn class(&self) -> Self::Class;
-    /// The root a record rewrites, for semantic consumers.
+    /// The root a record rewrites, for semantic consumers: called by
+    /// `ControlPayload::root_key`, which recovery's semantic control
+    /// selection (`recovery/control/semantic*.rs`) reads. The offset epoch
+    /// returns the key of a `PhysicalRoot` and `None` for its other records.
     fn root_key(&self) -> Option<PersistentRootKey>;
-    /// The validated normalized key ([`ControlPayload`]'s `key`).
+    /// The validated normalized key ([`ControlPayload`]'s `key`). Validates
+    /// the record first; `Err` refuses it. Called by `ControlPayload::key`
+    /// for validation, framing and the accumulator's duplicate check.
     fn key(&self) -> Result<PayloadKey>;
     /// The exact number of bytes `encode_into` appends for this record (the
     /// payload length the carrier frame records). Validates the record; an
     /// `Err` refuses to frame it. The carrier encoder checks the two agree
-    /// ("control carrier encoder length mismatch").
+    /// ("control carrier encoder length mismatch"). Called through
+    /// `ControlPayload::encoded_len` by the carrier encoder and by the batch
+    /// accumulator's frame-size check before it retains a record.
     fn encoded_len(&self) -> Result<usize>;
     /// Append the record's canonical payload encoding to `out`, nothing
     /// else: exactly `encoded_len` bytes, deterministic for equal records
-    /// (control batch digests cover these bytes).
+    /// (control batch digests cover these bytes). Called by
+    /// `ControlPayload::encode_into` when a carrier is encoded, and by the
+    /// canonical re-encoder for a record that is not staged.
     fn encode_into(&self, out: &mut Vec<u8>) -> Result<()>;
     /// Decode one complete payload of `class` from `bytes`, the whole payload
     /// the carrier frame delimits (it must reject trailing bytes), and
     /// validate it. The inverse of `encode_into`: recovery reads moving controls
     /// through it, so it must fail closed on anything `encode_into` would not
-    /// produce.
+    /// produce. Called by `ControlPayload::decode`, from the one-shot carrier decoder
+    /// (`ControlCarrier::decode`) and from the staged decoder for a
+    /// fixed-size class.
     fn decode(class: Self::Class, bytes: &[u8]) -> Result<Self>;
 
-    /// The exact size of a fixed-size class (`ranged.rs`).
+    /// The exact size of a fixed-size class (`ranged.rs`). The staged
+    /// decoder rejects a larger frame before [`Self::decode`] copies
+    /// anything; `decode` still checks the exact framing. `Err` for a
+    /// class that decodes in stages (the offset epoch's `PhysicalRoot`).
     fn fixed_payload_limit(class: Self::Class) -> Result<usize>;
     /// Begin a staged decode after the carrier header; `None` for a
     /// fixed-size class, which then decodes in one step.
+    ///
+    /// Called by the staged decoder (`CarrierDecodeCursor::step`) for every
+    /// moving class before the fixed-size route. A `Some` impl reads and
+    /// validates the record's own header from `r` (the offset physical root:
+    /// magic, key, version, slot count against the remaining bytes) and
+    /// reserves its storage; `Err` fails the carrier.
     fn staged_decode_start(
         class: Self::Class,
         r: &mut Reader<'_>,
     ) -> Result<Option<Self::StagedDecode>>;
     /// Decode one unit at `bytes[*at..]`, advancing `at` past it.
+    ///
+    /// Called once per staged decoder step while the phase is
+    /// `DecodePhase::Moving`; `bytes` is the whole carrier frame.
+    /// `Continue` keeps the phase, `Complete` hands the record to the
+    /// carrier (it may be returned by a step that consumes nothing, once
+    /// every unit is in). Validates each unit (a slot through
+    /// `decode_direct_root_slot`); `Err` fails the carrier.
     fn staged_decode_unit(
         staged: Self::StagedDecode,
         bytes: &[u8],
         at: &mut usize,
     ) -> Result<StagedMovingDecode<Self>>;
     /// Whether the canonical encoder emits this record one unit at a time.
+    /// Read by the canonical re-encoder of `CarrierBatchVerifier`: `true`
+    /// routes the record through [`Self::staged_encode_unit`], `false`
+    /// through one [`Self::encode_into`] call. The offset epoch stages only
+    /// its `PhysicalRoot`.
     fn encodes_staged(&self) -> bool;
     /// Emit one canonical unit; `false` once the record is complete.
+    ///
+    /// Called repeatedly by the canonical re-encoder with its cursor:
+    /// `phase` is 1 on the first call (emit the record's header, then set
+    /// 2) and `at` counts the units emitted since. The concatenated units
+    /// must equal the bytes of [`Self::encode_into`], since the verifier
+    /// hashes them against the batch digest. `Err` for a record whose
+    /// [`Self::encodes_staged`] is `false`.
     fn staged_encode_unit(&self, phase: &mut u8, at: &mut usize, out: &mut Vec<u8>)
     -> Result<bool>;
-    /// The key of a record the staged decoder already validated.
+    /// The key of a record the staged decoder already validated: read by
+    /// `CarrierBatchVerifier::push` for its duplicate-key check, instead of
+    /// [`Self::key`], which would revalidate (for a physical root, rewalk
+    /// every slot). Must equal `key` for the same record.
     fn decoded_key(&self) -> Result<PayloadKey>;
 }
 

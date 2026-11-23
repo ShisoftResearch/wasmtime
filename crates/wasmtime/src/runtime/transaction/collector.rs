@@ -271,6 +271,16 @@ pub(crate) const fn manifest_code(
 /// store, post-mark reclamation, recovery) is shared code that reads these
 /// constants.
 ///
+/// Implementors: the unit types [`Reference`], [`RetainedGraph`] and
+/// [`ParallelSnapshot`]. There is no `Selected*` alias: the collector is a
+/// runtime choice bound by the store, and every caller goes through
+/// `dispatch_collector!` on the stored kind (the `TransactionPersistentCollector`
+/// methods above, the paged cycle loop, recovery and the Store's GC entry
+/// points). Invariants: the structural facts (`SYNCHRONOUS`,
+/// `OFFSET_RELOCATION`, `RECOVERS_RETAINED_CURSOR`) do not depend on
+/// features; the durable codes (`CONTEXT_MARKER`, `RECOVERY_FORMAT`) are
+/// unique per collector and never change. Manual M03 3.2.6.
+///
 /// # Implementing
 ///
 /// Provide a unit type and a `TransactionPersistentCollector` variant (the
@@ -289,26 +299,51 @@ pub(crate) trait PersistentCollector: 'static {
     /// The public identity this type stands for: what a store binds, what
     /// `dispatch_collector!` maps to this type, and what errors name.
     const KIND: TransactionPersistentCollector;
-    /// Compiled into this build and addressing profile.
+    /// Compiled into this build: each impl sets it from the collector's
+    /// Cargo feature (`transaction-gc-reference`, `-retained`,
+    /// `-parallel`). Read by `TransactionPersistentCollector::is_available`
+    /// and `validate` (component and reopen validation refuse an unavailable
+    /// collector), by [`Self::validate_gc`], and by the derived
+    /// `INCREMENTAL`, `MOVING_EPOCH` and `MOVING`, which are all false when
+    /// it is false.
     const AVAILABLE: bool;
     /// Completes a cycle within one call and never interleaves application
-    /// calls (structural; independent of availability).
+    /// calls (structural; independent of availability). `true` for
+    /// `Reference` only. Read by the derived `INCREMENTAL` and by recovery,
+    /// which refuses to resume an interleaved cycle under a synchronous
+    /// collector.
     const SYNCHRONOUS: bool;
-    /// Can yield an unfinished cycle between host calls.
+    /// Can yield an unfinished cycle between host calls. Read through
+    /// `supports_incremental_collection`: [`Self::validate_gc`] requires
+    /// `max_slices == None` when false, and the default automatic schedule
+    /// sets `max_slices` and interleaving only when true (and then requires a
+    /// positive `max_slices`).
     const INCREMENTAL: bool = Self::AVAILABLE && !Self::SYNCHRONOUS;
-    /// Can admit application calls between marking increments.
+    /// Can admit application calls between marking increments. Read by
+    /// [`Self::validate_gc`], which refuses `interleave_transactions` when
+    /// false, and exposed as the public `supports_interleaved_marking`. No
+    /// impl overrides the default.
     const INTERLEAVED_MARKING: bool = Self::INCREMENTAL;
     /// Supports exclusive offset relocation: the moving epoch after a
     /// completed cycle and the unfinished-trace rebind
     /// (`transaction_persistent_gc_relocate`). Structural; whether a cycle
     /// runs the epoch is [`Self::MOVING_EPOCH`]. A collector whose marker
     /// keeps volatile state that reads E's physical backing releases it in
-    /// `state::CollectorTrace::quiesce_for_relocation`.
+    /// `state::CollectorTrace::quiesce_for_relocation`. `true` for
+    /// `RetainedGraph` and `ParallelSnapshot`. Read by the Store's
+    /// `transaction_persistent_gc_relocate` (refuses when false), by trace
+    /// rebind validation (`persist/direct_trace_rebind.rs`: the context's
+    /// collector marker must name a relocating collector) and by matrix
+    /// rule 5 (`compatibility.rs`: no `NonMoving` reclamation for a
+    /// relocating collector over an addressing with the moving epoch).
     const OFFSET_RELOCATION: bool;
     /// Completed cycles end with the exclusive offset moving epoch, and its
     /// control authority is bootstrapped before marking: the collector
     /// relocates and the addressing has the epoch
-    /// (`GcRecordFormat::GC_MOVING_EPOCH`). Selects the Store's moving entry.
+    /// (`GcRecordFormat::GC_MOVING_EPOCH`). Selects the Store's moving entry:
+    /// read through `runs_moving_epoch` by the Store's persistent GC call
+    /// (`store/gc.rs`), which runs `collect_with_moving_epoch` when true and
+    /// the plain paged cycle otherwise. No impl overrides the default.
     const MOVING_EPOCH: bool =
         Self::AVAILABLE && Self::OFFSET_RELOCATION && SELECTED_GC_MOVING_EPOCH;
     /// Includes moving persistent compaction in this build: a capability.
@@ -319,14 +354,30 @@ pub(crate) trait PersistentCollector: 'static {
     /// A `TransactionGcReclamation::NonMoving` cycle never moves an object,
     /// even when this is true; the compatibility matrix (rule 5) admits that
     /// mode only where every survivor-moving step of a cycle is skippable.
+    /// Read only through the public `supports_moving_objects`; no runtime
+    /// decision reads it. No impl overrides the default.
     const MOVING: bool = Self::AVAILABLE
         && (SELECTED_GC_COPIES_SURVIVORS || (Self::OFFSET_RELOCATION && SELECTED_GC_MOVING_EPOCH));
     /// Recovery may resume a retained root-scan cursor; the others import a
     /// completed mark and must find an unstarted cursor (structural).
+    /// `true` for `RetainedGraph` only. Read by paged-GC recovery
+    /// (`state.rs`): when false, an unfinished recovered cycle must be at
+    /// the `Roots` phase with cursor 0 and nothing pending, or recovery
+    /// fails.
     const RECOVERS_RETAINED_CURSOR: bool;
-    /// Collector byte in a durable paged-GC runtime context.
+    /// Collector byte in a durable paged-GC runtime context (byte 254),
+    /// written when a cycle's context is built and read back by
+    /// `from_context_marker`: recovery checks that the stored marker names
+    /// the bound collector, and trace rebind validation that it names a
+    /// relocating one. Durable: 0 `RetainedGraph`, 1 `ParallelSnapshot`, 2
+    /// `Reference`; never reuse a value.
     const CONTEXT_MARKER: u8;
-    /// Manifest recovery-format code, addressing-dependent.
+    /// Manifest recovery-format code, addressing-dependent: each impl takes
+    /// it from `manifest_code` for the selected addressing and its
+    /// `GC_MOVING_EPOCH`. Read through `recovery_format` by checked-module
+    /// reopen (`reopen.rs`): the manifest byte carries it in bits 0-3 (the
+    /// logging scheme in bits 4-5), and opening a store written under
+    /// another code fails with "persistent GC recovery format mismatch".
     const RECOVERY_FORMAT: u8;
 
     /// This collector's own contract for one GC call with `config`: the
@@ -336,7 +387,8 @@ pub(crate) trait PersistentCollector: 'static {
     /// entry point and automatic schedule, before any GC state is touched;
     /// the cross-component rules (matrix rules 4 and 5) follow it there, not
     /// here. Override only to add a rule that involves this collector alone,
-    /// and keep the default's checks.
+    /// and keep the default's checks; no impl overrides it today. `Err`
+    /// fails the call before it starts.
     fn validate_gc(config: super::state::TransactionPersistentGcConfig) -> Result<()> {
         ensure!(
             Self::AVAILABLE,
