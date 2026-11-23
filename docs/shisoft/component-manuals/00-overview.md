@@ -38,7 +38,7 @@ and not kept; each is on its own branch: removing
 facade's trait impl (`-F4-`, `-F4-gated-`), the dead `dyn Any` path of
 `NoCommitStaging::publish_relocated` (`-F8-`), `HomeStoreVisibility<K>` for
 the visibility's home-store hooks (`-F9-`), the medium name of
-`UnavailablePmem` (`-F14-`), deleting four uncalled storage-tier members
+`UnavailablePmem` (`-F14-`; the type is now `!`), deleting four uncalled storage-tier members
 (`-12-`) and gating three test-only members (`-14-`); all branches are
 `experiment/review-pass-<step>-2026-11-22`, and the full set is
 `experiment/review-pass-full-2026-11-22`.
@@ -262,7 +262,13 @@ records: `ControlPayload::Moving(MovingControl)`, `NoMovingControl` an empty
 enum), and variant-only state is an associated type that is zero-sized there
 (`CaptureMoves`: `NoCaptureMoves`; `Visibility::State`: `SingleVersionState`;
 `Visibility::ReadBackoff`: `NoReadBackoff`), so the Zero layout and the
-accepted records do not change. A test function keeps its gate, so the test inventory
+accepted records do not change. A variant that is not compiled in and is
+never a value is the never type `!`: `Addressing::MovingEpoch` of a mode or
+build without a moving epoch, and `SelectedOptane` / `SelectedCxl` when the
+medium's feature is off (`impl GcMovingEpoch for !`, `impl PmemPolicy for
+!`). The moving control records stay the empty enum `NoMovingControl`:
+their values pass through shared codec arms, where rustc reports a use of a
+`!` expression as unreachable code (M04 4.5). A test function keeps its gate, so the test inventory
 of every build is unchanged.
 
 **Gate counts.** A gate is a line matching `feature *= *"transaction-` in a

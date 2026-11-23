@@ -16,7 +16,7 @@ mod cxl_topology;
 mod optane;
 
 /// The device checks of a native PMEM policy. A policy whose feature is off
-/// is [`UnavailablePmem`].
+/// is `!`, which refuses every check.
 ///
 /// One policy per native medium, in its own `storage/<name>.rs` declared
 /// once under its `transaction-storage-<name>` feature and named by a
@@ -29,9 +29,8 @@ mod optane;
 /// # Implementing
 ///
 /// Provide a unit type in `storage/<name>.rs` with `AVAILABLE = true` and the
-/// three checks, a `Selected<Name>` alias (`UnavailablePmem` in its `_`
-/// arm), and a `PersistentStorageBackend` variant that dispatches to the
-/// alias. Checklist: component manual M04 4.11 steps 1 and 2.
+/// three checks, a `Selected<Name>` alias (`!` in its `_` arm), and a
+/// `PersistentStorageBackend` variant that dispatches to the alias. Checklist: component manual M04 4.11 steps 1 and 2.
 trait PmemPolicy {
     /// The policy is compiled into this build.
     const AVAILABLE: bool;
@@ -51,10 +50,10 @@ trait PmemPolicy {
     fn recovery_identity(path: &Path) -> Result<Vec<u8>>;
 }
 
-/// A native PMEM policy that is not compiled into this build.
-#[allow(dead_code, reason = "unused when every PMEM policy is compiled in")]
-struct UnavailablePmem;
-impl PmemPolicy for UnavailablePmem {
+/// A native PMEM policy that is not compiled into this build: `!`, never a
+/// value. `validate_available` refuses the medium before any check runs; the
+/// checks refuse too.
+impl PmemPolicy for ! {
     const AVAILABLE: bool = false;
     fn preflight_path(_: &Path) -> Result<()> {
         bail!("selected persistent memory backend is not compiled")
@@ -68,8 +67,8 @@ impl PmemPolicy for UnavailablePmem {
 }
 
 // The native PMEM policies of this build: each medium is compiled in by its
-// own feature, and `UnavailablePmem` (refusing every open) stands in
-// otherwise, so no arm is an error.
+// own feature, and `!` (refusing every open) stands in otherwise, so no arm
+// is an error.
 cfg_select! {
     feature = "transaction-storage-optane" => {
         /// The Optane policy of this build.
@@ -77,7 +76,7 @@ cfg_select! {
     }
     _ => {
         /// The Optane policy of this build: not compiled in.
-        type SelectedOptane = UnavailablePmem;
+        type SelectedOptane = !;
     }
 }
 cfg_select! {
@@ -87,7 +86,7 @@ cfg_select! {
     }
     _ => {
         /// The CXL policy of this build: not compiled in.
-        type SelectedCxl = UnavailablePmem;
+        type SelectedCxl = !;
     }
 }
 

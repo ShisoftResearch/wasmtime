@@ -4,9 +4,9 @@
 //! moves the live graph (`GcRecordFormat::GC_MOVING_EPOCH`, compiled with
 //! `transaction-gc-offset-moving`). The epoch writes its own control records
 //! and carries the survivor moves a control capture reuses. Shared GC code
-//! reaches both through this component; every other build selects
-//! [`NoMovingEpoch`], whose records have no value and whose capture carries no
-//! moves, so its code is the non-moving path.
+//! reaches both through this component; every other build selects `!` (no
+//! epoch), whose records have no value and whose capture carries no moves, so
+//! its code is the non-moving path.
 use super::persist::gc_control::{MovingControlRecords, NoMovingControl};
 use super::persist::{GcCopyCertificate, GcObjectRecordRef, GcValidatedObject, TxDurableLog};
 use super::region_runtime::TransactionRegionRuntime;
@@ -23,7 +23,7 @@ use crate::runtime::vm::block_region::ControlSelection;
 ///
 /// # Implementing
 ///
-/// A mode without a moving epoch names `NoMovingEpoch` (and states
+/// A mode without a moving epoch names `!` (and states
 /// `GC_MOVING_EPOCH = false`). A mode with one declares its records and
 /// capture state in a module compiled only for that epoch's builds (today
 /// `transaction-gc-offset-moving`: `moving_epoch/offset_moving.rs`,
@@ -88,11 +88,10 @@ pub(crate) trait CaptureMoves: Default + core::fmt::Debug + Send + 'static {
     fn take_captured(&mut self) -> Self::Captured;
 }
 
-/// The moving epoch of a build without one.
-#[derive(Debug)]
-pub(crate) struct NoMovingEpoch;
-
-impl GcMovingEpoch for NoMovingEpoch {
+/// No moving epoch: `!` is the epoch of a mode or build without one. Its
+/// records are [`NoMovingControl`], which has no value, and its capture
+/// [`NoCaptureMoves`], which carries no moves.
+impl GcMovingEpoch for ! {
     type Control = NoMovingControl;
     type CaptureMoves = NoCaptureMoves;
 }
@@ -169,6 +168,6 @@ cfg_select! {
     _ => {
         /// The offsets' GC moving epoch in this build: none
         /// (`transaction-gc-offset-moving` is off).
-        pub(crate) type SelectedOffsetMovingEpoch = NoMovingEpoch;
+        pub(crate) type SelectedOffsetMovingEpoch = !;
     }
 }
