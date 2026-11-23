@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the log-backend dispatch (4.1, 4.4) describes `refactor/dispatch-audit-2026-11-21`; 4.5 describes `refactor/addressing-rehome-2026-11-21` (merged at `977da07280`); 4.5, 4.9 and 4.11 describe `refactor/review-pass-2026-11-22`; the reference word (4.5, 4.10) describes `refactor/ref-word-2026-11-22`; the `!` placeholders (4.1, 4.5, 4.10, 4.11) describe `refactor/never-type-2026-11-22`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the log-backend dispatch (4.1, 4.4) describes `refactor/dispatch-audit-2026-11-21`; 4.5 describes `refactor/addressing-rehome-2026-11-21` (merged at `977da07280`); 4.5, 4.9 and 4.11 describe `refactor/review-pass-2026-11-22`; the reference word (4.5, 4.10) describes `refactor/ref-word-2026-11-22`; the `!` placeholders (4.1, 4.5, 4.10, 4.11) describe `refactor/never-type-2026-11-22`; the trait objects beside the log backend (4.4) describe `refactor/dispatch-leftovers-2026-11-23`.
 
 # 4. Storage backends, durable region layout, and addressing
 
@@ -527,6 +527,18 @@ is up to 6.1% slower on Zero offset reads that make no backend call (M00
 0.1.2). Per Zero transaction the box costs about 66 backend method calls per
 offset write commit (43 on the object table), 3 per offset read-only
 transaction and none per read.
+
+Two more trait objects sit beside the box (M00 0.1.2). The readers outside
+the log's lock hold their bytes as `Arc<dyn MappedRegionSource>`; the source
+is chosen per record at run time (`FileBackedMapping` for one file or DAX
+region, `CompositeMappedRegionSource` for a region set, `RecordBytesSource`
+for a retained view), so it stays a trait object: removing the vtable from
+the per-read identity check (`ObjectHeap::record_matches_mapped_source`)
+saves at most 0.2% of a table read's instructions and none of an offset
+read's. `TxDurableLog` caches its offset direct reader in a
+`Box<dyn ErasedReaderCache>` slot, downcast once per direct-mutator
+segment; a typed slot kept the layout but slowed offset warm reads (2026-11-23,
+`docs/shisoft/2026-11-23-dispatch-leftovers.md`).
 
 ### Internal `TransactionConfig` constructors (`transaction/config.rs`)
 
