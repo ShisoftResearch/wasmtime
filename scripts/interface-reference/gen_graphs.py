@@ -1,28 +1,37 @@
 # Part of scripts/interface-reference: see build.sh. Imported by gen.py.
-"""Interface graphs: one inline SVG per component, generated from src.json.
+"""Interface graphs: one inline SVG per component (or part of one), from src.json.
 
 Everything drawn comes from the code facts extract.py records (trait heads,
-associated-type and method signatures, impl headers, `Selected*` aliases),
-never from doc comments, plus the one commented table RUN_TIME_CHOICE below,
-which quotes the manual. The layout is a deterministic layered grid:
+associated-type and method signatures, impl headers and their cfg conditions,
+`Selected*` aliases, `use X as Name` re-exports), never from doc comments, plus
+the one commented table RUN_TIME_CHOICE below, which quotes the manual.
 
-    other components' traits / traits outside the reference   (top)
-    the component's traits, supertraits above their sub-traits
-    implementations (production only; test-only impls are counted)
-    Selected* aliases and run-time choices                     (bottom)
+Each figure reads top to bottom in up to four bands, titled in a left gutter:
 
-Every arrow points from the dependent to what it names: sub-trait to
-supertrait, implementation to trait, owner to the trait bounding its
-associated type, alias to what it selects. Many supertraits of one umbrella
-(the durable tier's capability groups), or four or more sub-traits of one
-trait, are drawn in a frame, wrapped into rows; a chain of groups (each the
-supertrait of the next) is drawn in vtable order. Edges are reduced without
-losing what the code states: one edge to a frame for a trait or impl that names
-most of its members alike; no edge to a supertrait another drawn edge implies;
-one two-way edge for two traits that name each other; an impl bound on a trait
-outside the graph written into the type; an unbounded blanket impl of one
-trait written on that trait. Disconnected parts sit side by side, and parts
-joined only through the top row become columns under it.
+    How it's chosen     the `Selected*` alias (its cargo feature on its first
+                        line) or the run-time chooser
+    Implementations     the implementing types, as chips in a frame; traits with
+                        the same implementing types share one frame
+    The interface       the main trait (highlighted), its sub-traits or
+                        capability groups, and the component's other traits
+    Connects to         traits drawn in other figures: the ones these traits
+                        use, and the ones that use them
+
+There are two line styles: solid within the component, dashed to or from
+another component. Every arrow points down, or sideways into the main trait
+from a sub-trait or group box beside it. A relation that runs
+from a lower band to a higher one (another component naming this one) is drawn
+downward with a passive label ("used as X by"). Three or more traits with the
+same relation to one trait (the capability groups of an umbrella, or the
+sub-traits of a base) are one group box that lists them; a chain of groups
+(each the supertrait of the next) is listed in vtable order. A trait that
+requires three or more of the figure's traits (a checklist) lists them in its
+box instead of drawing an edge from each. Of two traits that name each other
+through associated types, only the one listed first in the reference draws
+its edge; the other direction is in the trait tables. Edge labels are
+plain words; the exact cfg conditions are in the trait tables or, when a table
+does not show one, in the figure's "Build conditions" list. Captions are
+templates filled from the same facts, so they cannot drift from the code.
 """
 import html
 import re
@@ -36,31 +45,32 @@ E = lambda s: html.escape(s, quote=True)
 #   trait whose implementations are chosen: (chooser, how)
 RUN_TIME_CHOICE = {
     # "none: each checked store binds one, dispatched by `dispatch_collector!`"
-    "PersistentCollector": ("store's collector config", "run time: dispatch_collector!"),
+    "PersistentCollector": ("the store's collector config", "dispatched by dispatch_collector!"),
     # "`TransactionStorageConfig` per Store (run time)"; `Box<dyn TxDurableLogBackend>`
-    "TxDurableLogBackend": ("TransactionStorageConfig", "run time, per Store: Box<dyn>"),
+    "TxDurableLogBackend": ("TransactionStorageConfig", "per Store, as Box<dyn TxDurableLogBackend>"),
 }
 
 # Bounds that name std / core marker traits carry no component structure.
 STD = {"Clone", "Copy", "Debug", "Default", "Send", "Sync", "Sized", "Eq", "PartialEq", "Ord",
        "PartialOrd", "Hash", "Any", "Fn", "FnMut", "FnOnce", "Iterator", "Into", "From", "AsRef"}
 
-# Geometry (px at the drawn scale). Text: names 12.5px, everything else 11px.
-MAXW = 880
-FRAME_MIN = 8      # an umbrella with this many in-graph supertraits draws them in a frame
-IMPL_LINE = 30     # an implementation line longer than this puts its bounds and condition on a second line
-IMPL_LINE_BOUND = 22   # the same, for a line that spells out generic bounds
-COL_OVERLAP = 30   # columns share this much of their side margins
-FRAME_TOP = 40      # frame top band: its title, and room for an edge to pass under it
-SIB_MIN = 4        # this many sub-traits of one trait are drawn in a frame too
-MARGIN = 24
-GAPX = 22
-GAP0 = 46          # starting vertical gap between rows; grows where labels need room
-# Font size per text class; a monospace advance is ~0.6em, 0.61em is used to stay conservative.
-FS = {"nm": 12.5, "ln": 12, "mu": 11}
-CW_TXT = 11 * 0.61
+# Geometry, px at the drawn scale. Every text is 12px or more.
+WMAX = 900         # widest figure: drawn at scale 1 (12px text) in the page's main column
+GUTTER = 118       # left column for the band titles
+MARGIN = 10
+MAXC = WMAX - GUTTER - 2 * MARGIN   # widest content row
+GAPX = 22          # between boxes in a row
+GAP0 = 44          # starting vertical gap between rows; grows where labels need room
+BAND_GAP = 18      # extra gap where one band ends and the next begins
+FAN = 3            # this many traits with the same relation to one trait become one group box
+GROUP_COL = 14     # a group box lists this many members per column
+FS = {"nm": 12.5, "ln": 12, "mu": 12, "bt": 12}
+CW = {k: v * 0.61 for k, v in FS.items()}   # a monospace advance is ~0.6em; 0.61 to stay conservative
+CW_LB = 12 * 0.61  # edge labels
 PADX = 10
 LINE0, LINE = 18, 15
+FP, CG = 8, 8      # frame padding, gap between chips
+BANDS = {1: "How it's chosen", 2: "Implementations", 3: "The interface", 4: "Connects to"}
 
 
 # ---------- parsing (signatures, heads) ----------
@@ -165,7 +175,25 @@ def fn_refs(sig):
     return out
 
 
-# ---------- cfg conditions, shortened for labels ----------
+# ---------- cfg conditions: exact (for the lists) and plain words (for tags) ----------
+# Conditions every component file shares (the crate feature, the platform).
+AMBIENT = {'feature = "transaction"', "has_virtual_memory"}
+
+
+def norm(c):
+    return " ".join(c.replace("( ", "(").replace(" )", ")").split())
+
+
+def exact_conds(conds):
+    """The conditions of an impl that are not ambient, exactly as written (whitespace normalized)."""
+    out = []
+    for c in conds:
+        c = norm(c)
+        if c not in AMBIENT and c not in out:
+            out.append(c)
+    return out
+
+
 def cond_tree(c):
     c = c.strip()
     m = re.match(r"(all|any|not)\s*\((.*)\)$", c, re.S)
@@ -175,76 +203,86 @@ def cond_tree(c):
     return ("feat", m.group(1)) if m else ("atom", c)
 
 
-def cond_str(t, top=True):
+def simp(t):
+    """Ambient conditions hold: fold them away. Returns a tree, True or False."""
+    k, v = t
+    if k == "feat" and f'feature = "{v}"' in AMBIENT or k == "atom" and v in AMBIENT:
+        return True
+    if k in ("feat", "atom"):
+        return t
+    if k == "not":
+        s = simp(v[0])
+        return (not s) if isinstance(s, bool) else ("not", [s])
+    parts = [simp(x) for x in v]
+    if k == "all":
+        if False in parts:
+            return False
+        parts = [p for p in parts if p is not True]
+        return True if not parts else parts[0] if len(parts) == 1 else ("all", parts)
+    if True in parts:
+        return True
+    parts = [p for p in parts if p is not False]
+    return False if not parts else parts[0] if len(parts) == 1 else ("any", parts)
+
+
+def feat(v):
+    return v[len("transaction-"):] if v.startswith("transaction-") else v
+
+
+def words(t):
+    """A cond tree in plain words: 'with mvcc', 'without mvcc', 'not in tests'."""
     k, v = t
     if k == "feat":
-        return v[len("transaction-"):] if v.startswith("transaction-") else v
+        return "with " + feat(v)
     if k == "atom":
-        return v
+        return "in tests" if v == "test" else v
     if k == "not":
-        return "not " + cond_str(v[0], False)
-    parts = [cond_str(x, False) for x in v]
-    s = (" | " if k == "any" else " & ").join(parts)
-    return s if top or len(parts) == 1 else "(" + s + ")"
+        k2, v2 = v[0]
+        if k2 == "feat":
+            return "without " + feat(v2)
+        if k2 == "atom" and v2 == "test":
+            return "not in tests"
+        return "not (" + words(v[0]) + ")"
+    ps = [words(x) for x in v]
+    if k == "any" and all(x[0] == "feat" for x in v):
+        fs = [feat(x[1]) for x in v]
+        return "with " + (", ".join(fs[:-1]) + " or " + fs[-1])
+    return (" or " if k == "any" else " and ").join(ps)
 
 
-# Conditions every component file shares (the crate feature, the platform).
-AMBIENT = {'feature = "transaction"', "has_virtual_memory"}
+PLAIN_MAX = 30
 
 
-def short_conds(conds):
-    return tuple(cond_str(cond_tree(c)) for c in conds if " ".join(c.split()) not in AMBIENT)
+def plain(conds):
+    """Plain words for a list of exact conditions (all must hold), or 'in some builds' when that is too long."""
+    t = simp(("all", [cond_tree(c) for c in conds])) if conds else True
+    if t is True:
+        return ""
+    if t is False:
+        return "never"
+    s = words(t)
+    return s if len(s) <= PLAIN_MAX else "in some builds"
 
 
-# ---------- graph model ----------
-class Node:
-    def __init__(self, nid, kind, lines, href=None, title=None, cls=""):
-        self.id, self.kind, self.lines, self.href, self.title, self.cls = nid, kind, lines, href, title, cls
-        self.size()
-        self.x = self.y = 0
-        self.frame = None
+def features_of(cond):
+    """Positive features a condition names, after the ambient ones are folded away."""
+    t = simp(cond_tree(cond))
+    out = []
 
-    def size(self):
-        self.w = max(96, round(max(len(t) * FS[c.split()[0]] * 0.61 for t, c in self.lines) + 2 * PADX))
-        self.h = LINE0 + LINE * (len(self.lines) - 1) + 9
-
-
-class Graph:
-    def __init__(self, gid):
-        self.gid = gid
-        self.nodes = {}
-        self.order = []
-        self.edges = {}      # (src, dst) -> [kind, [labels]]
-        self.frames = []     # {id, members, chain, umbrella, title}
-
-    def add(self, n):
-        if n.id not in self.nodes:
-            self.nodes[n.id] = n
-            self.order.append(n.id)
-        return self.nodes[n.id]
-
-    def edge(self, s, d, kind, label=""):
-        if s == d:
+    def walk(t):
+        if isinstance(t, bool):
             return
-        k = (s, d)
-        if k not in self.edges:
-            self.edges[k] = [kind, []]
-        if label and label not in self.edges[k][1]:
-            self.edges[k][1].append(label)
+        k, v = t
+        if k == "feat":
+            out.append(feat(v))
+        elif k in ("all", "any"):
+            for x in v:
+                walk(x)
+    walk(t)
+    return out
 
 
-def counts_line(items):
-    c = {k: sum(1 for i in items if i["kind"] == k) for k in ("const", "type", "fn")}
-    parts = []
-    if c["const"]:
-        parts.append(f'{c["const"]} fact{"s" * (c["const"] != 1)}')
-    if c["type"]:
-        parts.append(f'{c["type"]} type{"s" * (c["type"] != 1)}')
-    if c["fn"]:
-        parts.append(f'{c["fn"]} method{"s" * (c["fn"] != 1)}')
-    return " · ".join(parts) if parts else "no own members"
-
-
+# ---------- facts ----------
 class Ctx:
     def __init__(self, TR, IM, aliases, extra, groups, graphs, reexports=None):
         self.TR, self.IM, self.aliases, self.graphs = TR, IM, aliases, graphs
@@ -254,8 +292,9 @@ class Ctx:
         # not components).
         self.extra = {k: v for k, v in extra.items() if any(d["file"].startswith("transaction/") for d in v)}
         self.comp = {t: (g[0], g[1]) for g in groups for t in g[6]}
-        self.graph_of = {t: gr[0] for gid, grs in graphs.items() for gr in grs for t in gr[2]
-                         if (gr[4] if len(gr) > 4 else "all") != "cross"}
+        self.order = [t for g in groups for t in g[6]]
+        self.graph_of = {t: gr[0] for gid, grs in graphs.items() for gr in grs for t in gr[2]}
+        self.graph_title_of = {gr[0]: gr[1] for grs in graphs.values() for gr in grs}
         self.group_of_graph = {gr[0]: gid for gid, grs in graphs.items() for gr in grs}
         self.rel = {}   # trait -> [(kind, target, label)]
         for n, t in TR.items():
@@ -267,25 +306,22 @@ class Ctx:
                 if it["kind"] == "type":
                     tn, gens, bounds = assoc_type(it["sig"])
                     for b in bounds:
-                        r.append(("assoc", b, f"assoc type {tn}"))
+                        r.append(("assoc", b, tn))
                     for p, bs in gens:
                         for b in bs:
-                            r.append(("bound", b, f"bound {tn}<{p}>"))
+                            r.append(("bound", b, f"{tn}<{p}>"))
                 elif it["kind"] == "fn":
                     for k, b in fn_refs(it["sig"]):
                         fb.setdefault((k, b), []).append(it["name"])
             for (k, b), fns in sorted(fb.items()):
-                fns = sorted(set(fns))
-                what = fns[0] if len(fns) == 1 else f"{len(fns)} fns"
-                r.append((k, b, f"{k} in {what}"))
+                r.append(("fn", b, str(len(sorted(set(fns))))))
             self.rel[n] = [(k, b, l) for k, b, l in r if self.known(b) and b != n]
-
-    def graph_title(self, trait):
-        gid = self.graph_of.get(trait)
-        return next((gr[1] for grs in self.graphs.values() for gr in grs if gr[0] == gid), trait)
 
     def known(self, name):
         return name not in STD and (name in self.TR or name in self.extra)
+
+    def graph_title(self, trait):
+        return self.graph_title_of.get(self.graph_of.get(trait), trait)
 
     def prod_impls(self, trait):
         """Production impls (normalized type, impl entry), macro impls expanded."""
@@ -303,58 +339,122 @@ class Ctx:
         return sum(1 for i in self.IM.get(trait, []) if i.get("test"))
 
 
-def trait_node(ctx, name, umbrella=False, vt=None):
-    t = ctx.TR[name]
-    det = counts_line(t["items"])
-    if vt is not None:
-        det = f"vtable {vt} · " + det
-    lines = [(name, "nm um" if umbrella else "nm"), (det, "mu")]
-    nt = ctx.test_impls(name)
-    if nt:
-        lines.append((f"+{nt} test-only impl{'s' * (nt != 1)}", "mu"))
-    return Node("t:" + name, "trait", lines, href="#t-" + name, title=f'{t["file"]}:{t["line"]}',
-                cls="um" if umbrella else "")
+def counts_line(items):
+    c = {k: sum(1 for i in items if i["kind"] == k) for k in ("const", "type", "fn")}
+    parts = []
+    if c["const"]:
+        parts.append(f'{c["const"]} fact{"s" * (c["const"] != 1)}')
+    if c["type"]:
+        parts.append(f'{c["type"]} type{"s" * (c["type"] != 1)}')
+    if c["fn"]:
+        parts.append(f'{c["fn"]} method{"s" * (c["fn"] != 1)}')
+    return " · ".join(parts) if parts else "no own members"
 
 
-def ext_node(ctx, name):
-    if name in ctx.TR:
-        gid, title = ctx.comp[name]
-        if ctx.graph_of.get(name) and ctx.graph_of[name] != gid:
-            title = ctx.graph_title(name)
-        return Node("x:" + name, "ext", [(name, "nm"), (title, "mu")], href="#t-" + name,
-                    title=f'{ctx.TR[name]["file"]}:{ctx.TR[name]["line"]}', cls="ex")
-    lines = [(name, "nm"), ("not in this reference", "mu")]
-    for d in ctx.extra[name]:
-        arm = "" if not d["arm"] else ("otherwise" if d["arm"] == "_" else cond_str(cond_tree(d["arm"])))
-        what = f'use {d["target"]}' if d["def"] == "use" else f'trait at {d["file"].split("/")[-1]}:{d["line"]}'
-        lines.append(((arm + ": " if arm else "") + what, "mu"))
-    return Node("x:" + name, "ext", lines, title=", ".join(f'{d["file"]}:{d["line"]}' for d in ctx.extra[name]), cls="ex")
+def type_label(ty):
+    return {"!": "! (never type)", "()": "() (unit)"}.get(ty, ty)
 
 
-# Which edges a graph draws: "in" between its own traits, implementations and
-# aliases; "comp" to the component's traits drawn in another of its graphs;
-# "cross" to other components' traits and to traits outside the reference.
-SCOPES = {"all": {"in", "comp", "cross"}, "local": {"in"}, "inner": {"in", "comp"}, "cross": {"cross"}}
+# ---------- figure model ----------
+class Node:
+    def __init__(self, key, kind, band, lines, href=None, tip=None, cls=""):
+        self.key, self.kind, self.band, self.lines = key, kind, band, lines
+        self.href, self.tip, self.cls = href, tip, cls
+        self.members, self.title, self.chips, self.ncols = [], [], [], 1
+        self.x = self.y = 0.0
+
+    def text_w(self, t, c):
+        return len(t) * CW[c]
+
+    def size(self):
+        if self.kind == "group":
+            n = len(self.members)
+            self.ncols = 1 if n <= GROUP_COL else -(-n // GROUP_COL)
+            rows = -(-n // self.ncols)
+            colw = [max([self.text_w(m["text"], "ln") for m in self.members[c * rows:(c + 1) * rows]] or [0])
+                    for c in range(self.ncols)]
+            self.colw = colw
+            self.rows = rows
+            w = max([sum(colw) + 18 * (self.ncols - 1)] + [self.text_w(t, "mu") for t in self.title]) + 2 * PADX
+            self.w = round(w) + 4
+            self.h = 10 + LINE * len(self.title) + 6 + LINE * rows + 6 + 4
+        elif self.kind == "frame":
+            for ch in self.chips:
+                ch["w"] = round(max(self.text_w(t, c) for t, c in ch["lines"]) + 16)
+                ch["h"] = 17 + LINE * (len(ch["lines"]) - 1) + 7
+            n = len(self.chips)
+            self.ncols = max(1, min(self.ncols, n))
+            self.cw = max(ch["w"] for ch in self.chips)
+            self.ch = max(ch["h"] for ch in self.chips)
+            nrows = -(-n // self.ncols)
+            self.fp = FP if n > 1 else 0      # a lone chip needs no frame around it
+            self.w = self.ncols * self.cw + (self.ncols - 1) * CG + 2 * self.fp
+            self.h = nrows * self.ch + (nrows - 1) * CG + 2 * self.fp
+        else:
+            self.w = max(96, round(max(self.text_w(t, c.split()[0]) for t, c in self.lines) + 2 * PADX))
+            self.h = LINE0 + LINE * (len(self.lines) - 1) + 9
+
+
+class Edge:
+    def __init__(self, s, d, label, dashed=False, rels=(), sport=None, sideok=False):
+        self.s, self.d, self.label, self.dashed = s, d, label, dashed
+        self.rels = list(rels)
+        self.sport, self.sideok = sport, sideok
+
+
+class Fig:
+    def __init__(self, gid, title, comp, main):
+        self.gid, self.title, self.comp, self.main = gid, title, comp, main
+        self.nodes, self.order, self.E = {}, [], []
+        self.choosers, self.conds, self.dropped = [], [], []    # dropped: relations left to the tables
+
+    def add(self, n):
+        if n.key not in self.nodes:
+            self.nodes[n.key] = n
+            self.order.append(n.key)
+        return self.nodes[n.key]
+
+    def edge(self, s, d, label, **kw):
+        if s == d:
+            return None
+        for e in self.E:
+            if e.s == s and e.d == d and e.label == label and e.sport == kw.get("sport"):
+                e.rels += [r for r in kw.get("rels", ()) if r not in e.rels]
+                return e
+        e = Edge(s, d, label, **kw)
+        self.E.append(e)
+        return e
+
+
+def rel_label(k, l, incoming):
+    if k == "assoc":
+        return f"used as {l} by" if incoming else f"uses as {l}"
+    if k == "bound":
+        return f"used for {l} by" if incoming else f"uses for {l}"
+    n = int(l)
+    what = "a method" if n == 1 else f"{n} methods"
+    return f"used in {what} of" if incoming else f"uses in {what}"
 
 
 def build(ctx, gr):
-    """The graph of one component (or one part of it)."""
-    gid, title, traits, umbrella = gr[:4]
-    scope = SCOPES[gr[4] if len(gr) > 4 else "all"]
-    g = Graph(gid)
-    inside = set(traits)
-    tn = lambda n: ("t:" + n) if n in inside else ("x:" + n)
+    """The figure of one component (or one part of it)."""
+    gid, title, traits, main = gr[:4]
+    opts = gr[4] if len(gr) > 4 else {}
+    comp = ctx.group_of_graph[gid]
+    f = Fig(gid, title, comp, main)
+    inside = list(traits)
+    sup_in = {t: [s for s in supertraits(ctx.TR[t]["head"]) if s in inside] for t in inside}
 
-    # Frames: an umbrella whose own supertraits include >= FRAME_MIN of this graph's traits.
-    framed = {}
-    for u in traits:
-        mem = [s for s in supertraits(ctx.TR[u]["head"]) if s in inside]
-        if len(mem) >= FRAME_MIN:
-            # A chain: each member's only in-graph supertrait is another member.
-            prev = {m: [s for s in supertraits(ctx.TR[m]["head"]) if s in mem] for m in mem}
+    # Group boxes: the capability groups of an umbrella (its supertraits, which
+    # relate to nothing else here), or the sub-traits of one base trait.
+    gof, groups = {}, {}
+    for u in inside:
+        mem = [s for s in sup_in[u] if s != main]
+        if len(mem) >= FAN and all(set(sup_in[m]) <= set(mem) for m in mem):
+            prev = {m: [s for s in sup_in[m] if s in mem] for m in mem}
             heads = [m for m in mem if not prev[m]]
             chain = None
-            if len(heads) == 1 and all(len(v) <= 1 for v in prev.values()):
+            if len(heads) == 1 and all(len(v) <= 1 for v in prev.values()) and any(prev.values()):
                 nxt = {v[0]: m for m, v in prev.items() if v}
                 chain, cur = [], heads[0]
                 while cur and cur not in chain:
@@ -362,692 +462,724 @@ def build(ctx, gr):
                     cur = nxt.get(cur)
                 if len(chain) != len(mem):
                     chain = None
-            order = chain or mem
-            fid = "f:" + u
-            g.frames.append({"id": fid, "umbrella": u, "members": order, "chain": chain is not None})
-            for m in order:
-                framed[m] = fid
-
-    for p_ in traits:
-        if "in" not in scope:
-            break
-        kids = [t for t in traits if t not in framed and [x for x in supertraits(ctx.TR[t]["head"]) if x in inside] == [p_]]
-        if len(kids) >= SIB_MIN:
-            fid = "f:" + p_ + ":sub"
-            g.frames.append({"id": fid, "umbrella": p_, "members": kids, "chain": False, "sub": True})
+            gk = "g:" + u
+            groups[gk] = {"kind": "parts", "anchor": u, "members": chain or mem, "chain": chain is not None}
+            for m in chain or mem:
+                gof[m] = gk
+    for p in inside:
+        kids = [t for t in inside if t not in gof and t != main and t != p and sup_in[t] == [p]]
+        if len(kids) >= FAN:
+            gk = "g:" + p + ":sub"
+            groups[gk] = {"kind": "subs", "anchor": p, "members": kids, "chain": False}
             for m in kids:
-                framed[m] = fid
+                gof[m] = gk
+    K = lambda t: gof.get(t) or ("t:" + t)
+    tags = {t: [] for t in inside}      # notes on a group member's line
 
-    for n in traits:
-        vt = None
-        if n in framed:
-            fr = next(f for f in g.frames if f["id"] == framed[n])
-            vt = fr["members"].index(n) + 1 if fr["chain"] else None
-        nd = g.add(trait_node(ctx, n, umbrella=(n == umbrella), vt=vt))
-        nd.frame = framed.get(n)
+    # Nodes: the main trait first, then the figure's traits in order.
+    for n in sorted(inside, key=lambda t: (t != main, inside.index(t))):
+        if n in gof:
+            gk = gof[n]
+            if gk not in f.nodes:
+                gi = groups[gk]
+                nd = f.add(Node(gk, "group", 3, [], cls="grp"))
+                nd.gi = gi
+            continue
+        t = ctx.TR[n]
+        f.add(Node("t:" + n, "trait", 3, [(n, "nm"), (counts_line(t["items"]), "mu")], href="#t-" + n,
+                   tip=f'{n} — {t["file"]}:{t["line"]}', cls="um" if n == main else ""))
 
-    # Trait relations, outgoing (to this graph or elsewhere) and incoming from other graphs.
-    for n in traits:
+    local = opts.get("local")
+
+    def other_comp(name):
+        return not (name in ctx.comp and ctx.comp[name][0] == comp)
+
+    def ext(name):
+        """A trait drawn in another figure: dashed, its second line names that figure."""
+        key = "x:" + name
+        if key not in f.nodes:
+            if name in ctx.TR:
+                where = ctx.graph_title(name) if not other_comp(name) else ctx.comp[name][1]
+                f.add(Node(key, "ext", 4, [(name, "nm"), (where, "mu")], href="#t-" + name,
+                           tip=f'{name} — {ctx.TR[name]["file"]}:{ctx.TR[name]["line"]}', cls="ex"))
+            else:
+                d0 = ctx.extra[name][0]
+                f.add(Node(key, "ext", 4, [(name, "nm"), ("not in this reference", "mu")],
+                           tip=f'{name} — {d0["file"]}:{d0["line"]}', cls="ex"))
+        return key
+
+    # Supertrait relations. A union of three or more traits drawn here (a checklist such as
+    # CompleteAddressing) lists them in its own box instead of drawing an edge from each.
+    anchors = {gi["anchor"] for gi in groups.values() if gi["kind"] == "parts"}
+    unions = {n: sup_in[n] for n in inside if len(sup_in[n]) >= FAN and n not in anchors}
+    part_edges = {}    # (group key, whole) -> members that are part of it
+    for n in inside:
         for k, b, l in ctx.rel[n]:
-            fr = next((f for f in g.frames if f["umbrella"] == n and not f.get("sub")), None)
-            if k == "super" and fr and b in fr["members"]:
-                continue   # drawn once, umbrella -> frame
-            sf = framed.get(n)
-            if k == "super" and sf and sf.endswith(":sub") and sf == "f:" + b + ":sub":
-                continue   # drawn once, frame of sub-traits -> their supertrait
+            if k != "super":
+                continue
+            rel = f"super:{n}:{b}"
+            if n in unions and b in inside:
+                continue
             if b not in inside:
-                g.add(ext_node(ctx, b))
-            if k == "super" and n in framed and b in framed and framed[n] == framed[b]:
-                g.edge(tn(n), tn(b), "chain")
+                f.edge(K(n), ext(b), "extends", dashed=other_comp(b), rels=[rel])
                 continue
-            # In-graph supertrait edges are told apart by their style (legend), not a label.
-            # A supertrait that another in-graph supertrait already implies is not drawn.
-            if k == "super" and b in inside and any(
-                    o != b and o in inside and b in ancestors(ctx, o, inside) for o in supertraits(ctx.TR[n]["head"])):
+            gn, gb = gof.get(n), gof.get(b)
+            if gn and gn == gb:
+                continue        # stated by the group box (chained or independent)
+            if gb and groups[gb]["kind"] == "parts" and groups[gb]["anchor"] == n:
+                f.edge(gb, K(n), "are part of", rels=[rel], sideok=True)
                 continue
-            g.edge(tn(n), tn(b), k, "" if k == "super" and b in inside else l)
-    for fr in g.frames:
-        if fr.get("sub"):
-            g.edge(fr["id"], "t:" + fr["umbrella"], "super", "each: supertrait")
-        else:
-            g.edge("t:" + fr["umbrella"], fr["id"], "super", f"supertrait ×{len(fr['members'])}")
-    # One edge to a frame for a trait that names most of its members the same way.
-    for fr in g.frames:
-        mem = ["t:" + m for m in fr["members"]]
-        srcs = sorted({s_ for (s_, d_) in g.edges if d_ in mem})
-        for s_ in srcs:
-            if s_ in mem:
+            if gn and groups[gn]["kind"] == "subs" and groups[gn]["anchor"] == b:
+                f.edge(gn, K(b), "extend", rels=[rel], sideok=True)
                 continue
-            groups = {}
-            for d_ in mem:
-                if (s_, d_) in g.edges:
-                    k_, ls = g.edges[(s_, d_)]
-                    groups.setdefault((k_, tuple(ls)), []).append(d_)
-            for (k_, ls), hit in sorted(groups.items()):
-                if len(hit) >= max(3, len(mem) - 2):
-                    miss = [m[2:] for m in mem if m not in hit]
-                    word = {"super": "supertrait"}.get(k_, "; ".join(ls) or k_)
-                    pre = common_prefix(fr["members"])
-                    lab = f"{word}: all {len(hit)}" if not miss else f"{word}: {len(hit)} of {len(mem)}, not " + ", ".join(m[len(pre):] for m in miss)
-                    for d_ in hit:
-                        del g.edges[(s_, d_)]
-                    g.edge(s_, fr["id"], k_, lab)
+            if len(sup_in[n]) >= 2:     # n is a union: b is part of it
+                if gb:
+                    part_edges.setdefault((gb, n), []).append((b, rel))
+                else:
+                    f.edge(K(b), K(n), "is part of", rels=[rel], sideok=True)
+            else:
+                f.edge(K(n), K(b), "extends" + (" " + b if gb else ""), rels=[rel], sideok=True)
+    for (gk, whole), mem in part_edges.items():
+        allm = groups[gk]["members"]
+        names = [b for b, _ in mem]
+        lab = "are part of" if len(names) == len(allm) else f"{len(names)} are part of"
+        for m in allm:
+            if m not in names:
+                tags[m].append("not in " + whole)
+        f.edge(gk, K(whole), lab, rels=[r for _, r in mem], sideok=True)
+
+    for n, parts in unions.items():
+        nd = f.nodes["t:" + n]
+        nd.lines.append(("requires all of:", "mu"))
+        cur = ""
+        for j, b in enumerate(parts):
+            piece = b + ("," if j < len(parts) - 1 else "")
+            if cur and len(cur) + 1 + len(piece) > 38:
+                nd.lines.append((cur, "ln"))
+                cur = piece
+            else:
+                cur = (cur + " " + piece).strip()
+        nd.lines.append((cur, "ln"))
+
+    # Associated types, bounds and method signatures: outgoing, then incoming from other figures.
+    for n in inside:
+        for k, b, l in ctx.rel[n]:
+            if k == "super":
+                continue
+            rel = f"{k}:{n}:{b}:{l}"
+            src = K(n)
+            if b in inside:
+                dst = K(b)
+                if src == dst or (src.startswith("g:") and groups[src]["anchor"] == b):
+                    tags[n].append(rel_label(k, l, False).replace("uses ", f"uses {b} "))
+                    continue
+                lab = rel_label(k, l, False)
+                if dst.startswith("g:"):
+                    lab += " " + b
+                f.edge(src, dst, lab, rels=[rel], sport=n if src.startswith("g:") else None)
+            elif not (local and not other_comp(b)):
+                f.edge(src, ext(b), rel_label(k, l, False), dashed=other_comp(b), rels=[rel],
+                       sport=n if src.startswith("g:") else None)
     for o in sorted(ctx.TR):
-        if o in inside:
+        if o in inside or (local and not other_comp(o)):
             continue
         for k, b, l in ctx.rel[o]:
             if b in inside:
-                g.add(ext_node(ctx, o))
-                g.edge("x:" + o, "t:" + b, k, l)
-    # A listed trait that, in some builds, is another listed trait (`use X as Name`).
-    for name in traits:
+                rel = f"{k}:{o}:{b}:{l}"
+                if k == "super":
+                    f.edge(K(b), ext(o), "extended by", dashed=other_comp(o), rels=[rel],
+                           sport=b if K(b).startswith("g:") else None)
+                else:
+                    f.edge(K(b), ext(o), rel_label(k, l, True), dashed=other_comp(o), rels=[rel],
+                           sport=b if K(b).startswith("g:") else None)
+
+    # Two traits that name each other through associated types: the edge of the one listed
+    # first in the reference stays; the other direction is in the trait tables.
+    for e1 in list(f.E):
+        for e2 in list(f.E):
+            if e1 is e2 or e1 not in f.E or e2 not in f.E or (e1.s, e1.d) != (e2.s, e2.d):
+                continue
+            if e1.rels[0].startswith("assoc:") and e2.rels[0].startswith("assoc:") \
+                    and e1.label.startswith("uses as") and e2.label.startswith("used as"):
+                u1, u2 = e1.rels[0].split(":")[1], e2.rels[0].split(":")[1]
+                drop = e2 if ctx.order.index(u1) < ctx.order.index(u2) else e1
+                f.E.remove(drop)
+                f.dropped += drop.rels
+
+    # `use X as Name`: a listed trait that, in some builds, is another listed trait.
+    for name in inside:
         for d in ctx.reexports.get(name, []):
             if d["target"] in ctx.TR:
-                if d["target"] not in inside:
-                    g.add(ext_node(ctx, d["target"]))
-                arm = "otherwise" if d["arm"] == "_" else cond_str(cond_tree(d["arm"])) if d["arm"] else ""
-                g.edge("t:" + name, tn(d["target"]), "use", "is it, under " + arm if arm else "is it")
-    # Traits outside the reference that re-export one of ours (`use X as Name`).
-    for name in [n[2:] for n in g.order if n.startswith("x:") and n[2:] in ctx.extra]:
-        for d in ctx.extra[name]:
-            if d["def"] == "use" and d["target"] in inside:
-                arm = "otherwise" if d["arm"] == "_" else cond_str(cond_tree(d["arm"])) if d["arm"] else ""
-                g.edge("x:" + name, "t:" + d["target"], "use", "is, under " + arm if arm else "is")
+                tgt = K(d["target"]) if d["target"] in inside else ext(d["target"])
+                arm = "otherwise" if d["arm"] == "_" else plain([d["arm"]]) if d["arm"] else ""
+                f.edge(K(name), tgt, ("is, " + arm) if arm else "is", rels=[f"use:{name}:{d['target']}"], sideok=True)
+                if d["arm"]:
+                    f.conds.append(f'<code>{E(name)}</code> is <code>{E(d["target"])}</code> when <code>{E(norm(d["arm"]))}</code>')
 
-    # Aliases that live in this graph.
-    impl_types = {}
-    for n in traits:
+    # Implementations. Blanket impls are written on their trait; the rest are chips,
+    # and the types that implement the same traits of this figure share a frame.
+    alias_names = {a["name"] for a in ctx.aliases}
+    by_type, blanket, alias_impl = {}, {}, {}
+    for n in inside:
         for ty, i in ctx.prod_impls(n):
-            # Each blanket impl is its own implementor (`impl<T> X for T` and
-            # `impl<T: ..> Y for T` share only the parameter's name).
-            key = f'{ty}\x00{i["file"]}:{i["line"]}' if i.get("blanket") else ty
-            impl_types.setdefault(key, []).append((n, i))
-    alias_nodes = {}    # alias name -> node id
-    alias_sel = {}      # impl base name -> [(alias, arm)]
+            if i.get("blanket"):
+                blanket.setdefault(n, []).append(i)
+            elif ty in alias_names:
+                alias_impl.setdefault(ty, []).append((n, i))
+            else:
+                by_type.setdefault(ty, []).append((n, i))
+    # Frames: the traits that have the same set of implementing types share one (a type
+    # that implements traits with different sets is a chip in each of their frames).
+    tset = {}
+    for ty in sorted(by_type):
+        for n, _ in by_type[ty]:
+            if ty not in tset.setdefault(n, []):
+                tset[n].append(ty)
+    frames = {}
+    for n in inside:
+        if n in tset:
+            same = tuple(m for m in inside if tset.get(m) == tset[n])
+            frames.setdefault(same, sorted(tset[n]))
+
+    # Which alias picks which frame: one whose types cover every arm of the alias.
+    picks = {}      # alias -> [entries]
     for a in ctx.aliases:
-        tgt = a["target"]
-        pm = re.match(r"<\s*\w+\s+as\s+(\w+)\s*>::(\w+)$", tgt)
+        picks.setdefault(a["name"], []).append(a)
+    arm_of = {}     # type -> [(alias, arm text)]
+    fkey = {}
+    alias_frame = {}
+    for fi, (trs, tys) in enumerate(frames.items()):
+        fkey[trs] = f"f:{fi}"
+    for name, ents in picks.items():
+        tgts = {"!" if e["target"] == "!" else base(e["target"]) for e in ents}
+        if any(re.match(r"<\s*\w+\s+as\s+\w+\s*>::\w+$", e["target"]) for e in ents):
+            continue
+        for trs, tys in frames.items():
+            if tgts <= {base(t) for t in tys}:
+                alias_frame[name] = trs
+                for e in ents:
+                    arm = None if e["arm"] is None else ("default" if e["arm"] == "_" else plain([e["arm"]]))
+                    tb = "!" if e["target"] == "!" else base(e["target"])
+                    for t in tys:
+                        if base(t) == tb and arm:
+                            arm_of.setdefault(t, []).append((name, arm))
+                break
+
+    def table_conds(i):
+        return {norm(re.sub(r"^#\[cfg\((.*)\)\]$", r"\1", " ".join(c.split()))) for c in i["cfg"]}
+
+    lost = {}   # (trait, missing conds) -> types: conditions the trait tables do not show
+    for trs, tys in frames.items():
+        fk = fkey[trs]
+        fr = f.add(Node(fk, "frame", 2, [], cls="fr"))
+        C = {(ty, n): set(exact_conds(i["conds"])) for ty in tys for n, i in by_type[ty] if n in trs}
+        chip_c = {ty: set.intersection(*[C[(ty, n)] for n, _ in by_type[ty] if n in trs]) for ty in tys}
+        for ty in sorted(tys, key=lambda t: (t.lstrip("!()") == "", t)):
+            lines = [(type_label(ty), "ln")]
+            bl = []
+            for n, i in by_type[ty]:
+                if n not in trs:
+                    continue
+                for p, bs in sorted(i.get("bounds", {}).items()):
+                    known = [b for b in bs if ctx.known(b) and b not in inside]
+                    s_ = f"{p}: {' + '.join(known)}"
+                    if known and s_ not in bl:
+                        bl.append(s_)
+            if bl:
+                lines.append(("; ".join(bl), "mu"))
+            if ty in arm_of:
+                tag = " · ".join(sorted({arm for _, arm in arm_of[ty]}))
+            else:
+                tag = ("only " + plain(sorted(chip_c[ty]))) if chip_c[ty] else ""
+            if tag:
+                lines.append((tag, "mu"))
+            ents = [(n, i) for n, i in by_type[ty] if n in trs]
+            fr.chips.append({"lines": lines, "type": ty,
+                             "tip": f"{ty} — " + "; ".join(f'{i["file"]}:{i["line"]}' for _, i in ents[:3]) + ("…" if len(ents) > 3 else "")})
+            for n, i in ents:
+                miss = tuple(c for c in exact_conds(i["conds"]) if c not in table_conds(i))
+                if miss:
+                    lost.setdefault((n, miss), []).append(ty)
+        fr.ncols = len(fr.chips)
+        done = set()
+        for n in trs:
+            dst = K(n)
+            rels = [f"impl:{ty}:{n}" for ty in tys]
+            extra = set.intersection(*[C[(ty, n)] - chip_c[ty] for ty in tys])
+            if dst.startswith("g:"):
+                if extra:
+                    tags[n].append("only " + plain(sorted(extra)))
+                f.edge(fk, dst, "implements", rels=rels)
+                continue
+            f.edge(fk, dst, ("only " + plain(sorted(extra))) if extra else "implements", rels=rels)
+        for gk, gi in groups.items():
+            if any(m in trs for m in gi["members"]):
+                for m in gi["members"]:
+                    if m not in trs and not blanket.get(m):
+                        tags[m].append("not implemented by these")
+    merged = {}     # the same types under the same conditions: one line naming every trait
+    for (n, miss), tys in lost.items():
+        merged.setdefault((tuple(tys), miss), []).append(n)
+    for (tys, miss), ns_ in merged.items():
+        f.conds.append(f'<code>impl {E(", ".join(ns_))}</code> for {", ".join(f"<code>{E(t)}</code>" for t in tys)}: '
+                       + ", ".join(f"<code>{E(c)}</code>" for c in miss))
+
+    # Blanket impls: a line on their trait (or the member's line in a group box).
+    for n, ents in blanket.items():
+        for i in ents:
+            known = [b for v in i.get("bounds", {}).values() for b in v if ctx.known(b)]
+            when = plain(exact_conds(i["conds"]))
+            if not known:
+                txt = "blanket impl for every type"
+            elif set(sup_in[n]) and set(sup_in[n]) <= set(known):
+                txt = f"blanket impl: any type with all {len(sup_in[n])}"
+            else:
+                txt = f"blanket impl, {len(known)} bounds"
+            if when:
+                txt += ", " + when
+            if n in gof:
+                tags[n].append(txt.replace(" for every type", ""))
+            else:
+                nd = f.nodes["t:" + n]
+                if len(txt) > 30 and ", " in txt:     # two short lines rather than one wide one
+                    a_, b_ = txt.split(", ", 1)
+                    nd.lines += [(a_ + ",", "mu"), (b_, "mu")]
+                else:
+                    nd.lines.append((txt, "mu"))
+            miss = [c for c in exact_conds(i["conds"]) if c not in table_conds(i)]
+            if miss:
+                f.conds.append(f'<code>blanket impl {E(n)}</code>: ' + ", ".join(f"<code>{E(c)}</code>" for c in miss))
+
+    # Aliases (band 1), each with its chooser on its first line.
+    for name, ents in picks.items():
+        e0 = ents[0]
+        pm = re.match(r"<\s*(\w+)\s+as\s+(\w+)\s*>::(\w+)$", e0["target"])
+        key = "a:" + name
+        tip = f'{name} — {e0["file"]}:{e0["line"]}'
         if pm:
-            tr, at = pm.group(1), pm.group(2)
+            bse, tr, at = pm.groups()
             it = next((i for i in ctx.TR.get(tr, {"items": []})["items"] if i["kind"] == "type" and i["name"] == at), None)
             bt = [b for b in (assoc_type(it["sig"])[2] if it else []) if b in inside]
-            if bt:
-                nid = "a:" + a["name"]
-                g.add(Node(nid, "alias", [(a["name"], "nm"), (f"= {tr}::{at}", "mu")],
-                           title=f'{a["file"]}:{a["line"]}', cls="al")).proj = True
-                g.edge(nid, "t:" + bt[0], "sel")
-            continue
-        b = base(tgt) if tgt != "!" else "!"
-        # Attach a feature-chosen alias only where one trait of this graph is
-        # implemented by every type its arms name (`!` alone is ambiguous).
-        arms_of = {base(x["target"]) if x["target"] != "!" else "!" for x in ctx.aliases if x["name"] == a["name"]}
-        if any(arms_of <= {base(ty) for ty, _ in ctx.prod_impls(n)} for n in traits):
-            alias_nodes.setdefault(a["name"], "a:" + a["name"])
-            arm = None if a["arm"] is None else ("default" if a["arm"] == "_" else cond_str(cond_tree(a["arm"])))
-            alias_sel.setdefault(b, []).append((a["name"], arm, tgt, a))
-
-    # Implementation clusters: types with the same traits, bounds and chooser.
-    cl = {}
-    for ty in sorted(impl_types, key=lambda t: (min(traits.index(n) for n, _ in impl_types[t]), t)):
-        ents = impl_types[ty]
-        if ty in alias_nodes:   # `impl CommitDriver for SelectedVisibility`: the alias is the implementor
-            continue
-        blanket = all(i.get("blanket") for _, i in ents)
-        tset = tuple(sorted({n for n, _ in ents}, key=traits.index))
-        bounds = tuple(sorted({(p, b) for _, i in ents for p, bs in i.get("bounds", {}).items()
-                               for b in bs if ctx.known(b) and not blanket}))
-        chooser = tuple(sorted({al for al, *_ in alias_sel.get(base(ty), [])}))
-        key = ("blanket" + ty if blanket else "", tset, bounds, chooser)
-        cl.setdefault(key, []).append(ty)
-
-    # Which clusters a run-time choice picks.
-    rt = [(t, RUN_TIME_CHOICE[t]) for t in traits if t in RUN_TIME_CHOICE]
-
-    for ci, (key, tys) in enumerate(cl.items()):
-        blanket, tset, bounds, chooser = key
-        cid = f"i:{ci}"
-        # `impl<T> X for T` (no trait bound) on one trait: a line on that trait, not a node.
-        if blanket and len(tys) == 1 and len(tset) == 1:
-            i0 = impl_types[tys[0]][0][1]
-            if not [b for v in i0.get("bounds", {}).values() for b in v if ctx.known(b)]:
-                cs = " & ".join(short_conds(i0["conds"]))
-                nd_ = g.nodes["t:" + tset[0]]
-                nd_.lines.append((f"impl for every {tys[0].split(chr(0))[0]}" + (f" · {cs}" if cs else ""), "mu"))
-                nd_.size()
+            if not bt:
                 continue
-        lines = []
-        per_trait_conds = {}
-        for ty in tys:
-            ents = impl_types[ty]
-            sc = [set(short_conds(i["conds"])) for _, i in ents]
-            common = set.intersection(*sc) if sc else set()
-            sel = [arm for _, arm, _, _ in alias_sel.get(base(ty), []) if arm]
-            tag = " · ".join(sorted(set(sel))) if sel else " & ".join(sorted(common))
-            label = ty = ty.split("\x00")[0]
-            # A bound naming a trait outside this graph is written into the type, not drawn.
-            bs_ = {p: [b for b in bl if ctx.known(b) and b not in inside]
-                   for p, bl in sorted(ents[0][1].get("bounds", {}).items())}
-            bound_txt = []
-            if "<" in ty and not blanket:
-                head_, gen_ = ty.split("<", 1)
-                for p, bl in bs_.items():
-                    if bl:
-                        gen_ = re.sub(r"(?<![\w'])" + re.escape(p) + r"\b", f"{p}: {' + '.join(bl)}", gen_, count=1)
-                        bound_txt.append(f"{p}: {' + '.join(bl)}")
-                label = head_ + "<" + gen_
-            if blanket:
-                i0 = ents[0][1]
-                nb = sum(1 for v in i0.get("bounds", {}).values() for b in v if b != "Sized")
-                label = f"blanket impl for {ty}"
-                tag = (f"{ty}: {nb} bound{'s' * (nb != 1)}" if nb else f"every {ty}") + (f" · {' & '.join(sorted(common))}" if common else "")
-            elif ty == "!":
-                label = "! (never type)"
-            one = label + (f" · {tag}" if tag and not blanket else "")
-            if len(one) <= (IMPL_LINE_BOUND if bound_txt else IMPL_LINE) or blanket:
-                lines.append((one, "ln"))
-            else:   # too wide for one line: the bare type, then its bounds and condition
-                lines.append((ty, "ln"))
-                lines.append(("  " + " · ".join(bound_txt + ([tag] if tag else [])), "mu"))
-            if blanket:
-                lines.append((tag, "mu"))
-            for n, i in ents:
-                per_trait_conds.setdefault(n, []).append(set(short_conds(i["conds"])) - common)
-        nd = g.add(Node(cid, "impl", lines, title="; ".join(t.split("\x00")[0] for t in tys), cls="im bl" if blanket else "im"))
-        nd.types = tys
-        # Edges to traits. An edge to a trait that an unconditional edge to one of
-        # its sub-traits already implies (`impl S for X` needs `X: T` when
-        # `S: T`) is not drawn; one to a frame stands for most of its members.
-        lab = {}
-        for n in tset:
-            cs = per_trait_conds.get(n, [])
-            lab[n] = " & ".join(sorted(set.intersection(*cs) if cs else set()))
-        targets = [n for n in tset if not any(
-            o != n and not lab[o] and n in ancestors(ctx, o, inside) for o in tset)]
-        for fr in g.frames:
-            hit = [m for m in fr["members"] if m in targets]
-            if len(hit) >= max(3, len(fr["members"]) - 2):
-                miss = [m for m in fr["members"] if m not in hit]
-                pre = common_prefix(fr["members"])
-                fl = f"impl all {len(hit)}" if not miss else f"impl {len(hit)} of {len(fr['members'])}, not " + ", ".join(m[len(pre):] for m in miss)
-                g.edge(cid, fr["id"], "impl", fl)
-                targets = [t for t in targets if t not in hit]
-        for n in targets:
-            g.edge(cid, "t:" + n, "impl", lab[n])
-        for p, b in bounds:
-            if b in inside:
-                g.edge(cid, tn(b), "ibound", f"bound {p}")
-        for al in chooser:
-            g.add(Node("a:" + al, "alias", [(al, "nm"), ("cargo feature" if any(
-                arm for ty in tys for a2, arm, _, _ in alias_sel.get(base(ty), []) if a2 == al) else "type alias", "mu")],
-                title=next(f'{a["file"]}:{a["line"]}' for ty in tys for a2, _, _, a in alias_sel.get(base(ty), []) if a2 == al),
-                cls="al"))
-            noarm = [t for ty in tys for a2, arm, t, _ in alias_sel.get(base(ty), []) if a2 == al and not arm]
-            arms_ = sorted({arm for ty in tys for a2, arm, _, _ in alias_sel.get(base(ty), []) if a2 == al and arm})
-            g.edge("a:" + al, cid, "sel", ("= " + last_seg(noarm[0])) if noarm
-                   else (arms_[0] if len(arms_) == 1 else "one per feature"))
-        for t, (who, how) in rt:
-            fr = next((f for f in g.frames if f["umbrella"] == t), None)
-            if not blanket and (t in tset or (fr and any(m in tset for m in fr["members"]))):
-                rid = "r:" + t
-                g.add(Node(rid, "alias", [(who, "nm"), (how, "mu")], cls="al rt"))
-                g.edge(rid, cid, "sel", "selects one")
-
+            f.add(Node(key, "alias", 1, [(f"= {bse}::{at}", "mu"), (name, "nm")], tip=tip, cls="al"))
+            tgt = next((fkey[trs] for trs in frames if bt[0] in trs), None)
+            if tgt is None or ctx.test_impls(bt[0]):
+                tgt = K(bt[0])
+            n_imp = len(frames[next(trs for trs in frames if fkey[trs] == tgt)]) if tgt.startswith("f:") else 0
+            f.edge(key, tgt, "picks one" if n_imp != 1 else "picks", rels=[f"alias:{name}:{e0['target']}"])
+            f.choosers.append({"kind": "proj", "alias": name, "base": bse, "assoc": at, "trait": bt[0], "n": n_imp})
+            continue
+        if name not in alias_frame:
+            continue
+        trs = alias_frame[name]
+        arms = [e for e in ents if e["arm"] is not None]
+        if arms:
+            fs = []
+            for e in arms:
+                if e["arm"] != "_":
+                    fs += [x for x in features_of(e["arm"]) if x not in fs]
+            if len(fs) <= 2 and len(" or ".join(fs)) <= 30:
+                first = "cargo feature " + " or ".join(fs)
+            else:
+                first = "a cargo feature for each"
+            f.conds += [f'<code>{E(name)} = {E(last_seg(e["target"]))}</code> when '
+                        + ("no earlier arm holds" if e["arm"] == "_" else f'<code>{E(norm(e["arm"]))}</code>')
+                        for e in arms]
+        else:
+            first = "= " + last_seg(e0["target"]) if len(last_seg(e0["target"])) <= 34 else "type alias"
+        f.add(Node(key, "alias", 1, [(first, "mu"), (name, "nm")], tip=tip, cls="al"))
+        n_imp = len({base(e["target"]) for e in ents})
+        f.edge(key, fkey[trs], "picks one" if n_imp > 1 else "picks",
+               rels=[f"alias:{name}:{e['target']}" for e in ents])
+        f.choosers.append({"kind": "feature" if arms else "fixed", "alias": name, "trait": trs[0],
+                           "n": len(frames[trs]), "target": last_seg(e0["target"])})
     # An alias that is itself the implementing type (`impl CommitDriver for SelectedVisibility`).
-    for ty, ents in sorted(impl_types.items()):
-        if any(a["name"] == ty for a in ctx.aliases) and ("a:" + ty) in g.nodes:
+    for ty, ents in sorted(alias_impl.items()):
+        if "a:" + ty in f.nodes:
+            for n in sorted({n for n, _ in ents}, key=inside.index):
+                f.edge("a:" + ty, K(n), "implements", rels=[f"impl:{ty}:{n}"])
             for n, i in ents:
-                g.edge("a:" + ty, "t:" + n, "impl", " & ".join(short_conds(i["conds"])))
-
-    # Impl bounds from other graphs of the same component that name this graph's traits.
-    comp = ctx.group_of_graph[gid]
-    for o in sorted(ctx.TR):
-        if o in inside or ctx.group_of_graph.get(ctx.graph_of.get(o)) != comp:
+                miss = [c for c in exact_conds(i["conds"]) if c not in table_conds(i)]
+                if miss:
+                    f.conds.append(f'<code>impl {E(n)} for {E(ty)}</code>: ' + ", ".join(f"<code>{E(c)}</code>" for c in miss))
+    # Run-time choices.
+    for t, (who, how) in RUN_TIME_CHOICE.items():
+        if t not in inside:
             continue
-        for ty, i in ctx.prod_impls(o):
-            for p, bs in sorted(i.get("bounds", {}).items()):
-                for b in bs:
-                    if b in inside and not i.get("blanket"):
-                        xid = "y:" + ty
-                        # an implementation from another graph: drawn with the implementations
-                        g.add(Node(xid, "impl", [(ty, "ln"), (f"implements {ctx.graph_title(o)}", "mu")],
-                                   title=f'{i["file"]}:{i["line"]}', cls="ex"))
-                        g.edge(xid, "t:" + b, "ibound", f"bound {p}")
-    return apply_scope(ctx, g, comp, scope)
+        gk = next((gk for gk, gi in groups.items() if gi["anchor"] == t and gi["kind"] == "parts"), None)
+        mem = set(groups[gk]["members"]) if gk else set()
+        tgts = [fkey[trs] for trs in frames if t in trs or mem & set(trs)]
+        if tgts:
+            rk = "r:" + t
+            f.add(Node(rk, "alias", 1, [("at run time", "mu"), (who, "nm")], tip=f"{who} — {how}", cls="al rt"))
+            for fk in tgts:
+                f.edge(rk, fk, "picks one", rels=[f"runtime:{t}"])
+            f.choosers.append({"kind": "runtime", "who": who, "trait": t,
+                               "n": sum(len(tys) for trs, tys in frames.items() if fkey[trs] in tgts)})
 
+    # Implementations in other figures of this component whose bounds name this figure's traits.
+    if opts.get("impl_users"):
+        users = {}
+        for o in sorted(ctx.TR):
+            if o in inside or ctx.group_of_graph.get(ctx.graph_of.get(o)) != comp:
+                continue
+            for ty, i in ctx.prod_impls(o):
+                if i.get("blanket"):
+                    continue
+                for p, bs in sorted(i.get("bounds", {}).items()):
+                    for b in bs:
+                        if b in inside:
+                            u = users.setdefault((b, p), {"types": [], "fig": ctx.graph_title(o), "rels": []})
+                            if ty not in u["types"]:
+                                u["types"].append(ty)
+                            u["rels"].append(f"ibound:{ty}:{p}:{b}")
+        for (b, p), u in users.items():
+            yk = f"y:{b}:{p}"
+            f.add(Node(yk, "ext", 4, [(t, "ln") for t in sorted(u["types"])] + [(f"implement {u['fig']}", "mu")],
+                       tip="; ".join(sorted(u["types"])), cls="ex"))
+            f.edge(K(b), yk, f"used as {p} by", rels=sorted(set(u["rels"])))
 
-def apply_scope(ctx, g, comp, scope):
-    """Keep the edges of the graph's scope, then the nodes that still have one (own traits stay, unless only cross edges are drawn)."""
-    def cat(n):
-        if n.startswith("y:"):
-            return "comp"
-        if n.startswith("x:"):
-            name = n[2:]
-            return "comp" if name in ctx.comp and ctx.comp[name][0] == comp else "cross"
-        return "in"
-    for k in list(g.edges):
-        c = {cat(k[0]), cat(k[1])} - {"in"}
-        if (c.pop() if c else "in") not in scope:
-            del g.edges[k]
-    used = {n for k in g.edges for n in k}
-    keep_own = "in" in scope
-    for n in list(g.order):
-        nd = g.nodes[n]
-        if n in used or (keep_own and n.startswith("t:")):
-            continue
-        if nd.frame and any(f["id"] in used for f in g.frames if f["id"] == nd.frame):
-            continue
-        del g.nodes[n]
-        g.order.remove(n)
-    g.frames = [f for f in g.frames if f["id"] in used]
-    # Two traits that name each other through associated types: one edge, both ways.
-    for (a, b) in sorted(g.edges):
-        if (a, b) in g.edges and (b, a) in g.edges and g.edges[(a, b)][0] == g.edges[(b, a)][0] == "assoc":
-            la = "; ".join(g.edges[(a, b)][1]).replace("assoc type ", "")
-            lb = "; ".join(g.edges[(b, a)][1]).replace("assoc type ", "")
-            del g.edges[(b, a)]
-            g.edges[(a, b)] = ["assoc2", [f"assoc types {la} ⇄ {lb}"]]
-    return g
-
-
-def ancestors(ctx, t, inside):
-    """In-graph supertraits of t, transitively."""
-    out, todo = set(), [t]
-    while todo:
-        for s in supertraits(ctx.TR[todo.pop()]["head"]):
-            if s in inside and s not in out:
-                out.add(s)
-                todo.append(s)
-    return out
-
-
-def common_prefix(names):
-    p = names[0]
-    for n in names[1:]:
-        while not n.startswith(p):
-            p = p[:-1]
-    # Cut at a word boundary (an upper-case letter starts the suffix).
-    while p and not (len(p) < len(names[0]) and names[0][len(p)].isupper()):
-        p = p[:-1]
-    return p
+    # Group boxes: title and member lines.
+    for gk, gi in groups.items():
+        nd = f.nodes[gk]
+        m = gi["members"]
+        if gi["kind"] == "parts":
+            nd.title = [f"{len(m)} capability groups of {gi['anchor']},",
+                        "chained in vtable order: each extends the one before" if gi["chain"]
+                        else "independent: none requires another"]
+        else:
+            nd.title = [f"{len(m)} sub-traits of {gi['anchor']}"]
+        for j, name in enumerate(m):
+            txt = (f"{j + 1:>2} " if gi["chain"] else "") + name
+            tg = tags.get(name, [])
+            nd.members.append({"name": name, "text": txt + ("  · " + "; ".join(tg) if tg else ""),
+                               "label": txt, "tag": "; ".join(tg)})
+        nd.tip = f"{gi['anchor']}: " + ", ".join(m)
+    for k in f.order:
+        f.nodes[k].size()
+    f.groups = groups
+    f.gof = gof
+    f.unions = unions
+    return f
 
 
 # ---------- layout ----------
-def rank_nodes(g):
-    """Rows, top to bottom: longest path to a sink over the 'points up' edges (cycles broken by DFS in node order)."""
-    trait_like = [n for n in g.order if g.nodes[n].kind == "trait" and not g.nodes[n].frame]
-    fids = [f["id"] for f in g.frames]
-    pts = trait_like + fids
-    rep = lambda n: g.nodes[n].frame if n in g.nodes and g.nodes[n].frame else n
-    adj = {n: [] for n in pts}
-    for (s, d), (k, _) in g.edges.items():
-        s, d = rep(s), rep(d)
-        if s in adj and d in adj and s != d and d not in adj[s]:
-            adj[s].append(d)
-    # Impl-bound sources from elsewhere ('y:') are ranked like other ext nodes.
-    state, back = {}, set()
+def band3_rows(f):
+    """Rows of the interface band, top to bottom: every in-band edge points down, or sideways
+    from a box to the main trait on its left (a sub-trait or group box that extends or forms it)."""
+    b3 = [k for k in f.order if f.nodes[k].band == 3]
+    out = {k: [] for k in b3}
+    sideok = {}
+    for e in f.E:
+        if e.s in out and e.d in out and e.d not in out[e.s]:
+            out[e.s].append(e.d)
+        if e.s in out and e.d in out and e.sideok:
+            sideok[(e.s, e.d)] = True
+    side = {}
 
-    def dfs(u):
-        state[u] = 1
-        for v in adj[u]:
-            if state.get(v) == 1:
-                back.add((u, v))
-            elif v not in state:
-                dfs(v)
-        state[u] = 2
-    for n in pts:
-        if n not in state:
-            dfs(n)
-    memo = {}
+    def depths():
+        memo = {}
 
-    def rk(u):
-        if u not in memo:
-            memo[u] = 0
-            memo[u] = max([rk(v) + 1 for v in adj[u] if (u, v) not in back] or [0])
-        return memo[u]
-    return {n: rk(n) for n in pts}, back
-
-
-def layout(g, gaps=None):
-    """Rows: other components' traits (top), trait layers and frames, implementations, aliases (bottom).
-    Trait rows are centred; the top, implementation and alias rows are packed under or over their neighbours."""
-    rank, back = rank_nodes(g)
-    maxr = max(rank.values()) if rank else 0
-    rows = []   # each: {"ids": [...], "frame": fid or None, "anc": anchored}
-    by_rank = {}
-    for n, r in rank.items():
-        by_rank.setdefault(r, []).append(n)
-    impls = [n for n in g.order if g.nodes[n].kind == "impl"]
-    alias = [n for n in g.order if g.nodes[n].kind == "alias"]
-    ext = [n for n in g.order if g.nodes[n].kind == "ext"]
-    rows.append({"ids": ext, "frame": None, "anc": True})
-    for r in range(maxr + 1):
-        ids = sorted(by_rank.get(r, []), key=lambda n: (n.startswith("f:"), order_key(g, n)))
-        plain = [n for n in ids if not n.startswith("f:")]
-        rows.append({"ids": plain, "frame": None})
-        for fid in [n for n in ids if n.startswith("f:")]:
-            fr = next(f for f in g.frames if f["id"] == fid)
-            mem = ["t:" + m for m in fr["members"]]
-            cw = max(g.nodes[m].w for m in mem)
-            cols = max(1, min(len(mem), int((MAXW - 28 + GAPX) // (cw + GAPX))))
-            for m in mem:
-                g.nodes[m].w = cw
-            sub = [mem[i:i + cols] for i in range(0, len(mem), cols)]
-            for si, s in enumerate(sub):
-                if fr["chain"] and si % 2 == 1:
-                    s = list(reversed(s))
-                    s = [None] * (cols - len(s)) + s   # snake: keep columns aligned
-                rows.append({"ids": s, "frame": fid, "cols": cols, "cw": cw})
-    rows.append({"ids": impls, "frame": None, "anc": True})
-    rows.append({"ids": alias, "frame": None, "anc": True})
-    rows = [r for r in rows if any(r["ids"])]
-    # Order each layer by its neighbours first, then wrap the wide trait rows.
-    reorder(g, rows)
-    rows = [{"ids": c, "frame": None} if not r["frame"] and not r.get("anc") else r
-            for r in rows for c in (wrap(g, r["ids"]) if not r["frame"] and not r.get("anc") else [None])]
-    # x of the trait rows and frames, centred
-    fixed = [r for r in rows if not r.get("anc")]
-    widths = {}
-    for i, r in enumerate(rows):
-        if r.get("anc"):
+        def dp(u, stack):
+            if u in memo:
+                return memo[u]
+            if u in stack:
+                return 0
+            v = 0
+            for w in out[u]:
+                v = max(v, dp(w, stack | {u}) + (0 if side.get(u) == w else 1))
+            memo[u] = v
+            return v
+        return {u: dp(u, frozenset()) for u in b3}
+    mk = "t:" + f.main if f.main else None
+    # Only the main trait takes a box beside it; other chains stack, which keeps the rows narrow.
+    cands = sorted((p for p in sideok if p[1] == mk), key=lambda p: (b3.index(p[0]), b3.index(p[1])))
+    for u, w in cands:
+        if u in side or w in side or u in side.values() or w in side.values():
             continue
-        if r["frame"]:
-            widths[i] = r["cols"] * r["cw"] + (r["cols"] - 1) * GAPX + 28
-        else:
-            widths[i] = sum(g.nodes[n].w for n in r["ids"]) + GAPX * (len(r["ids"]) - 1)
-    lw = [len("; ".join(ls)) * CW_TXT + 8 for _, ls in g.edges.values() if ls]
-    W0 = max(list(widths.values()) + [getattr(g, "minw", 360)] + lw) + 2 * MARGIN
-    for i, wd in widths.items():
-        r = rows[i]
-        x = (W0 - wd) / 2
-        if r["frame"]:
-            x += 14
-            for c, n in enumerate(r["ids"]):
-                if n:
-                    g.nodes[n].x = x + c * (r["cw"] + GAPX)
-        else:
-            for n in r["ids"]:
-                g.nodes[n].x = x
-                x += g.nodes[n].w + GAPX
-    # anchored rows: each node as close as it fits under (or over) its neighbours
-    rep = lambda n: g.nodes[n].frame if n in g.nodes and g.nodes[n].frame else n
-    nb = {}
-    for (s_, d_) in g.edges:
-        nb.setdefault(s_, []).append(d_)
-        nb.setdefault(d_, []).append(s_)
-    placed = {n for r in rows if not r.get("anc") for n in r["ids"] if n}
+        if f.nodes[u].w + f.nodes[w].w + GAPX + 120 > MAXC:
+            continue      # too wide side by side: the box goes above the trait it points to
+        side[u] = w
+        d = depths()
+        if not all(d[a] == d[b] and all(d[x] < d[a] for x in out[a] if x != b) for a, b in side.items()):
+            del side[u]
+    d = depths()
+    f.sgap = {}
+    for u, w in side.items():
+        lab = next(e.label for e in f.E if e.s == u and e.d == w)
+        f.sgap[u] = max(GAPX, round(len(lab) * CW_LB + 8 + 16))
+    top = max(d.values()) if d else 0
+    rows = []
+    for lvl in range(top, -1, -1):
+        blocks = []
+        for k in b3:
+            if d[k] != lvl or k in side:
+                continue
+            blk = [k] + [u for u, w in side.items() if w == k]
+            blocks.append(blk)
+        if blocks:
+            rows.append(blocks)
+    f.side = side
+    linked = {k for k in b3 if out[k] or any(k in v for v in out.values())}
+    for i, r in enumerate(list(rows)):
+        if sum(block_w(f, b) for b in r) + GAPX * (len(r) - 1) > MAXC:
+            lone = [b for b in r if len(b) == 1 and b[0] not in linked and b[0] != mk]
+            if lone and len(lone) < len(r):
+                rows[i] = [b for b in r if b not in lone]
+                rows.append(lone)
+    return rows
 
-    def centre(n):
-        if n.startswith("f:"):
-            ms = ["t:" + m for f in g.frames if f["id"] == n for m in f["members"]]
-            return sum(g.nodes[m].x + g.nodes[m].w / 2 for m in ms) / len(ms)
-        return g.nodes[n].x + g.nodes[n].w / 2
-    if getattr(g, "narrow", False):   # a column: stack rather than spread
-        limit = max([W0] + [g.nodes[n].w + 2 * MARGIN for r in rows if r.get("anc") for n in r["ids"]]) - MARGIN
-    else:
-        limit = max(W0, MAXW + 2 * MARGIN) - MARGIN
-    out = []
-    order_anc = [i for i, r in enumerate(rows) if r.get("anc") and r["ids"] is not None]
-    expanded = {}
-    for i in sorted(order_anc, key=lambda i: (rows[i]["ids"][0] in alias, i)):   # aliases after implementations
-        ids = rows[i]["ids"]
-        anc = {}
-        for n in ids:
-            cs = [centre(m) for m in nb.get(n, []) if m in placed or m.startswith("f:")]
-            anc[n] = sum(cs) / len(cs) if cs else W0 / 2
-        # Wrap only when the row does not fit, then place each row as close to
-        # its anchors as it can without overlap (pool-adjacent-violators).
-        # As few rows as fit; nodes dealt to them in anchor order (round robin),
-        # so every row spans the width and each node stays near its anchor.
-        seq = sorted(ids, key=lambda n: (round(anc[n], 3), order_key(g, n)))
-        tw = lambda ns: sum(g.nodes[m].w for m in ns) + GAPX * (len(ns) - 1)
-        k = 1
-        while True:
-            chunks = [seq[j::k] for j in range(k)]
-            if all(tw(ch) <= limit - MARGIN for ch in chunks) or k >= len(seq):
+
+def block_w(f, blk):
+    return sum(f.nodes[k].w for k in blk) + sum(f.sgap.get(k, GAPX) for k in blk[1:])
+
+
+def place_block(f, blk, x):
+    for j, k in enumerate(blk):
+        if j:
+            x += f.sgap.get(k, GAPX)
+        f.nodes[k].x = x
+        x += f.nodes[k].w
+
+
+def pack(items, anc, wid, lo, hi):
+    """x of the items of one row, in this order, each as near its anchor as the others allow, within [lo, hi]."""
+    blocks = []   # [items, start]
+    for n in items:
+        blocks.append([[n], anc[n] - wid[n] / 2])
+        while len(blocks) > 1:
+            a, b = blocks[-2], blocks[-1]
+            aw = sum(wid[m] for m in a[0]) + GAPX * (len(a[0]) - 1)
+            if a[1] + aw + GAPX <= b[1]:
                 break
-            k += 1
-        sub = [pack(g, ch, anc, limit) for ch in chunks]
-        for row in sub:
-            for n, x in row:
-                g.nodes[n].x = x
-            placed |= {n for n, _ in row}
-        expanded[i] = [{"ids": [n for n, _ in row], "frame": None} for row in sub]
-    rows = [x for i, r in enumerate(rows) for x in (expanded[i] if i in expanded else [r])]
-    # y
-    if gaps is None or len(gaps) != len(rows) + 1:
-        # Rows inside one frame sit closer: only chain arrows cross between them.
-        gaps = [30 if i and rows[i]["frame"] and rows[i]["frame"] == rows[i - 1]["frame"] else GAP0
-                for i in range(len(rows))] + [GAP0]
+            its = a[0] + b[0]
+            offs, o = [], 0
+            for m in its:
+                offs.append(o)
+                o += wid[m] + GAPX
+            start = sum(anc[m] - wid[m] / 2 - off for m, off in zip(its, offs)) / len(its)
+            blocks[-2:] = [[its, start]]
+    out = []
+    for its, start in blocks:
+        x = start
+        for m in its:
+            out.append((m, x))
+            x += wid[m] + GAPX
+    if not out:
+        return []
+    # clamp into [lo, hi]: push right from the left edge, then left from the right edge
+    xs = [x for _, x in out]
+    for j in range(len(out)):
+        xs[j] = max(xs[j], lo if j == 0 else xs[j - 1] + wid[out[j - 1][0]] + GAPX)
+    for j in range(len(out) - 1, -1, -1):
+        xs[j] = min(xs[j], (hi if j == len(out) - 1 else xs[j + 1] - GAPX) - wid[out[j][0]])
+    return [(m, x) for (m, _), x in zip(out, xs)]
+
+
+def layout(f, gaps=None):
+    x0 = GUTTER + MARGIN
+    rows3 = band3_rows(f)
+    b1 = [k for k in f.order if f.nodes[k].band == 1]
+    b2 = [k for k in f.order if f.nodes[k].band == 2]
+    b4 = [k for k in f.order if f.nodes[k].band == 4]
+    rw = lambda ks: sum(f.nodes[k].w for k in ks) + GAPX * (len(ks) - 1)
+    # Frames: chips side by side, fewer columns for the widest frame until the band fits.
+    for k in b2:
+        nd = f.nodes[k]
+        while nd.ncols > 1 and nd.w > MAXC:
+            nd.ncols -= 1
+            nd.size()
+    while rw(b2) > MAXC:
+        wide = [k for k in b2 if f.nodes[k].ncols > 1]
+        if not wide:
+            break
+        k = max(wide, key=lambda k: (f.nodes[k].w, -b2.index(k)))
+        f.nodes[k].ncols -= 1
+        f.nodes[k].size()
+    rowsw = [sum(block_w(f, b) for b in r) + GAPX * (len(r) - 1) for r in rows3]
+    single = [f.nodes[k].w for k in f.order]
+    CWd = max([min(MAXC, max(rowsw + [rw(b1), rw(b2), rw(b4), 300]))] + rowsw + single)
+    lo, hi = x0, x0 + CWd
+    nb = {}
+    for e in f.E:
+        nb.setdefault(e.s, []).append(e.d)
+        nb.setdefault(e.d, []).append(e.s)
+    placed = set()
+    cx = lambda k: f.nodes[k].x + f.nodes[k].w / 2
+    # Interface rows: the widest centred, the others under or over their neighbours.
+    wi = min(range(len(rows3)), key=lambda i: (-rowsw[i], i)) if rows3 else 0
+    order3 = sorted(range(len(rows3)), key=lambda i: (abs(i - wi), i))   # outward from the widest row
+    for i in order3:
+        r = rows3[i]
+        anc = {}
+        # anchored to the neighbours in the placed row next to it (towards the widest), else any placed one
+        near = {k for j in (i - 1, i + 1) if 0 <= j < len(rows3) and abs(j - wi) < abs(i - wi) for blk in rows3[j] for k in blk}
+        for bi, blk in enumerate(r):
+            cs = [cx(m) for k in blk for m in nb.get(k, []) if m in placed and m in near] \
+                or [cx(m) for k in blk for m in nb.get(k, []) if m in placed]
+            anc[bi] = sum(cs) / len(cs) if cs else None
+        if not placed:
+            x = lo + (CWd - rowsw[i]) / 2
+            for blk in r:
+                place_block(f, blk, x)
+                x += block_w(f, blk) + GAPX
+        else:
+            wid = {bi: block_w(f, blk) for bi, blk in enumerate(r)}
+            dflt = lo + CWd / 2
+            # unanchored blocks keep their place relative to their neighbours in the row
+            for bi in range(len(r)):
+                if anc[bi] is None:
+                    anc[bi] = dflt
+            seq = sorted(range(len(r)), key=lambda bi: (round(anc[bi], 3), bi))
+            for bi, x in pack(seq, anc, wid, lo, hi):
+                place_block(f, r[bi], x)
+            rows3[i] = [r[bi] for bi in seq]
+        placed |= {k for blk in rows3[i] for k in blk}
+    # Anchored bands: implementations under the choosers... placed after the interface,
+    # then the choosers over them and the other figures' traits under the interface.
+    rows_of = {}
+    for band, ids in ((2, b2), (1, b1), (4, b4)):
+        if not ids:
+            continue
+        anc = {}
+        for k in ids:
+            cs = [cx(m) for m in nb.get(k, []) if m in placed]
+            anc[k] = sum(cs) / len(cs) if cs else lo + CWd / 2
+        seq = sorted(ids, key=lambda k: (round(anc[k], 3), f.order.index(k)))
+        kk = 1
+        while True:
+            chunks = [seq[j::kk] for j in range(kk)]
+            if all(rw(ch) <= CWd for ch in chunks) or kk >= len(seq):
+                break
+            kk += 1
+        wid = {k: f.nodes[k].w for k in ids}
+        rows_of[band] = []
+        for ch in chunks:
+            for k, x in pack(ch, anc, wid, lo, hi):
+                f.nodes[k].x = x
+            rows_of[band].append(ch)
+            placed |= set(ch)
+    rows = [(1, r) for r in rows_of.get(1, [])] + [(2, r) for r in rows_of.get(2, [])] \
+        + [(3, [k for blk in r for k in blk]) for r in rows3] + [(4, r) for r in rows_of.get(4, [])]
+    if gaps is None or len(gaps) != len(rows):
+        gaps = [GAP0] * len(rows)
     y = MARGIN
-    frame_box = {}
-    prev_frame = None
-    for ri, r in enumerate(rows):
-        fr = r["frame"]
+    f.rows = []
+    for ri, (band, ids) in enumerate(rows):
         if ri:
-            y += gaps[ri]
-            if fr and prev_frame != fr:
-                y += FRAME_TOP
-            if prev_frame and prev_frame != fr:
-                y += 14
-        elif fr:
-            y += FRAME_TOP
-        r["y"] = y
-        r["h"] = max(g.nodes[n].h for n in r["ids"] if n)
-        for n in r["ids"]:
-            if n:
-                g.nodes[n].y = y
-        y += r["h"]
-        prev_frame = fr
-    if prev_frame:
-        y += 14
-    H = y + MARGIN
-    xs = [g.nodes[n].x for n in g.order]
-    shift = max(0, MARGIN - min(xs)) if xs else 0
-    for n in g.order:
-        g.nodes[n].x += shift
-    W = max([W0 + shift] + [g.nodes[n].x + g.nodes[n].w + MARGIN for n in g.order])
-    for fr in g.frames:
-        rs = [r for r in rows if r["frame"] == fr["id"]]
-        x0 = min(r_x(g, r) for r in rs) - 14
-        x1 = max(r_x(g, r, end=True) for r in rs) + 14
-        y0 = rs[0]["y"] - FRAME_TOP
-        y1 = rs[-1]["y"] + rs[-1]["h"] + 12
-        frame_box[fr["id"]] = (x0, y0, x1 - x0, y1 - y0)
-    for n in g.order:
-        g.nodes[n].x0, g.nodes[n].y0 = g.nodes[n].x, g.nodes[n].y
-    g.rows, g.W, g.H, g.frame_box, g.back = rows, W, H, frame_box, back
+            y += gaps[ri] + (BAND_GAP if band != rows[ri - 1][0] else 0)
+        h = max(f.nodes[k].h for k in ids)
+        for k in ids:
+            f.nodes[k].y = y
+        f.rows.append({"band": band, "ids": ids, "y": y, "h": h})
+        y += h
+    f.H = y + MARGIN
+    f.W = max(x0 + CWd, max(f.nodes[k].x + f.nodes[k].w for k in f.order)) + MARGIN
+    f.row_of = {k: i for i, r in enumerate(f.rows) for k in r["ids"]}
     return gaps
 
 
-def pack(g, ids, anc, limit):
-    """x for nodes in one row, in this order, each as near its anchor as the others allow."""
-    blocks = []   # [items, start]
-    for n in ids:
-        blk = [[n], anc[n] - g.nodes[n].w / 2]
-        blocks.append(blk)
-        while len(blocks) > 1:
-            a, b = blocks[-2], blocks[-1]
-            aw = sum(g.nodes[m].w for m in a[0]) + GAPX * (len(a[0]) - 1)
-            if a[1] + aw + GAPX <= b[1]:
-                break
-            items = a[0] + b[0]
-            offs, o = [], 0
-            for m in items:
-                offs.append(o)
-                o += g.nodes[m].w + GAPX
-            start = sum(anc[m] - g.nodes[m].w / 2 - off for m, off in zip(items, offs)) / len(items)
-            blocks[-2:] = [[items, start]]
-    out = []
-    for items, start in blocks:
-        x = start
-        for m in items:
-            out.append((m, x))
-            x += g.nodes[m].w + GAPX
-    lo = out[0][1]
-    hi = out[-1][1] + g.nodes[out[-1][0]].w
-    sh = MARGIN - lo if lo < MARGIN else (limit - hi if hi > limit else 0)
-    return [(m, x + sh) for m, x in out]
-
-
-def r_x(g, r, end=False):
-    xs = [(g.nodes[n].x + (g.nodes[n].w if end else 0)) for n in r["ids"] if n]
-    if r["frame"]:
-        # full grid width, even for a short last row
-        first = min(g.nodes[n].x for n in r["ids"] if n) - r["ids"].index(next(n for n in r["ids"] if n)) * (r["cw"] + GAPX)
-        return first + (r["cols"] * r["cw"] + (r["cols"] - 1) * GAPX if end else 0)
-    return max(xs) if end else min(xs)
-
-
-def order_key(g, n):
-    return g.order.index(n) if n in g.nodes else 10 ** 6 + [f["id"] for f in g.frames].index(n)
-
-
-def wrap(g, ids):
-    out, cur, w = [], [], 0
-    for n in ids:
-        nw = g.nodes[n].w
-        if cur and w + GAPX + nw > MAXW:
-            out.append(cur)
-            cur, w = [], 0
-        w += (GAPX if cur else 0) + nw
-        cur.append(n)
-    if cur:
-        out.append(cur)
-    return out
-
-
-def reorder(g, rows):
-    """Barycenter sweeps over the plain rows (frames keep their order); ties keep node order."""
-    rep = lambda n: g.nodes[n].frame if n in g.nodes and g.nodes[n].frame else n
-    nb = {}
-    for (s, d) in g.edges:
-        nb.setdefault(rep(s), []).append(rep(d))
-        nb.setdefault(rep(d), []).append(rep(s))
-    for sweep in range(4):
-        pos = {}
-        for r in rows:
-            k = len([x for x in r["ids"]])
-            for i, n in enumerate(r["ids"]):
-                if n:
-                    pos[n] = (i + 0.5) / max(1, k)
-            if r["frame"]:
-                pos[r["frame"]] = 0.5
-        seq = rows if sweep % 2 == 0 else list(reversed(rows))
-        for r in seq:
-            if r["frame"]:
-                continue
-            def bc(n):
-                ps = [pos[m] for m in nb.get(n, []) if m in pos and m not in r["ids"]]
-                return sum(ps) / len(ps) if ps else pos.get(n, 0.5)
-            r["ids"] = sorted(r["ids"], key=lambda n: (round(bc(n), 6), order_key(g, n)))
-
-
 # ---------- routing and labels ----------
-def box(g, nid):
-    if nid.startswith("f:"):
-        return g.frame_box[nid]
-    n = g.nodes[nid]
+def box(f, k):
+    n = f.nodes[k]
     return (n.x, n.y, n.w, n.h)
 
 
-def row_of(g, nid):
-    if nid.startswith("f:"):
-        rs = [i for i, r in enumerate(g.rows) if r["frame"] == nid]
-        return rs
-    return [next(i for i, r in enumerate(g.rows) if nid in r["ids"])]
+def member_y(f, k, member):
+    """y of a group member's line, and whether it sits in the last column (where it can have a side port)."""
+    nd = f.nodes[k]
+    j = [m["name"] for m in nd.members].index(member)
+    col, row = divmod(j, nd.rows)
+    y = nd.y + 10 + LINE * len(nd.title) + 6 + LINE * row + LINE / 2
+    return y, col == nd.ncols - 1
 
 
-def route(g):
-    """Polyline per edge: vertical ports on the facing sides, detours through row gaps around nodes."""
+def route(f):
+    """A polyline per edge: down from the bottom of one box to the top of another, around the boxes
+    of the rows between, or sideways to the neighbour on the left."""
     ends = {}
-    plans = []
-    for (s, d), (k, labels) in g.edges.items():
-        rs, rd = row_of(g, s), row_of(g, d)
-        if k == "chain" or (len(rs) == 1 and rs == rd):
-            plans.append((s, d, k, labels, "side"))
+    for i, e in enumerate(f.E):
+        rs, rd = f.row_of[e.s], f.row_of[e.d]
+        e.mode = "side" if rs == rd else "down"
+        if rs > rd:
+            raise ValueError(f"{f.gid}: an edge points up: {e.s} -> {e.d}")
+        if e.mode == "side":
             continue
-        up = min(rd) < min(rs)
-        plans.append((s, d, k, labels, "up" if up else "down"))
-        ends.setdefault((s, "top" if up else "bot"), []).append(d)
-        ends.setdefault((d, "bot" if up else "top"), []).append(s)
+        e.port = None
+        if e.sport is not None:
+            yy, last = member_y(f, e.s, e.sport)
+            if last:
+                e.port = yy
+        if e.port is None:
+            ends.setdefault((e.s, "bot"), []).append(i)
+        ends.setdefault((e.d, "top"), []).append(i)
     port = {}
-    for (nid, side), others in ends.items():
-        x, y, w, h = box(g, nid)
-        others = sorted(others, key=lambda o: (box(g, o)[0] + box(g, o)[2] / 2, o))
-        span = min(w - 16, 26 * len(others))
-        for i, o in enumerate(others):
-            px = x + w / 2 - span / 2 + (span * (i + 0.5) / len(others) if others else 0)
-            port[(nid, side, o)] = (round(px, 1), y if side == "top" else y + h)
+    for (k, side), idxs in sorted(ends.items()):
+        x, y, w, h = box(f, k)
+        other = lambda i: (f.E[i].d if side == "bot" else f.E[i].s)
+        idxs = sorted(idxs, key=lambda i: (round(f.nodes[other(i)].x + f.nodes[other(i)].w / 2, 1), i))
+        span = min(w - 16, 26 * len(idxs))
+        for j, i in enumerate(idxs):
+            port[(i, side)] = (round(x + w / 2 - span / 2 + span * (j + 0.5) / len(idxs), 1), y if side == "top" else y + h)
     paths = []
-    for s, d, k, labels, mode in plans:
-        if mode == "side":
-            sx, sy, sw, sh = box(g, s)
-            dx, dy, dw, dh = box(g, d)
-            if abs((sy + sh / 2) - (dy + dh / 2)) < 1:
-                if dx > sx:
-                    pts = [(sx + sw, sy + sh / 2), (dx, dy + dh / 2)]
-                else:
-                    pts = [(sx, sy + sh / 2), (dx + dw, dy + dh / 2)]
-            else:   # snake wrap: vertical between stacked members
-                if dy > sy:
-                    pts = [(sx + sw / 2, sy + sh), (dx + dw / 2, dy)]
-                else:
-                    pts = [(sx + sw / 2, sy), (dx + dw / 2, dy + dh)]
-            paths.append((s, d, k, labels, pts))
+    for i, e in enumerate(f.E):
+        if e.mode == "side":
+            sx, sy, sw, sh = box(f, e.s)
+            dx, dy, dw, dh = box(f, e.d)
+            yy = (max(sy, dy) + min(sy + sh, dy + dh)) / 2
+            if e.sport is not None and f.nodes[e.s].kind == "group":
+                yy = min(max(dy + dh / 2, sy + 8), sy + sh - 8)
+            pts = [(sx, yy), (dx + dw, yy)] if dx < sx else [(sx + sw, yy), (dx, yy)]
+            paths.append(pts)
             continue
-        up = mode == "up"
-        p0 = port[(s, "top" if up else "bot", d)]
-        p1 = port[(d, "bot" if up else "top", s)]
-        rs, rd = row_of(g, s), row_of(g, d)
-        # The rows strictly between the two ends, in travel order.
-        mids = range(min(rs) - 1, max(rd), -1) if up else range(max(rs) + 1, min(rd))
         lead = 9
-        pts = [p0, (p0[0], p0[1] - lead if up else p0[1] + lead)]
+        if e.port is not None:
+            sx, sy, sw, sh = box(f, e.s)
+            xr = sx + sw + 16
+            pts = [(sx + sw, e.port), (xr, e.port), (xr, sy + sh + lead)]
+        else:
+            p0 = port[(i, "bot")]
+            pts = [p0, (p0[0], p0[1] + lead)]
+        p1 = port[(i, "top")]
+        # straight down past the rest of the source's row (a taller neighbour may sit beside it)
+        rb = f.rows[f.row_of[e.s]]["y"] + f.rows[f.row_of[e.s]]["h"] + 4
+        if pts[-1][1] < rb:
+            pts.append((pts[-1][0], rb))
         cur = pts[-1]
-        for ri in mids:
-            r = g.rows[ri]
-            ytop, ybot = r["y"] - 4, r["y"] + r["h"] + 4
-            fr_ = r["frame"]
-            if fr_ and fr_ not in (s, d) and not (s in g.nodes and g.nodes[s].frame == fr_) \
-                    and not (d in g.nodes and g.nodes[d].frame == fr_):
-                fb = g.frame_box[fr_]
-                ytop, ybot = fb[1] - 4, fb[1] + fb[3] + 4
-            yin, yout = (ybot, ytop) if up else (ytop, ybot)
-            # x where the straight line to the target crosses this row
+        for ri in range(f.row_of[e.s] + 1, f.row_of[e.d]):
+            r = f.rows[ri]
+            yin, yout = r["y"] - 4, r["y"] + r["h"] + 4
             tx, ty = p1
-            f = (yin - cur[1]) / (ty - cur[1]) if ty != cur[1] else 0
-            xc = cur[0] + (tx - cur[0]) * max(0, min(1, f))
-            obst = sorted((g.nodes[n].x - 6, g.nodes[n].x + g.nodes[n].w + 6) for n in r["ids"] if n
-                          and n not in (s, d))
-            if r["frame"] and (r["frame"] in (s, d)):
-                obst = []
-            if r["frame"] and r["frame"] not in (s, d):
-                fb = g.frame_box[r["frame"]]
-                if not (g.nodes.get(s) and g.nodes[s].frame == r["frame"]) and not (g.nodes.get(d) and g.nodes[d].frame == r["frame"]):
-                    obst = [(fb[0] - 6, fb[0] + fb[2] + 6)]
-            merged = []
-            for o in obst:
-                if merged and o[0] <= merged[-1][1]:
-                    merged[-1] = (merged[-1][0], max(merged[-1][1], o[1]))
+            fr = (yin - cur[1]) / (ty - cur[1]) if ty != cur[1] else 0
+            xc = cur[0] + (tx - cur[0]) * max(0, min(1, fr))
+            fr2 = (yout - cur[1]) / (ty - cur[1]) if ty != cur[1] else 0
+            xo = cur[0] + (tx - cur[0]) * max(0, min(1, fr2))
+            obst = []
+            spans = [(f.nodes[k].x - 8, f.nodes[k].x + f.nodes[k].w + 8) for k in r["ids"]]
+            # a sideways pair is one obstacle: nothing passes between a box and the one it points to
+            for u, w in f.side.items():
+                if u in r["ids"] and w in r["ids"]:
+                    a_ = min(f.nodes[u].x, f.nodes[w].x) - 8
+                    b_ = max(f.nodes[u].x + f.nodes[u].w, f.nodes[w].x + f.nodes[w].w) + 8
+                    spans.append((a_, b_))
+            for a, b in sorted(spans):
+                if obst and a <= obst[-1][1]:
+                    obst[-1] = (obst[-1][0], max(obst[-1][1], b))
                 else:
-                    merged.append(o)
-            obst = merged
-            # where the straight line enters and leaves this row's band
-            f2 = (yout - cur[1]) / (ty - cur[1]) if ty != cur[1] else 0
-            xo = cur[0] + (tx - cur[0]) * max(0, min(1, f2))
+                    obst.append((a, b))
             lo_, hi_ = min(xc, xo), max(xc, xo)
-            hitting = [o for o in obst if o[0] < hi_ and lo_ < o[1]]
-            if hitting:
-                gaps = []
-                edges_ = [(-1e9, 4)] + obst + [(g.W - 4, 1e9)]
+            if any(a < hi_ and lo_ < b for a, b in obst):
+                gaps_ = []
+                edges_ = [(-1e9, GUTTER + 4)] + obst + [(f.W - 4, 1e9)]
                 for a, b in zip(edges_, edges_[1:]):
                     if b[0] - a[1] > 4:
-                        gaps.append((a[1], b[0]))
-                gx = min(((min(max(xc, a + 3), b - 3)) for a, b in gaps), key=lambda x: (abs(x - xc), x))
+                        gaps_.append((a[1], b[0]))
+                gx = min((min(max(xc, a + 3), b - 3) for a, b in gaps_), key=lambda x: (abs(x - xc), x))
                 pts += [(gx, yin), (gx, yout)]
                 cur = (gx, yout)
-        pts += [(p1[0], p1[1] + lead if up else p1[1] - lead), p1]
-        paths.append((s, d, k, labels, clear_titles(g, simplify(pts))))
+        pts += [(p1[0], p1[1] - lead), p1]
+        paths.append(simplify(pts))
     return paths
 
 
@@ -1069,35 +1201,57 @@ def overlap(a, b):
     return w * h if w > 0 and h > 0 else 0
 
 
-def node_boxes(g):
-    out = [(n, box(g, n)) for n in g.order]
-    for fid, (x, y, w, h) in g.frame_box.items():
-        out.append((fid + ":title", title_box(g, fid)))
-    return out
+def seglen(a, b):
+    return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
 
-def place_labels(g, paths, extra=()):
-    obst = [b for _, b in node_boxes(g)] + list(extra)
+def band_titles(f):
+    """(band, x, y, width) of each band's title in the gutter, and the y of the rules between bands."""
+    out, rules, seen = [], [], set()
+    for i, r in enumerate(f.rows):
+        if r["band"] in seen:
+            continue
+        seen.add(r["band"])
+        out.append((r["band"], MARGIN, r["y"], len(BANDS[r["band"]]) * FS["bt"] * 0.6))
+        if i:
+            p = f.rows[i - 1]
+            rules.append(round((p["y"] + p["h"] + r["y"]) / 2, 1))
+    return out, rules
+
+
+def place_labels(f, paths):
+    obst = [box(f, k) for k in f.order] + [(x, y, w, 18) for _, x, y, w in band_titles(f)[0]]
     placed, bad = [], []
-    for s, d, k, labels, pts in paths:
-        text = "; ".join(labels)
+    for e, pts in zip(f.E, paths):
+        text = e.label
         if not text:
             placed.append(None)
             continue
-        w, h = len(text) * CW_TXT + 8, 16
+        w, h = len(text) * CW_LB + 8, 17
         segs = sorted(range(len(pts) - 1), key=lambda i: (-seglen(pts[i], pts[i + 1]), i))
         best = None
         for i in segs:
-            (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+            (xa, ya), (xb, yb) = pts[i], pts[i + 1]
             for t in (0.5, 0.32, 0.68, 0.18, 0.82):
-                px, py = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
-                for bx in (px - w / 2, px + 4, px - w - 4):
-                    b = (bx, py - h / 2, w, h)
-                    if b[0] < 2 or b[0] + w > g.W - 2 or b[1] < 2 or b[1] + h > g.H - 2:
+                px, py = xa + (xb - xa) * t, ya + (yb - ya) * t
+                cands = (px - w / 2, px + 5, px - w - 5)
+                if ya == yb:     # a sideways edge: the label above or below the line
+                    cands = ()
+                    for bx_ in (px - w / 2,):
+                        for by_ in (py - h - 3, py + 3):
+                            b = (bx_, by_, w, h)
+                            if b[0] < GUTTER or b[0] + w > f.W - 2 or b[1] < 2 or b[1] + h > f.H - 2:
+                                continue
+                            sc = sum(overlap(b, o) for o in obst) + sum(overlap(b, o) for o in placed if o)
+                            if best is None or sc < best[0]:
+                                best = (sc, b)
+                for bx_ in cands:
+                    b = (bx_, py - h / 2, w, h)
+                    if b[0] < GUTTER or b[0] + w > f.W - 2 or b[1] < 2 or b[1] + h > f.H - 2:
                         continue
                     sc = sum(overlap(b, o) for o in obst) + sum(overlap(b, o) for o in placed if o)
                     if best is None or sc < best[0]:
-                        best = (sc, b, i)
+                        best = (sc, b)
                     if sc == 0:
                         break
                 if best and best[0] == 0:
@@ -1105,262 +1259,36 @@ def place_labels(g, paths, extra=()):
             if best and best[0] == 0:
                 break
         if best is None:
-            best = (1, (pts[0][0], pts[0][1], w, h), 0)
+            best = (1, (pts[0][0], pts[0][1], w, h))
         placed.append(best[1])
         if best[0] > 0:
-            bad.append((s, d, best[1]))
+            bad.append((e.s, e.d, best[1]))
     return placed, bad
 
 
-def seglen(a, b):
-    return abs(a[0] - b[0]) + abs(a[1] - b[1])
-
-
-def parts(g, skip_ext=False):
-    """Connected parts of the graph (frames join their members), in node order; optionally without the top row's nodes."""
-    rep_ = lambda n: g.nodes[n].frame if n in g.nodes and g.nodes[n].frame else n
-    ext = {n for n in g.order if g.nodes[n].kind == "ext"} if skip_ext else set()
-    adj = {}
-    for s_, d_ in g.edges:
-        if s_ in ext or d_ in ext:
-            continue
-        a, b = rep_(s_), rep_(d_)
-        adj.setdefault(a, set()).add(b)
-        adj.setdefault(b, set()).add(a)
-    seen, out = set(), []
-    for n in g.order:
-        if n in ext:
-            continue
-        r = rep_(n)
-        if r in seen:
-            continue
-        comp, todo = set(), [r]
-        while todo:
-            u = todo.pop()
-            if u in comp:
-                continue
-            comp.add(u)
-            todo += sorted(adj.get(u, ()))
-        seen |= comp
-        out.append(comp)
-    return out
-
-
-def solve(g):
-    """Disconnected parts are laid out on their own and placed side by side, wrapping into bands.
-    Parts joined only through other components' traits become columns under one shared top row."""
-    ps = parts(g)
-    if len(ps) == 1:
-        cols = parts(g, skip_ext=True)
-        if len(cols) > 1:
-            r = solve_columns(g, cols)
-            if r is not None:
-                return r
-        return solve_one(g)
-    subs = []
-    for comp in ps:
-        sg = Graph(g.gid)
-        sg.minw = 100
-        sg.frames = [f for f in g.frames if f["id"] in comp]
-        for n in g.order:
-            if n in comp or (g.nodes[n].frame in comp):
-                sg.add(g.nodes[n])
-        sg.edges = {k: v for k, v in g.edges.items()
-                    if (k[0] in sg.nodes or k[0] in comp) and (k[1] in sg.nodes or k[1] in comp)}
-        subs.append(solve_one(sg))
-    bands = []   # first fit, in node order
-    for sg in subs:
-        for b in bands:
-            if sum(x.W for x in b) - MARGIN * (len(b) - 1) + sg.W - MARGIN <= MAXW + 2 * MARGIN:
-                b.append(sg)
-                break
-        else:
-            bands.append([sg])
-    widths = [sum(sg.W for sg in b) - MARGIN * (len(b) - 1) for b in bands]
-    W = max(widths)
-    g.paths, g.labels, g.bad, g.frame_box = [], [], [], {}
-    y = 0
-    for b, bw in zip(bands, widths):
-        x = (W - bw) / 2
-        for sg in b:
-            for n in sg.order:
-                sg.nodes[n].x += x
-                sg.nodes[n].y += y
-            for fid, (fx, fy, fw, fh) in sg.frame_box.items():
-                g.frame_box[fid] = (fx + x, fy + y, fw, fh)
-            for (s_, d_, k_, ls, pts) in sg.paths:
-                g.paths.append((s_, d_, k_, ls, [(px + x, py + y) for px, py in pts]))
-            g.labels += [None if lb is None else (lb[0] + x, lb[1] + y, lb[2], lb[3]) for lb in sg.labels]
-            g.bad += sg.bad
-            x += sg.W - MARGIN
-        y += max(sg.H for sg in b) - MARGIN / 2
-    g.W, g.H = W, y + MARGIN / 2
-    return g
-
-
-def sub_graph(g, comp):
-    sg = Graph(g.gid)
-    sg.minw = 100
-    sg.frames = [f for f in g.frames if f["id"] in comp]
-    for n in g.order:
-        if n in comp or (g.nodes[n].frame in comp):
-            sg.add(g.nodes[n])
-    sg.edges = {k: v for k, v in g.edges.items()
-                if (k[0] in sg.nodes or k[0] in comp) and (k[1] in sg.nodes or k[1] in comp)}
-    return sg
-
-
-def solve_columns(g, cols):
-    """Columns side by side, the other components' traits in one row above them; None if they do not fit."""
-    subs = []
-    for comp in cols:
-        sg = sub_graph(g, comp)
-        sg.narrow = True
-        subs.append(solve_one(sg))
-    total = sum(sg.W for sg in subs) - COL_OVERLAP * (len(subs) - 1)
-    if total > MAXW + 2 * MARGIN:
-        return None
-    ext = [n for n in g.order if g.nodes[n].kind == "ext"]
-    eh = max(g.nodes[n].h for n in ext)
-    W = max(total, sum(g.nodes[n].w for n in ext) + GAPX * (len(ext) - 1) + 2 * MARGIN)
-    xedges = [(k, v) for k, v in g.edges.items() if k[0] in ext or k[1] in ext]
-    gap = GAP0 + 10
-    for _ in range(8):
-        dy = MARGIN + eh + gap - MARGIN
-        x = (W - total) / 2
-        offs = []
-        for sg in subs:
-            offs.append((x, dy))
-            x += sg.W - COL_OVERLAP
-        pos = {}
-        for sg, (ox, oy) in zip(subs, offs):
-            for n in sg.order:
-                pos[n] = (sg.nodes[n].x0 + ox, sg.nodes[n].y0 + oy)
-        for n, (px, py) in pos.items():
-            g.nodes[n].x, g.nodes[n].y = px, py
-        anc = {}
-        for n in ext:
-            cs = [g.nodes[m].x + g.nodes[m].w / 2 for k, _ in xedges for m in k if n in k and m != n and m in g.nodes]
-            anc[n] = sum(cs) / len(cs) if cs else W / 2
-        for n, xx in pack(g, sorted(ext, key=lambda n: (round(anc[n], 3), order_key(g, n))), anc, W - MARGIN):
-            g.nodes[n].x, g.nodes[n].y = xx, MARGIN
-        g.frame_box, paths, labels = {}, [], []
-        for sg, (ox, oy) in zip(subs, offs):
-            for fid, (fx, fy, fw, fh) in sg.frame_box.items():
-                g.frame_box[fid] = (fx + ox, fy + oy, fw, fh)
-            paths += [(a, b, k, ls, [(px + ox, py + oy) for px, py in pts]) for a, b, k, ls, pts in sg.paths]
-            labels += [None if lb is None else (lb[0] + ox, lb[1] + oy, lb[2], lb[3]) for lb in sg.labels]
-        # Edges to the top row: up from the node's top, around its column's upper rows if they are in the way.
-        ports = {}
-        for (a, b), _ in xedges:
-            for me, other in ((a, b), (b, a)):
-                ports.setdefault(me, []).append(other)
-        px_ = {}
-        for nid, others in ports.items():
-            n = g.nodes[nid]
-            others = sorted(others, key=lambda o: (g.nodes[o].x + g.nodes[o].w / 2, o))
-            span = min(n.w - 16, 26 * len(others))
-            for i, o in enumerate(others):
-                px_[(nid, o)] = n.x + n.w / 2 - span / 2 + span * (i + 0.5) / len(others)
-        xpaths = []
-        for (a, b), (k, ls) in xedges:
-            e_, c_ = (a, b) if a in ext else (b, a)
-            en, cn = g.nodes[e_], g.nodes[c_]
-            top = (px_[(c_, e_)], cn.y)
-            bot = (px_[(e_, c_)], en.y + en.h)
-            pts = [top, (top[0], top[1] - 9)]
-            above = [m for m in g.order if m not in ext and g.nodes[m].y + g.nodes[m].h < cn.y
-                     and g.nodes[m].x - 6 < top[0] < g.nodes[m].x + g.nodes[m].w + 6]
-            if above:
-                left = min(g.nodes[m].x for m in above) - 10
-                right = max(g.nodes[m].x + g.nodes[m].w for m in above) + 10
-                sx = left if abs(left - bot[0]) <= abs(right - bot[0]) else right
-                ytop = min(g.nodes[m].y for m in above) - 10
-                pts += [(sx, top[1] - 9), (sx, ytop)]
-            pts += [(bot[0], bot[1] + 9), bot]
-            if e_ == a:
-                pts = list(reversed(pts))
-            xpaths.append((a, b, k, ls, clear_titles(g, simplify(pts))))
-        g.paths = paths + xpaths
-        H = max(g.nodes[n].y + g.nodes[n].h for n in g.order) + MARGIN
-        g.W, g.H = W, H
-        xl, bad = place_labels(g, xpaths, extra=[lb for lb in labels if lb])
-        g.labels = labels + xl
-        g.bad = bad + [b_ for sg in subs for b_ in sg.bad]
-        if not bad:
-            break
-        gap += 16
-    return g
-
-
-def solve_one(g):
+def solve(f):
     """Layout, route and label; widen the row gaps that a colliding label sits in, until none collides."""
     gaps = None
-    for _ in range(12):
-        gaps = layout(g, gaps)
-        paths = route(g)
-        labels, bad = place_labels(g, paths)
+    for _ in range(16):
+        gaps = layout(f, gaps)
+        paths = route(f)
+        labels, bad = place_labels(f, paths)
         if not bad:
             break
+        grow = False
         for s, d, b in bad:
             cy = b[1] + b[3] / 2
-            # the gap the label sits in, or the one above the row it overlaps
-            ri = next((i for i, r in enumerate(g.rows) if cy <= r["y"] + r["h"]), len(g.rows) - 1)
-            ri = max(ri, 1)
-            gaps[ri] = gaps[ri] + 16
-    g.paths, g.labels, g.bad = paths, labels, bad
-    return g
+            ri = next((i for i, r in enumerate(f.rows) if cy < r["y"]), None)
+            if ri and cy > f.rows[ri - 1]["y"] + f.rows[ri - 1]["h"] - 4:
+                gaps[ri] += 16
+                grow = True
+        if not grow:
+            break
+    f.paths, f.labels, f.bad = paths, labels, bad
+    return f
 
 
 # ---------- rendering ----------
-MARKERS = {
-    # kind: (marker shape, class)
-    "super": "tri", "chain": "tri", "impl": "tri", "assoc": "open", "bound": "open",
-    "ibound": "open", "dyn": "open", "sel": "fill", "use": "open", "assoc2": "open",
-}
-
-
-def frame_title(fr):
-    n = len(fr["members"])
-    return (f"{n} groups, chained: each one's supertrait is the one before (vtable order)" if fr["chain"]
-            else f"{n} sub-traits of {fr['umbrella']}" if fr.get("sub")
-            else f"{n} groups: each a supertrait of {fr['umbrella']}, in head order")
-
-
-def title_box(g, fid):
-    x, y, w, h = g.frame_box[fid]
-    fr = next(f for f in g.frames if f["id"] == fid)
-    return (x + 8, y + 6, len(frame_title(fr)) * CW_TXT + 8, 20)
-
-
-def clear_titles(g, pts):
-    """Detour a path's segments that would cross a frame title: below it, past its end, then on."""
-    for fid in g.frame_box:
-        tx, ty, tw, th = title_box(g, fid)
-        out = [pts[0]]
-        for p, q in zip(pts, pts[1:]):
-            if seg_hits(p, q, (tx - 2, ty - 2, tw + 4, th + 4)):
-                lo, hi = (p, q) if p[1] > q[1] else (q, p)
-                xr = tx + tw + 8
-                yb, yt = ty + th + 3, ty - 4
-                via = [(lo[0], yb), (xr, yb), (xr, yt)]
-                out += via if lo is p else list(reversed(via))
-            out.append(q)
-        pts = out
-    return simplify(pts)
-
-
-def seg_hits(p, q, r):
-    """Does segment p-q pass through rectangle r (sampled)?"""
-    x, y, w, h = r
-    for i in range(41):
-        t = i / 40
-        px, py = p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t
-        if x < px < x + w and y < py < y + h:
-            return True
-    return False
-
-
 def rounded(pts, r=7):
     """Polyline with its corners rounded (quadratic, radius r or half the shorter leg)."""
     d = f"M{pts[0][0]:.1f} {pts[0][1]:.1f}"
@@ -1373,131 +1301,252 @@ def rounded(pts, r=7):
     return d + f" L{pts[-1][0]:.1f} {pts[-1][1]:.1f}"
 
 
-def svg(g, aria):
-    gid = g.gid
-    m = lambda k: f"{gid}-mk-{MARKERS[k]}"
-    out = [f'<svg class="ifg-svg" viewBox="0 0 {round(g.W)} {round(g.H)}" width="{round(g.W)}" height="{round(g.H)}" '
-           f'style="--w:{round(g.W)}px" role="img" aria-label="{E(aria)}" xmlns="http://www.w3.org/2000/svg">',
-           "<defs>",
-           f'<marker id="{gid}-mk-tri" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="11" markerHeight="11" orient="auto-start-reverse" markerUnits="userSpaceOnUse">'
-           f'<path class="mk-tri" d="M1 1 L11 6 L1 11 Z" fill="none" stroke="currentColor"/></marker>',
-           f'<marker id="{gid}-mk-open" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse" markerUnits="userSpaceOnUse">'
-           f'<path d="M2 1.5 L10 6 L2 10.5" fill="none" stroke="currentColor" stroke-width="1.3"/></marker>',
-           f'<marker id="{gid}-mk-fill" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse">'
-           f'<path class="mk-sel" d="M1 1.5 L11 6 L1 10.5 Z" fill="currentColor"/></marker>',
-           "</defs>"]
-    for fr in g.frames:
-        x, y, w, h = g.frame_box[fr["id"]]
-        t = frame_title(fr)
-        out.append(f'<g class="fr"><rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="10" fill="none" stroke="currentColor"/>'
-                   f'<text x="{x + 12:.1f}" y="{y + 19:.1f}" class="mu" font-size="11">{E(t)}</text></g>')
-    for (s, d, k, labels, pts), lb in zip(g.paths, g.labels):
-        dpath = rounded(pts)
-        both = f' marker-start="url(#{m(k)})"' if k == "assoc2" else ""
-        out.append(f'<path class="eg e-{k}" d="{dpath}" fill="none" stroke="currentColor"{both} marker-end="url(#{m(k)})"/>')
-    for nid in g.order:
-        n = g.nodes[nid]
-        parts = [f'<rect x="{n.x:.1f}" y="{n.y:.1f}" width="{n.w}" height="{n.h}" rx="{3 if n.kind == "impl" else 6}" fill="none" stroke="currentColor"/>']
-        for i, (t, c) in enumerate(n.lines):
-            ty = n.y + LINE0 + i * LINE - (2 if i == 0 else 3)
-            fs = FS[c.split()[0]]
-            parts.append(f'<text x="{n.x + PADX:.1f}" y="{ty:.1f}" class="{c}" font-size="{fs}">{E(t)}</text>')
-        tip = f"<title>{E(n.lines[0][0] + (' — ' + n.title if n.title else ''))}</title>"
-        body = f'<g class="nd n-{n.kind} {n.cls}">{tip}{"".join(parts)}</g>'
-        out.append(f'<a href="{E(n.href)}">{body}</a>' if n.href else body)
-    for (s, d, k, labels, pts), lb in zip(g.paths, g.labels):
+def text(x, y, t, c, extra=""):
+    return f'<text x="{x:.1f}" y="{y:.1f}" class="{c}" font-size="{FS[c.split()[0]]}"{extra}>{E(t)}</text>'
+
+
+def render_node(f, k):
+    n = f.nodes[k]
+    tip = f"<title>{E(n.tip or n.lines[0][0])}</title>" if (n.tip or n.lines) else ""
+    if n.kind == "group":
+        w, h = n.w - 4, n.h - 4
+        parts = [f'<rect class="bk" x="{n.x + 4:.1f}" y="{n.y + 4:.1f}" width="{w}" height="{h}" rx="6"/>',
+                 f'<rect x="{n.x:.1f}" y="{n.y:.1f}" width="{w}" height="{h}" rx="6"/>']
+        y = n.y + 10
+        for t in n.title:
+            parts.append(text(n.x + PADX, y + 11, t, "mu"))
+            y += LINE
+        y += 6
+        xc = n.x + PADX
+        for c in range(n.ncols):
+            for r in range(n.rows):
+                j = c * n.rows + r
+                if j >= len(n.members):
+                    break
+                m = n.members[j]
+                tag = f'<tspan class="mu">  · {E(m["tag"])}</tspan>' if m["tag"] else ""
+                parts.append(f'<a href="#t-{E(m["name"])}"><text x="{xc:.1f}" y="{y + LINE * r + 11:.1f}" class="ln" '
+                             f'font-size="{FS["ln"]}">{E(m["label"])}{tag}</text></a>')
+            xc += n.colw[c] + 18
+        return f'<g class="nd n-group" data-k="{E(k)}">{tip}{"".join(parts)}</g>'
+    if n.kind == "frame":
+        parts = [f'<rect x="{n.x:.1f}" y="{n.y:.1f}" width="{n.w}" height="{n.h}" rx="8"/>'] if n.fp else []
+        for j, ch in enumerate(n.chips):
+            r, c = divmod(j, n.ncols)
+            cx_ = n.x + n.fp + c * (n.cw + CG)
+            cy_ = n.y + n.fp + r * (n.ch + CG)
+            sub = [f'<rect x="{cx_:.1f}" y="{cy_:.1f}" width="{n.cw}" height="{n.ch}" rx="4"/>']
+            for li, (t, cl) in enumerate(ch["lines"]):
+                sub.append(text(cx_ + 8, cy_ + 13 + li * LINE, t, cl))
+            parts.append(f'<g class="chip"><title>{E(ch["tip"])}</title>{"".join(sub)}</g>')
+        return f'<g class="nd n-frame" data-k="{E(k)}">{"".join(parts)}</g>'
+    parts = [f'<rect x="{n.x:.1f}" y="{n.y:.1f}" width="{n.w}" height="{n.h}" rx="6"/>']
+    for i, (t, c) in enumerate(n.lines):
+        parts.append(text(n.x + PADX, n.y + LINE0 + i * LINE - (2 if i == 0 else 3), t, c))
+    body = f'<g class="nd n-{n.kind} {n.cls}" data-k="{E(k)}">{tip}{"".join(parts)}</g>'
+    return f'<a href="{E(n.href)}">{body}</a>' if n.href else body
+
+
+def svg(f, aria):
+    gid = f.gid
+    W, H = round(f.W), round(f.H)
+    out = [f'<svg class="ifg-svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" style="--w:{W}px" role="img" '
+           f'aria-label="{E(aria)}" xmlns="http://www.w3.org/2000/svg">',
+           f'<defs><marker id="{gid}-ah" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="10" markerHeight="10" '
+           f'orient="auto" markerUnits="userSpaceOnUse"><path class="ah" d="M1 1.5 L11 6 L1 10.5 Z"/></marker></defs>']
+    titles, rules = band_titles(f)
+    for y in rules:
+        out.append(f'<line class="band-rule" x1="{MARGIN}" y1="{y}" x2="{W - MARGIN}" y2="{y}"/>')
+    for band, x, y, _ in titles:
+        out.append(f'<text class="bt" x="{x}" y="{y + 13:.1f}" font-size="{FS["bt"]}">{E(BANDS[band])}</text>')
+    for i, (e, pts) in enumerate(zip(f.E, f.paths)):
+        out.append(f'<path class="eg{" ex" if e.dashed else ""}" data-e="{i}" data-f="{E(e.s)}" data-t="{E(e.d)}" '
+                   f'd="{rounded(pts)}" marker-end="url(#{gid}-ah)"/>')
+    for k in f.order:
+        out.append(render_node(f, k))
+    for i, (e, lb) in enumerate(zip(f.E, f.labels)):
         if lb:
             x, y, w, h = lb
-            out.append(f'<g class="lb"><rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h}" rx="3"/>'
-                       f'<text x="{x + 4:.1f}" y="{y + 11.6:.1f}" font-size="11">{E("; ".join(labels))}</text></g>')
+            out.append(f'<g class="lb" data-e="{i}"><rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h}" rx="3"/>'
+                       f'<text x="{x + 4:.1f}" y="{y + 12.5:.1f}" font-size="12">{E(e.label)}</text></g>')
     out.append("</svg>")
     return "".join(out)
 
 
-def caption(ctx, g, gr):
-    gid, title, traits, umbrella = gr[:4]
-    traits = [t for t in traits if "t:" + t in g.nodes]
-    ntypes = sum(len(getattr(g.nodes[n], "types", [])) for n in g.order if g.nodes[n].kind == "impl" and "bl" not in g.nodes[n].cls)
-    nbl = sum(1 for n in g.order if "bl" in g.nodes[n].cls)
-    ntest = sum(ctx.test_impls(t) for t in traits)
-    if len(gr) > 4 and gr[4] == "cross":
-        s = f"{title}: {len(traits)} of its traits name another component's trait, or are named by one"
-    else:
-        s = f"{title}: {len(traits)} trait{'s' * (len(traits) != 1)}, {ntypes} implementing type{'s' * (ntypes != 1)}"
-    if nbl:
-        s += f" and {nbl} blanket impl{'s' * (nbl != 1)}"
-    if ntest:
-        s += f" ({ntest} test-only impl{'s' * (ntest != 1)} counted, not drawn)"
-    al = sorted({g.nodes[n].lines[0][0] for n in g.order if g.nodes[n].kind == "alias"})
-    if al:
-        s += "; chosen by " + ", ".join(al)
-    comp = ctx.group_of_graph[gid]
-    near, cross = [], []
-    for (a, b), (k, labels) in g.edges.items():
-        if not (a[:2] in ("t:", "x:", "y:") and b[:2] in ("t:", "x:", "y:")) or "x:" not in (a[:2], b[:2]) and "y:" not in (a[:2], b[:2]):
+# ---------- captions: two sentences, templates over the figure's facts ----------
+def and_list(xs):
+    xs = list(xs)
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
+def caption(ctx, f):
+    """Two sentences: how the implementation is chosen, then what the interface is and what it connects to.
+    Names are in backticks (code in the page, plain in aria-label)."""
+    q = lambda s: f"`{s}`" if re.match(r"^[\w<>*:, ']+$", s) and " " not in s.replace(", ", ",") else s
+    impl_n = len({ch["type"] for k in f.order if f.nodes[k].kind == "frame" for ch in f.nodes[k].chips})
+    # Sentence 1: the choosers, the main trait's first; aliases that pick the same way among one trait's
+    # implementations share a clause.
+    ch = sorted(f.choosers, key=lambda c: (c["trait"] != f.main, f.choosers.index(c)))
+    s1, seen = [], set()
+    for c in ch:
+        if id(c) in seen:
             continue
-        an, bn = a.split(":", 1)[1], b.split(":", 1)[1]
-        other = bn if b[:2] in ("x:", "y:") else an
-        arrow = "⇄" if k == "assoc2" else "→"
-        same = a[:2] == "y:" or b[:2] == "y:" or (other in ctx.comp and ctx.comp[other][0] == comp)
-        (near if same else cross).append(f"{an} {arrow} {bn} ({'; '.join(labels)})")
-    if near:
-        s += ". To the component's other graphs: " + "; ".join(sorted(near))
-    if cross:
-        s += ". Across components: " + "; ".join(sorted(cross))
-    return s + "."
+        n = c["n"]
+        of = f"one of the {n} implementations of {q(c['trait'])}" if n > 1 else f"the implementation of {q(c['trait'])}"
+        if c["kind"] == "feature":
+            same = [d for d in ch if d["kind"] == "feature" and d["trait"] == c["trait"]]
+            seen |= {id(d) for d in same}
+            if len(same) > 1:
+                s1.append(f"cargo features pick {and_list(q(d['alias']) for d in same)}, each {of}")
+            else:
+                s1.append(f"a cargo feature picks {q(c['alias'])}, {of}")
+        elif c["kind"] == "proj":
+            s1.append(f"{q(c['alias'])} is {q(c['base'])}'s {q(c['assoc'])}" + (f", {of}" if len(ch) <= 2 else ""))
+        elif c["kind"] == "runtime":
+            s1.append(f"{q(c['who'])} picks {of} at run time")
+        else:
+            s1.append(f"{q(c['alias'])} is {q(c['target'])}, {of}")
+    if not s1:
+        s1 = [f"no {q('Selected*')} alias or run-time choice picks among these {impl_n} implementations"]
+    sent1 = "; ".join(s1)
+    # Sentence 2: the interface, then its connections.
+    s2 = []
+    m = f.main
+    for gk, gi in f.groups.items():
+        nm = len(gi["members"])
+        if gi["kind"] == "parts":
+            s2.append(f"{q(gi['anchor'])} is the union of {nm} capability groups, "
+                      + ("chained in vtable order" if gi["chain"] else "independent of each other"))
+        else:
+            s2.append(f"{nm} sub-traits extend {q(gi['anchor'])}")
+    for e in f.E:
+        if e.d == "t:" + str(m) and e.s.startswith("t:") and e.label == "extends":
+            s2.append(f"{q(e.s[2:])} extends {q(m)}")
+    for n in f.unions:
+        s2.append(f"{q(n)} requires {len(f.unions[n])} of these traits together")
+    outs, ins, users = {}, {}, []
+    for e in f.E:
+        if f.nodes[e.d].band != 4:
+            continue
+        src = e.s[2:] if e.s.startswith("t:") else (e.sport or f.nodes[e.s].gi["anchor"])
+        if e.d.startswith("y:"):
+            tys = [t for t, c in f.nodes[e.d].lines if c == "ln"]
+            users.append(f"{and_list(q(t) for t in tys)} use {q(src)} as their {q(e.label.split()[2])}")
+        elif e.label.startswith("used") or e.label.startswith("extended"):
+            ins.setdefault(f.nodes[e.d].lines[0][0], []).append(src)
+        else:
+            outs.setdefault(src, []).append(f.nodes[e.d].lines[0][0])
+    bits = [f"{q(s_)} uses {and_list(q(t) for t in ts)}" for s_, ts in outs.items()]
+    bits += [f"{q(u)} uses {and_list(q(t) for t in dict.fromkeys(ts))}" for u, ts in ins.items()]
+    bits += users
+    if len(bits) > 3:
+        bits = ["it connects to " + and_list(q(t) for t in sorted(
+            {f.nodes[k].lines[0][0] for k in f.order if f.nodes[k].band == 4 and not k.startswith("y:")}))]
+    s2 += bits
+    if not s2:
+        s2.append("the traits are independent of each other")
+    sent2 = "; ".join(s2)
+    return sent1[0].upper() + sent1[1:] + ". " + sent2[0].upper() + sent2[1:] + "."
+
+
+def cap_html(cap):
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", E(cap))
 
 
 def figure(ctx, gr):
-    g = solve(build(ctx, gr))
-    cap = caption(ctx, g, gr)
-    nedges = len(g.edges)
-    legend = ('<p class="ifg-key"><span><i class="k-super"></i>supertrait</span><span><i class="k-impl"></i>implements</span>'
-              '<span><i class="k-assoc"></i>assoc type / bound</span><span><i class="k-sel"></i>selects</span>'
-              '<span><i class="k-ext"></i>other component</span><span>features without the <code>transaction-</code> prefix</span>'
-              '<span>an impl also implements the supertraits of the trait it points to; implied supertrait edges are not drawn</span></p>')
-    html_ = (f'<figure class="ifg" id="g-{E(g.gid)}"><div class="ifg-sc">{svg(g, cap)}</div>'
-             f'<figcaption>{E(cap)}</figcaption>{legend}</figure>')
-    return html_, {"id": g.gid, "nodes": len(g.nodes) + len(g.frames), "edges": nedges, "W": round(g.W), "H": round(g.H),
-                   "bad": g.bad, "graph": g}
+    f = solve(build(ctx, gr))
+    cap = caption(ctx, f)
+    conds = ""
+    if f.conds:
+        conds = ('<details class="ifg-conds"><summary>Build conditions not shown in the tables below '
+                 f'<span class="n">{len(f.conds)}</span></summary><ul>'
+                 + "".join(f"<li>{c}</li>" for c in f.conds) + "</ul></details>")
+    html_ = (f'<figure class="ifg" id="g-{E(f.gid)}"><div class="ifg-sc">{svg(f, cap.replace("`", ""))}</div>'
+             f'<figcaption>{cap_html(cap)}</figcaption>{conds}</figure>')
+    nchips = sum(len(f.nodes[k].chips) for k in f.order if f.nodes[k].kind == "frame")
+    return html_, {"id": f.gid, "nodes": len(f.nodes), "chips": nchips, "edges": len(f.E), "W": round(f.W),
+                   "H": round(f.H), "bad": f.bad, "fig": f}
+
+
+def legend_html():
+    """The one legend, at the top of the graphs: the two line styles and the four kinds of box."""
+    def sw(body, w=52, h=24):
+        mk = ('<defs><marker id="lg-ah{i}" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="10" markerHeight="10" '
+              'orient="auto" markerUnits="userSpaceOnUse"><path class="ah" d="M1 1.5 L11 6 L1 10.5 Z"/></marker></defs>')
+        i = body.count("marker-end") and len(sw.ids)
+        if "marker-end" in body:
+            sw.ids.append(i)
+            body = mk.format(i=i) + body.replace("url(#lg-ah)", f"url(#lg-ah{i})")
+        return (f'<svg class="ifg-svg ifg-sw" viewBox="0 0 {w} {h}" width="{w}" height="{h}" aria-hidden="true" '
+                f'xmlns="http://www.w3.org/2000/svg">{body}</svg>')
+    sw.ids = []
+    items = [
+        (sw('<path class="eg" d="M4 12 L46 12" marker-end="url(#lg-ah)"/>'),
+         "<b>Solid arrow</b>: within the component: <i>picks</i>, <i>implements</i>, <i>extends</i>, <i>is part of</i>, <i>uses as</i>."),
+        (sw('<path class="eg ex" d="M4 12 L46 12" marker-end="url(#lg-ah)"/>'),
+         "<b>Dashed arrow</b>: to or from another component: <i>uses as its X</i>, or <i>used as X by</i> when the other component names this one."),
+        (sw('<g class="nd n-trait um"><rect x="3" y="3" width="46" height="18" rx="5"/></g>'),
+         "<b>Highlighted box</b>: the component's main trait."),
+        (sw('<g class="nd n-ext ex"><rect x="3" y="3" width="46" height="18" rx="5"/></g>'),
+         "<b>Dashed box</b>: a trait drawn in another figure; its second line names its component, or the figure of this component that draws it."),
+        (sw('<g class="nd n-group"><rect class="bk" x="7" y="6" width="42" height="16" rx="5"/>'
+            '<rect x="3" y="2" width="42" height="16" rx="5"/></g>'),
+         "<b>Stacked box</b>: several traits with the same relation, listed in one box; its first line says how they relate."),
+        (sw('<g class="nd n-frame"><rect x="2" y="2" width="48" height="20" rx="6"/></g>'
+            '<g class="nd n-frame"><g class="chip"><rect x="6" y="6" width="18" height="12" rx="3"/>'
+            '<rect x="28" y="6" width="18" height="12" rx="3"/></g></g>'),
+         "<b>Chips in a frame</b>: the types that implement the traits the frame points to; a chip's tag says when it is picked or built (no tag: always built)."),
+    ]
+    lis = "".join(f'<li>{s}<span>{t}</span></li>' for s, t in items)
+    return ('<section class="ifg-legend" aria-label="How to read the component graphs"><h2>Reading the component graphs</h2>'
+            '<p>Each component opens with a graph drawn from the code. It reads top to bottom in up to four bands: '
+            '<b>How it\'s chosen</b> (the cargo feature or run-time chooser, then the <code>Selected*</code> alias), '
+            '<b>Implementations</b>, <b>The interface</b>, and what it <b>Connects to</b>. '
+            'Arrows point down or sideways. Exact build conditions are in the trait tables, or in a figure\'s '
+            '<i>Build conditions</i> list when a table does not show them.</p>'
+            f'<ul>{lis}</ul></section>')
 
 
 CSS = r'''
 .ifg { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .ifg-sc { overflow-x: auto; }
 .ifg-svg { display: block; max-width: 100%; height: auto; margin: 0 auto; color: var(--fg); font-family: var(--mono); }
-@media (max-width: 700px) { .ifg-svg { max-width: none; width: calc(var(--w) * .78); } }
+@media (max-width: 700px) { .ifg-sc .ifg-svg { max-width: none; width: var(--w); } }
 .ifg-svg a { color: inherit; }
 .ifg-svg text { fill: currentColor; }
-.ifg-svg .mu { fill: var(--muted); }
+.ifg-svg .mu, .ifg-svg tspan.mu { fill: var(--muted); font-weight: 400; }
 .ifg-svg .nm { font-weight: 600; }
+.ifg-svg .bt { font-family: var(--sans); font-weight: 600; fill: var(--muted); letter-spacing: .02em; }
+.ifg-svg .band-rule { stroke: var(--line); stroke-width: 1; }
 .ifg-svg .nd rect { fill: var(--panel); stroke: var(--muted); stroke-width: 1.1; }
-.ifg-svg .nd.um rect { stroke: var(--accent); stroke-width: 2.2; }
+.ifg-svg .nd.um rect { stroke: var(--accent); stroke-width: 2.4; fill: var(--accent-soft); }
 .ifg-svg .nd.um .nm { fill: var(--accent); }
-.ifg-svg .n-impl rect { fill: var(--code-bg); stroke: var(--line); }
-.ifg-svg .n-impl .ln { font-weight: 400; }
+.ifg-svg .n-group rect { stroke: var(--fg); }
+.ifg-svg .n-group rect.bk { fill: var(--code-bg); }
+.ifg-svg .n-group .ln { font-weight: 600; }
+.ifg-svg .n-frame > rect { fill: var(--code-bg); stroke: var(--line); }
+.ifg-svg .n-frame .chip rect { fill: var(--panel); stroke: var(--muted); stroke-width: .9; }
+.ifg-svg .n-frame .chip .ln { font-weight: 600; }
 .ifg-svg .n-alias rect { fill: var(--req-soft); stroke: var(--req); }
 .ifg-svg .n-alias .nm { fill: var(--req); }
-.ifg-svg .n-alias.rt rect { stroke-dasharray: 5 3; }
-.ifg-svg .n-ext rect { stroke-dasharray: 4 3; fill: var(--bg); }
-.ifg-svg .n-impl.ex rect { stroke-dasharray: 4 3; stroke: var(--muted); }
+.ifg-svg .n-ext rect { stroke-dasharray: 5 3; fill: var(--bg); }
 .ifg-svg a:hover rect, .ifg-svg a:focus rect { stroke: var(--accent); }
-.ifg-svg .fr rect { stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 6 4; }
-.ifg-svg .eg { stroke: var(--muted); stroke-width: 1.2; }
-.ifg-svg .e-impl { stroke-dasharray: 6 3; }
-.ifg-svg .e-assoc, .ifg-svg .e-assoc2, .ifg-svg .e-bound, .ifg-svg .e-ibound, .ifg-svg .e-dyn, .ifg-svg .e-use { stroke-dasharray: 2 3; stroke: var(--fg); }
-.ifg-svg .e-sel { stroke: var(--req); }
-.ifg-svg marker path { stroke: var(--muted); }
-.ifg-svg .mk-tri { fill: var(--panel); }
-.ifg-svg .mk-sel { fill: var(--req); stroke: none; }
-.ifg-svg .lb rect { fill: var(--panel); stroke: var(--line); stroke-width: .8; }
+.ifg-svg a:hover text, .ifg-svg a:focus text { text-decoration: underline; }
+.ifg-svg .eg { fill: none; stroke: var(--fg); stroke-width: 1.3; opacity: .75; }
+.ifg-svg .eg.ex { stroke-dasharray: 6 4; }
+.ifg-svg .ah { fill: var(--fg); opacity: .85; }
+.ifg-svg .lb rect { fill: var(--panel); stroke: none; }
 .ifg-svg .lb text { fill: var(--fg); }
-.ifg figcaption { font-size: 14px; color: var(--fg); max-width: 92ch; }
-.ifg-key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--muted); margin: 0; }
-.ifg-key span { display: inline-flex; align-items: center; gap: 6px; }
-.ifg-key i { display: inline-block; width: 26px; height: 0; border-top: 1.5px solid var(--muted); }
-.ifg-key i.k-impl { border-top-style: dashed; }
-.ifg-key i.k-assoc { border-top: 1.5px dotted var(--fg); }
-.ifg-key i.k-sel { border-top-color: var(--req); }
-.ifg-key i.k-ext { width: 18px; height: 11px; border: 1.2px dashed var(--muted); border-radius: 3px; }
+.ifg figcaption { font-size: 14.5px; color: var(--fg); max-width: 92ch; }
+.ifg-conds { font-size: 13px; color: var(--muted); }
+.ifg-conds summary { cursor: pointer; }
+.ifg-conds .n { font-family: var(--mono); font-size: 12px; }
+.ifg-conds ul { margin: 6px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 2px; }
+.ifg-conds code { font-size: 12px; overflow-wrap: anywhere; }
+.ifg-legend { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; }
+.ifg-legend h2 { font-size: 21px; }
+.ifg-legend p { font-size: 15px; margin: 0; }
+.ifg-legend ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 8px 22px; }
+.ifg-legend li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.ifg-legend .ifg-sw { flex: none; margin: 1px 0 0; max-width: none; }
 '''

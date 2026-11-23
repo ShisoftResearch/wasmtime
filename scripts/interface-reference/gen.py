@@ -253,33 +253,43 @@ GROUPS = [
 
 # ---------- interface graphs (gen_graphs.py) ----------
 # One graph per component, drawn at the top of its section. Two components are
-# drawn as several graphs, each with one claim:
-# - addressing (13 traits): the modes and their hook sub-traits; the provided
-#   types (`Addressing::{Ref, Commit, Recovery, Gc}`) with their impls and
-#   aliases; and its edges to other components;
+# drawn as several graphs, so that each stays at about a dozen boxes:
+# - addressing (15 traits): the modes and their hook sub-traits; the commit and
+#   recovery staging types (`Addressing::{Commit, Recovery}`); and the reference
+#   word and GC record format (`Addressing::{Ref, Gc}`). Each graph's last band
+#   shows its edges to other components;
 # - storage (36 traits): the log backend's capability groups, the per-region log
-#   storage's groups, and the remaining storage seams.
-# Each entry: (graph id, title, traits, umbrella trait or None, scope); the
-# scope (gen_graphs.SCOPES) says which edges the graph draws.
+#   storage's groups, the byte and mapping seams, the block-region seams, and the
+#   pin sources with the PMEM media policy.
+# Each entry: (graph id, title, traits, main trait or None, options). Option
+# "impl_users" also draws the implementations in the component's other graphs
+# whose generic bounds name this graph's traits; option "local" leaves out the
+# edges to the component's other graphs (they draw them: the addressing modes'
+# provided types are the next two graphs).
 ADDR_MODES = ["Addressing", "CompleteAddressing", "ReferenceAddressing", "ExternAddressing", "MutatorAddressing",
               "ObjectAccessAddressing", "HomeAddressing", "MvccExternAddressing", "VisibilityAddressing"]
+ADDR_STAGING = ["CommitStaging", "MvccCommitStaging", "VisibilityCommitStaging", "RecoveryStaging"]
+STORE_BYTES = ["DurableSink", "DurableMappedBytes", "MappedRegionSource"]
+STORE_BLOCKS = ["BlockRegionBackend", "PersistentGcRegion"]
 
 
 def graphs_of(g):
     gid, title, traits = g[0], g[1], g[6]
     if gid == "addr":
-        types = [t for t in traits if t not in ADDR_MODES]
-        return [("addr-modes", "Addressing: modes and hook sub-traits", ADDR_MODES, "Addressing", "local"),
-                ("addr-types", "Addressing: provided types", types, None, "inner"),
-                ("addr-cross", "Addressing: edges to other components", traits, None, "cross")]
+        rest = [t for t in traits if t not in ADDR_MODES and t not in ADDR_STAGING]
+        return [("addr-modes", "Addressing: modes and hook sub-traits", ADDR_MODES, "Addressing", {"local": True}),
+                ("addr-staging", "Addressing: commit and recovery staging", ADDR_STAGING, None, {}),
+                ("addr-ref-gc", "Addressing: reference word and GC format", rest, None, {})]
     if gid != "store":
-        return [(gid, title, traits, traits[0])]
+        return [(gid, title, traits, traits[0], {})]
     log = [t for t in traits if t.startswith("TxDurableLog")]
     region = [t for t in traits if t.startswith("DurableRegion")]
-    rest = [t for t in traits if t not in log and t not in region]
-    return [("store-log", "Storage: log backend", log, "TxDurableLogBackend"),
-            ("store-region", "Storage: per-region log storage", region, "DurableRegionStorage"),
-            ("store-seams", "Storage: byte, region and pin seams", rest, None)]
+    rest = [t for t in traits if t not in log and t not in region and t not in STORE_BYTES and t not in STORE_BLOCKS]
+    return [("store-log", "Storage: log backend", log, "TxDurableLogBackend", {}),
+            ("store-region", "Storage: per-region log storage", region, "DurableRegionStorage", {"impl_users": True}),
+            ("store-bytes", "Storage: byte and mapping seams", STORE_BYTES, None, {}),
+            ("store-blocks", "Storage: block-region seams", STORE_BLOCKS, None, {}),
+            ("store-pins", "Storage: pins and PMEM media", rest, None, {})]
 
 
 GRAPHS = {g[0]: graphs_of(g) for g in GROUPS}
@@ -545,6 +555,7 @@ page = f'''<title>Component Interface Reference</title>
 <li>Run the compatibility matrix and the component's test modules for the new build.</li>
 </ol></div>
 </section>
+{gen_graphs.legend_html()}
 {body}
 </main>
 </div>
@@ -553,6 +564,6 @@ page = f'''<title>Component Interface Reference</title>
 open(OUT, "w").write(page)
 print(f"ok traits={ntr} methods={nfn} members={len(items)} documented={ndoc_pct}%")
 nbad = sum(len(st["bad"]) for st in GSTATS)
-print(f"graphs={len(GSTATS)} nodes={sum(st['nodes'] for st in GSTATS)} edges={sum(st['edges'] for st in GSTATS)} label_collisions={nbad}")
+print(f"graphs={len(GSTATS)} boxes={sum(st['nodes'] for st in GSTATS)} chips={sum(st['chips'] for st in GSTATS)} edges={sum(st['edges'] for st in GSTATS)} label_collisions={nbad}")
 for st in GSTATS:
-    print(f"  {st['id']}: {st['nodes']} nodes, {st['edges']} edges, {st['W']}x{st['H']}px" + (f", {len(st['bad'])} label collisions" if st["bad"] else ""))
+    print(f"  {st['id']}: {st['nodes']} boxes ({st['chips']} chips), {st['edges']} edges, {st['W']}x{st['H']}px" + (f", {len(st['bad'])} label collisions" if st["bad"] else ""))
