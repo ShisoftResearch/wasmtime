@@ -33,6 +33,31 @@ use core::marker::PhantomData;
 /// (with a parameter, `SelectedCommitStaging::prepare_commit(state, ..)`
 /// cannot infer which `CommitStaging<A>` is meant).
 ///
+/// Implemented by [`NoCommitStaging`] (the object table: every hook a no-op
+/// apart from the ordinary publication) and `DirectCommitStaging`
+/// (`addressing/offset.rs`: the direct chain); reached as
+/// `SelectedCommitStaging` (`addressing.rs`). Every commit calls the hooks
+/// in this order (M02 2.3):
+///
+/// 1. `preserve_commit_stack_roots`, at the commit entry before promotion
+///    (`preserve_transaction_commit_references`, `vm/libcalls.rs`);
+/// 2. `prepare_commit`, then `acquire_commit_admission`, after promotion
+///    (`prepare_commit_with_admission`), single-version and MVCC alike;
+/// 3. `validate_pending_commit` (single-version, at the start of the
+///    certified commit) and `validate_commit` once the publications and root
+///    delta are staged;
+/// 4. per publication batch, `prepare_publication_plan`,
+///    `publish_object_publications` and `settle_publication`
+///    (`publish_object_publications_before_commit_with_markers`, `state.rs`);
+/// 5. at the commit point, `validate_commit` again, `relocation_targets`
+///    and, with targets, `publish_relocated` around the commit-point
+///    publication (`publish_transaction_commit_authority`), which ends with
+///    `after_commit_lp`;
+/// 6. `finish_outcome` when the transaction is cleared (`clear_active`, the
+///    MVCC record cleanup) or `abort_outcome` on an abort path; and, in the
+///    single-version commit, `retain_quarantined_admission` with the
+///    admission once the certified commit returned.
+///
 /// # Implementing
 ///
 /// A mode without commit staging names `NoCommitStaging<Self>` as its
@@ -43,54 +68,115 @@ use core::marker::PhantomData;
 /// `Addressing::Commit` bound). Checklist: component manual M04 4.10, step 1.
 pub(crate) trait CommitStaging: 'static {
     /// The addressing mode this staging belongs to; its `Addressing::Commit`
-    /// names this type back.
+    /// names this type back. `A` for `NoCommitStaging<A>`, `PersistentOffset`
+    /// for `DirectCommitStaging`. The hooks' state is
+    /// `TransactionStateG<<Self::Addressing as Addressing>::Components>`.
     type Addressing: Addressing;
-    /// What `prepare_commit` decided; carried across commit retries.
+    /// What `prepare_commit` decided, passed by reference to every later
+    /// hook of the same commit; carried across commit retries (the MVCC
+    /// terminal commit keeps it in its retained state). `()` for the object
+    /// table; `PreparedDirectCommit` for offsets (the commit mode: volatile
+    /// log, no graph work, or native graph; the log's plan identity; the
+    /// transaction; whether the commit rewrites local handles).
     type Prepared: Send + core::fmt::Debug;
-    /// Authority held across an uncertain commit point.
+    /// Authority held across an uncertain commit point, from
+    /// `acquire_commit_admission` until the commit ends (or, quarantined, until
+    /// recovery). `()` for the object table; for offsets
+    /// `DirectChainPublicationGuard`: the direct-chain publication gate, a
+    /// user region permit and, when the commit rewrites local handles, the
+    /// guard that freezes Store attachment while references are relocated.
     type Admission: Send + core::fmt::Debug;
-    /// Relocation targets of rewritten edges.
+    /// Relocation targets of rewritten edges, from `relocation_targets` to
+    /// `publish_relocated`: `()` for the object table; for offsets a map from
+    /// each object the commit published to its new physical word, built from
+    /// the append receipts (`markers`).
     type Targets;
-    /// Chain publication plan handed to the stream publisher.
+    /// Chain publication plan handed to the stream publisher, from
+    /// `prepare_publication_plan` to `publish_object_publications`: `()` for
+    /// the object table; `DirectPublicationPlan` for offsets (the batch's
+    /// timestamp and each object's predecessor record, which the appended
+    /// records link to in their version chains).
     type PublicationPlan: Send;
 
     /// Classify the commit before any effect; must not mutate durable state.
+    /// Called once per commit after promotion and local-object finalization
+    /// (`prepare_commit_with_admission`, `vm/libcalls.rs`). Offsets classify
+    /// the commit (volatile log, no graph work, or native graph) and, for a
+    /// native graph, record each written object's current record as its chain
+    /// base and pin its source (RAM state in `DirectStateExt`). An error
+    /// fails the commit before any effect.
     fn prepare_commit(
         state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
         objects: &ObjectTable,
     ) -> Result<Self::Prepared>;
-    /// Freeze Store attachment until the commit's root fixups finish.
+    /// Take the commit's admission right after `prepare_commit`, or again on
+    /// an MVCC terminal retry that holds none. `Ok(None)` is a commit that
+    /// needs no admission (always for the object table; for offsets, every
+    /// commit but a native graph). Offsets check the prepared transaction and
+    /// log are unchanged, then wait at the direct-chain publication gate (one
+    /// native-graph publication at a time per region runtime) and, if the
+    /// commit rewrites local handles, freeze Store attachment until the
+    /// commit's root fixups finish. Fails if the gate needs recovery.
     fn acquire_commit_admission(
         prepared: &Self::Prepared,
         state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         runtime: &TransactionRegionRuntime,
     ) -> Result<Option<Self::Admission>>;
-    /// Prove the plan still matches the transaction before publication.
+    /// Prove the plan still matches the transaction before publication: at
+    /// the start of the single-version certified commit
+    /// (`vm/libcalls/single_version_commit.rs`), after certification was
+    /// acquired. Offsets fail when the transaction or log changed, when a
+    /// no-graph commit gained graph work, or when a commit classified as not
+    /// rewriting local handles now would (promotion after classification).
     fn validate_pending_commit(
         prepared: &Self::Prepared,
         state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         objects: &ObjectTable,
     ) -> Result<()>;
-    /// Prove the plan still matches the prepared publications.
+    /// Prove the plan still matches the prepared publications and root delta.
+    /// Called once they are staged (single-version and MVCC commits) and again
+    /// at the commit point (`publish_transaction_commit_authority`, with an
+    /// empty root delta; the MVCC terminal commit, with its retained one).
+    /// Offsets fail when a no-graph commit acquired object, global or table
+    /// publications or roots, or when a native-graph commit's chain
+    /// publication or relocation admission is no longer held.
     fn validate_commit(
         prepared: &Self::Prepared,
         state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         publications: &[PendingPublication],
         roots: &PersistentRootDelta,
     ) -> Result<()>;
-    /// Keep the admission after an uncertain commit point.
+    /// Keep the admission after an uncertain commit point. Called with the
+    /// commit's admission once the single-version certified commit returned,
+    /// whatever its result. Offsets store it in `DirectStateExt` only when
+    /// the publication outcome is uncertain (`publication_requires_recovery`),
+    /// so the gate stays closed until recovery; otherwise it is dropped here,
+    /// which releases it. The object table drops `None`.
     fn retain_quarantined_admission(
         state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
         admission: Option<Self::Admission>,
     );
-    /// Targets the commit point must relocate references to, when it has any.
+    /// Targets the commit point must relocate references to, when it has any;
+    /// `None` publishes the commit point without relocation. Called at the
+    /// commit point with the batch's publications and append receipts
+    /// (`publish_transaction_commit_authority`). Offsets return the
+    /// published objects' new words only when the prepared commit rewrites
+    /// local handles and the map is non-empty.
     fn relocation_targets(
         prepared: &Self::Prepared,
         state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         publications: &[PendingPublication],
         markers: &[PendingCommitLogEntry],
     ) -> Result<Option<Self::Targets>>;
-    /// Run `publish` with every reference rewritten to `targets` admitted.
+    /// Run `publish` (the commit-point publication,
+    /// `publish_commit_lp_authority`) with every reference rewritten to
+    /// `targets` admitted: offsets check the relocation admission, prepare the
+    /// rewrite of every stack, global, table and workspace word that names a
+    /// published object, run `publish`, and install the rewrites only after
+    /// it succeeded (`publish_direct_reference_relocation_admitted`,
+    /// `store/transaction_stack_roots.rs`). The object table runs `publish`
+    /// on the Store's state as is; it fails only if `A` is not the build's
+    /// mode.
     fn publish_relocated<R>(
         store: &mut StoreOpaque,
         targets: &Self::Targets,
@@ -99,7 +185,16 @@ pub(crate) trait CommitStaging: 'static {
             &mut ObjectTable,
         ) -> Result<R>,
     ) -> Result<R>;
-    /// Plan the durable chain of a publication batch, if the mode has one.
+    /// Plan the durable chain of a publication batch, if the mode has one,
+    /// before the batch is appended to stream `stream_id` for transaction
+    /// `txid` (`publish_object_publications_before_commit_with_markers`,
+    /// `state.rs`, after the batch's type layouts are ensured). `None` for the
+    /// object table, and for offsets on a volatile log. Offsets otherwise
+    /// plan the chain links of the batch's objects and, for the first batch
+    /// that writes objects, begin the commit's pending direct publication
+    /// (a commit record with a reserved timestamp, kept in `DirectStateExt`),
+    /// which `after_commit_lp`, `finish_outcome` or `abort_outcome` later
+    /// settle.
     fn prepare_publication_plan(
         state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
         objects: &ObjectTable,
@@ -107,7 +202,13 @@ pub(crate) trait CommitStaging: 'static {
         txid: u32,
         publications: &[PendingPublication],
     ) -> Result<Option<Self::PublicationPlan>>;
-    /// Append a publication batch to the bound stream.
+    /// Append a publication batch to the bound stream through `sink` (the
+    /// stream's [`DurableSink`]) and return one append receipt
+    /// ([`PendingCommitLogEntry`]) per publication, in order. Both modes use
+    /// the [`StreamPublisher`]; offsets attach the plan from
+    /// `prepare_publication_plan` (`with_direct_chain`) so the appended
+    /// records carry their chain metadata. The result goes to
+    /// `settle_publication` whether it succeeded or not.
     fn publish_object_publications<S: DurableSink>(
         sink: &mut S,
         stream_id: u32,
@@ -115,25 +216,53 @@ pub(crate) trait CommitStaging: 'static {
         plan: Option<Self::PublicationPlan>,
         publications: &[PendingPublication],
     ) -> Result<Vec<PendingCommitLogEntry>>;
-    /// Install or quarantine according to the outcome of a publication batch.
+    /// Install or quarantine according to the outcome of a publication batch,
+    /// right after `publish_object_publications`, before the caller sees its
+    /// result. Offsets (on a durable log) install the batch's records as
+    /// members of the direct-chain registry on success; on an append error,
+    /// or if the install fails, they quarantine the active publication for
+    /// recovery. An `Err` here is an error of the settlement itself; the
+    /// append's own error is returned by the caller. The object table does
+    /// nothing.
     fn settle_publication(
         state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
         publications: &[PendingPublication],
         result: &Result<Vec<PendingCommitLogEntry>>,
     ) -> Result<()>;
-    /// Take ownership of the decision once the commit point is durable.
+    /// Take ownership of the decision once the commit point is durable: the
+    /// last step of `publish_commit_lp_authority` (`state.rs`). When the
+    /// commit owns the decision, offsets commit the pending direct
+    /// publication at its reserved timestamp (under MVCC, by publishing its
+    /// coordinator registration) and retire it as `finish_outcome` does; a
+    /// decision MVCC owns across domains is left untouched here. The object
+    /// table does nothing.
     fn after_commit_lp(
         state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
     ) -> Result<()>;
-    /// Retire the publication outcome after the transaction ended.
+    /// Retire the publication outcome after the transaction ended: called by
+    /// `clear_active` (`state.rs`) and the MVCC record cleanup
+    /// (`publish_mvcc_record_and_cleanup`). Offsets record a committed
+    /// timestamp with the direct-chain registry, drop the chain bases and
+    /// source pins, and fail (keeping the outcome) while it is still pending.
     fn finish_outcome(
         state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
     ) -> Result<()>;
-    /// Retire the publication outcome of an aborted transaction.
+    /// Retire the publication outcome of an aborted transaction: called by
+    /// the abort paths (`abort`, `abort_allocated_objects`, the conflict-abort
+    /// cleanup in `state.rs`; `finish_mvcc_pre_decision_failure`). Offsets
+    /// refuse while the publication requires recovery, abort a pending
+    /// outcome, forget its births in the direct-chain registry (rule B, so the
+    /// objects can be promoted again), then retire it as `finish_outcome`
+    /// does.
     fn abort_outcome(
         state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
     ) -> Result<()>;
-    /// Retain escaping volatile objects as roots before commit promotion.
+    /// Retain escaping volatile objects as roots before commit promotion: the
+    /// first step of every commit (`preserve_transaction_commit_references`,
+    /// after the mutator is suppressed). Offsets walk the transaction stack
+    /// roots and preserve every transaction object a non-persistent word
+    /// names, rewriting no slot; with no transaction-local object they only
+    /// check the walk's preconditions. The object table does nothing.
     fn preserve_commit_stack_roots(store: &mut StoreOpaque) -> Result<()>;
 }
 

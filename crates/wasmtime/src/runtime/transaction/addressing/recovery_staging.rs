@@ -22,6 +22,17 @@ use core::marker::PhantomData;
 /// so a call through `SelectedRecoveryStaging` resolves to one impl while the
 /// state it takes is still written as a projection of the mode's bundle.
 ///
+/// Implemented by [`NoRecoveryStaging`] (the object table) and
+/// `DirectRecoveryStaging` (`addressing/offset.rs`: the physical chain
+/// index); reached as `SelectedRecoveryStaging`. The one caller is the
+/// Store's open of recovered persistent storage (`store.rs`, inside
+/// `transition_to_recovered_persistent_storage`): `prepare_recovered_install`
+/// inside the scan-recovery callback, before the recovered objects are
+/// materialized, and `install_recovered_staging` after the callback
+/// returned, before the recovered runtime and state are installed. If
+/// either fails, the open fails before the recovered state is installed.
+/// M02 2.4.
+///
 /// # Implementing
 ///
 /// A mode without recovery staging names `NoRecoveryStaging<Self>` as its
@@ -31,20 +42,40 @@ use core::marker::PhantomData;
 /// 4.10, step 1.
 pub(crate) trait RecoveryStaging: 'static {
     /// The addressing mode this staging belongs to; its
-    /// `Addressing::Recovery` names this type back.
+    /// `Addressing::Recovery` names this type back. `A` for
+    /// `NoRecoveryStaging<A>`, `PersistentOffset` for `DirectRecoveryStaging`.
     type Addressing: Addressing;
     /// Recovery work staged inside scan recovery, before the Store takes its
-    /// runtime locks (the physical chain rebuild in offset addressing).
+    /// runtime locks (the physical chain rebuild in offset addressing),
+    /// handed from `prepare_recovered_install` to `install_recovered_staging`
+    /// by value. `()` for the object table; `PreparedDirectChainInstall` for
+    /// offsets (the rebuilt chain registry, the forward-cell writes, the
+    /// orphan-birth count, and the pinned mapped source and incarnation they
+    /// were read from).
     type Install: Send;
 
     /// Stage mode-specific recovery from the recovered region, inside the
-    /// scan-recovery callback.
+    /// scan-recovery callback, while mapped reads of the region are still
+    /// borrowed. It writes nothing: offsets plan the physical version chains
+    /// and their forward-cell repairs from the recovered region with the
+    /// state's recovery GC reader (`direct_chain_recovery::plan`), pin the
+    /// native mapped source, and fail on an inconsistent plan (a duplicate
+    /// version, a member without an outcome), a changed source or a missing
+    /// reader. An error fails the open.
     fn prepare_recovered_install(
         state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         recovered: &RecoveredRegion,
     ) -> Result<Self::Install>;
     /// Apply staged recovery after leaving the scan callbacks and every mapped
-    /// read borrow, before live metadata is installed.
+    /// read borrow, before live metadata is installed. `runtime` is the live
+    /// region runtime, `staged` the recovery runtime that becomes live
+    /// afterwards, and `permit` the GC-region admission held through the
+    /// open. Offsets validate the permit, the storage owner and the pinned
+    /// source, install the rebuilt chain registry into `staged`, latch
+    /// `runtime` as needing direct-chain recovery (closing user admission;
+    /// only the final recovered install reopens it), write the rebuilt
+    /// forward cells, and count the orphan births dropped (rule B). The
+    /// object table does nothing.
     fn install_recovered_staging(
         install: Self::Install,
         runtime: &TransactionRegionRuntime,

@@ -20,6 +20,16 @@ use alloc::sync::Arc;
 /// the quarantined owner's terminal-commit retry, and the native chain
 /// history of an MVCC commit.
 ///
+/// Implemented by `NoCommitStaging<A>` (object table: every hook is the
+/// identity or a no-op) and, under `transaction-address-offset`,
+/// `DirectCommitStaging`; the build's is `SelectedCommitStaging`
+/// (`<SelectedAddressing as Addressing>::Commit`). Called only by the MVCC
+/// terminal commit (`vm/libcalls/mvcc_commit.rs`) and the retention of an
+/// uncertain terminal commit (`TransactionState::install_mvcc_terminal_commit`,
+/// `state/mvcc_commit.rs`); single-version builds see the empty
+/// `VisibilityCommitStaging` instead (M04 4.5, M02 2.3.6). The `Prepared`
+/// and `Targets` types are the ones `CommitStaging` names.
+///
 /// # Implementing
 ///
 /// `NoCommitStaging` has the impl below for every mode; a mode with its own
@@ -27,20 +37,43 @@ use alloc::sync::Arc;
 /// `DirectCommitStaging`). Required through the `Addressing::Commit` bound
 /// (`VisibilityCommitStaging`) in MVCC builds.
 pub(crate) trait MvccCommitStaging: CommitStaging {
-    /// The commit publishes a physical graph (a resumed partial batch cannot).
+    /// The commit publishes a physical graph: its object records are
+    /// published as one closed batch, so a resumed commit with a partial
+    /// batch is an error rather than a resumption. Read by the MVCC durable
+    /// publication step (`publish_mvcc_durable_values`) to choose between the
+    /// one-batch path and accepted-prefix progress. `NoCommitStaging`: false;
+    /// offsets: the prepared commit's mode is `NativeGraph`.
     fn publishes_native_graph(prepared: &Self::Prepared) -> bool;
-    /// Destinations of an accepted publication.
+    /// Destinations of an accepted publication: for each published object,
+    /// where its committed record now lives, built from the append receipts
+    /// (`markers`, one per publication). Called once the commit is decided
+    /// (`force_complete_mvcc_commit`, after the commit point or a markerless
+    /// irreversible decision), before the table granules are installed.
+    /// `NoCommitStaging`: `()`; offsets: the map from object to record offset
+    /// (`direct_publication_targets`). An error fails the install after the
+    /// commit point.
     fn committed_targets(
         state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         publications: &[PendingPublication],
         markers: &[PendingCommitLogEntry],
     ) -> Result<Self::Targets>;
-    /// Point a committed table granule's elements at their destinations.
+    /// Point a committed table granule's elements at their destinations
+    /// (`targets` from `committed_targets`), before the granule is installed:
+    /// newly grown granules were not in the pre-commit root inventory, so
+    /// their identities must use this publication's records. `NoCommitStaging`
+    /// returns `value` unchanged; offsets turn each `PersistentObjectRef`
+    /// with a target into a `TxnRef` of its record.
     fn rewrite_committed_table_value(
         targets: &Self::Targets,
         value: TableGranuleSnapshot,
     ) -> Result<TableGranuleSnapshot>;
-    /// A quarantined commit point owner may keep driving its terminal commit.
+    /// A quarantined commit point owner may keep driving its terminal commit:
+    /// true when no transaction is bound to this thread (quarantine clears
+    /// it), the Store requires recovery, and its active publication is in
+    /// the recovery-required phase for this transaction, `stream_id` and
+    /// `txid`. Called by `TransactionState::install_mvcc_terminal_commit`,
+    /// which otherwise requires the thread's own active transaction.
+    /// `NoCommitStaging`: false; offsets: `quarantined_direct_owner`.
     fn quarantined_owner(
         state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         thread_transaction: Option<TransactionId>,
@@ -48,7 +81,13 @@ pub(crate) trait MvccCommitStaging: CommitStaging {
         txid: u32,
     ) -> bool;
     /// Stage the native chain publication of a durable MVCC commit and keep
-    /// RAM history only for objects the physical chain does not hold.
+    /// RAM history only for objects the physical chain does not hold. Called
+    /// once at prepare, before the MVCC domains receive the prepared values
+    /// (`begin_prepare`). Offsets, with native direct storage: when the
+    /// commit publishes an object, reserve its timestamp and register the
+    /// chain publication, then drop every durably published object from
+    /// `physical_values` (its versions live in the chain). `NoCommitStaging`:
+    /// nothing. An error aborts the commit before its commit point.
     fn stage_native_commit_history(
         state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
         pending: &mut PendingCommitRegistration,
@@ -65,6 +104,16 @@ pub(crate) trait MvccCommitStaging: CommitStaging {
 /// `store/direct_extern_roots.rs`): the durable identity of a native extern
 /// slot and the reverse.
 ///
+/// Implemented by `ObjectTableAddressing` (both hooks bail) and, under
+/// `transaction-address-offset`, `PersistentOffset` (delegating to the
+/// Store's `direct_extern_*` functions); called as `SelectedAddressing::...`
+/// by the MVCC commit and the transactional global and table snapshots
+/// (`vm/libcalls/mvcc_commit.rs`, `vm/libcalls.rs`), which turn a native
+/// extern word into a durable identity for a value the shared MVCC
+/// visibility holds, and back. Contract: both directions require an
+/// explicit Store-owned durable binding of the extern; an unbound one is an
+/// error, never a fresh binding.
+///
 /// # Implementing
 ///
 /// Implement it for the mode in this file; a mode without explicit bindings
@@ -72,12 +121,24 @@ pub(crate) trait MvccCommitStaging: CommitStaging {
 /// through [`CompleteAddressing`](super::CompleteAddressing)
 /// (`VisibilityAddressing`).
 pub(crate) trait MvccExternAddressing: ExternAddressing {
-    /// The durable identity bound to a native extern slot.
+    /// The durable identity bound to a native extern slot `raw`. Called when
+    /// an MVCC snapshot of a global or table element names a native extern
+    /// (`semantic_transaction_global_snapshot`,
+    /// `semantic_transaction_table_granule`, `vm/libcalls/mvcc_commit.rs`).
+    /// Offsets refresh the Store's bindings and fail unless the identity has
+    /// an explicit binding; the object table always fails.
     fn extern_durable_identity_for_native(
         store: &mut StoreOpaque,
         raw: u32,
     ) -> Result<DurableExternIdentity>;
-    /// The native extern slot of an explicitly bound durable identity.
+    /// The native extern slot of an explicitly bound durable identity: the
+    /// inverse of `extern_durable_identity_for_native`. Called when a
+    /// snapshot value is validated or materialized back into this Store
+    /// (`validate_extern_root_capability`,
+    /// `materialize_transaction_global_snapshot`,
+    /// `materialize_transaction_table_snapshot`, `vm/libcalls.rs`). Fails
+    /// when the identity has no explicit binding or is not registered in this
+    /// Store; the object table always fails.
     fn extern_native_for_durable_identity(
         store: &mut StoreOpaque,
         identity: DurableExternIdentity,

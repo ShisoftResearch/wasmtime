@@ -28,6 +28,19 @@ use crate::prelude::*;
 /// store written under one never validates under another (asserted below
 /// for the formats this crate knows).
 ///
+/// Implemented by [`ObjectTableGcFormat`] (revision 4), [`OffsetGcFormat`]
+/// (revision 8) and [`OffsetMovingGcFormat`] (revision 9); every format type
+/// is compiled into every build. The selected mode's is
+/// [`SelectedGcFormat`], and the offsets' of this build
+/// [`SelectedOffsetGcFormat`]. Only constants and one cold hook: the GC
+/// reads them as `<SelectedGcFormat as GcRecordFormat>::..` in
+/// `persist/gc_control.rs` (frames and digests), `persist/gc_copy/`
+/// (certificate validation), `direct_gc.rs`, `collector.rs`,
+/// `components/derived.rs`, `state.rs`, `state/control_capture*.rs` and
+/// `durable_gc/cleaner.rs` (through `survivor_proof`); the public mirrors
+/// on `TransactionAddressingMode` read them for compatibility rule 5. M03
+/// 3.4, M04 4.5 ("Who owns each member").
+///
 /// # Implementing
 ///
 /// A new mode, or a new revision of a mode's records, adds a unit type here
@@ -43,18 +56,29 @@ use crate::prelude::*;
 pub(crate) trait GcRecordFormat: 'static {
     /// Durable seal-record magic (gc_control). A format identifier: a mode
     /// (or a mode's format revision) that changes what a seal means takes a
-    /// new value, so older or foreign seals are refused.
+    /// new value, so older or foreign seals are refused. `persist/gc_control.rs`
+    /// frames every control seal (envelope) with it (`SEAL_MAGIC`) and
+    /// rejects a seal whose frame carries another magic when it reads one
+    /// back (recovery, selection). `GCSL0004`, `GCSL0008`, `GCSL0009`.
     const GC_SELECTION_MAGIC: &'static [u8; 8];
     /// Durable carrier-record magic (gc_control); versioned like
-    /// `GC_SELECTION_MAGIC`.
+    /// `GC_SELECTION_MAGIC`. Frames every control carrier record
+    /// (`CARRIER_MAGIC`), checked when a carrier is decoded. `GCCR0004`,
+    /// `GCCR0008`, `GCCR0009`.
     const GC_CERTIFICATE_MAGIC: &'static [u8; 8];
     /// Durable control-closure digest domain (gc_control); versioned like
     /// `GC_SELECTION_MAGIC`, since it separates the digests of different
-    /// formats.
+    /// formats. Hashed first into the closure digest a seal commits to
+    /// (`DIGEST_DOMAIN`, ahead of the envelope and every carrier record), so
+    /// a closure digested under one format never matches under another.
     const GC_CLOSURE_TAG: &'static [u8];
     /// Number of durable control classes (gc_control): the length of the
     /// per-class count array in a control envelope, so it fixes the envelope
-    /// size. Must cover every wire class the mode's controls can carry.
+    /// size. Must cover every wire class the mode's controls can carry. Read
+    /// as `gc_control::CONTROL_CLASS_COUNT` (envelope size, the ranged
+    /// carrier scan's counts). 7 for the object table (classes 0-6); 12 for
+    /// both offset formats: classes 7-10 are the moving epoch's (counted but
+    /// never written without it) and 11 is chain members.
     const CONTROL_CLASS_COUNT: usize;
     /// The control seal can certify a survivor where it lies: an in-place
     /// witness (GCIP1) that names the survivor's current record, written by
@@ -63,18 +87,31 @@ pub(crate) trait GcRecordFormat: 'static {
     /// immutable records (`LoggingScheme::CERTIFIED_COPY_ALLOWED`). Object
     /// table and offsets both can. Compatibility rule 5 reads it: a scheme
     /// whose control capture cannot be skipped needs it for a
-    /// `TransactionGcReclamation::NonMoving` cycle.
+    /// `TransactionGcReclamation::NonMoving` cycle. Also read by
+    /// `survivor_proof` and by copy-certificate validation
+    /// (`persist/gc_copy/certificate.rs`), which accepts a GCIP1 witness only
+    /// when it is true. True for every format today.
     const GC_WITNESSES_SURVIVORS: bool;
     /// A compacting cycle copies survivors (the mixed-chunk cleaner, and the
     /// control capture for each survivor still at its ordinary publication,
     /// batching small ones), and a committed physical copy (GCRL2) is a proof
     /// kind of this mode (object table). Offsets never copy outside the moving
     /// epoch: every survivor is witnessed. `survivor_proof` combines the two
-    /// facts with the cycle's reclamation.
+    /// facts with the cycle's reclamation. When false, copy-certificate
+    /// validation treats every certificate as a witness, explicit object
+    /// compaction (`compact_persistent_object_chunks`) is refused, and the
+    /// derived `IN_PLACE_COMPACTION` and the collectors' `MOVING` capability
+    /// (`collector.rs`, outside the moving epoch) are off.
     const GC_COPIES_SURVIVORS: bool;
     /// The control seal also carries each survivor's physical version-chain
     /// members (offsets: references name records, so older members stay
     /// addressable). The object table resolves identities and has no chains.
+    /// Asserted equal to `Addressing::OUT_OF_PLACE_HISTORY_IN_RECORDS`. When
+    /// true, the post-mark control capture runs under every logging scheme
+    /// (`components::derived::CONTROL_CAPTURE_RUNS`), the capture records
+    /// chain members and type layouts (`state/control_capture*.rs`), and a
+    /// whole-dead postmark becomes a control postmark, so dead bodies retire
+    /// only after the new topology seal is installed (`state.rs`).
     const GC_CHAIN_MEMBERS: bool;
     /// A completed cycle of a collector with offset relocation
     /// (`PersistentCollector::OFFSET_RELOCATION`) ends with an exclusive
@@ -83,14 +120,23 @@ pub(crate) trait GcRecordFormat: 'static {
     /// authority is bootstrapped for that epoch before marking, so a cycle
     /// cannot skip it (compatibility rule 5). The object table relocates
     /// through its identities instead and has no such epoch. The epoch's
-    /// records and capture state are `Addressing::MovingEpoch`.
+    /// records and capture state are `Addressing::MovingEpoch`. True only for
+    /// [`OffsetMovingGcFormat`]. Read by `collector.rs` (a collector's
+    /// `MOVING_EPOCH` and `MOVING`, and the addressing column of its durable
+    /// `RECOVERY_FORMAT` code) and, through the mirror
+    /// `TransactionAddressingMode::gc_moving_epoch`, by rule 5.
     const GC_MOVING_EPOCH: bool;
 
     /// Mode-specific framing of a record an in-place survivor witness
     /// (GCIP1) names, beyond the shared witness rules (original ordinary
     /// source, no predecessor, unchanged record; `direct_gc.rs`). The object
     /// table accepts any validated record; offsets need a direct reference in
-    /// one region (`validate_direct_survivor_witness`).
+    /// one region (`validate_direct_survivor_witness`). Called by
+    /// `direct_gc::validate_in_place`, which `GcCopyCertificate::validate`
+    /// (`persist/gc_copy/certificate.rs`) runs for every witness certificate,
+    /// and for every certificate of a format that does not copy; an error
+    /// rejects the certificate. The provided body accepts; both offset
+    /// formats override it.
     fn validate_survivor_witness(record: &GcObjectRecordRef) -> Result<()> {
         let _ = record;
         Ok(())
