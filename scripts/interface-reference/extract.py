@@ -50,6 +50,12 @@ def skip_block(s, i):
     return n
 
 
+def bracket_depth(t):
+    """'[' minus ']' outside string literals."""
+    t = re.sub(r'"(?:\\.|[^"\\])*"', '""', t)
+    return t.count("[") - t.count("]")
+
+
 def leading_docs(lines):
     doc, attrs = [], []
     for l in lines:
@@ -376,16 +382,29 @@ for name in NAMES:
         for m in pat.finditer(s):
             # preceding doc block
             before = s[:m.start()].split("\n")
+            lines_ = before[:-1] if before and before[-1].strip() == "" else before
             pre = []
-            for l in reversed(before[:-1] if before and before[-1].strip() == "" else before):
-                t = l.strip()
-                if t.startswith("///") or t.startswith("#["):
-                    pre.append(l)
+            i = len(lines_) - 1
+            while i >= 0:
+                t = lines_[i].strip()
+                if t.startswith("///") or (t.startswith("#[") and bracket_depth(t) == 0):
+                    pre.append(lines_[i])
                 elif t == "":
                     if pre:
                         break
+                elif t.endswith("]"):
+                    # The last line of a multi-line attribute: take the whole attribute.
+                    j = i
+                    while j >= 0 and not (lines_[j].strip().startswith("#[")
+                                          and bracket_depth(" ".join(lines_[j:i + 1])) == 0):
+                        j -= 1
+                    if j < 0:
+                        break
+                    pre.append(" ".join(" ".join(lines_[j:i + 1]).split()))
+                    i = j
                 else:
                     break
+                i -= 1
             doc, attrs = leading_docs(list(reversed(pre)))
             start = s.index("{", m.end() - 1)
             end = skip_block(s, start)
