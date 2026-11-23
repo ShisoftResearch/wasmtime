@@ -3096,6 +3096,10 @@ impl TransactionState {
     /// - Redo: nothing while an image-chunk retirement is outstanding or one
     ///   was left by a crash, since recovery would then replay that older
     ///   image once the newer one's log is gone (applied to every scheme);
+    /// - what reopen found (an earlier process's uncommitted undo image or
+    ///   live image chunk) holds retirement back only until this runtime's
+    ///   first completed control retirement, whose seal discharges it
+    ///   (`TransactionRegionRuntime::reopen_leftovers_discharged`);
     /// - Zero: never a stream a selected control seal captured (persistent
     ///   GC retires those), and nothing while a capture is in progress.
     fn retire_committed_image_logs(&mut self, stream_id: u32) {
@@ -8133,6 +8137,9 @@ impl TransactionState {
                     report.reclaimed_chunks.extend(retired.retired_data_chunks);
                     blocked = retired.blocked;
                     if retired.done {
+                        // This cycle installed the seal: it discharges every
+                        // leftover reopen found.
+                        runtime.reopen_leftovers_discharged();
                         // Move the same exclusion into the forget-only window
                         // before dropping the cursor: no native or runtime gap,
                         // and no new PGC append can race the A -> B witness.

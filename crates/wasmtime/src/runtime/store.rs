@@ -2540,7 +2540,7 @@ impl StoreOpaque {
         runtime.record_file_backed_tmemory_version_floor(tmemory_version_floor)?;
         self.transaction_state.flush_gc_progress_lost();
         if pending_undo_images {
-            runtime.block_image_log_retirement();
+            runtime.block_image_log_retirement_at_reopen();
         }
         self.transaction_config = config;
         Ok(())

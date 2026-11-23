@@ -84,6 +84,10 @@ static NEXT_DURABLE_SEGMENT_LEASE_ID: AtomicU64 = AtomicU64::new(1);
 /// into a conflict abort instead of a hang.
 const CONFLICT_WAIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// Values of `image_log_retirement_blocked` (0: not blocked).
+const RETIREMENT_BLOCKED_AT_REOPEN: u8 = 1;
+const RETIREMENT_BLOCKED_BY_FAILURE: u8 = 2;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct DurableLogSegment {
     stream_id: u32,
@@ -544,11 +548,15 @@ struct TransactionRegionRuntimeInner {
     object_directory: Mutex<PersistentObjectDirectoryState>,
     file_backed_storage: Mutex<Option<SharedFileBackedStorageConfig>>,
     file_backed_storage_configured: std::sync::atomic::AtomicBool,
-    /// Undo-based logging: set once the region may hold an uncommitted undo
-    /// image (found by recovery, or left by a failed commit). Committed image
-    /// logs are then kept, since their versions suppress that rollback.
-    image_log_retirement_blocked: std::sync::atomic::AtomicBool,
-    /// Set when reopen found a live undo or redo image chunk.
+    /// Undo-based logging: nonzero once the region may hold an uncommitted
+    /// undo image. Committed image logs are then kept, since their versions
+    /// suppress that rollback. `RETIREMENT_BLOCKED_AT_REOPEN`: recovery found
+    /// one, cleared by `reopen_leftovers_discharged`;
+    /// `RETIREMENT_BLOCKED_BY_FAILURE`: a failed commit of this runtime left
+    /// one, never cleared. The larger value wins.
+    image_log_retirement_blocked: std::sync::atomic::AtomicU8,
+    /// Set when reopen found a live undo or redo image chunk; cleared by
+    /// `reopen_leftovers_discharged`.
     leftover_image_chunks: std::sync::atomic::AtomicBool,
     gc_state: Mutex<GcCoordinationState>,
     direct_reference_relocation_changed: std::sync::Condvar,
@@ -817,7 +825,7 @@ impl Default for TransactionRegionRuntimeInner {
             object_directory: Mutex::new(PersistentObjectDirectoryState::default()),
             file_backed_storage: Mutex::new(None),
             file_backed_storage_configured: std::sync::atomic::AtomicBool::new(false),
-            image_log_retirement_blocked: std::sync::atomic::AtomicBool::new(false),
+            image_log_retirement_blocked: std::sync::atomic::AtomicU8::new(0),
             leftover_image_chunks: std::sync::atomic::AtomicBool::new(false),
             gc_state: Mutex::new(GcCoordinationState::default()),
             direct_reference_relocation_changed: std::sync::Condvar::new(),
@@ -2506,15 +2514,26 @@ impl TransactionRegionRuntime {
         }
     }
 
-    /// See `image_log_retirement_blocked`. Never cleared in this runtime.
+    /// A failed commit of this runtime may have left an uncommitted undo
+    /// image. See `image_log_retirement_blocked`. Never cleared in this
+    /// runtime.
     pub(crate) fn block_image_log_retirement(&self) {
         self.0
             .image_log_retirement_blocked
-            .store(true, Ordering::Release);
+            .store(RETIREMENT_BLOCKED_BY_FAILURE, Ordering::Release);
+    }
+
+    /// Recovery found a possible uncommitted undo image of an earlier
+    /// process. Cleared by `reopen_leftovers_discharged`, unless a failure
+    /// has blocked retirement too.
+    pub(crate) fn block_image_log_retirement_at_reopen(&self) {
+        self.0
+            .image_log_retirement_blocked
+            .fetch_max(RETIREMENT_BLOCKED_AT_REOPEN, Ordering::AcqRel);
     }
 
     pub(crate) fn image_log_retirement_blocked(&self) -> bool {
-        self.0.image_log_retirement_blocked.load(Ordering::Acquire)
+        self.0.image_log_retirement_blocked.load(Ordering::Acquire) != 0
     }
 
     /// Reopen found a live undo or redo image chunk (a retirement that a
@@ -2523,6 +2542,27 @@ impl TransactionRegionRuntime {
         self.0
             .leftover_image_chunks
             .store(true, Ordering::Release);
+    }
+
+    /// The control retirement of a seal this runtime installed has completed.
+    /// Every seal this runtime installs is captured over the reopened
+    /// storage, so it captured each stream a leftover belongs to; a quiescent
+    /// capture discharges every application stream it records, and recovery
+    /// under that seal (or any later one, which captures the same streams
+    /// while they hold anything) reads none of their entries. A leftover
+    /// image can then neither be replayed (Redo) nor rolled back (Undo, Zero),
+    /// whether or not its chunk was retired, so the reopen flags stop holding
+    /// commit-time retirement back: `leftover_image_chunks`, and the reopen
+    /// origin of the block (a failed commit's stays). Checked by the
+    /// logging-retirement model's seal-cut mode (`--clear retire`).
+    pub(crate) fn reopen_leftovers_discharged(&self) {
+        self.0.leftover_image_chunks.store(false, Ordering::Release);
+        let _ = self.0.image_log_retirement_blocked.compare_exchange(
+            RETIREMENT_BLOCKED_AT_REOPEN,
+            0,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
     }
 
     /// Whether an image-chunk retirement is deferred in this runtime or was
@@ -4130,7 +4170,7 @@ impl TransactionRegionRuntime {
         }
         runtime.record_file_backed_tmemory_version_floor(recovered.tmemory_version_floor())?;
         if recovered.has_pending_undo_images() {
-            runtime.block_image_log_retirement();
+            runtime.block_image_log_retirement_at_reopen();
         }
         if log.has_live_image_chunks() {
             runtime.note_leftover_image_chunks();

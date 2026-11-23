@@ -1,0 +1,16 @@
+stores=2 granules=2 transactions/store=1 after-crash/store=2, up to 2 crashes at any state, chunk retirement may fail
+seal-cut mode: captures=1 after-second-crash/store=0 clear-flags=both
+scheme policy / clear                    states live max idle max  result
+undo   commit / capture                 1153245        6        6  VIOLATES DURABLE: granule 0 recovered 0, last committed 2; trace: begin image crash begin image home lp chunk retire unlock capture install-fail begin image home lp chunk retire crash
+undo   commit / reopen                   381116        6        6  VIOLATES DURABLE: granule 0 recovered 0, last committed 2; trace: begin image crash begin image home lp chunk retire unlock begin image home lp chunk retire crash
+undo   commit / uncovered               1395546        6        6  VIOLATES DURABLE: granule 0 recovered 0, last committed 2; trace: capture install begin image crash begin image home lp chunk retire unlock begin image home lp chunk retire crash
+stores=2 granules=2 transactions/store=1 after-crash/store=2, up to 2 crashes at any state, chunk retirement may fail
+seal-cut mode: captures=1 after-second-crash/store=0 clear-flags=both
+scheme policy / clear                    states live max idle max  result
+redo   commit / capture                 2290506        6        6  VIOLATES DURABLE: granule 0 recovered 1, last committed 2; trace: begin image lp crash begin image lp install chunk retire unlock capture install-fail begin image lp install chunk retire crash
+redo   commit / reopen                   790726        6        6  VIOLATES DURABLE: granule 0 recovered 1, last committed 2; trace: begin image lp crash begin image lp install chunk retire unlock begin image lp install chunk retire crash
+redo   commit / uncovered               2800127        6        6  VIOLATES DURABLE: granule 0 recovered 1, last committed 2; trace: capture install begin image lp crash begin image lp install chunk retire unlock begin image lp install chunk retire crash
+stores=2 granules=2 transactions/store=1 after-crash/store=2, up to 2 crashes at any state, chunk retirement may fail
+seal-cut mode: captures=1 after-second-crash/store=0 clear-flags=leftover
+scheme policy / clear                    states live max idle max  result
+redo   commit / reopen                   790726        6        6  VIOLATES DURABLE: granule 0 recovered 1, last committed 2; trace: begin image lp crash begin image lp install chunk retire unlock begin image lp install chunk retire crash

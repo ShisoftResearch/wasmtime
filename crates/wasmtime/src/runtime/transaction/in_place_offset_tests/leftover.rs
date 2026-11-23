@@ -1,16 +1,16 @@
 //! An image chunk a crash leaves live, over offset homes (design 2026-11-20,
-//! Phase 5 notes): a Redo image whose retirement a crash cut after the
-//! commit point, or an image of a commit cut before it (an uncommitted Undo
-//! image also switches log retirement off). Reopen notes it
-//! (`note_leftover_image_chunks`, `block_image_log_retirement`) and
-//! commit-time image-log retirement waits for the rest of that process
+//! Phase 5 notes, and the 2026-11-22 change): a Redo image whose retirement
+//! a crash cut after the commit point, or an image of a commit cut before it
+//! (an uncommitted Undo image also blocks log retirement). Reopen notes it
+//! (`note_leftover_image_chunks`, `block_image_log_retirement_at_reopen`)
+//! and commit-time image-log retirement waits
 //! (`retire_committed_image_logs`): each commit's image-log block stays. The
-//! log does not grow without bound: the next completed GC cycle captures the
-//! leftover's stream and its control retirement retires the chunk (and the
-//! image-log blocks the commits kept), and the next reopen finds no leftover,
-//! so commit-time retirement resumes. The known limit is the window between:
-//! in the process that reopened after the crash, a block per commit until the
-//! next completed cycle.
+//! next completed GC cycle captures the leftover's stream, its control
+//! retirement retires the chunk (and the image-log blocks the commits kept),
+//! and its end clears both reopen flags (`reopen_leftovers_discharged`): the
+//! seal discharges the leftover. Commit-time retirement then resumes in the
+//! same process. The known limit is the window before that cycle: a block
+//! per commit.
 
 use crate::prelude::*;
 use crate::runtime::transaction::TransactionPersistentCollector;
@@ -135,7 +135,7 @@ fn leftover_image_chunk_child() -> Result<()> {
 }
 
 #[test]
-fn a_leftover_image_chunk_is_retired_by_the_next_completed_cycle() -> Result<()> {
+fn a_leftover_image_chunk_is_discharged_by_the_next_completed_cycle() -> Result<()> {
     let mut leftovers = 0;
     for cut in CUTS {
         let directory = tempfile::tempdir()?;
@@ -181,9 +181,18 @@ fn a_leftover_image_chunk_is_retired_by_the_next_completed_cycle() -> Result<()>
                 "{cut}: the cycle kept the leftover chunk"
             );
             assert!(blocks(&store) <= base + 2, "{cut}: {}", blocks(&store));
-            // The known limit: this process keeps waiting.
-            assert_eq!(stalled(&store)?, leftover, "{cut}");
-            commits(&mut store, &instance, 300)?;
+            // The cycle's seal discharged the leftover: retirement resumes
+            // in this process, and the block count stays flat.
+            assert!(
+                !stalled(&store)?,
+                "{cut}: the cycle left retirement waiting"
+            );
+            let after_cycle = commits(&mut store, &instance, 300)?;
+            assert!(
+                blocks(&store) <= after_cycle + 2,
+                "{cut}: retirement did not resume after the cycle: {} from {after_cycle}",
+                blocks(&store)
+            );
             collect(&mut store)?;
             assert!(blocks(&store) <= base + 4, "{cut}: {}", blocks(&store));
             assert_eq!(get(&mut store, &instance)?, 300 + COMMITS - 1, "{cut}");
