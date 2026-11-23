@@ -50,11 +50,37 @@ pub(crate) mod mvcc;
 // At most one primary logging feature is enforced by `build.rs`
 // (`check_transaction_component_selection`).
 
-/// A durability logging scheme. Its constants describe where object and
-/// linear-memory data lives and which commit sequence it owns; the hooks are
-/// the scheme-specific steps of that sequence. The commit point itself (the
-/// commit bit on the transaction's last log entry) and recovery are shared, so
-/// a transaction never mixes commit mechanisms.
+/// A durability logging scheme: it decides where object data lives (new
+/// out-of-place versions, or in-place homes), which image every in-place
+/// write logs before the commit point (an undo before-image or a redo
+/// after-image), and whether homes are written before or after that point.
+/// Its constants state those decisions; its hooks are the scheme-specific
+/// prepare steps of the commit (M02 2.2, 2.3).
+///
+/// Implemented by [`ZeroLogging`] (the default), [`UndoLogging`] and
+/// [`RedoLogging`] in this file; the build's scheme is
+/// [`SelectedLoggingScheme`], chosen by at most one `transaction-logging-*`
+/// feature. Every call is static: `<SelectedLoggingScheme as LoggingScheme>`.
+///
+/// Callers: the single-version commit (`vm/libcalls/single_version_commit.rs`:
+/// object staging and every image), the MVCC terminal commit
+/// (`vm/libcalls/mvcc_commit.rs`), the standalone linear-memory commit
+/// (`TransactionState::commit_tmemory_owned_inner`) and the MVCC benchmark
+/// harness (`state/benchmark_mvcc.rs`). The facts are read by the derived
+/// constants (`components/derived.rs`, `version_store.rs`), the compatibility
+/// matrix (`components/compatibility.rs`, through the
+/// [`TransactionLoggingScheme`] mirrors), the manifest check (`reopen.rs`),
+/// the durable record decoder (`REDO_FORMAT`), persistent GC and image-log
+/// retirement.
+///
+/// Contract: the commit point (the commit bit on the last log entry of the
+/// transaction's run) and recovery's classification of a run as committed by
+/// that bit are shared by every scheme, so a transaction never mixes commit
+/// mechanisms. What recovery then does with the images differs: it rolls back
+/// uncommitted undo images and replays committed redo images (M02 2.4). A
+/// hook may log or write before the commit point, or install after it, but
+/// never decides durability. The facts are `const`, so every derived fact and
+/// its const-assert pin is checked at compile time.
 ///
 /// # Implementing
 ///
@@ -72,48 +98,107 @@ pub(crate) mod mvcc;
 /// install after it, never decide durability itself. Checklist: component
 /// manual M02 2.7.
 pub(crate) trait LoggingScheme: 'static {
-    /// Public identity: manifests, build reports and errors.
+    /// The scheme's public identity, the [`TransactionLoggingScheme`] variant
+    /// it mirrors. Read by [`TransactionLoggingScheme::compiled`] (build
+    /// reports, `TransactionBuildComponents::compiled` in `components.rs`),
+    /// the manifest check at reopen (`reopen.rs`: a store written by another
+    /// scheme is rejected with both names) and the scheme-to-store const
+    /// assert in `version_store.rs`.
     const KIND: TransactionLoggingScheme;
-    /// Benchmark label. Test-only: the benchmark is a test module.
+    /// The scheme's benchmark label ("zero", "undo", "redo"), reported as
+    /// `compiled_logging_scheme_name` (`benchmark/config.rs`). Test-only:
+    /// the benchmark is a test module.
     #[cfg(test)]
     const NAME: &'static str;
-    /// Code stored in bits 4-5 of the checked manifest's recovery-format byte.
+    /// The scheme's code in bits 4-5 of the checked manifest's
+    /// recovery-format byte (Zero 0, Undo `0x10`, Redo `0x20`; `0x30` is the
+    /// only free value). Written by `CheckedModule::manifest_format` beside
+    /// the collector's format in bits 0-3; decoded at reopen by
+    /// `TransactionLoggingScheme::from_manifest_bits`, which must accept it.
     /// Zero is 0, so every manifest written before the schemes existed reads
-    /// as Zero.
+    /// as Zero and new Zero manifests are byte-identical.
     const MANIFEST_BITS: u8;
-    /// Objects live in mutable in-place homes.
+    /// Objects live in mutable in-place homes (Undo, Redo); false: every
+    /// committed object version is a new out-of-place record (Zero). The
+    /// root fact of the in-place design: it drives the derived constants of
+    /// `components/derived.rs` (pinned there to the logging features),
+    /// compatibility rules 1-4 and the default collector
+    /// (`components/compatibility.rs`), the home store's counters, and the
+    /// GC rule that an interleaved mark interrupted by a crash cannot resume.
     const IN_PLACE_OBJECTS: bool;
     /// Homes (objects and linear memory) are written after the commit point
     /// (Redo) rather than before it (Undo, and Zero, whose linear memory uses
-    /// undo).
+    /// undo). Read by both commit drivers (`commit_staged_tmemory_records`
+    /// returns Redo's linear-memory homes for `finish_after_commit`; the MVCC
+    /// commit installs them after the record), by the standalone
+    /// linear-memory commit, by the MVCC in-place staging (which image an
+    /// entry registers) and by the default of
+    /// [`Self::IMAGE_RETIREMENT_NEEDS_FLOORS`].
     const HOMES_AFTER_COMMIT: bool;
-    /// This build decodes the Redo block kind, log entry role and data role.
+    /// This build decodes the Redo formats: log entry role 3, data role 4 and
+    /// block kind 5 (`vm/memory/tmemory/durable_log.rs`, `REDO_FORMAT`).
+    /// Every other build rejects them, so a store written under Redo fails
+    /// closed under Zero or Undo. A const assert below ties it to
+    /// [`IMAGE_LOG_STREAM_TAG`]: only a Redo-decoding build logs redo images.
     const ACCEPTS_REDO_RECORDS: bool;
-    /// Committed image logs may be retired only behind the version floors,
-    /// because the homes were written before the commit point.
+    /// Committed image-only log blocks may retire at commit only while the
+    /// region is known to hold no uncommitted undo image: the committed
+    /// versions those blocks record are the floors that keep recovery from
+    /// rolling a granule back below them, and undo-based schemes (Zero, Undo)
+    /// wrote their homes before the commit point. Read by
+    /// `TransactionState::retire_committed_image_logs`, which retires nothing
+    /// while `image_log_retirement_blocked` (set when recovery found a
+    /// possible uncommitted undo image, or a failed commit of this runtime may
+    /// have left one) when this is true. False for Redo, whose guards are the
+    /// outstanding image-chunk retirements.
     const IMAGE_RETIREMENT_NEEDS_FLOORS: bool = !Self::HOMES_AFTER_COMMIT;
-    /// Persistent GC may copy live objects under certificates (control
+    /// Persistent GC may copy live objects under certificates (the control
     /// capture, the mixed-chunk cleaner). A copy certificate checksums bytes
     /// that later in-place writes change, so in-place homes never allow it.
+    /// Read by the cleaner (`durable_gc/cleaner.rs`: no copy selection when
+    /// false), by the paged post-mark (`advance_paged_postmark`), and as the
+    /// default of [`Self::GC_CONTROL_CAPTURE`].
     const CERTIFIED_COPY_ALLOWED: bool = !Self::IN_PLACE_OBJECTS;
-    /// Every persistent GC cycle ends with a control capture, the recovery
-    /// baseline: it certifies each survivor, by a copy or by a witness where
-    /// it lies as the addressing's `GC_WITNESSES_SURVIVORS` says, and a cycle
-    /// cannot skip it (Zero). In-place schemes have none: their survivors move
-    /// only in the separate in-place compaction step, which a
-    /// `TransactionGcReclamation::NonMoving` cycle skips (compatibility rule 5).
+    /// The scheme needs a control capture at the end of every persistent GC
+    /// cycle as its recovery baseline: the capture certifies each survivor,
+    /// by a copy or by a witness where it lies (the addressing's
+    /// `GC_WITNESSES_SURVIVORS`), and a cycle cannot skip it (Zero). False
+    /// for the in-place schemes: their survivors are moved only by the
+    /// separate in-place compaction step (object table) or the moving epoch
+    /// (offsets). Whether a capture actually runs is
+    /// `components::derived::CONTROL_CAPTURE_RUNS`, which also runs one,
+    /// with witnesses only, for in-place homes on offsets
+    /// (`GC_CHAIN_MEMBERS`). Compatibility rule 5 reads it: a `NonMoving`
+    /// reclamation needs an addressing that witnesses survivors when it is
+    /// true.
     const GC_CONTROL_CAPTURE: bool = Self::CERTIFIED_COPY_ALLOWED;
-    /// The store for versions an in-place home overwrites: the GC marker's E
-    /// view, delayed installs, and MVCC snapshot reads (`version_store.rs`).
+    /// The store for the versions an in-place home does not hold: the GC
+    /// marker's E view, Redo's committed images not yet installed, and MVCC
+    /// snapshot reads (`version_store.rs`, M06 6.1). Bound: [`VersionStore`].
+    /// Zero uses [`NoVersionStore`], Undo [`PreImageStore`], Redo
+    /// [`DelayedInstallStore`]; `SelectedVersionStore` is the build's.
     type VersionStore: VersionStore;
-    /// [`VersionStore::KIND`] of [`Self::VersionStore`].
+    /// [`VersionStore::KIND`] of [`Self::VersionStore`], as a value. Read by
+    /// `RegionHomeVersions::for_selected_scheme` (`HomeVersionMode::for_kind`:
+    /// no region store for `None`), the benchmark report and, through
+    /// `TransactionLoggingScheme::version_store`, compatibility rules 1, 3
+    /// and 4. Never overridden.
     const VERSION_STORE: VersionStoreKind = <Self::VersionStore as VersionStore>::KIND;
 
     // ---- prepare: before the commit point --------------------------------
 
-    /// Stage the transaction's changed objects: new-version publications
-    /// (Zero), or in-place home updates (Undo, Redo). Logs that cannot
-    /// overwrite in place (volatile, multi-region) fall back to publications.
+    /// Split the transaction's staged objects into new-version
+    /// `publications` (every object under Zero; new objects under Undo and
+    /// Redo, whose first committed record becomes their home) and in-place
+    /// `home_updates` (committed persistent objects with a durable home,
+    /// Undo and Redo). Called once per single-version commit, after the
+    /// staged memory sizes and linear memory are logged and before the
+    /// publications are made durable (`vm/libcalls/single_version_commit.rs`,
+    /// M02 2.3.3 step 6). A log that cannot overwrite in place (volatile,
+    /// multi-region) keeps publishing new versions, except that a durable log
+    /// under offsets fails the commit (`HOMES_NEED_IN_PLACE_LOG`: an
+    /// out-of-place version would become a chain record). An error aborts the
+    /// commit before its commit point.
     fn stage_object_payloads(
         state: &mut TransactionState,
         object_table: &mut ObjectTable,
@@ -121,8 +206,16 @@ pub(crate) trait LoggingScheme: 'static {
         home_updates: &mut Vec<ObjectHomeUpdate>,
     ) -> Result<()>;
 
-    /// Log one in-place home's image: the bytes it holds now (Undo) or the
-    /// bytes it will hold (Redo). `version` comes from the object image clock.
+    /// Log one in-place home's image before the commit point: the bytes it
+    /// holds now (Undo, an undo before-image) or the bytes it will hold (Redo,
+    /// a redo after-image), on [`Self::IMAGE_LOG`]. Called only through
+    /// `TransactionState::publish_object_image_before_commit`, which takes
+    /// `version` from the region's object image clock (and fails without a
+    /// shared region runtime): by the single-version commit once per home
+    /// update after the publications (M02 2.3.3 step 8), and by the MVCC
+    /// commit's `install_mvcc_home_values`. The returned log entry is the
+    /// commit's newest marker; the last one carries the commit point. Zero has
+    /// no home updates, so its (undo) impl is never reached.
     fn publish_object_image(
         state: &mut TransactionState,
         stream_id: u32,
@@ -131,18 +224,32 @@ pub(crate) trait LoggingScheme: 'static {
         version: u32,
     ) -> Result<PendingCommitLogEntry>;
 
-    /// The image logged for one linear-memory granule: an undo before-image
-    /// (Zero, Undo) or a redo after-image (Redo).
+    /// The image logged for one linear-memory granule, built by
+    /// [`Self::prepare_tmemory_image`] and consumed by
+    /// [`Self::publish_tmemory_image`]: `PendingGranuleUndo` (an undo
+    /// before-image; Zero, Undo) or `PendingGranuleRedo` (a redo after-image;
+    /// Redo). No bound: only the scheme's own hooks read it.
     type TMemoryImage;
 
     /// The data stream every image of this scheme is appended to (linear
-    /// memory and in-place objects alike): the undo stream (Zero, Undo) or
-    /// the redo image stream (Redo). A region holds image chunks of this
-    /// stream only; the control protocol tracks them as the stream's linear
-    /// data role ([`IMAGE_LOG_STREAM_TAG`]).
+    /// memory and in-place objects alike): `TMemoryUndo` (Zero, Undo) or
+    /// `RedoImage` (Redo). A region holds image chunks of this stream only;
+    /// the control protocol tracks them as the stream's linear data role
+    /// ([`IMAGE_LOG_STREAM_TAG`], [`IMAGE_LOG_BLOCK_KIND`],
+    /// [`UNUSED_IMAGE_LOG_ROLE`]), and `TMemory` picks its log role from it.
     const IMAGE_LOG: DurableDataStream;
 
-    /// Build the image for one staged granule of `tmemory`.
+    /// Build the image of one staged granule of `tmemory`, whose new
+    /// contents are `bytes` (one whole granule): Undo reads the committed
+    /// bytes the granule holds now, Redo copies `bytes`; both version it one
+    /// above the granule's current version (the version the home write will
+    /// give it) and name it by owner instance, memory and granule. Called
+    /// for every staged granule of a durable (non-volatile) memory before any
+    /// image is logged, by both commit drivers and the standalone
+    /// linear-memory commit. Errors (a granule outside the memory, a length
+    /// mismatch, version overflow) abort the commit before its commit point.
+    /// For a granule beyond the current size under MVCC, see
+    /// `MvccLoggingScheme::prepare_tmemory_image_within_capacity`.
     fn prepare_tmemory_image(
         tmemory: &TMemory,
         owner_instance: Option<u32>,
@@ -151,7 +258,13 @@ pub(crate) trait LoggingScheme: 'static {
         bytes: &[u8],
     ) -> Result<Self::TMemoryImage>;
 
-    /// Log one granule image before the commit point.
+    /// Append one granule image to [`Self::IMAGE_LOG`] before the commit
+    /// point: data record, flush, fence, then its log entry, flush, fence
+    /// (M02 2.3.4). Undo-image schemes write the home only after this
+    /// returns; Redo writes it after the commit point. The image's chunk is
+    /// recorded as pending on the stream, for retirement once the commit
+    /// resolves. Returns the log entry, which the caller keeps as the
+    /// commit's newest marker (the last marker carries the commit point).
     fn publish_tmemory_image(
         state: &mut TransactionState,
         stream_id: u32,
