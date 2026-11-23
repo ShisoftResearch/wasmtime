@@ -652,10 +652,12 @@ Reopen also:
   `recovery.rs`), so new images never fall below a committed floor;
 - blocks image-log retirement if a loose undo image exists
   (`has_pending_undo_images`, `recovery.rs`; `store.rs`,
-  `transaction/region_runtime.rs`);
+  `transaction/region_runtime.rs`; `block_image_log_retirement_at_reopen`,
+  cleared at this runtime's first completed control retirement, 2.5);
 - notes leftover image chunks if any `LinearUndo` or `RedoLog` chunk is live
   (`has_live_image_chunks`, `vm/memory/tmemory/block_region.rs`;
-  `note_leftover_image_chunks`, `transaction/region_runtime.rs`).
+  `note_leftover_image_chunks`, `transaction/region_runtime.rs`; cleared the
+  same way).
 
 ### Recovery under a selected seal (the recovery cut)
 
@@ -664,7 +666,7 @@ authority: recovery replays only the log entries after its cut
 (`control_activation::recover_selected`, `vm/memory/tmemory/recovery/control_activation.rs`;
 the streams the seal discharges are skipped and replay starts at the plan
 cursor). Every image logged before the cut is dead for recovery, whether or
-not its body is still live. Three rules rest on this:
+not its body is still live. Four rules rest on this:
 
 - under Redo on offsets a control seal needs every committed image installed
   first (M03 3.4.7): an uninstalled image before the cut would be lost;
@@ -673,7 +675,10 @@ not its body is still live. Three rules rest on this:
   never replayed into a moved home, also when its body was left live by a
   crashed process (model `inplace_offset_move`, `bad_no_cut_*`);
 - control retirement may retire captured image chunks below the cut,
-  leftovers of an earlier process included (M03 3.9).
+  leftovers of an earlier process included (M03 3.9);
+- once the control retirement of a seal this runtime installed is done, the
+  reopen flags stop holding commit-time retirement back (2.5): every
+  leftover lies before that seal's cut (since 2026-11-22).
 
 ### Cut before or after the commit point
 
@@ -814,9 +819,27 @@ Guards, each required by `docs/shisoft/logging-retirement-model/README.md`:
 | Guard | Applies to | Code |
 |---|---|---|
 | Keep newest committed stream (names never reissued) | all | step 6 |
-| Block once an uncommitted undo image may exist | Zero, Undo | step 2; `block_image_log_retirement`, set at LP failure, quarantine, `clear_active` with uncommitted streams (`state.rs`), reopen with loose undo images |
-| Wait for outstanding image chunks | all (needed by Redo) | step 4 |
+| Block once an uncommitted undo image may exist | Zero, Undo | step 2; `block_image_log_retirement` (failure origin, never cleared), set at LP failure, quarantine, `clear_active` with uncommitted streams (`state.rs`); `block_image_log_retirement_at_reopen` (reopen origin), set at reopen with loose undo images and cleared by `reopen_leftovers_discharged` |
+| Wait for outstanding image chunks | all (needed by Redo) | step 4; the leftover part (`note_leftover_image_chunks`, set at reopen) is cleared by `reopen_leftovers_discharged` |
 | Leave seal-captured streams to GC; pause during capture | every build that runs a control capture (Zero; Undo and Redo on offsets, `derived::CONTROL_CAPTURE_RUNS`) | steps 5-6 |
+
+**Reopen flags end at this runtime's first completed control retirement**
+(2026-11-22). When the control retirement cursor reports done, its caller
+calls `TransactionRegionRuntime::reopen_leftovers_discharged`: the cycle's
+`PagedPostmark::ControlRetire` step (`T/state.rs`) and the moving retirement
+(`resume_direct_moving_sources`, `T/state/direct_moving_gc.rs`). Both
+cursors retire under a seal this runtime has just installed, captured over
+the reopened storage; a quiescent capture records every application stream
+with anything in the log as abandoned, and recovery under that seal (or a
+later one, which captures the same streams) skips discharged streams
+(`control_activation::recover_selected`). A leftover image can then neither
+be replayed nor rolled back, whether or not its chunk was retired, so the
+leftover flag and the reopen origin of the block are cleared; the failure
+origin stays (a failed commit of this runtime may be later than any seal).
+The logging-retirement model checks it (`--seal-cut --clear retire`) and
+shows the early clears unsafe (`reopen`, `capture`, `uncovered`). A build
+that runs no control capture (Undo and Redo on the object table,
+`derived::CONTROL_CAPTURE_RUNS`) never clears them.
 
 Under Redo, cleanup runs twice: at the LP (in `publish_commit_lp`) and after
 install (`finish_tmemory_redo_install`). The first call consumes the LP block,
@@ -1040,17 +1063,21 @@ results: `docs/shisoft/2026-11-15-logging-schemes-results.md`.
 - **Undo commits whose cleanup is still pending take a fresh stream.** A
   commit keeps its lease once its undo-chunk cleanup finished
   (`take_completed_cleanup`); a pending cleanup releases it (`PendingCleanup`).
-- **Retirement switches off for the rest of the runtime** after any possible
-  uncommitted undo image, and waits for the rest of the runtime after a
-  leftover image chunk. Neither flag is ever cleared in a runtime
-  (`transaction/region_runtime.rs`). Recovery resolves those images but
-  does not retire them; the next completed persistent GC cycle does (its
-  capture takes the leftover's closed or abandoned stream and
-  `ControlRetire` retires the chunk and the image-log blocks the commits
-  kept meanwhile), and the next reopen finds nothing to wait for. Between
-  the crash's reopen and that cycle each commit keeps its image-log block
-  (test `in_place_offset_tests::leftover`; design 2026-11-20, Phase 5
-  notes).
+- **Retirement switches off for the rest of the runtime** after a possible
+  uncommitted undo image of a failed commit in this runtime (the failure
+  origin of the block is never cleared, `transaction/region_runtime.rs`).
+- **After a crash, retirement waits until the first completed cycle.** A
+  possible uncommitted undo image or a live image chunk found at reopen holds
+  commit-time retirement back. Recovery resolves those images but does not
+  retire them; the next completed persistent GC cycle does (its capture
+  takes the leftover's stream and `ControlRetire` retires the chunk and the
+  image-log blocks the commits kept meanwhile), and the end of its control
+  retirement clears both reopen flags, so retirement resumes in the same
+  process (2.5, since 2026-11-22). Between the reopen and that cycle each
+  commit keeps its image-log block. Where no control capture runs (Undo and
+  Redo on the object table) no seal clears the flags: they last for the
+  process, as before (test `in_place_offset_tests::leftover`;
+  design 2026-11-20, Phase 5 notes and the 2026-11-22 paragraph).
 - **Tmemory on native object storage.** `CheckedModule` rejects modules with
   tmemory on native (Optane/CXL) object storage (`transaction/reopen.rs`);
   this is not scheme-specific.

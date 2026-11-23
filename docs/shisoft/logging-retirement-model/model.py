@@ -33,6 +33,33 @@ Invariants:
 
 Metrics: the most log blocks live at once (space), and whether retirement runs
 on the commit path.
+
+Seal-cut mode (`--seal-cut`, 2026-11-22): the leftover flags and the seal that
+discharges them. Reopen sets two runtime flags as the runtime does: a live
+image chunk anywhere in the log (`leftover_image_chunks`, the deferred guard)
+and a possible uncommitted undo image (`image_log_retirement_blocked` with its
+reopen origin, the block guard; a failed commit in the process sets the
+failure origin, which nothing clears). Every scheme then runs control
+captures (as offsets do under Undo and Redo): a quiescent capture records
+every live stream; it is installed (durable, selected) in a separate step
+that may fail instead, and no store begins in between (user admission is
+closed). After the install, control retirement of that seal retires captured
+blocks with their image chunks one at a time (a cursor may leave any of them,
+as a source guard or a protected extent does), then reports done. Recovery
+under the selected seal reads no entry of a captured stream (every captured
+application stream is discharged: the cut), and the seal guard applies in
+every scheme. `--clear` says when the reopen flags are cleared:
+  never      the runtime before 2026-11-22;
+  retire     when the control retirement of a seal installed in this process
+             reports done (the code);
+  install    when that seal is installed;
+  capture    when it is captured, before it is durable (negative control);
+  reopen     at reopen, i.e. never set (negative control);
+  uncovered  at reopen when a seal is already selected: one the earlier
+             process published, whose cut does not cover the leftovers
+             (negative control).
+`--clear-flags` limits the clear to one flag. Up to `--crashes` crashes; the
+third process runs `--after-second-crash` transactions per store.
 """
 
 from __future__ import annotations
@@ -83,6 +110,11 @@ class State(NamedTuple):
     captures: int  # control captures taken (Zero)
     deferred: frozenset  # streams whose image-chunk retirement failed (volatile)
     stale_chunks: bool  # reopen found a committed image whose chunk is live
+    # Seal-cut mode only (constant otherwise):
+    reopen_blocked: bool = False  # block guard set by reopen (volatile)
+    pending_seal: tuple | None = None  # captured, not yet installed (volatile)
+    seal_epoch: int = -1  # process that installed the selected seal
+    retire_done: bool = False  # this process's control retirement reported done
 
 
 @dataclass(frozen=True)
@@ -111,7 +143,14 @@ class Config:
     aborts: bool = True  # a commit may fail after its image is durable
     captures: int = 1  # control captures allowed (Zero), anywhere in the run
     chunk_failures: bool = True  # image-chunk retirement may fail (then retried)
+    seal_cut: bool = False  # the seal-cut mode (see the module docstring)
+    clear: str = "never"  # when the reopen flags are cleared (seal-cut mode)
+    clear_flags: str = "both"  # both, leftover, blocked
+    after_second_crash: int = 0  # per store, in the third process
+    depth_first: bool = False  # seal-cut mode: depth-first search (memory)
 
+
+CLEARS = ("never", "retire", "install", "capture", "reopen", "uncovered")
 
 FIRST_STREAM = 1
 
@@ -144,9 +183,32 @@ def retirable(block):
 def retirement_held(state, cfg):
     """Whether a guard holds retirement back right now."""
     p = cfg.policy
-    if p.block_on_pending and state.blocked:
+    if p.block_on_pending and (state.blocked or state.reopen_blocked):
         return True
     return p.deferred_guard and (bool(state.deferred) or state.stale_chunks)
+
+
+def seal_applies(cfg):
+    """The seal guard and the SEAL invariant: Zero, or every scheme in
+    seal-cut mode (offsets capture under Undo and Redo too)."""
+    return cfg.scheme == "zero" or cfg.seal_cut
+
+
+def clear_reopen_flags(state, cfg):
+    """Clear the flags reopen set (never the failure origin of the block)."""
+    if cfg.clear_flags in ("both", "leftover"):
+        state = state._replace(stale_chunks=False)
+    if cfg.clear_flags in ("both", "blocked"):
+        state = state._replace(reopen_blocked=False)
+    return state
+
+
+def budget_for(state, cfg):
+    if state.epoch == 0:
+        return cfg.transactions
+    if state.epoch == 1:
+        return cfg.after_crash
+    return cfg.after_second_crash
 
 
 def retire_blocks(state, cfg, candidates, by):
@@ -164,7 +226,7 @@ def retire_blocks(state, cfg, candidates, by):
         if p.keep_newest and by == "gc" and b.stream == newest:
             continue
         if (
-            cfg.scheme == "zero"
+            seal_applies(cfg)
             and p.seal_guard
             and state.seal is not None
             and b.stream < state.seal[1]
@@ -196,11 +258,11 @@ def quiescent(state):
 def store_steps(state, cfg, i):
     """Yield (label, next_state | Violation) for store i."""
     s = state.stores[i]
-    budget = cfg.transactions if state.epoch == 0 else cfg.after_crash
+    budget = budget_for(state, cfg)
     redo = cfg.scheme == "redo"
     if s.pc == "idle":
-        if s.done >= budget:
-            return
+        if s.done >= budget or state.pending_seal is not None:
+            return  # (seal-cut: user admission is closed until the install)
         for g in range(cfg.granules):
             if state.locks[g] is not None:
                 continue
@@ -290,6 +352,9 @@ def gc_steps(state, cfg):
         nxt = retire_blocks(state, cfg, candidates, "gc")
         if nxt != state:
             yield ("gc-retire", nxt)
+    if cfg.seal_cut:
+        yield from seal_cut_steps(state, cfg)
+        return
     if cfg.scheme == "zero" and quiescent(state) and state.captures < cfg.captures:
         # Control capture: needs quiescent user admission.
         captured = frozenset(b.stream for b in live(state.log))
@@ -314,6 +379,47 @@ def gc_steps(state, cfg):
             yield ("control-retire", state._replace(log=tuple(log)))
 
 
+def seal_cut_steps(state, cfg):
+    """Seal-cut mode: capture, install (or a failed install), control
+    retirement of the installed seal, and the flag clear at the configured
+    point."""
+    if state.pending_seal is not None:
+        seal = state.pending_seal
+        nxt = state._replace(
+            seal=seal, pending_seal=None, seal_epoch=state.epoch, retire_done=False
+        )
+        if cfg.clear == "install":
+            nxt = clear_reopen_flags(nxt, cfg)
+        yield ("install", nxt)
+        # The install fails before its commit point: the old seal stays
+        # selected and the cycle ends, reopening user admission.
+        yield ("install-fail", state._replace(pending_seal=None))
+        return
+    if quiescent(state) and state.captures < cfg.captures:
+        captured = frozenset(b.stream for b in live(state.log))
+        discharged = frozenset(b.stream for b in live(state.log) if not b.committed)
+        nxt = state._replace(
+            pending_seal=(captured, state.next_stream, discharged),
+            captures=state.captures + 1,
+        )
+        if cfg.clear == "capture":
+            nxt = clear_reopen_flags(nxt, cfg)
+        yield ("capture", nxt)
+    if state.seal is not None and state.seal_epoch == state.epoch and not state.retire_done:
+        # This process's control retirement cursor: every captured stream is
+        # discharged, so its log block and image chunk may go, one at a time.
+        for k, b in enumerate(state.log):
+            if b.retired is None and b.stream in state.seal[0]:
+                log = set_tuple(
+                    state.log, k, b._replace(retired="control", chunk_live=False)
+                )
+                yield ("control-retire", state._replace(log=log))
+        nxt = state._replace(retire_done=True)
+        if cfg.clear == "retire":
+            nxt = clear_reopen_flags(nxt, cfg)
+        yield ("retire-done", nxt)
+
+
 class Violation(NamedTuple):
     invariant: str
     detail: str
@@ -323,8 +429,13 @@ def recover(state, cfg):
     """Crash, reopen and recover. Returns the new state or a Violation."""
     log = list(state.log)
     homes = list(state.homes)
+    # Seal-cut mode: recovery under the selected seal reads no entry of a
+    # stream it captured (all are discharged; the seal is the baseline).
+    cut = state.seal[0] if cfg.seal_cut and state.seal is not None else frozenset()
     for g in range(cfg.granules):
-        entries = [b for b in log if b.retired is None and b.granule == g]
+        entries = [
+            b for b in log if b.retired is None and b.granule == g and b.stream not in cut
+        ]
         if cfg.scheme == "redo":
             # The newest committed image decides; it is replayed only if its
             # body is present (a retired body was installed). As in
@@ -355,7 +466,7 @@ def recover(state, cfg):
                 "DURABLE",
                 f"granule {g} recovered {homes[g]}, last committed {state.last_committed[g]}",
             )
-    if cfg.scheme == "zero" and state.seal is not None:
+    if seal_applies(cfg) and state.seal is not None:
         for b in state.log:
             if b.stream in state.seal[0] and b.retired not in (None, "control"):
                 return Violation(
@@ -370,28 +481,54 @@ def recover(state, cfg):
                 if cfg.policy.keep_newest and b.stream == newest:
                     continue
                 log[k] = b._replace(retired="recovery")
-    elif cfg.policy.block_on_pending and pending_undo_exists(log, state.seal):
+    elif cfg.policy.block_on_pending and pending_undo_exists(
+        [b for b in log if b.stream not in cut], state.seal
+    ):
         blocked = True
     # The in-memory retry list is gone; leftover live chunks of committed
     # images stay until something else retires them.
     stale = any(b.retired is None and b.committed and b.chunk_live for b in log)
+    reopen_blocked = False
+    if cfg.seal_cut:
+        # As the runtime: any live image chunk is a leftover
+        # (`has_live_image_chunks`), and the block found by reopen has its
+        # own origin. The negative controls clear them here.
+        stale = any(b.retired is None and b.chunk_live for b in log)
+        reopen_blocked, blocked = blocked, False
+        if cfg.clear == "reopen" or (cfg.clear == "uncovered" and state.seal is not None):
+            cleared = clear_reopen_flags(
+                state._replace(stale_chunks=stale, reopen_blocked=reopen_blocked), cfg
+            )
+            stale, reopen_blocked = cleared.stale_chunks, cleared.reopen_blocked
     versions = tuple(
         max([b.version for b in log if b.retired is None and b.granule == g], default=0)
         for g in range(cfg.granules)
     )
     stores = tuple(Store("idle", None, None, 0, ()) for _ in range(cfg.stores))
+    next_stream = issuer_floor_after_reopen(log, state.seal)
+    if cfg.seal_cut:
+        # NAMES at reopen: the issuer counts up from its floor, so a name
+        # already written at or above it would be issued again.
+        again = sorted(n for n in state.used if n >= next_stream)
+        if again:
+            return Violation(
+                "NAMES", f"stream {again[0]} at or above the reopen floor {next_stream}"
+            )
     return state._replace(
         log=tuple(log),
         homes=tuple(homes),
         versions=versions,
-        next_stream=issuer_floor_after_reopen(log, state.seal),
+        next_stream=next_stream,
         locks=tuple(None for _ in range(cfg.granules)),
         stores=stores,
         blocked=blocked,
         crashes=state.crashes + 1,
-        epoch=1,
+        epoch=state.epoch + 1,
         deferred=frozenset(),
         stale_chunks=stale,
+        reopen_blocked=reopen_blocked,
+        pending_seal=None,
+        retire_done=False,
     )
 
 
@@ -416,11 +553,33 @@ def initial(cfg):
 
 
 def successors(state, cfg):
+    if cfg.seal_cut and state.crashes >= cfg.crashes:
+        return  # every check (DURABLE, SEAL, NAMES) ran at the last reopen
     for i in range(cfg.stores):
         yield from store_steps(state, cfg, i)
     yield from gc_steps(state, cfg)
     if state.crashes < cfg.crashes:
         yield ("crash", recover(state, cfg))
+
+
+def canonical(state, cfg):
+    """Seal-cut mode: one representative per permutation of the (symmetric)
+    stores. Lock owners name stores and are renamed with them."""
+    if not cfg.seal_cut or cfg.stores < 2:
+        return state
+    best = None
+    for perm in itertools.permutations(range(cfg.stores)):
+        # perm[new] = old
+        old_to_new = {old: new for new, old in enumerate(perm)}
+        stores = tuple(state.stores[old] for old in perm)
+        locks = tuple(None if o is None else old_to_new[o] for o in state.locks)
+        key = (repr(stores), repr(locks))
+        if best is None or key < best[0]:
+            best = (key, stores, locks)
+    _, stores, locks = best
+    if stores == state.stores and locks == state.locks:
+        return state
+    return state._replace(stores=stores, locks=locks)
 
 
 @dataclass
@@ -432,6 +591,8 @@ class Result:
 
 
 def check(cfg, limit=40_000_000):
+    if cfg.seal_cut:
+        return check_fingerprints(cfg)
     start = initial(cfg)
     parent = {start: None}
     queue = deque([start])
@@ -458,6 +619,86 @@ def check(cfg, limit=40_000_000):
                     raise RuntimeError("state limit exceeded")
                 queue.append(nxt)
     return Result(len(parent), None, max_live, max_live_q)
+
+
+LABELS = {}
+
+
+def check_fingerprints(cfg, limit=400_000_000, trace=False):
+    """Seal-cut mode: the same breadth-first search over canonical states
+    (store symmetry), keeping only a 64-bit fingerprint of each seen state
+    (hash compaction, as TLC's fingerprints). A fingerprint collision can
+    only hide states, never report a false violation; at 10^8 states its
+    probability is below 10^-3. A violation is searched again with each
+    fingerprint's parent kept, which gives the trace."""
+    if cfg.depth_first and not trace:
+        return check_depth_first(cfg, limit)
+    start = canonical(initial(cfg), cfg)
+    seen = {hash(start): None} if trace else {hash(start)}
+    queue = deque([start])
+    max_live = max_live_q = 0
+    while queue:
+        state = queue.popleft()
+        here = hash(state)
+        n = len(live(state.log))
+        max_live = max(max_live, n)
+        if quiescent(state):
+            max_live_q = max(max_live_q, n)
+        for label, nxt in successors(state, cfg):
+            if isinstance(nxt, Violation):
+                if not trace:
+                    return check_fingerprints(cfg, limit, trace=True)
+                names = {v: k for k, v in LABELS.items()}
+                path = [label]
+                cur = here
+                while seen[cur] is not None:
+                    prev, lab = divmod(seen[cur], 64)
+                    path.append(names[lab])
+                    cur = prev
+                return Result(len(seen), (nxt.invariant, nxt.detail, path[::-1]), max_live, max_live_q)
+            nxt = canonical(nxt, cfg)
+            fp = hash(nxt)
+            if fp not in seen:
+                if trace:
+                    seen[fp] = here * 64 + LABELS.setdefault(label, len(LABELS))
+                else:
+                    seen.add(fp)
+                if len(seen) > limit:
+                    raise RuntimeError("state limit exceeded")
+                queue.append(nxt)
+    return Result(len(seen), None, max_live, max_live_q)
+
+
+def check_depth_first(cfg, limit):
+    """`check_fingerprints` depth first: the same reachable states and
+    checks, holding only the current path instead of a breadth-first
+    frontier. A violation is searched again breadth first for the shortest
+    trace."""
+    start = canonical(initial(cfg), cfg)
+    seen = {hash(start)}
+    stack = [successors(start, cfg)]
+    max_live = max_live_q = len(live(start.log))
+    while stack:
+        step = next(stack[-1], None)
+        if step is None:
+            stack.pop()
+            continue
+        _, nxt = step
+        if isinstance(nxt, Violation):
+            return check_fingerprints(cfg, limit, trace=True)
+        nxt = canonical(nxt, cfg)
+        fp = hash(nxt)
+        if fp in seen:
+            continue
+        seen.add(fp)
+        if len(seen) > limit:
+            raise RuntimeError("state limit exceeded")
+        n = len(live(nxt.log))
+        max_live = max(max_live, n)
+        if quiescent(nxt):
+            max_live_q = max(max_live_q, n)
+        stack.append(successors(nxt, cfg))
+    return Result(len(seen), None, max_live, max_live_q)
 
 
 POLICIES = {
@@ -496,14 +737,33 @@ def main():
     ap.add_argument("--transactions", type=int, default=2)
     ap.add_argument("--after-crash", type=int, default=1)
     ap.add_argument("--no-chunk-failures", action="store_true")
+    ap.add_argument("--seal-cut", action="store_true")
+    ap.add_argument("--clear", default="never", help=f"seal-cut mode: one or more of {','.join(CLEARS)}")
+    ap.add_argument("--clear-flags", default="both", choices=("both", "leftover", "blocked"))
+    ap.add_argument("--crashes", type=int, default=1)
+    ap.add_argument("--after-second-crash", type=int, default=0)
+    ap.add_argument("--captures", type=int, default=1)
+    ap.add_argument("--depth-first", action="store_true", help="seal-cut mode: depth-first search")
     args = ap.parse_args()
+    crashes = "one crash" if args.crashes == 1 else f"up to {args.crashes} crashes"
     print(
         f"stores={args.stores} granules={args.granules} transactions/store={args.transactions} "
-        f"after-crash/store={args.after_crash}, one crash at any state, "
+        f"after-crash/store={args.after_crash}, {crashes} at any state, "
         f"chunk retirement {'never fails' if args.no_chunk_failures else 'may fail'}"
     )
-    print(f"{'scheme':6} {'policy':30} {'states':>9} {'live max':>8} {'idle max':>8}  result")
-    for scheme, pname in itertools.product(args.schemes.split(","), args.policies.split(",")):
+    if args.seal_cut:
+        print(
+            f"seal-cut mode: captures={args.captures} after-second-crash/store="
+            f"{args.after_second_crash} clear-flags={args.clear_flags}"
+        )
+    clears = args.clear.split(",")
+    for clear in clears:
+        assert clear in CLEARS, clear
+    label = "policy" if not args.seal_cut else "policy / clear"
+    print(f"{'scheme':6} {label:30} {'states':>9} {'live max':>8} {'idle max':>8}  result")
+    for scheme, pname, clear in itertools.product(
+        args.schemes.split(","), args.policies.split(","), clears
+    ):
         cfg = Config(
             scheme=scheme,
             policy=POLICIES[pname],
@@ -511,7 +771,14 @@ def main():
             granules=args.granules,
             transactions=args.transactions,
             after_crash=args.after_crash,
+            crashes=args.crashes,
+            captures=args.captures,
             chunk_failures=not args.no_chunk_failures,
+            seal_cut=args.seal_cut,
+            clear=clear,
+            clear_flags=args.clear_flags,
+            after_second_crash=args.after_second_crash,
+            depth_first=args.depth_first,
         )
         r = check(cfg)
         if r.violation:
@@ -519,7 +786,8 @@ def main():
             verdict = f"VIOLATES {inv}: {detail}; trace: {' '.join(trace)}"
         else:
             verdict = "ok"
-        print(f"{scheme:6} {pname:30} {r.states:>9} {r.max_live_blocks:>8} {r.max_live_quiescent:>8}  {verdict}")
+        name = pname if not args.seal_cut else f"{pname} / {clear}"
+        print(f"{scheme:6} {name:30} {r.states:>9} {r.max_live_blocks:>8} {r.max_live_quiescent:>8}  {verdict}")
         sys.stdout.flush()
 
 

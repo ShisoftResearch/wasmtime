@@ -1835,6 +1835,92 @@ option, not taken. Test `in_place_offset_tests::leftover` pins the measured
 behaviour (both cuts; Undo, Redo, with and without the moving epoch, MVCC and
 every policy row that compiles the module).
 
+**Taken on 2026-11-22** (pre-freeze fix, branch
+`fix/leftover-chunk-flag-2026-11-22`). The option above is now the code: the
+reopen flags are cleared when the control retirement of a seal this runtime
+installed is done: the cycle's `ControlRetire` step and the moving
+retirement (`resume_direct_moving_sources`) call
+`TransactionRegionRuntime::reopen_leftovers_discharged` when the cursor of
+`retire_control_history_step` reports done. (The first version made the call
+inside `retire_control_history_step`; its Zero layout was more than 3% slower
+in two MVCC read cases with unchanged read-path code, so the call moved to
+the two callers, see the verification below.) Why that seal
+covers every leftover: it is captured over the reopened storage, where the
+leftovers already are; a quiescent capture records every application stream
+with anything in the log as abandoned, and recovery under the seal skips
+discharged streams (`control_activation::recover_selected`), as does
+recovery under any later seal, which captures the same streams while they
+hold anything. So a leftover image is neither replayed (Redo) nor rolled
+back (Undo, Zero) any more, whether or not `ControlRetire` retired its
+chunk. Both flags are cleared: `leftover_image_chunks`, and the reopen origin
+of `image_log_retirement_blocked`, which now keeps its two origins in one
+`AtomicU8` (reopen 1, a failed commit of this runtime 2; the larger wins, the
+clear is a compare-exchange from 1), because a failed commit may be later
+than any seal and stays blocking for the process. Builds that run no control
+capture (Undo and Redo on the object table) never clear: nothing discharges
+their leftovers.
+
+The logging-retirement model checked it first (seal-cut mode, README
+"Seal-cut mode"): reopen flags as in the runtime, captures in every scheme
+with a separate install that may fail, one-at-a-time control retirement and
+its done step, recovery that reads no captured stream, two crashes. Clearing
+when the retirement is done (the code) and at the install are both safe in
+Zero, Undo and Redo (one granule with failing chunk retirement, two without;
+up to 68 million states); clearing at the capture (before the seal is
+durable; the install then fails), at reopen, or at reopen under a seal of
+the earlier process each loses a commit on two granules (DURABLE), with and
+without failing chunk retirement. Two granules with failing chunk retirement
+did not finish for the positives (README).
+
+Measured again (the Phase 5 run, Genoa, crash at the sixth commit, 30
+commits after the reopen, then the cycle, then 30 more): before the change
+(base `c0edccb327`) the 30 commits after the cycle keep their blocks again
+(3 → 33) in every case with a leftover; after it, the cycle ends the wait
+and they leave the count flat (3 → 4). Offset + Undo, cut before the commit
+point; offset + Redo, both cuts; offset-moving + Undo and + Redo, both cuts:
+reopen 2 or 3, +30 → 32 or 33, cycle → 3, +30 → 4 (was 33), next reopen and
++30 unchanged. Under Undo a cut after the commit point leaves no leftover,
+as before. The known limit shrinks to the window before the first completed
+cycle.
+
+Verification (2026-11-22/23; code `f8c2d6d0b3` and `7801fde657` on
+`c0edccb327`; evidence on Genoa `~/.cache/wasmtime-leftover-flag-20261122/evidence`
+and Selene `/mnt/nvme-scratch/shisoft/leftover-flag/evidence`):
+
+- Zero machine code (release CGU 16, one build path, six configs): `.text`
+  differs in all six, but the per-function differences are the reopen and GC
+  functions plus code generation of unchanged functions moved between
+  codegen units (register choice, outlined cleanup paths) and alignment; the
+  read-path functions keep their code and start at other offsets. In the
+  table build the single-version commit function itself differs (five
+  callees no longer inlined under the new split); the offset build keeps it
+  unchanged. 27/27 `.cwasm` identical.
+- Zero A/B (Selene, CPU 14, cold 3×20 and warm 3×6 pooled, A/A control):
+  with the call inside `retire_control_history_step` (`f8c2d6d0b3`) two MVCC
+  read cases were 5.6–6.1% slower in two runs (`array_scalar`,
+  `scalar_cast`; offset `scalar_precast` +3.0–3.2%), from layout alone.
+  Layout variants: `#[cold]` on the new methods +5.7% worst, `#[inline(never)]`
+  +4.1%, the methods in their own impl block +5.8%, the call in the two
+  callers +2.9% and +2.1%, that plus `#[cold]` +2.1%, +3.1%, +3.0%. Taken: the
+  call in the callers (`7801fde657`, `.text` identical to that variant). Its
+  own three runs: worst +3.1%, +2.3%, +2.5%; pooled (n = 54 warm, 180 cold
+  per case) all 14 cases within 3%: worst MVCC `array_scalar` +2.5%
+  [+1.1, +3.2] and MVCC `cold_transactions` +2.5% [+2.2, +2.9], the others
+  −2.2% to +1.9%; A/A within ±1.1%.
+- Genoa matrix on `7801fde657` against the never-type round's final matrix:
+  18 check rows, normalized warnings identical; 66 test lists, 38 identical
+  and 28 differing only by the renamed leftover test; 17 lib suites, 0
+  failed, counts equal; 14 integration builds × 4 targets identical.
+- Crash subprocess tests (`leftover`, `restart_undo`, `in_place_mvcc*`;
+  `WASMTIME_TX_CRASH_AFTER_COMMIT_LP` / `…_BEFORE_COMMIT_LP`) on 17 rows
+  (none, Undo, Redo, MVCC, offsets, moving, two CC policies): all pass.
+- Selene (`PATH=$HOME/.cache/twasm-bin:$PATH`, `TRANSACTION_KOTLIN_REQUIRE_GRADLE=1`):
+  PMEM Zero/Undo/Redo 7/7/7 (the Optane crash before/after the commit point
+  included), CXL 20 (1 ignored), root integration Zero/Undo/offset+MVCC/
+  offset+Redo+MVCC/moving+Undo 101/101/115/115/112, 0 failed, no skips; no
+  Gradle daemon left.
+- Feature-gate lines: 1278 → 1278.
+
 ### Counters
 
 In the home version store's counters (`HomeStoreCounters`), which the

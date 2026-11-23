@@ -1,0 +1,9 @@
+stores=2 granules=1 transactions/store=1 after-crash/store=2, up to 2 crashes at any state, chunk retirement may fail
+seal-cut mode: captures=1 after-second-crash/store=0 clear-flags=both
+scheme policy / clear                    states live max idle max  result
+zero   commit / never                   1418486        6        6  ok
+zero   commit / retire                  1358188        6        6  ok
+zero   commit / install                 1297116        6        6  ok
+zero   commit / capture                 1309556        6        6  ok
+zero   commit / reopen                  1331238        6        6  ok
+zero   commit / uncovered               1422506        6        6  ok
