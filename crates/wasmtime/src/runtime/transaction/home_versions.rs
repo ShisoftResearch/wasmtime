@@ -85,15 +85,23 @@ pub(crate) struct HomeLoc {
     pub(crate) record_len: u32,
 }
 
-/// Reads and durably overwrites home records. Injected so the store is
-/// testable without storage.
+/// The store's access to the home records themselves: it reads a home's
+/// current bytes and, where the caller passes no Store sink, durably
+/// overwrites one. Injected so the store is testable without storage.
+///
+/// Held as `Arc<dyn HomeIo>` by [`HomeVersionStore`] (a test seam, manual
+/// M00 0.1.2): the production implementation is `RegionHomeIo`
+/// (`region_runtime/home_store.rs`), whose `write_home` always fails, because
+/// the durable overwrite runs on the committing Store's log backend; every
+/// production home write passes that Store's sink to the store's `*_with`
+/// methods (`HomeWriteFn`). Tests use fakes that record each call. Only the
+/// store calls it, often under one of its shard locks (M06 6.2).
 ///
 /// # Implementing
 ///
-/// Held as `Arc<dyn HomeIo>` (a test seam, manual M00 0.1.2): the production
-/// implementation is `RegionHomeIo` (`region_runtime/home_store.rs`), tests
-/// use fakes. Provide `read_home` and `write_home` (durable before it
-/// returns). Component manual M06 6.2.
+/// Provide `read_home` and `write_home` (durable before it returns, or an
+/// error). Neither may call back into the store: the only blocking work
+/// under a shard lock is one of these calls. Component manual M06 6.2.
 pub(crate) trait HomeIo: Send + Sync {
     /// Copy the bytes the home at `home` holds now: the `record_len` bytes of
     /// the object record after its data-record header, the same bytes a
@@ -106,7 +114,14 @@ pub(crate) trait HomeIo: Send + Sync {
     /// return fewer bytes) if the home cannot be read; `RegionHomeIo` fails
     /// while no Store has attached the region's mapped source.
     fn read_home(&self, home: &HomeLoc) -> crate::Result<Vec<u8>>;
-    /// Overwrite the home and make it durable (one flush per call).
+    /// Overwrite the home at `home` with `bytes` (a complete record, the
+    /// home's `record_len`) and make it durable (one flush per call) before
+    /// returning. The store calls it, under the shard write lock, only where
+    /// the caller supplied no `HomeWriteFn`: the Undo abort that restores the
+    /// home itself (`abort_pre_image_restoring`) and a Redo install without a
+    /// writer. Production never takes those paths, and `RegionHomeIo` fails
+    /// them. An error leaves the chain unchanged, so readers keep the
+    /// version the store holds.
     fn write_home(&self, home: &HomeLoc, bytes: &[u8]) -> crate::Result<()>;
 }
 
@@ -116,6 +131,15 @@ pub(crate) trait HomeIo: Send + Sync {
 /// identity (`IDENTITY`, object-table addressing) needs no index; any other
 /// key is derived from the home at registration (`for_home`) and found again
 /// through the store's identity index while the chain exists.
+///
+/// Implemented by [`ObjectId`] (object table) and [`DirectHomeKey`]
+/// (persistent offsets: the home record's data record offset); the
+/// addressing names its key as `HomeAddressing::Key`, and
+/// `SelectedHomeStore` is the region's `HomeVersionStore` over it. Only
+/// [`HomeVersionStore`] calls it. Contract: a key that is not the identity
+/// names a location, so a home may not move while its chain exists
+/// (registration and `relocate_home` refuse it); the key must stay valid
+/// until the chain is released (M06 6.2, "Keys").
 ///
 /// # Implementing
 ///
@@ -127,12 +151,30 @@ pub(crate) trait HomeKey:
     Copy + Eq + core::hash::Hash + Ord + fmt::Debug + Send + Sync + 'static
 {
     /// The key is the object identity (`from_identity` never returns `None`).
+    /// Read on every keyed store call: when true the store resolves keys with
+    /// `from_identity` and validates a home read by the key's shard
+    /// generation; when false it keeps the identity index (`identities`, a
+    /// leaf lock) and validates identity-only reads by the store-wide
+    /// counter `any_generation`, since the shard is unknown before a chain
+    /// exists. True for `ObjectId`, false for `DirectHomeKey`.
     const IDENTITY: bool;
-    /// The key of `object`'s home at `home`.
+    /// The key of `object`'s home at `home`. Called at registration
+    /// (`registration_key`), where a non-identity key must equal the key of
+    /// the object's existing chain (else the registration is refused as a
+    /// moved home). `ObjectId` ignores `home`; `DirectHomeKey` uses only
+    /// `home.data_record_offset`.
     fn for_home(object: ObjectId, home: &HomeLoc) -> Self;
-    /// The key of `object` without its home, when the key is the identity.
+    /// The key of `object` without its home: `Some` exactly when `IDENTITY`
+    /// holds (`ObjectId`), `None` otherwise, in which case the store looks
+    /// the key up in its identity index. Called by `key_of` and by the
+    /// seqlock's `generation_cell` on every read, so it must be trivial.
     fn from_identity(object: ObjectId) -> Option<Self>;
-    /// The shard of the chain (and of its seqlock generation).
+    /// The shard of the chain and of its seqlock generation: an index below
+    /// the store's 64 shards (`SHARDS`; the store indexes its shard vector
+    /// with it). Called on every keyed access, so it must be cheap and must
+    /// spread keys: `ObjectId` takes the object index modulo 64,
+    /// `DirectHomeKey` the record offset shifted by 3 (records are at least
+    /// 4-byte aligned) modulo 64.
     fn shard(&self) -> usize;
 }
 
@@ -290,13 +332,24 @@ impl From<crate::Error> for HomeStoreError {
 // ---------------------------------------------------------------------------
 // Pins
 
-/// The oldest snapshot an MVCC reader needs (coordinator `active_snapshots`).
+/// The MVCC snapshot pin of the home version store: a stamp at or below the
+/// oldest snapshot an MVCC reader may still read.
 ///
-/// Held as `Arc<dyn SnapshotPinSource>` (a test seam, manual M00 0.1.2); the
-/// production implementation is the MVCC coordinator's horizon
-/// (`mvcc/in_place.rs`). Provide `oldest_snapshot` only.
+/// Held as `Arc<dyn SnapshotPinSource>` inside [`PinSet`] (a test seam, manual
+/// M00 0.1.2); the production implementation is `CoordinatorHorizon`
+/// (`mvcc/in_place.rs`), the coordinator's published pruning horizon: the
+/// oldest active snapshot, else the visible timestamp. It is attached only
+/// where `SNAPSHOT_PINS_VERSION_STORE` holds (through
+/// `Visibility::home_version_snapshot_pin`); otherwise the set has no
+/// snapshot pin. Called by `PinSet::min_snapshot_pin` while a store shard lock
+/// is held, so it must not take the coordinator mutex or any lock ordered
+/// before a shard (M06 6.2, "Locking"). Provide `oldest_snapshot` only.
 pub(crate) trait SnapshotPinSource: Send + Sync {
-    /// The stamp of the oldest open snapshot, if any.
+    /// The stamp of the oldest snapshot a reader may still need, or `None`
+    /// when nothing pins (test sources). The production source always
+    /// returns `Some` (the horizon, an atomic load), which is the visible
+    /// timestamp while no snapshot is open. The store's retention compares
+    /// entry stamps against it, together with the GC pins (M06 6.2).
     fn oldest_snapshot(&self) -> Option<Stamp>;
 }
 
@@ -304,22 +357,39 @@ pub(crate) trait SnapshotPinSource: Send + Sync {
 /// rule compares against.
 ///
 /// Held as `Arc<dyn PinSource>` by the home version store (a test seam,
-/// manual M00 0.1.2); the production implementation is `PinSet`.
+/// manual M00 0.1.2); the production implementation is [`PinSet`] (the
+/// optional MVCC snapshot pin plus the [`GcPinRegistry`]), owned by
+/// `RegionHomeVersions`; tests use `PinSet` over a test snapshot source
+/// (`TestSnapshots`). The store reads it under a shard lock, so that a pin
+/// check and the install or prune it allows are one step; an implementation
+/// must therefore be a leaf in the lock order (M06 6.2).
 ///
 /// # Implementing
 ///
 /// Provide `min_snapshot_pin` and `min_gc_pin`; keep `min_pin` the minimum
 /// of the two. The store's retention rule: component manual M06 6.2.
 pub(crate) trait PinSource: Send + Sync {
-    /// The oldest stamp an open MVCC snapshot reads, if any.
+    /// The oldest stamp an open MVCC snapshot reads, if any (`PinSet`: its
+    /// [`SnapshotPinSource`], `None` without one). Read through `min_pin` by
+    /// retention, and alone by the Redo install to count installs a snapshot
+    /// held back (`installs_blocked_by_snapshot`).
     fn min_snapshot_pin(&self) -> Option<Stamp>;
-    /// The oldest stamp a GC E view pins, if any.
+    /// The oldest stamp a GC E view pins, if any (`PinSet`: the smallest E
+    /// in its `GcPinRegistry`, pinned from capture until the replacement
+    /// authority is durable). Read through `min_pin` by retention, and alone
+    /// by the Redo install to count installs a GC pin held back.
     fn min_gc_pin(&self) -> Option<Stamp>;
-    /// Drop every GC pin (store reset under recovery). Returns how many.
+    /// Drop every GC pin and return how many were held. Called only by
+    /// `HomeVersionStore::reset`, the recovery admission's reset, when no
+    /// reader exists. The default (no GC pins to drop) returns 0; `PinSet`
+    /// clears its registry.
     fn clear_gc_pins(&self) -> usize {
         0
     }
-    /// The oldest stamp any reader needs: the retention bound.
+    /// The oldest stamp any reader needs: the retention bound, read under the
+    /// shard lock by every advance and publish. `None` means no pin: every
+    /// committed entry but the newest may go (Undo) or be installed (Redo).
+    /// Provided as the minimum of the two pins; an override must keep that.
     fn min_pin(&self) -> Option<Stamp> {
         match (self.min_snapshot_pin(), self.min_gc_pin()) {
             (Some(a), Some(b)) => Some(a.min(b)),

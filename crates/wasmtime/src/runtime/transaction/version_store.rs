@@ -63,6 +63,21 @@ pub(crate) enum VersionStoreKind {
 /// and the derived constants below read, and what the kind does at the sites
 /// that release versions without a Store's durable sink.
 ///
+/// Implemented by [`NoVersionStore`] (Zero), [`PreImageStore`] (Undo) and
+/// [`DelayedInstallStore`] (Redo) in this file. The logging scheme names the
+/// store (`LoggingScheme::VersionStore`); [`SelectedVersionStore`] is the
+/// build's, and every call is `<SelectedVersionStore as VersionStore>`. The
+/// facts are read by the derived constants below, the compatibility matrix
+/// (rules 1, 3, 4, through the [`VersionStoreKind`] mirrors) and a few hot
+/// read paths; the hooks are called by the MVCC runtime (`mvcc/in_place.rs`,
+/// `mvcc/domains.rs`, `mvcc/gc.rs`), the region's home store
+/// (`region_runtime/home_store.rs`), the object heap and the offset chain
+/// read (`object_heap.rs`, `state/direct_chain_read.rs`), and the moving
+/// epoch's drain (`state/direct_moving_gc.rs`). Contract: a hook is reached
+/// only when the region has a store (never under Zero), takes the region's
+/// `HomeVersionStore` keyed by the addressing's [`HomeKey`], and must not
+/// need a durable sink (M06 6.1).
+///
 /// # Implementing
 ///
 /// Provide a unit type, a `VersionStoreKind` variant (`KIND`) with its
@@ -76,20 +91,34 @@ pub(crate) enum VersionStoreKind {
 /// this file pins the scheme-to-store mapping. Checklist: component manual
 /// M06 6.9.
 pub(crate) trait VersionStore: 'static {
-    /// The store this type stands for.
+    /// The [`VersionStoreKind`] variant this type stands for. Read as
+    /// `LoggingScheme::VERSION_STORE` (which picks the region's
+    /// `HomeVersionMode`, or none for `None`), by the derived defaults of
+    /// [`Self::SERVES_GC_E_VIEW`] and [`Self::VALIDATES_CURRENT_READS`], by
+    /// the benchmark report, and by the const assert at the end of this file
+    /// that pins the scheme-to-store mapping.
     const KIND: VersionStoreKind;
     /// The newest committed version of an object may be held only by the
     /// store, not yet installed into its home: a current read must ask the
-    /// store before it reads the home (delayed install).
+    /// store before it reads the home (delayed install; true for Redo only).
+    /// Read by [`HOME_OVERLAY`] and [`DEFERRED_INSTALLS`], and on the offset
+    /// chain read (`state/direct_chain_read.rs`), which then asks
+    /// [`Self::current_uninstalled_image`] before the mapped home.
     const CURRENT_IN_STORE: bool;
     /// Versions other than the one in the home answer MVCC snapshot reads, so
     /// MVCC may be combined with these in-place homes. Pre-images do (step
     /// 6a). Delayed install does because its installs wait for the snapshot
     /// horizon and the store answers every version it holds, the home's too
-    /// (step 6b).
+    /// (step 6b). Read by [`SNAPSHOT_PINS_VERSION_STORE`] and
+    /// [`DEFERRED_INSTALLS`], and by compatibility rule 1, which rejects MVCC
+    /// over in-place homes whose store does not serve snapshots.
     const SERVES_SNAPSHOTS: bool;
     /// The store reproduces the E version of every in-place home for a GC
     /// marker that runs while transactions commit (`read_bytes(id, E)`).
+    /// Read by the retained GC view (`retained_view.rs`), which reads E
+    /// through an attached store only when this is true, and by compatibility
+    /// rule 4 (interleaved marking over in-place homes needs it). Derived:
+    /// every kind but `None`; pinned below to the in-place logging features.
     const SERVES_GC_E_VIEW: bool = !matches!(Self::KIND, VersionStoreKind::None);
     /// A current (single-version) read through the store returns the newest
     /// committed version of a home, never a pending or torn one, without
@@ -99,12 +128,18 @@ pub(crate) trait VersionStore: 'static {
     /// validates the shard generation, retrying on a change
     /// (`HomeVersionStore::read_current_validated`). This is what matrix rule
     /// 3 asks of a store whose policy's reads do not exclude a committer.
+    /// Also read by [`VALIDATED_HOME_READS`], which then routes every mapped
+    /// home read through [`Self::current_read`]. Derived: every kind but
+    /// `None`.
     const VALIDATES_CURRENT_READS: bool = !matches!(Self::KIND, VersionStoreKind::None);
     /// A full MVCC rebase (quiescent: no snapshot, no pending commit) drains
     /// the store right away (`MvccRuntime::drain_in_place`). Pre-images are
     /// dropped with no Store at hand. Draining delayed installs installs,
     /// which needs a Store's sink: the GC call that rebased does it after its
     /// collection (`StoreOpaque::collect_persistent_transaction_objects`).
+    /// Read by the MVCC GC admission (`state/gc_admission_mvcc.rs`), which
+    /// calls `MvccRuntime::drain_in_place` right after a full rebase only
+    /// when this is true. True for Undo only.
     const DRAINED_AT_FULL_REBASE: bool;
 
     // ---- Releasing versions without a Store's sink -----------------------
@@ -117,8 +152,14 @@ pub(crate) trait VersionStore: 'static {
     // `store` passed is the region's, whose mode is this store's.
 
     /// Advance up to `budget` objects (`None`: all of them, until done) to
-    /// what the pins allow. A snapshot finish ignores the error (entries are
-    /// only memory); a drain reports it.
+    /// what the pins allow. Called with `Some` after an MVCC snapshot ends
+    /// (`MvccRuntime::advance_in_place`, no MVCC lock held) and with `None`
+    /// by `MvccRuntime::drain_in_place` (after a full rebase) and by the
+    /// moving epoch's drain (`state/direct_moving_gc.rs`). Undo drops the
+    /// pre-images no pin needs; Redo only requests the install service when
+    /// the store holds an uninstalled image, since installing needs a sink.
+    /// A snapshot finish ignores the error (entries are only memory); a
+    /// drain reports it. Default (Zero): nothing.
     fn advance<K: HomeKey>(
         _store: &HomeVersionStore<K>,
         _budget: Option<usize>,
@@ -126,11 +167,20 @@ pub(crate) trait VersionStore: 'static {
         Ok(())
     }
 
-    /// Advance one object the GC collected; best effort.
+    /// Advance one object the GC collected, before the caller releases its
+    /// collapsed chain: called by `MvccRuntime::forget_collected_object`
+    /// (MVCC builds). Best effort, errors are dropped (entries are only
+    /// memory). Undo advances the object's chain (drops unneeded
+    /// pre-images); the default (Zero, Redo) does nothing, as a Redo install
+    /// would need a sink.
     fn advance_collected_object<K: HomeKey>(_store: &HomeVersionStore<K>, _object: ObjectId) {}
 
-    /// A GC pin ended. Returns whether the store drained, so the collapsed
-    /// chains may be released now.
+    /// A GC E pin ended (`RegionHomeVersions::drain_home_versions_after_unpin`).
+    /// Returns whether the store drained, in which case the caller releases
+    /// the collapsed chains the visibility says no reader needs. Undo drains
+    /// the pre-images and returns whether that succeeded; Redo requests the
+    /// install service and returns false (the chains stay until a Store with
+    /// a sink installs); the default (Zero) returns false.
     fn drain_after_gc_unpin<K: HomeKey>(_store: &HomeVersionStore<K>) -> bool {
         false
     }
@@ -138,7 +188,11 @@ pub(crate) trait VersionStore: 'static {
     /// The newest committed image of `object`, whose home is at
     /// `data_record_offset`, when the home does not hold it yet; `None`: read
     /// the mapped home. Only a store whose current version may be in the
-    /// store (`CURRENT_IN_STORE`) has one.
+    /// store (`CURRENT_IN_STORE`) has one: Redo overrides it, the default
+    /// returns `None`. Called on the current-read path of the object heap
+    /// (`ObjectHeap::uninstalled_image`) and of the offset chain read; the
+    /// returned bytes are a complete object record, the same length as the
+    /// home.
     fn current_uninstalled_image<K: HomeKey>(
         _store: &HomeVersionStore<K>,
         _object: ObjectId,
@@ -152,7 +206,11 @@ pub(crate) trait VersionStore: 'static {
     /// mapped read under `VALIDATED_HOME_READS`). `read_home` copies the
     /// mapped home. Both stores take the chain rule of
     /// `HomeVersionStore::read_current_validated`; a store that keeps current
-    /// versions some other way overrides it.
+    /// versions some other way overrides it. Called only where
+    /// [`VALIDATED_HOME_READS`] holds: the object heap's validated mapped read
+    /// and the offset chain read. `read_home` may run more than once (the
+    /// read is retried when the shard generation changed). The result says
+    /// whether the bytes came from the store (`Overlay`) or the home.
     fn current_read<K: HomeKey>(
         store: &HomeVersionStore<K>,
         object: ObjectId,
@@ -162,7 +220,14 @@ pub(crate) trait VersionStore: 'static {
         store.read_current_validated(object, data_record_offset, read_home)
     }
 
-    /// The store's answer to an MVCC snapshot read of `object` at `snapshot`.
+    /// The store's answer to an MVCC snapshot read of `object` at `snapshot`:
+    /// no chain, not visible, the bytes of a stored version, or the home's
+    /// version. Called under the MVCC domains lock by snapshot selection
+    /// (`mvcc/in_place.rs`) and `read_home_version` (`mvcc/domains.rs`), where
+    /// [`SNAPSHOT_PINS_VERSION_STORE`] holds. The default answers from the
+    /// stored entries (`visible_entry`, Undo); Redo also reads the home under
+    /// the shard lock (`visible_entry_reading_home`), because the home may lag
+    /// the newest committed image. An error fails the read.
     fn snapshot_visible<K: HomeKey>(
         store: &HomeVersionStore<K>,
         object: ObjectId,
