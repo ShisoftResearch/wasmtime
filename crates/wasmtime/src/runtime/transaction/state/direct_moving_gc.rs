@@ -794,6 +794,9 @@ impl TransactionState {
                 return Ok(false);
             }
             if step.done {
+                // As at `ControlRetire`: the moving seal discharges every
+                // leftover reopen found.
+                admission.runtime().reopen_leftovers_discharged();
                 break;
             }
         }

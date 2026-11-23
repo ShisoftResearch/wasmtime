@@ -638,11 +638,6 @@ impl TxDurableLog {
             cursor.next += 1;
         }
         report.done = cursor.next == cursor.candidates.len();
-        if report.done {
-            // The seal this cursor retires under was installed by this
-            // runtime: it discharges every leftover reopen found.
-            runtime.reopen_leftovers_discharged();
-        }
         Ok(report)
     }
 }

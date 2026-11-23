@@ -8137,6 +8137,9 @@ impl TransactionState {
                     report.reclaimed_chunks.extend(retired.retired_data_chunks);
                     blocked = retired.blocked;
                     if retired.done {
+                        // This cycle installed the seal: it discharges every
+                        // leftover reopen found.
+                        runtime.reopen_leftovers_discharged();
                         // Move the same exclusion into the forget-only window
                         // before dropping the cursor: no native or runtime gap,
                         // and no new PGC append can race the A -> B witness.
