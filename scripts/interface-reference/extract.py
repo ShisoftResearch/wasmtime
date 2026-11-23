@@ -231,12 +231,14 @@ def cfg_conds_before(s, pos):
 
 
 def cfg_select_arms(s):
-    """(body start, body end, condition) of every arm of every `cfg_select! { cond => { ... } }`; `_` is the fallback arm."""
+    """(body start, body end, condition, resolved) of every arm of every `cfg_select! { cond => { ... } }`;
+    `_` is the fallback arm, resolved to the negation of the arms before it."""
     arms = []
     for m in re.finditer(r"\bcfg_select!\s*\{", s):
         b = m.end() - 1
         end = skip_block(s, b)
         i = b + 1
+        block = []
         while i < end - 1:
             j = s.find("=>", i, end)
             k = s.find("{", j) if j >= 0 else -1
@@ -244,8 +246,13 @@ def cfg_select_arms(s):
                 break
             cond = " ".join(" ".join(l.split("//")[0] for l in s[i:j].split("\n")).split()).lstrip(",").strip()
             ke = skip_block(s, k)
-            arms.append((k, ke, cond))
+            block.append((k, ke, cond))
             i = ke
+        # The fallback arm `_` holds when no earlier arm does.
+        prev = [c for _, _, c in block if c != "_"]
+        for k, ke, cond in block:
+            res = cond if cond != "_" else (f"not({prev[0]})" if len(prev) == 1 else f"not(any({', '.join(prev)}))")
+            arms.append((k, ke, cond, res))
     return arms
 
 
@@ -267,7 +274,7 @@ def module_conds():
     for path, s in srcs:
         base = os.path.dirname(path) if os.path.basename(path) in ("mod.rs", "lib.rs") else os.path.splitext(path)[0]
         for m in re.finditer(r"^[ \t]*(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_0-9]+)\s*;", s, re.M):
-            conds = cfg_conds_before(s, m.start()) + [c for a, b, c in ARMS[path] if a < m.start() < b]
+            conds = cfg_conds_before(s, m.start()) + [r for a, b, c, r in ARMS[path] if a < m.start() < b]
             for cand in (os.path.join(base, m.group(1) + ".rs"), os.path.join(base, m.group(1), "mod.rs")):
                 cand = os.path.normpath(cand)
                 if cand in paths:
@@ -299,7 +306,7 @@ TSPANS = {p: test_spans(s) for p, s in srcs}
 
 def impl_facts(path, s, pos, head, ty, cfg):
     """Facts gen_graphs.py draws: test-only, the cfg conditions it is compiled under, impl generic bounds, blanket and macro impls."""
-    conds = MODC.get(path, []) + [c for a, b, c in ARMS[path] if a < pos < b] + cfg_conds_before(s, pos)
+    conds = MODC.get(path, []) + [r for a, b, c, r in ARMS[path] if a < pos < b] + cfg_conds_before(s, pos)
     test = (path_is_test(path) or any(is_test_cond(c) for c in conds)
             or any(a < pos < b for a, b in TSPANS[path]))
     gens, params = {}, []
@@ -344,11 +351,25 @@ def selected_aliases():
         for m in re.finditer(r"^[ \t]*(?:pub(?:\([^)]*\))?\s+)?type\s+(Selected[A-Z][A-Za-z0-9_]*)\s*=\s*([^;]+);", s, re.M):
             if any(a < m.start() < b for a, b in TSPANS[path]) or path_is_test(path):
                 continue
-            arms = [c for a, b, c in ARMS[path] if a < m.start() < b]
+            arms = [c for a, b, c, _ in ARMS[path] if a < m.start() < b]
             al.append({"name": m.group(1), "target": " ".join(m.group(2).split()), "file": path,
                        "line": s[:m.start()].count("\n") + 1,
                        "conds": cfg_conds_before(s, m.start()), "arm": arms[-1] if arms else None})
     return sorted(al, key=lambda a: (a["name"], a["file"], a["line"]))
+
+
+def reexports(traits):
+    """`use path::X as Name;` for a listed trait Name (a name that is another trait in some builds), with its cfg_select arm."""
+    ex = {}
+    for path, s in srcs:
+        if path_is_test(path):
+            continue
+        for m in re.finditer(r"\buse\s+[A-Za-z_0-9:]*?([A-Za-z_0-9]+)\s+as\s+([A-Za-z_0-9]+)\s*;", s):
+            if m.group(2) in traits:
+                arms = [c for a, b, c, _ in ARMS[path] if a < m.start() < b]
+                ex.setdefault(m.group(2), []).append({"target": m.group(1), "file": path,
+                                                      "line": s[:m.start()].count("\n") + 1, "arm": arms[-1] if arms else None})
+    return {k: sorted(v, key=lambda d: (d["file"], d["line"])) for k, v in sorted(ex.items())}
 
 
 def extra_traits(traits):
@@ -363,12 +384,12 @@ def extra_traits(traits):
     for path, s in srcs:
         for m in re.finditer(r"^[ \t]*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?trait\s+([A-Za-z_0-9]+)\b", s, re.M):
             if m.group(1) in words and not path_is_test(path):
-                arms = [c for a, b, c in ARMS[path] if a < m.start() < b]
+                arms = [c for a, b, c, _ in ARMS[path] if a < m.start() < b]
                 ex.setdefault(m.group(1), []).append({"def": "trait", "file": path, "line": s[:m.start()].count("\n") + 1,
                                                       "arm": arms[-1] if arms else None})
         for m in re.finditer(r"\buse\s+[A-Za-z_0-9:]*?([A-Za-z_0-9]+)\s+as\s+([A-Za-z_0-9]+)\s*;", s):
             if m.group(2) in words and not path_is_test(path):
-                arms = [c for a, b, c in ARMS[path] if a < m.start() < b]
+                arms = [c for a, b, c, _ in ARMS[path] if a < m.start() < b]
                 ex.setdefault(m.group(2), []).append({"def": "use", "target": m.group(1), "file": path,
                                                       "line": s[:m.start()].count("\n") + 1, "arm": arms[-1] if arms else None})
     # Keep a name only if it is defined as a trait, or re-exports a listed trait.
@@ -438,6 +459,7 @@ for name in NAMES:
 
 out["aliases"] = selected_aliases()
 out["extra_traits"] = extra_traits(out["traits"])
+out["reexports"] = reexports(out["traits"])
 json.dump(out, open(OUT, "w"), indent=1)
 miss = [n for n in NAMES if n not in out["traits"]]
 tot = sum(len(t["items"]) for t in out["traits"].values())

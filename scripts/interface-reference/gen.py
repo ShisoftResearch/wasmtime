@@ -235,7 +235,7 @@ GROUPS = [
     ("addr", "Addressing",
      "What a persistent reference word names (an object-table id or a durable offset), the per-Store mutator, and the mode's reference, extern-bridge and home hooks. <code>CompleteAddressing</code> is the checklist a new mode must satisfy. Commit and recovery staging are provided types (<code>Addressing::Commit</code>, <code>Addressing::Recovery</code>) with a shared <code>NoCommitStaging</code> / <code>NoRecoveryStaging</code> for a mode that stages nothing, and <code>Addressing::Gc</code> names its durable GC record format.",
      "<code>transaction-address-offset</code>", "04-storage-and-addressing.md", "addressing",
-     ["Addressing", "RefWord", "CompleteAddressing", "ReferenceAddressing", "ExternAddressing", "MutatorAddressing", "ObjectAccessAddressing", "HomeAddressing", "MvccExternAddressing", "CommitStaging", "MvccCommitStaging", "RecoveryStaging", "GcRecordFormat"]),
+     ["Addressing", "RefWord", "CompleteAddressing", "ReferenceAddressing", "ExternAddressing", "MutatorAddressing", "ObjectAccessAddressing", "HomeAddressing", "MvccExternAddressing", "VisibilityAddressing", "CommitStaging", "MvccCommitStaging", "VisibilityCommitStaging", "RecoveryStaging", "GcRecordFormat"]),
     ("move", "Moving epoch",
      "The offset collector's moving epoch: the control records it writes and the moves a control capture carries. Reached through <code>Addressing::MovingEpoch</code>, so a new epoch comes with an addressing mode: see the <a href=\"#addr\">addressing</a> checklist.",
      "<code>transaction-gc-offset-moving</code> (offset builds)", None, None,
@@ -243,7 +243,7 @@ GROUPS = [
     ("gc", "Persistent collector",
      "Reclaims persistent objects without read or write barriers. The build compiles a set of collectors; each store's configuration picks one at run time.",
      "<code>transaction-gc-*</code> features, then the store's configuration", "03-persistent-gc.md", "collector",
-     ["PersistentCollector", "CollectorTrace", "TransactionPersistentGc", "MarkMeter"]),
+     ["PersistentCollector", "CollectorTrace", "TransactionPersistentGc", "TransactionMvccGcView", "MarkMeter"]),
     ("store", "Storage backend",
      "Where log records and images live: volatile memory, a file, DAX PMEM, Optane or CXL. Chosen when a Store's runtime is opened, so the log calls its backend through a trait object (<code>Box&lt;dyn TxDurableLogBackend&gt;</code>; manual M00 0.1.2). The log backend and the per-region log storage are each the union of capability groups (supertraits), listed after each; paired groups share a suffix (manual M04 4.1).",
      "<code>TransactionStorageConfig</code> at run time; <code>transaction-storage-optane</code> / <code>-cxl</code> compile the native media",
@@ -262,7 +262,7 @@ GROUPS = [
 # Each entry: (graph id, title, traits, umbrella trait or None, scope); the
 # scope (gen_graphs.SCOPES) says which edges the graph draws.
 ADDR_MODES = ["Addressing", "CompleteAddressing", "ReferenceAddressing", "ExternAddressing", "MutatorAddressing",
-              "ObjectAccessAddressing", "HomeAddressing", "MvccExternAddressing"]
+              "ObjectAccessAddressing", "HomeAddressing", "MvccExternAddressing", "VisibilityAddressing"]
 
 
 def graphs_of(g):
@@ -283,7 +283,7 @@ def graphs_of(g):
 
 
 GRAPHS = {g[0]: graphs_of(g) for g in GROUPS}
-GCTX = gen_graphs.Ctx(TR, IM, D.get("aliases", []), D.get("extra_traits", {}), GROUPS, GRAPHS)
+GCTX = gen_graphs.Ctx(TR, IM, D.get("aliases", []), D.get("extra_traits", {}), GROUPS, GRAPHS, D.get("reexports", {}))
 GSTATS = []
 
 

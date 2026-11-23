@@ -14,8 +14,15 @@ which quotes the manual. The layout is a deterministic layered grid:
 Every arrow points from the dependent to what it names: sub-trait to
 supertrait, implementation to trait, owner to the trait bounding its
 associated type, alias to what it selects. Many supertraits of one umbrella
-(the durable tier's capability groups) are drawn in a frame, wrapped into rows;
-a chain of groups (each the supertrait of the next) is drawn in vtable order.
+(the durable tier's capability groups), or four or more sub-traits of one
+trait, are drawn in a frame, wrapped into rows; a chain of groups (each the
+supertrait of the next) is drawn in vtable order. Edges are reduced without
+losing what the code states: one edge to a frame for a trait or impl that names
+most of its members alike; no edge to a supertrait another drawn edge implies;
+one two-way edge for two traits that name each other; an impl bound on a trait
+outside the graph written into the type; an unbounded blanket impl of one
+trait written on that trait. Disconnected parts sit side by side, and parts
+joined only through the top row become columns under it.
 """
 import html
 import re
@@ -43,6 +50,8 @@ MAXW = 880
 FRAME_MIN = 8      # an umbrella with this many in-graph supertraits draws them in a frame
 IMPL_LINE = 30     # an implementation line longer than this puts its bounds and condition on a second line
 IMPL_LINE_BOUND = 22   # the same, for a line that spells out generic bounds
+COL_OVERLAP = 30   # columns share this much of their side margins
+FRAME_TOP = 40      # frame top band: its title, and room for an edge to pass under it
 SIB_MIN = 4        # this many sub-traits of one trait are drawn in a frame too
 MARGIN = 24
 GAPX = 22
@@ -191,11 +200,13 @@ def short_conds(conds):
 class Node:
     def __init__(self, nid, kind, lines, href=None, title=None, cls=""):
         self.id, self.kind, self.lines, self.href, self.title, self.cls = nid, kind, lines, href, title, cls
-        self.w = max(len(t) * FS[c.split()[0]] * 0.61 for t, c in lines) + 2 * PADX
-        self.w = max(96, round(self.w))
-        self.h = LINE0 + LINE * (len(lines) - 1) + 9
+        self.size()
         self.x = self.y = 0
         self.frame = None
+
+    def size(self):
+        self.w = max(96, round(max(len(t) * FS[c.split()[0]] * 0.61 for t, c in self.lines) + 2 * PADX))
+        self.h = LINE0 + LINE * (len(self.lines) - 1) + 9
 
 
 class Graph:
@@ -235,8 +246,9 @@ def counts_line(items):
 
 
 class Ctx:
-    def __init__(self, TR, IM, aliases, extra, groups, graphs):
+    def __init__(self, TR, IM, aliases, extra, groups, graphs, reexports=None):
         self.TR, self.IM, self.aliases, self.graphs = TR, IM, aliases, graphs
+        self.reexports = reexports or {}
         # Traits outside the reference that the listed traits bind: only the
         # transaction layer's own (upstream Wasmtime traits such as VMStore are
         # not components).
@@ -389,6 +401,10 @@ def build(ctx, gr):
                 g.edge(tn(n), tn(b), "chain")
                 continue
             # In-graph supertrait edges are told apart by their style (legend), not a label.
+            # A supertrait that another in-graph supertrait already implies is not drawn.
+            if k == "super" and b in inside and any(
+                    o != b and o in inside and b in ancestors(ctx, o, inside) for o in supertraits(ctx.TR[n]["head"])):
+                continue
             g.edge(tn(n), tn(b), k, "" if k == "super" and b in inside else l)
     for fr in g.frames:
         if fr.get("sub"):
@@ -423,6 +439,14 @@ def build(ctx, gr):
             if b in inside:
                 g.add(ext_node(ctx, o))
                 g.edge("x:" + o, "t:" + b, k, l)
+    # A listed trait that, in some builds, is another listed trait (`use X as Name`).
+    for name in traits:
+        for d in ctx.reexports.get(name, []):
+            if d["target"] in ctx.TR:
+                if d["target"] not in inside:
+                    g.add(ext_node(ctx, d["target"]))
+                arm = "otherwise" if d["arm"] == "_" else cond_str(cond_tree(d["arm"])) if d["arm"] else ""
+                g.edge("t:" + name, tn(d["target"]), "use", "is it, under " + arm if arm else "is it")
     # Traits outside the reference that re-export one of ours (`use X as Name`).
     for name in [n[2:] for n in g.order if n.startswith("x:") and n[2:] in ctx.extra]:
         for d in ctx.extra[name]:
@@ -482,6 +506,15 @@ def build(ctx, gr):
     for ci, (key, tys) in enumerate(cl.items()):
         blanket, tset, bounds, chooser = key
         cid = f"i:{ci}"
+        # `impl<T> X for T` (no trait bound) on one trait: a line on that trait, not a node.
+        if blanket and len(tys) == 1 and len(tset) == 1:
+            i0 = impl_types[tys[0]][0][1]
+            if not [b for v in i0.get("bounds", {}).values() for b in v if ctx.known(b)]:
+                cs = " & ".join(short_conds(i0["conds"]))
+                nd_ = g.nodes["t:" + tset[0]]
+                nd_.lines.append((f"impl for every {tys[0].split(chr(0))[0]}" + (f" · {cs}" if cs else ""), "mu"))
+                nd_.size()
+                continue
         lines = []
         per_trait_conds = {}
         for ty in tys:
@@ -504,9 +537,9 @@ def build(ctx, gr):
                 label = head_ + "<" + gen_
             if blanket:
                 i0 = ents[0][1]
-                nb = sum(len(v) for v in i0.get("bounds", {}).values())
+                nb = sum(1 for v in i0.get("bounds", {}).values() for b in v if b != "Sized")
                 label = f"blanket impl for {ty}"
-                tag = (f"{ty}: {nb} bounds" if nb else f"every {ty}") + (f" · {' & '.join(sorted(common))}" if common else "")
+                tag = (f"{ty}: {nb} bound{'s' * (nb != 1)}" if nb else f"every {ty}") + (f" · {' & '.join(sorted(common))}" if common else "")
             elif ty == "!":
                 label = "! (never type)"
             one = label + (f" · {tag}" if tag and not blanket else "")
@@ -575,7 +608,8 @@ def build(ctx, gr):
                 for b in bs:
                     if b in inside and not i.get("blanket"):
                         xid = "y:" + ty
-                        g.add(Node(xid, "ext", [(ty, "nm"), (f"implements {ctx.graph_title(o)}", "mu")],
+                        # an implementation from another graph: drawn with the implementations
+                        g.add(Node(xid, "impl", [(ty, "ln"), (f"implements {ctx.graph_title(o)}", "mu")],
                                    title=f'{i["file"]}:{i["line"]}', cls="ex"))
                         g.edge(xid, "t:" + b, "ibound", f"bound {p}")
     return apply_scope(ctx, g, comp, scope)
@@ -694,7 +728,7 @@ def layout(g, gaps=None):
             fr = next(f for f in g.frames if f["id"] == fid)
             mem = ["t:" + m for m in fr["members"]]
             cw = max(g.nodes[m].w for m in mem)
-            cols = max(1, min(len(mem), int((MAXW - 2 * MARGIN - 28 + GAPX) // (cw + GAPX))))
+            cols = max(1, min(len(mem), int((MAXW - 28 + GAPX) // (cw + GAPX))))
             for m in mem:
                 g.nodes[m].w = cw
             sub = [mem[i:i + cols] for i in range(0, len(mem), cols)]
@@ -792,11 +826,11 @@ def layout(g, gaps=None):
         if ri:
             y += gaps[ri]
             if fr and prev_frame != fr:
-                y += 30
+                y += FRAME_TOP
             if prev_frame and prev_frame != fr:
                 y += 14
         elif fr:
-            y += 30
+            y += FRAME_TOP
         r["y"] = y
         r["h"] = max(g.nodes[n].h for n in r["ids"] if n)
         for n in r["ids"]:
@@ -816,7 +850,7 @@ def layout(g, gaps=None):
         rs = [r for r in rows if r["frame"] == fr["id"]]
         x0 = min(r_x(g, r) for r in rs) - 14
         x1 = max(r_x(g, r, end=True) for r in rs) + 14
-        y0 = rs[0]["y"] - 30
+        y0 = rs[0]["y"] - FRAME_TOP
         y1 = rs[-1]["y"] + rs[-1]["h"] + 12
         frame_box[fr["id"]] = (x0, y0, x1 - x0, y1 - y0)
     for n in g.order:
@@ -872,7 +906,7 @@ def wrap(g, ids):
     out, cur, w = [], [], 0
     for n in ids:
         nw = g.nodes[n].w
-        if cur and w + GAPX + nw > MAXW - 2 * MARGIN:
+        if cur and w + GAPX + nw > MAXW:
             out.append(cur)
             cur, w = [], 0
         w += (GAPX if cur else 0) + nw
@@ -998,7 +1032,11 @@ def route(g):
                 else:
                     merged.append(o)
             obst = merged
-            hitting = [o for o in obst if o[0] < xc < o[1]]
+            # where the straight line enters and leaves this row's band
+            f2 = (yout - cur[1]) / (ty - cur[1]) if ty != cur[1] else 0
+            xo = cur[0] + (tx - cur[0]) * max(0, min(1, f2))
+            lo_, hi_ = min(xc, xo), max(xc, xo)
+            hitting = [o for o in obst if o[0] < hi_ and lo_ < o[1]]
             if hitting:
                 gaps = []
                 edges_ = [(-1e9, 4)] + obst + [(g.W - 4, 1e9)]
@@ -1009,7 +1047,7 @@ def route(g):
                 pts += [(gx, yin), (gx, yout)]
                 cur = (gx, yout)
         pts += [(p1[0], p1[1] + lead if up else p1[1] - lead), p1]
-        paths.append((s, d, k, labels, simplify(pts)))
+        paths.append((s, d, k, labels, clear_titles(g, simplify(pts))))
     return paths
 
 
@@ -1034,7 +1072,7 @@ def overlap(a, b):
 def node_boxes(g):
     out = [(n, box(g, n)) for n in g.order]
     for fid, (x, y, w, h) in g.frame_box.items():
-        out.append((fid + ":title", (x, y, w, 26)))
+        out.append((fid + ":title", title_box(g, fid)))
     return out
 
 
@@ -1179,7 +1217,7 @@ def solve_columns(g, cols):
         sg = sub_graph(g, comp)
         sg.narrow = True
         subs.append(solve_one(sg))
-    total = sum(sg.W for sg in subs) - MARGIN * (len(subs) - 1)
+    total = sum(sg.W for sg in subs) - COL_OVERLAP * (len(subs) - 1)
     if total > MAXW + 2 * MARGIN:
         return None
     ext = [n for n in g.order if g.nodes[n].kind == "ext"]
@@ -1193,7 +1231,7 @@ def solve_columns(g, cols):
         offs = []
         for sg in subs:
             offs.append((x, dy))
-            x += sg.W - MARGIN
+            x += sg.W - COL_OVERLAP
         pos = {}
         for sg, (ox, oy) in zip(subs, offs):
             for n in sg.order:
@@ -1242,7 +1280,7 @@ def solve_columns(g, cols):
             pts += [(bot[0], bot[1] + 9), bot]
             if e_ == a:
                 pts = list(reversed(pts))
-            xpaths.append((a, b, k, ls, simplify(pts)))
+            xpaths.append((a, b, k, ls, clear_titles(g, simplify(pts))))
         g.paths = paths + xpaths
         H = max(g.nodes[n].y + g.nodes[n].h for n in g.order) + MARGIN
         g.W, g.H = W, H
@@ -1282,6 +1320,47 @@ MARKERS = {
 }
 
 
+def frame_title(fr):
+    n = len(fr["members"])
+    return (f"{n} groups, chained: each one's supertrait is the one before (vtable order)" if fr["chain"]
+            else f"{n} sub-traits of {fr['umbrella']}" if fr.get("sub")
+            else f"{n} groups: each a supertrait of {fr['umbrella']}, in head order")
+
+
+def title_box(g, fid):
+    x, y, w, h = g.frame_box[fid]
+    fr = next(f for f in g.frames if f["id"] == fid)
+    return (x + 8, y + 6, len(frame_title(fr)) * CW_TXT + 8, 20)
+
+
+def clear_titles(g, pts):
+    """Detour a path's segments that would cross a frame title: below it, past its end, then on."""
+    for fid in g.frame_box:
+        tx, ty, tw, th = title_box(g, fid)
+        out = [pts[0]]
+        for p, q in zip(pts, pts[1:]):
+            if seg_hits(p, q, (tx - 2, ty - 2, tw + 4, th + 4)):
+                lo, hi = (p, q) if p[1] > q[1] else (q, p)
+                xr = tx + tw + 8
+                yb, yt = ty + th + 3, ty - 4
+                via = [(lo[0], yb), (xr, yb), (xr, yt)]
+                out += via if lo is p else list(reversed(via))
+            out.append(q)
+        pts = out
+    return simplify(pts)
+
+
+def seg_hits(p, q, r):
+    """Does segment p-q pass through rectangle r (sampled)?"""
+    x, y, w, h = r
+    for i in range(41):
+        t = i / 40
+        px, py = p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t
+        if x < px < x + w and y < py < y + h:
+            return True
+    return False
+
+
 def rounded(pts, r=7):
     """Polyline with its corners rounded (quadratic, radius r or half the shorter leg)."""
     d = f"M{pts[0][0]:.1f} {pts[0][1]:.1f}"
@@ -1309,10 +1388,7 @@ def svg(g, aria):
            "</defs>"]
     for fr in g.frames:
         x, y, w, h = g.frame_box[fr["id"]]
-        n = len(fr["members"])
-        t = (f"{n} groups, chained: each one's supertrait is the one before (vtable order)" if fr["chain"]
-             else f"{n} sub-traits of {fr['umbrella']}" if fr.get("sub")
-             else f"{n} groups: each a supertrait of {fr['umbrella']}, in head order")
+        t = frame_title(fr)
         out.append(f'<g class="fr"><rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="10" fill="none" stroke="currentColor"/>'
                    f'<text x="{x + 12:.1f}" y="{y + 19:.1f}" class="mu" font-size="11">{E(t)}</text></g>')
     for (s, d, k, labels, pts), lb in zip(g.paths, g.labels):
@@ -1344,7 +1420,10 @@ def caption(ctx, g, gr):
     ntypes = sum(len(getattr(g.nodes[n], "types", [])) for n in g.order if g.nodes[n].kind == "impl" and "bl" not in g.nodes[n].cls)
     nbl = sum(1 for n in g.order if "bl" in g.nodes[n].cls)
     ntest = sum(ctx.test_impls(t) for t in traits)
-    s = f"{title}: {len(traits)} trait{'s' * (len(traits) != 1)}, {ntypes} implementing type{'s' * (ntypes != 1)}"
+    if len(gr) > 4 and gr[4] == "cross":
+        s = f"{title}: {len(traits)} of its traits name another component's trait, or are named by one"
+    else:
+        s = f"{title}: {len(traits)} trait{'s' * (len(traits) != 1)}, {ntypes} implementing type{'s' * (ntypes != 1)}"
     if nbl:
         s += f" and {nbl} blanket impl{'s' * (nbl != 1)}"
     if ntest:
@@ -1376,7 +1455,7 @@ def figure(ctx, gr):
     legend = ('<p class="ifg-key"><span><i class="k-super"></i>supertrait</span><span><i class="k-impl"></i>implements</span>'
               '<span><i class="k-assoc"></i>assoc type / bound</span><span><i class="k-sel"></i>selects</span>'
               '<span><i class="k-ext"></i>other component</span><span>features without the <code>transaction-</code> prefix</span>'
-              '<span>an impl also implements the supertraits of the trait it points to</span></p>')
+              '<span>an impl also implements the supertraits of the trait it points to; implied supertrait edges are not drawn</span></p>')
     html_ = (f'<figure class="ifg" id="g-{E(g.gid)}"><div class="ifg-sc">{svg(g, cap)}</div>'
              f'<figcaption>{E(cap)}</figcaption>{legend}</figure>')
     return html_, {"id": g.gid, "nodes": len(g.nodes) + len(g.frames), "edges": nedges, "W": round(g.W), "H": round(g.H),
@@ -1401,6 +1480,7 @@ CSS = r'''
 .ifg-svg .n-alias .nm { fill: var(--req); }
 .ifg-svg .n-alias.rt rect { stroke-dasharray: 5 3; }
 .ifg-svg .n-ext rect { stroke-dasharray: 4 3; fill: var(--bg); }
+.ifg-svg .n-impl.ex rect { stroke-dasharray: 4 3; stroke: var(--muted); }
 .ifg-svg a:hover rect, .ifg-svg a:focus rect { stroke: var(--accent); }
 .ifg-svg .fr rect { stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 6 4; }
 .ifg-svg .eg { stroke: var(--muted); stroke-width: 1.2; }
