@@ -36,29 +36,64 @@ struct MarkedSnapshot {
 /// `MarkMeasurements`. A new measurement implements every member and keeps
 /// `start` cheap; it is an experiment switch, not a component (manual M03
 /// 3.4.4).
+///
+/// Decides whether the parallel snapshot marker batches its discoveries and
+/// what it counts. The meter value lives in the mark queue's state and is
+/// updated under the queue lock; the build's meter is `SelectedMarkMeter`.
+/// Callers are all in this file: `ParallelTrace::start` (`batched`), the
+/// coordinator (`start`, `finish`), the queue (`publication_lock`),
+/// `ParallelTrace::collect_result` (`collect`) and the parallel trace step
+/// (`report`). A meter must not change what is marked, only count it.
 trait MarkMeter: Default + core::fmt::Debug + Send + 'static {
-    /// The start of a mark (the wall clock, when measured).
+    /// The start of a mark (the wall clock, when measured): `()` for `()`,
+    /// `std::time::Instant` for `MarkMeasurements`. Produced by
+    /// [`Self::start`] and consumed by [`Self::finish`].
     type Started;
-    /// A joined trace's counters, until a GC report takes them.
+    /// A joined trace's counters, until a GC report takes them: stored in
+    /// `ParallelTrace`. `()` for `()`; `Option<MarkMeasurements>` for the
+    /// experiment, which `report` empties so the counters reach one report.
     type Collected: Default + core::fmt::Debug + Send;
     /// Whether workers batch their discoveries (the experiment can select the
-    /// unbatched baseline).
+    /// unbatched baseline). Called once per trace by `ParallelTrace::start`
+    /// on the Store thread, before the coordinator is spawned; it picks
+    /// `mark_snapshot::<true>` or `::<false>`. `()` returns `true`; the
+    /// experiment reads `WASMTIME_GC_MARK_BATCHING` (`baseline` or
+    /// `batched`, default batched) and an invalid value is an `Err` that
+    /// fails the GC step.
     fn batched() -> Result<bool>;
     /// Mark the start of one snapshot trace, on the trace thread before the
     /// roots are read. Must be cheap: `()` when nothing is measured.
+    /// Called once by `mark_snapshot` on the coordinator thread
+    /// (`wasmtime-persistent-gc`).
     fn start() -> Self::Started;
     /// Record the end of the trace begun at `started`, once every worker has
     /// joined and no work is outstanding (under the queue lock); the
-    /// experiment stores the wall time.
+    /// experiment stores the wall time. Not called when the trace fails or
+    /// is cancelled (the coordinator returns the error first).
     fn finish(&mut self, started: Self::Started);
     /// One acquisition of the queue lock that publishes `published` of
     /// `input` discovered ids.
+    ///
+    /// Called under the queue lock by `MarkQueue::discover` (`1, 1`: one
+    /// unbatched discovery), `publish_batch` (`input` ids before local
+    /// sort and dedup, `published` after it, whether or not they were new)
+    /// and `finish` (`0, 0`: an unbatched worker releasing the object it
+    /// claimed; a batched worker releases through `publish_batch`). The
+    /// experiment sums
+    /// the locks and both id counts.
     fn publication_lock(&mut self, input: u64, published: u64);
     /// Hand the finished trace's counters to the parallel trace, which keeps
     /// them until `report` moves them into a GC report. Called once per
     /// joined trace.
     fn collect(self) -> Self::Collected;
     /// Move collected counters into the GC report, once.
+    ///
+    /// Called by `advance_parallel_trace` on every step after the trace has
+    /// joined, while its marks are imported over one or more steps, so it
+    /// may run more than once per trace: an impl must move the counters on
+    /// the first call and leave later reports unchanged (the experiment
+    /// takes its `Option`). The experiment writes the four `parallel_*`
+    /// report fields (M03 3.3.3).
     fn report(collected: &mut Self::Collected, report: &mut TransactionPersistentGcReport);
 }
 

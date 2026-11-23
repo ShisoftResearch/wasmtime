@@ -16,10 +16,19 @@ use crate::runtime::vm::block_region::ControlSelection;
 
 /// The moving epoch's records and capture state.
 ///
-/// An addressing mode names one (`Addressing::MovingEpoch`). Shared GC code
-/// reaches the epoch's control records and the capture's survivor moves only
-/// through these associated types, so a build without an epoch carries no
-/// value of either.
+/// Decides which control records a relocating collector's exclusive moving
+/// epoch writes, and which survivor moves a control capture carries.
+/// An addressing mode names one (`Addressing::MovingEpoch`); the build's is
+/// [`SelectedMovingEpoch`]. Implementors: `!` (object table, and offsets
+/// without `transaction-gc-offset-moving`) and `OffsetMovingEpoch`
+/// (`moving_epoch/offset_moving.rs`). Shared GC code reaches the epoch's
+/// control records (the control codec in `persist/gc_control.rs` and
+/// `gc_control/ranged.rs`, through `MovingControl`) and the capture's
+/// survivor moves (control initialization, capture and finalization, through
+/// [`SelectedCaptureMoves`]) only through these associated types, so a build
+/// without an epoch carries no value of either. The trait has no methods:
+/// whether a cycle runs the epoch is `GcRecordFormat::GC_MOVING_EPOCH` with
+/// `PersistentCollector::MOVING_EPOCH`. Manual M04 4.5.
 ///
 /// # Implementing
 ///
@@ -30,15 +39,37 @@ use crate::runtime::vm::block_region::ControlSelection;
 /// `persist/gc_control/moving.rs`), with wire classes that no other control
 /// record uses, and states `GC_MOVING_EPOCH = true`.
 pub(crate) trait GcMovingEpoch: 'static {
-    /// The control records only this epoch writes.
+    /// The control records only this epoch writes, behind the codec hooks of
+    /// [`MovingControlRecords`] (aliased `gc_control::MovingControl` for the
+    /// build). `!` uses `NoMovingControl` (an empty enum, no value);
+    /// `OffsetMovingEpoch` uses `gc_control::moving::MovingControl` (wire
+    /// classes 7..=10).
     type Control: MovingControlRecords;
-    /// The survivor moves a control capture carries.
+    /// The survivor moves a control capture carries, behind the hooks of
+    /// [`CaptureMoves`] (aliased [`SelectedCaptureMoves`]). `!` uses
+    /// [`NoCaptureMoves`] (zero-sized, every survivor is copied);
+    /// `OffsetMovingEpoch` uses `state::OffsetCaptureMoves`.
     type CaptureMoves: CaptureMoves;
 }
 
 /// The survivor moves of one control capture: loaded from the predecessor
 /// control's selection during initialization, reused for proved resident
 /// survivors while copies are prepared, and handed to finalization.
+///
+/// Decides which resident survivors a control capture keeps where the moving
+/// epoch already placed them, instead of copying them again. Implementors:
+/// [`NoCaptureMoves`] (no epoch: every survivor is copied) and
+/// `OffsetCaptureMoves` (`state/control_capture/moving.rs`); the build's is
+/// [`SelectedCaptureMoves`]. Callers, in cycle order: control
+/// initialization (`persist/control_initialization.rs`, its `Moves` phase:
+/// `load_next_source`), the copy preparation (`state/control_capture.rs`:
+/// `new`, `reuse_validated`, `survivor_reference`, `moved`, `retire`) and
+/// final capture (`state/control_capture/finalization.rs`: `take_captured`,
+/// `discard_one`). All run on the Store thread inside a GC call. Contract: a
+/// survivor is either reused (counted by `moved`) or copied (one copy
+/// certificate), never both, so the final inventory check finds
+/// `certificates.len() + moved()` survivors. The capture is the `Control`
+/// step of post-mark maintenance, M03 3.4.7.
 ///
 /// # Implementing
 ///
@@ -48,20 +79,44 @@ pub(crate) trait GcMovingEpoch: 'static {
 /// `GcMovingEpoch`'s `# Implementing`, component manual M04 4.10 step 2.
 pub(crate) trait CaptureMoves: Default + core::fmt::Debug + Send + 'static {
     /// The predecessor's moves keyed by replacement, while initialization
-    /// loads them one per step.
+    /// loads them one per step. Held by control initialization
+    /// (`control_initialization::MoveSources`) and handed to [`Self::new`].
+    /// `()` for `NoCaptureMoves`; `OffsetMoveSources` (a map keyed by the
+    /// replacement's object and version, plus a cursor) for offsets.
     type Sources: Default + core::fmt::Debug + Send;
-    /// What a retired preparation still owns until it is discarded.
+    /// What a retired preparation still owns until it is discarded: the
+    /// result of [`Self::retire`], kept in `ControlPreparationOwners` and
+    /// released one entry per work unit by [`Self::discard_one`]. `()` for
+    /// `NoCaptureMoves`; `RetiredMoves` (the sources and the survivor
+    /// references) for offsets.
     type Retired: Default + core::fmt::Debug + Send;
-    /// The moves a finalized capture publishes.
+    /// The moves a finalized capture publishes: the result of
+    /// [`Self::take_captured`], stored in the finalization's
+    /// `FinalControlCapture`. `()` for `NoCaptureMoves`; the reused
+    /// `DirectMoveRecord`s for offsets.
     type Captured: Default + core::fmt::Debug + Send;
 
     /// Load the selection's next move into `sources`; `false` once all are
-    /// loaded.
+    /// loaded. Called once per step by control initialization's `Moves`
+    /// phase over the predecessor control's `selection` (one move per call);
+    /// the phase completes on `false`. `NoCaptureMoves`
+    /// returns `false` at once.
     fn load_next_source(sources: &mut Self::Sources, selection: &ControlSelection) -> bool;
-    /// The capture state for initialized sources.
+    /// The capture state for initialized sources: called once per copy
+    /// preparation (`PreparedControlCapture::for_reclamation`), after
+    /// control initialization has loaded every source.
     fn new(sources: Self::Sources) -> Self;
     /// Note a validated resident survivor. If it is a selected move, reuse
     /// the move for it and return `true`: the object needs no copy.
+    ///
+    /// Called by the preparation's `Validate` phase once per survivor whose
+    /// resident record validated against `expected` (its directory entry).
+    /// `false` sends the survivor down the copy path. The offset impl records
+    /// every survivor's reference (for [`Self::survivor_reference`]), and
+    /// for a selected move rechecks the resident source and the current
+    /// directory entry, installs that entry into `objects`, and keeps the
+    /// move with role `MOVE_CURRENT`; an `Err` (the move differs from the
+    /// selected authority, or the source changed) fails the GC step.
     fn reuse_validated(
         &mut self,
         source: &GcValidatedObject,
@@ -72,19 +127,43 @@ pub(crate) trait CaptureMoves: Default + core::fmt::Debug + Send + 'static {
     ) -> Result<bool>;
     /// The proved reference of the `ordinal`th survivor of the final
     /// inventory check, whose directory entry is `object_index`.
+    ///
+    /// Called by the preparation's `Check` phase once per directory
+    /// candidate, in directory order; the caller then requires
+    /// `reference.object == object_index` and rechecks the resident source.
+    /// `NoCaptureMoves` returns the `ordinal`th copy certificate's
+    /// replacement (`Err` if there are fewer certificates than survivors);
+    /// the offset impl looks `object_index` up in the references
+    /// [`Self::reuse_validated`] recorded (`Err`: an unproved survivor). An
+    /// `Err` fails the GC step.
     fn survivor_reference(
         &self,
         object_index: u64,
         certificates: &[GcCopyCertificate],
         ordinal: usize,
     ) -> Result<GcObjectRecordRef>;
-    /// How many survivors this capture moved rather than copied.
+    /// How many survivors this capture moved rather than copied (reused
+    /// moves). Read once at the end of the `Check` phase, which requires the
+    /// inventory count to equal the copy certificates plus this; `0` for
+    /// `NoCaptureMoves`.
     fn moved(&self) -> usize;
     /// Give up the sources and proofs of a retired preparation.
+    ///
+    /// Called once by `take_retired_owners` when final capture consumes the
+    /// preparation, after `into_captured_objects` and before
+    /// [`Self::take_captured`] (which still takes the reused moves). The
+    /// result is released later, a bounded amount per GC step, through
+    /// [`Self::discard_one`], so dropping a large map costs no single step.
     fn retire(&mut self) -> Self::Retired;
-    /// Discard one retired entry; `false` once none is left.
+    /// Discard one retired entry; `false` once none is left. Called by
+    /// `ControlPreparationOwners::discard_one` from final capture's budgeted
+    /// release loop (one call per work unit); `NoCaptureMoves` has nothing to
+    /// discard.
     fn discard_one(retired: &mut Self::Retired) -> bool;
-    /// The moves, for finalization.
+    /// The moves, for finalization: called once when the final control
+    /// capture is built from the prepared one, leaving the capture without
+    /// moves. Offset-moving builds pass the result, beside the copies, to
+    /// the control publication (`finalization.rs`).
     fn take_captured(&mut self) -> Self::Captured;
 }
 

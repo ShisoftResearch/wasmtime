@@ -414,6 +414,19 @@ fn action_from_aborted_transaction(aborted: Option<TransactionId>) -> Transactio
 /// certification authority (`optimistic_certification.rs`), not by the
 /// policy.
 ///
+/// Implemented by `LockBased`, `NoWaitAbort`, `WoundWait`, `WaitDie`,
+/// `StrictTwoPhaseLocking`, `OptimisticValidation` and `TimestampOrdering`,
+/// one per `transaction-cc-*` feature; [`SelectedConcurrencyControl`] names
+/// the build's. Outside unit tests only [`ConcurrencyControlStateG`] calls
+/// the methods (its `policy` field is private): the state's local domain
+/// (`TransactionComponents::ConcurrencyControl`) and each of the 64 shards
+/// of a shared region's lock authority (`lock_authority::SHARDS`), which
+/// `TransactionState` drives on read, write, commit validation and release.
+/// The constants are read at compile time by the compatibility matrix
+/// (`components/compatibility.rs`), the derived facts of this file
+/// (`SELECTED_POLICY_*`, `SINGLE_VERSION_CERTIFICATION`,
+/// `CERTIFICATION_AUTHORITY`) and the commit paths. M01 1.2 to 1.4.
+///
 /// # Implementing
 ///
 /// Provide a `Default + Debug` unit-like struct in its own
@@ -434,7 +447,13 @@ fn action_from_aborted_transaction(aborted: Option<TransactionId>) -> Transactio
 /// `None` from `owner_for_granule` and relies on version validation at commit.
 /// Checklist: component manual M01 1.9.1.
 pub(crate) trait ConcurrencyControl {
-    /// The policy this implementation stands for.
+    /// The public [`TransactionConcurrencyPolicy`] variant this
+    /// implementation stands for. Read through
+    /// `TransactionConcurrencyPolicy::default_for_build` (`config.rs`), which
+    /// `TransactionBuildComponents::compiled` reports and
+    /// `ensure_compiled_for_build` compares a requested policy with; the
+    /// const asserts in this file check the variant's `const fn` mirrors
+    /// against this type's constants.
     const KIND: TransactionConcurrencyPolicy;
     /// The policy resolves conflicts by waiting (wait-die, wound-wait): only
     /// these block on `TransactionConflictAction::WouldWait` and keep
@@ -580,9 +599,12 @@ pub(crate) trait ConcurrencyControl {
     fn release_transaction(&mut self, transaction: TransactionId);
 
     /// `release_transaction`, for callers that propagate a failure: the local
-    /// (unshared) lock domain at the end of a transaction. The default
-    /// releases and returns `Ok`; a policy whose release can fail reports it
-    /// here, after it has released whatever it could.
+    /// (unshared) lock domain at the end of a transaction
+    /// (`TransactionState`'s release of its local domain, `state.rs`). The
+    /// default releases and returns `Ok`; a policy whose release can fail
+    /// reports it here, after it has released whatever it could. No policy's
+    /// release fails today: the six overrides (all but timestamp ordering)
+    /// forward to an inherent method with the default's body.
     fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
         self.release_transaction(transaction);
         Ok(())
@@ -601,7 +623,9 @@ pub(crate) trait ConcurrencyControl {
     /// reading (`is_write == false`) or writing `granule`. The runtime uses it
     /// to take the single-shard fast path only when there is none, and to
     /// refuse to wound a holder that has begun its terminal commit. Policies
-    /// without read locks conflict only with the writer.
+    /// without read locks conflict only with the writer, which the default
+    /// returns from `owner_for_granule`; wait-die and wound-wait, whose lock
+    /// table keeps read locks, override it (`lock_table.rs`, `holders`).
     fn conflicting_holders(
         &self,
         transaction: TransactionId,
@@ -614,8 +638,12 @@ pub(crate) trait ConcurrencyControl {
             .collect()
     }
 
-    /// Share one timestamp registry among a domain's shards. Only the waiting
-    /// policies consult it.
+    /// Share one timestamp registry among a domain's shards. Called once on
+    /// each fresh policy instance, by `ConcurrencyControlStateG::default` and
+    /// `ConcurrencyControlState::sharing_certification` (one per lock
+    /// authority shard), before any other method. Only the waiting policies
+    /// consult it (`WAITS`): wait-die and wound-wait override it and keep the
+    /// `Arc`; the default drops it.
     fn attach_transaction_timestamps(&mut self, _timestamps: Arc<TransactionTimestamps>) {}
 
     /// The granules `transaction` holds a recorded read of in this instance.
@@ -649,7 +677,8 @@ pub(crate) trait ConcurrencyControl {
     /// Policies whose state advances only on commit use it: timestamp
     /// ordering raises each written granule's write timestamp here. An `Err`
     /// fails the commit call after the commit is durable; the default does
-    /// nothing.
+    /// nothing. Overridden by timestamp ordering and by `LockBased`, whose
+    /// override only feeds its test hooks (`#[cfg(test)]` body).
     fn commit_transaction_result(&mut self, _transaction: TransactionId) -> Result<()> {
         Ok(())
     }
@@ -678,7 +707,9 @@ pub(crate) trait ConcurrencyControl {
     }
 
     /// Test hook: the transactions `commit_transaction_result` has seen, if
-    /// the policy records them (`LockBased` only); `None` otherwise.
+    /// the policy records them (`LockBased` only); `None` otherwise. Tests use
+    /// it to check that the commit path calls the policy hook once per
+    /// committed transaction and never for an aborted one.
     #[cfg(test)]
     fn committed_transactions_for_test(&self) -> Option<BTreeSet<TransactionId>> {
         None

@@ -31,6 +31,19 @@ use super::super::{Addressing, MutatorAddressing, SelectedAddressing};
 /// One implementation of each component of the transaction state. Dispatch
 /// through the bundle is static: it is a type, never a value.
 ///
+/// The bundle decides nothing itself; it names which addressing mode,
+/// visibility, concurrency-control policy and logging scheme one
+/// `TransactionStateG<K>` is built from. The one implementation is
+/// [`BuildComponents<A>`]; [`SelectedComponents`] is the bundle of this build
+/// (`BuildComponents<SelectedAddressing>`), and `TransactionState` is
+/// `TransactionStateG<SelectedComponents>`. Its readers are the state
+/// (`state.rs`: the mutator, `ext`, the lock domain and the visibility fields),
+/// the mutator hooks generic over the state (`state/mutator.rs`) and the
+/// aliases `VisibilityStateOf<K>` and `ReadBackoffOf<K>` (`visibility.rs`).
+/// Contract: `Addressing::Components` of `K::Addressing` is `K` itself (the
+/// bound below), so a hook of the mode always receives a state of the bundle
+/// that names it. M00 0.1.1.
+///
 /// # Implementing
 ///
 /// Nothing to implement for a new variant of a component: `BuildComponents<A>`
@@ -51,11 +64,25 @@ pub(crate) trait TransactionComponents:
     /// implied wherever the trait is.
     type Addressing: Addressing<Components = Self> + MutatorAddressing;
     /// Version visibility: snapshots, and the state only that visibility
-    /// keeps (`Visibility::State`, `Visibility::ReadBackoff`).
+    /// keeps (`Visibility::State`, `Visibility::ReadBackoff`). The state holds
+    /// a `K::Visibility` runtime handle for new workspaces, the active
+    /// workspace's handle and its `Visibility::Snapshot`, and
+    /// `VisibilityStateOf<K>`. `BuildComponents` names `SelectedVisibility`:
+    /// `SingleVersionVisibility`, or `MvccVisibility` with `transaction-mvcc`.
     type Visibility: Visibility;
-    /// The concurrency-control policy of the state's local lock domain.
+    /// The concurrency-control policy of the state's local (unshared) lock
+    /// domain, held as `ConcurrencyControlStateG<K::ConcurrencyControl>` in
+    /// `TransactionStateG::concurrency`. `Default + Debug` are what that
+    /// domain's `Default` and the state's `Debug` need. A shared region's
+    /// lock authority does not read it: its shards hold
+    /// `ConcurrencyControlState`, the `SelectedConcurrencyControl` domain.
+    /// `BuildComponents` names `SelectedConcurrencyControl`.
     type ConcurrencyControl: ConcurrencyControl + Default + core::fmt::Debug;
     /// The durability logging scheme the state's commits follow.
+    /// `BuildComponents` names `SelectedLoggingScheme` (`ZeroLogging`,
+    /// `UndoLogging` or `RedoLogging`). No code reads it through the bundle
+    /// today: the state, the commit drivers and recovery name
+    /// `SelectedLoggingScheme` directly, so the two always agree.
     type LoggingScheme: LoggingScheme;
 }
 

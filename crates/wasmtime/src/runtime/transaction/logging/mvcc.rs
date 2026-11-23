@@ -12,16 +12,30 @@ use crate::runtime::vm::TMemory;
 /// may stage linear-memory granules beyond the memory's current size, within
 /// the capacity it reserved for the commit's growth (`vm/libcalls/mvcc_commit.rs`).
 ///
+/// Implemented by every scheme type in this file (`ZeroLogging` and
+/// `UndoLogging` through `undo_image_mvcc_hooks!`, `RedoLogging` directly);
+/// the build calls `<SelectedLoggingScheme as MvccLoggingScheme>`. Its only
+/// caller is the MVCC terminal commit's linear-memory image step, which picks
+/// this hook instead of [`LoggingScheme::prepare_tmemory_image`] when the
+/// granule lies beyond the current size and then logs the result with
+/// [`LoggingScheme::publish_tmemory_image`]. Contract: the image is the same
+/// kind (`Self::TMemoryImage`) and version rule as the in-size hook, so the
+/// logged record has the same format.
+///
 /// # Implementing
 ///
 /// Every scheme implements it in this file, beside its `LoggingScheme` impl
-/// (component manual M02 2.7): build the same image as
+/// (component manual M02 2.7 step 1): build the same image as
 /// `LoggingScheme::prepare_tmemory_image`, for a granule the commit's
 /// reserved capacity covers.
 pub(crate) trait MvccLoggingScheme: LoggingScheme {
     /// [`LoggingScheme::prepare_tmemory_image`] for a granule beyond the
     /// current size, within the capacity an MVCC commit reserved for its
-    /// growth.
+    /// growth: the granule range is checked against the memory's capacity
+    /// rather than its length, Undo reads the (not yet exposed) bytes there
+    /// as the before-image, and the version is one above the granule's
+    /// current version, as in the in-size hook. Errors abort the commit
+    /// before its commit point.
     fn prepare_tmemory_image_within_capacity(
         tmemory: &TMemory,
         owner_instance: Option<u32>,

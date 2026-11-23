@@ -27,6 +27,21 @@ mod undo;
 /// (`MvccInPlaceHomes`) is shared: registration, logging, relocation and
 /// rollback act on it the same way for every scheme.
 ///
+/// Implemented by `ZeroLogging` here (the defaults), `UndoLogging` in
+/// `mvcc_commit_sequence/undo.rs` and `RedoLogging` in
+/// `mvcc_commit_sequence/redo.rs`; the build calls
+/// `<SelectedLoggingScheme as MvccCommitSequence>`. Compiled only in MVCC
+/// builds (single-version builds use `CommitSequence`). Called only through
+/// this module's step functions, which the MVCC terminal commit
+/// (`vm/libcalls/mvcc_commit.rs`, M02 2.3.6) runs in order:
+/// `install_mvcc_home_values` (ends with `write_homes_before_commit`) before
+/// the commit point, `note_mvcc_home_versions` after it, and
+/// `publish_mvcc_homes` (calls `publish_homes`) once the coordinator stamped
+/// the commit record. Contract: both hooks are resumable, since an MVCC
+/// terminal commit can be retried after a fault; they keep their progress
+/// in the per-entry flags of `MvccInPlaceHomes` and never redo a finished
+/// step. Abort is shared (`rollback_mvcc_home_values`), not a hook.
+///
 /// # Implementing
 ///
 /// Every scheme implements it, in its own
@@ -39,7 +54,11 @@ pub(super) trait MvccCommitSequence: LoggingScheme {
     /// the homes (Undo). Each undo image is durable before any home is
     /// touched, and the pre-images were registered at prepare, so a snapshot
     /// reader never reads a home this commit is writing. Resumable: progress
-    /// is kept per entry.
+    /// is kept per entry (`write_started`, then `written`), and a fault after
+    /// `write_started` makes the shared rollback restore that home from its
+    /// pre-image. Default (Zero, Redo): nothing; Redo installs after the
+    /// commit point in `publish_homes`. An error before the decision takes
+    /// the pre-decision failure path (`finish_mvcc_pre_decision_failure`).
     fn write_homes_before_commit(
         _store: &mut dyn VMStore,
         _visibility: &Arc<MvccRuntime>,
@@ -54,7 +73,13 @@ pub(super) trait MvccCommitSequence: LoggingScheme {
     /// entries share): publish the commit's objects in the store. `homes` is
     /// `None` when the commit registered no object; `durable` is whether it
     /// published a commit point. Called once the record is committed; a
-    /// retry after `homes.published` is not repeated.
+    /// retry after `homes.published` is not repeated. Undo publishes each
+    /// object, dropping the pre-images no snapshot or GC pin needs; Redo
+    /// installs the images the pins allow through this Store's sink (an
+    /// install that fails stays in the store and requests the install
+    /// service), then, when `durable`, retires or defers the redo chunks.
+    /// An implementation sets `homes.published`. Default (Zero): nothing.
+    /// The chains stay resident: MVCC certification reads their newest stamp.
     fn publish_homes(
         _store: &mut dyn VMStore,
         _stream_id: u32,
