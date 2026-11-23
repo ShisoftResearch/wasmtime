@@ -225,8 +225,24 @@ mod tests {
         );
         let in_place = &records[1]["metrics"]["in_place"];
         let version_store = in_place["version_store"].as_str().unwrap();
+        // Rule B's counters sit in the same totals wherever it applies.
+        const RULE_B_COUNTERS: [&str; 2] = ["aborted_births_forgotten", "orphan_births_dropped"];
+        for counter in RULE_B_COUNTERS {
+            assert_eq!(
+                in_place["totals"][counter].is_u64(),
+                crate::runtime::transaction::direct_chain::RULE_B,
+                "{counter}: {in_place}"
+            );
+        }
         match version_store {
-            "none" => assert!(in_place["totals"].as_object().unwrap().is_empty()),
+            "none" => assert!(
+                in_place["totals"]
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .all(|name| RULE_B_COUNTERS.contains(&name.as_str())),
+                "Zero has no store counters: {in_place}"
+            ),
             "pre-image" | "delayed-install" => {
                 for counter in [
                     "installs_deferred_by_snapshot",

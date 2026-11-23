@@ -257,12 +257,10 @@ impl PreparedDirectChainInstall {
                 &owner,
             )?;
         }
-        let orphans = self.orphan_births;
-        runtime.count_in_place(|counters| {
-            counters
-                .orphan_births_dropped
-                .fetch_add(orphans, core::sync::atomic::Ordering::Relaxed);
-        });
+        // Rule B's recovery half, counted by the live registry.
+        runtime
+            .direct_chain()
+            .count_orphan_births_dropped(self.orphan_births);
         Ok(())
     }
 }

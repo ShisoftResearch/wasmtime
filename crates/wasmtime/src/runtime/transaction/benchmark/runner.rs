@@ -1483,20 +1483,34 @@ fn in_place_metrics_between(
         version_store: version_store.into(),
         ..InPlaceMetrics::default()
     };
-    let (Some(start), Some(end)) = (start.home_store, end.home_store) else {
-        ensure!(
-            start.home_store.is_none() && end.home_store.is_none(),
-            "benchmark home version store appeared or vanished during measurement"
-        );
-        return Ok(metrics);
-    };
-    let window = CounterWindow::between(
-        &start.fields(),
-        &end.fields(),
-        HomeStoreCountersSnapshot::LEVELS,
-    )?;
-    metrics.totals = window.totals;
-    metrics.levels = window.levels;
+    match (start.home_store, end.home_store) {
+        (Some(start), Some(end)) => {
+            let window = CounterWindow::between(
+                &start.fields(),
+                &end.fields(),
+                HomeStoreCountersSnapshot::LEVELS,
+            )?;
+            metrics.totals = window.totals;
+            metrics.levels = window.levels;
+        }
+        (None, None) => {}
+        _ => bail!("benchmark home version store appeared or vanished during measurement"),
+    }
+    // Rule B's counters (the direct-chain registry's, every scheme on
+    // offsets) sit beside the store's under their own names.
+    match (start.rule_b, end.rule_b) {
+        (Some(start), Some(end)) => {
+            let window = CounterWindow::between(&start.fields(), &end.fields(), &[])?;
+            for (name, total) in window.totals {
+                ensure!(
+                    metrics.totals.insert(name.clone(), total).is_none(),
+                    "benchmark counter {name} is both a store and a rule B counter"
+                );
+            }
+        }
+        (None, None) => {}
+        _ => bail!("benchmark rule B counters appeared or vanished during measurement"),
+    }
     Ok(metrics)
 }
 
@@ -1809,6 +1823,53 @@ mod tests {
         assert!(in_place_metrics_between(snapshot(None), snapshot(Some(after))).is_err());
         let none = in_place_metrics_between(snapshot(None), snapshot(None)).unwrap();
         assert!(none.totals.is_empty() && none.levels.is_empty());
+    }
+
+    #[test]
+    fn rule_b_counters_join_the_in_place_totals_with_or_without_a_store() {
+        use crate::runtime::transaction::direct_chain::DirectChainCountersSnapshot;
+        use crate::runtime::transaction::home_versions::HomeStoreCountersSnapshot;
+        let rule_b = |aborted, orphans| {
+            Some(DirectChainCountersSnapshot {
+                aborted_births_forgotten: aborted,
+                orphan_births_dropped: orphans,
+            })
+        };
+        let snapshot = |home_store, rule_b| VersionCounterSnapshot {
+            home_store,
+            rule_b,
+            ..VersionCounterSnapshot::default()
+        };
+        // Zero on offsets: no store, rule B's totals only.
+        let zero =
+            in_place_metrics_between(snapshot(None, rule_b(1, 2)), snapshot(None, rule_b(4, 2)))
+                .unwrap();
+        assert_eq!(zero.totals.len(), 2);
+        assert_eq!(zero.totals["aborted_births_forgotten"], 3);
+        assert_eq!(zero.totals["orphan_births_dropped"], 0);
+        assert!(zero.levels.is_empty());
+        // Undo/Redo on offsets: beside the store's counters.
+        let store = Some(HomeStoreCountersSnapshot {
+            installs: 2,
+            ..HomeStoreCountersSnapshot::default()
+        });
+        let both =
+            in_place_metrics_between(snapshot(store, rule_b(0, 0)), snapshot(store, rule_b(2, 1)))
+                .unwrap();
+        assert_eq!(both.totals["installs"], 0);
+        assert_eq!(both.totals["aborted_births_forgotten"], 2);
+        assert_eq!(both.totals["orphan_births_dropped"], 1);
+        assert_eq!(
+            both.totals.len() + both.levels.len(),
+            store.unwrap().fields().len() + 2
+        );
+        assert!(
+            in_place_metrics_between(snapshot(None, rule_b(2, 0)), snapshot(None, rule_b(1, 0)))
+                .is_err()
+        );
+        assert!(
+            in_place_metrics_between(snapshot(None, None), snapshot(None, rule_b(0, 0))).is_err()
+        );
     }
 
     #[cfg(feature = "transaction-mvcc")]
