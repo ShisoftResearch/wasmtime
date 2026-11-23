@@ -204,6 +204,11 @@ impl Visibility for MvccVisibility {
         self.0.read_global(snapshot, granule, current)
     }
 
+    #[inline(always)]
+    fn global_version_is_identity(value: &GlobalSnapshot) -> bool {
+        matches!(value, GlobalSnapshot::PersistentObjectRef(_))
+    }
+
     fn read_table<F>(
         &self,
         snapshot: CommitTimestamp,
