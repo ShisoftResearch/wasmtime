@@ -9,7 +9,10 @@ use wasmtime::_internal::transaction_persistence::{
     recover_file_backed_tmemory_for_test,
 };
 use wasmtime::anyhow::{Context, Result, bail, ensure};
-use wasmtime::{Config, Engine, Func, Instance, Module, Store};
+use wasmtime::{
+    Config, Engine, Func, Instance, Module, Store, TransactionBuildComponents,
+    TransactionConcurrencyPolicy,
+};
 
 fn rust_target_available() -> bool {
     Command::new("rustup")
@@ -556,6 +559,20 @@ fn is_conflict(error: &wasmtime::Error) -> bool {
     CONFLICT_MARKERS.iter().any(|marker| text.contains(marker))
 }
 
+/// The compiled concurrency control's reads exclude a committer's write
+/// ownership (the lock-based policies). Optimistic validation and timestamp
+/// ordering read without excluding it and validate read versions at commit,
+/// so in a shared runtime every granule's version, a tmemory granule's
+/// included, comes from the shared counter (`READS_EXCLUDE_COMMITTER`,
+/// `VALIDATES_READ_VERSIONS`; M01 1.4).
+fn compiled_cc_reads_exclude_committer() -> bool {
+    !matches!(
+        TransactionBuildComponents::compiled().concurrency_control,
+        TransactionConcurrencyPolicy::OptimisticValidation
+            | TransactionConcurrencyPolicy::TimestampOrdering
+    )
+}
+
 /// Workers that share no application data should not conflict through the
 /// allocator either: each one bumps its own chunk, and only a push that claims
 /// a fresh chunk touches the shared cursor.
@@ -713,10 +730,28 @@ fn rust_lane_workers_allocate_from_separate_chunks() -> Result<()> {
         // claimed. The owner's next push then sees that granule owned and
         // retries once. That is interference from a doomed claim, not sharing:
         // it is rare and never repeats on its own.
+        //
+        // Optimistic validation and timestamp ordering read the cursor without
+        // excluding a committer, so a claimer can read it just before another
+        // worker's claim commits and then write the header and first node of
+        // the chunk that claim took. It fails validation on the cursor, and its
+        // abort bumps the versions of every granule it wrote
+        // (`TransactionState::abort`); the shared counter is the version of
+        // those tmemory granules under these policies. The owner's next push,
+        // which read its own header at the old version, then fails validation
+        // once ("read version changed") and retries. The same doomed-claim
+        // interference, seen as a version change instead of an owned granule.
         if cfg!(feature = "transaction-mvcc") {
             if let Some(conflict) = &stats.other_conflict {
                 ensure!(
                     conflict.contains("granule is owned by another transaction"),
+                    "lane {lane}: unexpected conflict while bumping its own chunk: {conflict}"
+                );
+            }
+        } else if !compiled_cc_reads_exclude_committer() {
+            if let Some(conflict) = &stats.other_conflict {
+                ensure!(
+                    conflict.contains("read version changed"),
                     "lane {lane}: unexpected conflict while bumping its own chunk: {conflict}"
                 );
             }
