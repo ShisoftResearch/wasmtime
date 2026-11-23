@@ -2,6 +2,8 @@
 # Regenerate the Component Interface Reference page from a tree's HEAD.
 # usage: build.sh <repo-or-worktree> [out-dir]
 # Writes <out-dir> (default <tree>/target/interface-reference)/component-interface-reference.html (and src.json, the extracted traits).
+# extract.py reads the code; gen.py writes the page, and gen_graphs.py draws one interface graph per component
+# (inline SVG, from the code facts in src.json only, never from doc comments). The output is deterministic.
 set -e
 D=$(cd "$(dirname "$0")" && pwd); R=$(cd "$1" && pwd); O=${2:-$R/target/interface-reference}; mkdir -p "$O"
 C=$(git -C "$R" rev-parse --short=10 HEAD)
