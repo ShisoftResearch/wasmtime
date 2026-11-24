@@ -138,10 +138,10 @@ GROUPS = [
      "<code>transaction-gc-*</code> features, then the store's configuration", "03-persistent-gc.md", "collector",
      ["PersistentCollector", "CollectorTrace", "TransactionPersistentGc", "TransactionMvccGcView", "MarkMeter"]),
     ("store", "Storage backend",
-     "Where log records and images live: volatile memory, a file, DAX PMEM, Optane or CXL. Chosen when a Store's runtime is opened, so the log calls its backend through a trait object (<code>Box&lt;dyn TxDurableLogBackend&gt;</code>; manual M00 0.1.2). The log backend and the per-region log storage are each the union of capability groups (supertraits), listed after each; paired groups share a suffix (manual M04 4.1).",
+     "Where log records and images live: volatile memory, a file, DAX PMEM, Optane or CXL. Chosen when a Store's runtime is opened, so the log calls its backend through a trait object (<code>Box&lt;dyn TxDurableLogBackend&gt;</code>; manual M00 0.1.2). The log backend and the per-region log storage are one trait each, their members grouped by capability (manual M04 4.1).",
      "<code>TransactionStorageConfig</code> at run time; <code>transaction-storage-optane</code> / <code>-cxl</code> compile the native media",
      "04-storage-and-addressing.md", "storage",
-     ["TxDurableLogBackend", "TxDurableLogFlushOrdering", "TxDurableLogObjectHomes", "TxDurableLogDirectRecords", "TxDurableLogControl", "TxDurableLogPublication", "TxDurableLogAppend", "TxDurableLogTypeLayouts", "TxDurableLogRecovery", "TxDurableLogGcStream", "TxDurableLogGcPages", "TxDurableLogGcCopy", "TxDurableLogGcRetirement", "TxDurableLogTestHooks", "DurableRegionStorage", "DurableRegionAppend", "DurableRegionTypeLayouts", "DurableRegionObjectHomes", "DurableRegionDirectRecords", "DurableRegionControl", "DurableRegionPublication", "DurableRegionArenas", "DurableRegionImage", "DurableRegionGcStream", "DurableRegionGcCopy", "DurableRegionGcRetirement", "DurableRegionRecovery", "DurableRegionTestHooks", "DurableSink", "DurableMappedBytes", "BlockRegionBackend", "PersistentGcRegion", "MappedRegionSource", "PinSource", "SnapshotPinSource", "PmemPolicy"]),
+     ["TxDurableLogBackend", "DurableRegionStorage", "DurableSink", "DurableMappedBytes", "BlockRegionBackend", "PersistentGcRegion", "MappedRegionSource", "SnapshotPinSource", "PmemPolicy"]),
 ]
 
 # ---------- interface graphs (gen_graphs.py) ----------
@@ -151,9 +151,9 @@ GROUPS = [
 #   recovery staging types (`Addressing::{Commit, Recovery}`); and the reference
 #   word and GC record format (`Addressing::{Ref, Gc}`). Each graph's last band
 #   shows its edges to other components;
-# - storage (36 traits): the log backend's capability groups, the per-region log
-#   storage's groups, the byte and mapping seams, the block-region seams, and the
-#   pin sources with the PMEM media policy.
+# - storage (9 traits): the log backend, the per-region log storage, the byte
+#   and mapping seams, the block-region seams, and the snapshot pin source with
+#   the PMEM media policy.
 # Each entry: (graph id, title, traits, main trait or None, options). Option
 # "impl_users" also draws the implementations in the component's other graphs
 # whose generic bounds name this graph's traits; option "local" leaves out the
