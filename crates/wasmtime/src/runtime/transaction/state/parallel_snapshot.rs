@@ -302,6 +302,17 @@ fn mark_worker(queue: &MarkQueue, mut view: RetainedGraphView) -> Result<()> {
     Ok(())
 }
 
+impl RuntimePagedGc {
+    /// `ParallelSnapshot::quiesce_for_relocation`: join this cycle's worker
+    /// trace, if one was started, keeping its completed marks.
+    pub(crate) fn join_parallel_trace_for_relocation(&mut self) -> Result<()> {
+        if let Some(trace) = self.parallel_trace.as_mut() {
+            trace.join_for_relocation()?;
+        }
+        Ok(())
+    }
+}
+
 impl TransactionState {
     pub(crate) fn parallel_trace_waiting_report(
         &self,
@@ -322,7 +333,7 @@ impl TransactionState {
         })
     }
 
-    pub(super) fn advance_parallel_trace(
+    pub(crate) fn advance_parallel_trace(
         &mut self,
         cycle: &mut RuntimePagedGc,
         config: TransactionPersistentGcConfig,

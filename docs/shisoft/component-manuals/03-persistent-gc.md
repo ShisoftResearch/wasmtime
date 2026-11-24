@@ -167,15 +167,9 @@ pub(crate) trait PersistentCollector: 'static {
     const CONTEXT_MARKER: u8;              // durable context byte: 0 RG, 1 PS, 2 Ref
     const RECOVERY_FORMAT: u8;             // manifest code 1-8, addressing-dependent
     fn validate_gc(config) -> Result<()>;  // provided: this collector's own contract only
-}
-pub(crate) struct Reference; pub(crate) struct RetainedGraph; pub(crate) struct ParallelSnapshot;
-```
-
-The marking step is a second trait in `T/state.rs`, which owns the cycle
-machinery (`RuntimePagedGc`, `TraceStep`):
-
-```rust
-trait CollectorTrace: PersistentCollector {
+    // The marking step, over the cycle machinery of `T/state.rs`
+    // (`RuntimePagedGc`, `TraceStep`). Provided: "persistent collector … is
+    // unavailable in this build"; each impl overrides it under its feature.
     fn advance_trace(state: &mut TransactionState, cycle: &mut RuntimePagedGc,
                      config: TransactionPersistentGcConfig,
                      report: &mut TransactionPersistentGcReport) -> Result<TraceStep>;
@@ -183,9 +177,19 @@ trait CollectorTrace: PersistentCollector {
     // moving admission; afterwards no marker state reads E's physical backing.
     fn quiesce_for_relocation(cycle: &mut RuntimePagedGc) -> Result<()> { Ok(()) }
 }
+pub(crate) struct Reference; pub(crate) struct RetainedGraph; pub(crate) struct ParallelSnapshot;
 ```
 
-`ParallelSnapshot` overrides `quiesce_for_relocation`. Its workers read E
+Each `advance_trace` override delegates to the algorithm's module:
+`advance_reference_trace` (`T/state/reference.rs`), `advance_retained_trace`
+(`T/state/retained_graph.rs`) or `advance_parallel_trace`
+(`T/state/parallel_snapshot.rs`). The paged cycle loop and
+`quiesce_trace_for_relocation` reach them through `dispatch_collector!`.
+`TraceStep` and the cycle loop's call are compiled in every build; only the
+`Waiting` and `PreparedSource` variants carry their collector's feature.
+
+`ParallelSnapshot` overrides `quiesce_for_relocation` (under
+`transaction-gc-parallel`, through `RuntimePagedGc::join_parallel_trace_for_relocation`). Its workers read E
 between GC calls through cloned views of the physical inventory, so the hook
 joins them and keeps the completed mark set. Marks are logical identities and
 survive a move, so no re-marking pass follows. The retained marker runs only
@@ -196,7 +200,8 @@ A build compiles in a set of collectors and each store binds one, so the enum
 stays the stored and configured identity. `dispatch_collector!(kind, C => …)`
 is the one `match` that maps it to `C`; every use after it is static (usable in
 `const fn`). A collector compiled out of the build keeps its impl: `AVAILABLE`
-is false and `advance_trace` returns "… collector is unavailable". Shared
+is false and the provided `advance_trace` returns "persistent collector … is
+unavailable in this build" (`validate_gc` refuses it first). Shared
 machinery (admission, capture, `PagedDurableGc`, retirement, cleaner, control
 capture, schedule, `GcGraph`, `GcPageStore`) is outside the trait.
 `TransactionState` has no collector type parameter.
@@ -565,7 +570,7 @@ keeps the tree compiling. Several collectors can be compiled at once, so a
 collector has a feature of its own but no `Selected*` alias and no
 build-script check: each store binds one (3.2.4). Steps marked *optional*
 are needed only for the reason given. The contract of each item is in its
-`///` docs (`PersistentCollector`, `CollectorTrace`).
+`///` docs (`PersistentCollector`).
 
 1. **Public identity.** `T/collector.rs`: a `TransactionPersistentCollector`
    variant (with a doc line), an arm in `dispatch_collector!`, an entry in
@@ -584,18 +589,21 @@ are needed only for the reason given. The contract of each item is in its
    `T/collector.rs` (`manifest_codes_are_the_durable_table`,
    `collector_constants_match_the_build_golden_values`,
    `moving_epoch_follows_offset_relocation_and_addressing`).
-3. **Marking step.** `T/state.rs`: `impl CollectorTrace` beside the other
-   three, under the same `cfg(any(feature = …))` list (add the feature to
-   it and to the `TraceStep` gate), with the algorithm in its own
+3. **Marking step.** `T/collector.rs`: in the type's
+   `impl PersistentCollector`, override `advance_trace` under
+   `#[cfg(feature = "transaction-gc-<name>")]`, delegating to a
+   `TransactionState` method with the algorithm in its own
    `T/state/<name>.rs` declared under the feature (as `state/reference.rs`,
    `state/retained_graph.rs`, `state/parallel_snapshot.rs`). Reuse `GcGraph`
    (`T/durable_gc.rs`) over `RetainedGraphView`. Publish marks only through
    `PagedDurableGc`: `slice` (`T/durable_gc/paged/retained.rs`) or
    `import_completed_mark` + `finish_completed_import`
-   (`T/durable_gc/paged/completed_import.rs`). If compiled out,
-   `advance_trace` returns "… collector is unavailable". With
-   `OFFSET_RELOCATION`, override `quiesce_for_relocation` if the marker reads
-   E outside GC calls.
+   (`T/durable_gc/paged/completed_import.rs`). If compiled out, the
+   provided `advance_trace` reports the collector unavailable. A new
+   `TraceStep` outcome is a variant under the feature and an arm in the
+   cycle loop (`advance_paged_gc_cycle`). With `OFFSET_RELOCATION`, override
+   `quiesce_for_relocation` (also under the feature) if the marker reads E
+   outside GC calls.
 4. **Per-cycle state.** *Optional, for a marker with state between GC
    calls* (as ParallelSnapshot's worker threads): a field of
    `RuntimePagedGc` (`T/state.rs`) under the feature, and, if a call may

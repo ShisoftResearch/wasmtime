@@ -1,6 +1,6 @@
 //! ParallelSnapshot under `transaction-gc-offset-moving` (item E): the shared
 //! relocation step joins running markers before it moves E
-//! (`CollectorTrace::quiesce_for_relocation`), keeps their logical marks, and
+//! (`PersistentCollector::quiesce_for_relocation`), keeps their logical marks, and
 //! recovers at each crash cut of the unfinished-trace rebind.
 use super::*;
 use std::path::Path;

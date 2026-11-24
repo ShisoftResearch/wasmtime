@@ -138,7 +138,7 @@ impl TransactionState {
 
     /// Before an exclusive offset relocation: the bound collector releases
     /// marker state that reads E's physical backing
-    /// (`CollectorTrace::quiesce_for_relocation`). Nothing to do without an
+    /// (`PersistentCollector::quiesce_for_relocation`). Nothing to do without an
     /// unfinished cycle.
     pub(crate) fn quiesce_trace_for_relocation(
         &mut self,
@@ -149,7 +149,7 @@ impl TransactionState {
         };
         collector::dispatch_collector!(
             collector,
-            C => <C as CollectorTrace>::quiesce_for_relocation(cycle)
+            C => C::quiesce_for_relocation(cycle)
         )
     }
 

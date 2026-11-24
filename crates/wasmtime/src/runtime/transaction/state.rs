@@ -351,7 +351,7 @@ struct PersistentObjectChunkCandidate {
 }
 
 #[derive(Debug)]
-pub(super) struct RuntimePagedGc {
+pub(crate) struct RuntimePagedGc {
     collector: PagedDurableGc,
     #[cfg(feature = "transaction-gc-parallel")]
     parallel_trace: Option<parallel_snapshot::ParallelTrace>,
@@ -404,198 +404,20 @@ enum PagedPostmark {
     Complete,
 }
 
-#[cfg(any(
-    feature = "transaction-gc-retained",
-    feature = "transaction-gc-parallel",
-    feature = "transaction-gc-reference"
-))]
-enum TraceStep {
+/// What one marking step of a persistent collector did: the result of
+/// `collector::PersistentCollector::advance_trace`, read by the paged cycle
+/// loop (`advance_paged_gc_cycle`).
+pub(crate) enum TraceStep {
+    /// Marking continues outside the call (parallel workers): the call
+    /// returns with the cycle intact.
     #[cfg(feature = "transaction-gc-parallel")]
     Waiting,
+    /// The step only prepared the trace source (retained graph); it does
+    /// not count as a slice.
     #[cfg(feature = "transaction-gc-retained")]
     PreparedSource,
+    /// The step published marking work; it counts as a slice.
     Marked,
-}
-
-/// One marking step of a persistent collector over the shared paged cycle.
-/// Extends `collector::PersistentCollector` here, in the module that owns
-/// the cycle machinery (`RuntimePagedGc`, `TraceStep`); the algorithms live in
-/// `state/reference.rs`, `state/retained_graph.rs` and
-/// `state/parallel_snapshot.rs`. A collector compiled out of the build keeps
-/// its impl and reports that it is unavailable.
-///
-/// Implementors: `collector::Reference`, `collector::RetainedGraph` and
-/// `collector::ParallelSnapshot`. No `Selected*` alias: callers reach the
-/// store's bound collector through `collector::dispatch_collector!`, from
-/// the paged cycle loop (`advance_trace`) and from
-/// `quiesce_trace_for_relocation` (`quiesce_for_relocation`). Contract:
-/// marks reach durable storage only through `cycle.collector`, so a crash
-/// at any step leaves a trace that recovery resumes or repeats. Manual M03
-/// 3.2.6 and 3.4.4.
-///
-/// # Implementing
-///
-/// Implement it beside the other three impls below, for the collector's unit
-/// type, with the algorithm in its own `state/<name>.rs` module declared under
-/// the collector's feature; in builds without that feature `advance_trace`
-/// must return an "… collector is unavailable" error. Publish marks only
-/// through the cycle's paged durable mark store (`cycle.collector`: retained
-/// slices, or `import_completed_mark` of a completed trace), so recovery can
-/// resume or repeat the trace. Per-cycle volatile state (worker threads, a
-/// completed mark set) goes in `RuntimePagedGc` under the same feature. A
-/// collector with `OFFSET_RELOCATION` whose marker reads E outside GC calls
-/// overrides `quiesce_for_relocation`.
-#[cfg(any(
-    feature = "transaction-gc-retained",
-    feature = "transaction-gc-parallel",
-    feature = "transaction-gc-reference"
-))]
-trait CollectorTrace: collector::PersistentCollector {
-    /// Run one marking step of the cycle `cycle` over its E graph.
-    ///
-    /// Called repeatedly by the paged cycle loop of a persistent GC call
-    /// while marking is unfinished, between flushes of the mark store; the
-    /// loop flushes when `cycle.collector.needs_flush()` and after
-    /// `config.slices_per_batch` marked steps. Return
-    /// `TraceStep::Marked` after a step that published marking work (it counts
-    /// as a slice), `TraceStep::PreparedSource` after a step that only
-    /// prepared the trace source (retained graph), or `TraceStep::Waiting`
-    /// when marking continues outside the call (parallel workers): the call
-    /// then returns with the cycle intact. Marking is complete when
-    /// `cycle.collector` says so, not by a return value. Bounded by
-    /// `config.slice_work` where the collector is incremental; a synchronous
-    /// collector traces everything in one step. Add the step's measurements
-    /// to `report`. An `Err` fails the GC call; whatever the step made durable
-    /// must be safe to repeat or resume.
-    fn advance_trace(
-        state: &mut TransactionState,
-        cycle: &mut RuntimePagedGc,
-        config: TransactionPersistentGcConfig,
-        report: &mut TransactionPersistentGcReport,
-    ) -> Result<TraceStep>;
-
-    /// Called by the shared offset relocation step (`OFFSET_RELOCATION`)
-    /// before it takes moving admission, for an unfinished cycle. Afterwards
-    /// no marker state may read E's current physical backing, which the
-    /// relocation copies and then retires. Marks must stay valid: a move
-    /// keeps logical identities, versions and the logical E graph. A
-    /// collector whose marking only runs inside GC calls has nothing to
-    /// release.
-    ///
-    /// The caller is `TransactionState::quiesce_trace_for_relocation`, from
-    /// the Store's direct moving GC (`store/transaction_direct_gc.rs`), which
-    /// skips the hook when no paged cycle exists. The default does nothing
-    /// (`Reference`, `RetainedGraph`); `ParallelSnapshot` overrides it to
-    /// join its workers. An `Err` fails the relocation before it writes
-    /// anything.
-    fn quiesce_for_relocation(_cycle: &mut RuntimePagedGc) -> Result<()> {
-        Ok(())
-    }
-}
-
-#[cfg(any(
-    feature = "transaction-gc-retained",
-    feature = "transaction-gc-parallel",
-    feature = "transaction-gc-reference"
-))]
-impl CollectorTrace for collector::Reference {
-    /// Delegates to `advance_reference_trace`: the full trace and the import
-    /// of every live id in this one step, always `TraceStep::Marked`; ignores
-    /// `config` and fails when the cycle interleaves. Without
-    /// `transaction-gc-reference` it fails with "reference collector is
-    /// unavailable".
-    fn advance_trace(
-        state: &mut TransactionState,
-        cycle: &mut RuntimePagedGc,
-        _config: TransactionPersistentGcConfig,
-        report: &mut TransactionPersistentGcReport,
-    ) -> Result<TraceStep> {
-        #[cfg(feature = "transaction-gc-reference")]
-        {
-            state.advance_reference_trace(cycle, report)
-        }
-        #[cfg(not(feature = "transaction-gc-reference"))]
-        {
-            let _ = (state, cycle, report);
-            bail!("reference collector is unavailable")
-        }
-    }
-}
-
-#[cfg(any(
-    feature = "transaction-gc-retained",
-    feature = "transaction-gc-parallel",
-    feature = "transaction-gc-reference"
-))]
-impl CollectorTrace for collector::RetainedGraph {
-    /// Delegates to `advance_retained_trace`: `TraceStep::PreparedSource`
-    /// after validating part of one pending object's source, else
-    /// `TraceStep::Marked` after one durable `PagedDurableGc::slice` bounded
-    /// by `slice_work` and `slice_bytes`; a slice that marks no edge and needs
-    /// no flush is an error. Without `transaction-gc-retained` it fails with
-    /// "retained graph collector is unavailable".
-    fn advance_trace(
-        state: &mut TransactionState,
-        cycle: &mut RuntimePagedGc,
-        config: TransactionPersistentGcConfig,
-        report: &mut TransactionPersistentGcReport,
-    ) -> Result<TraceStep> {
-        #[cfg(feature = "transaction-gc-retained")]
-        {
-            state.advance_retained_trace(cycle, config, report)
-        }
-        #[cfg(not(feature = "transaction-gc-retained"))]
-        {
-            let _ = (state, cycle, config, report);
-            bail!("retained graph collector is unavailable")
-        }
-    }
-}
-
-#[cfg(any(
-    feature = "transaction-gc-retained",
-    feature = "transaction-gc-parallel",
-    feature = "transaction-gc-reference"
-))]
-impl CollectorTrace for collector::ParallelSnapshot {
-    /// Delegates to `advance_parallel_trace`: the first step starts the
-    /// worker trace (and returns `TraceStep::Waiting` at once when
-    /// `max_slices` is set); a bounded call returns `Waiting` while the
-    /// workers run, an unbounded one joins them; once joined, each
-    /// `TraceStep::Marked` step imports up to `slice_work` marks. Without
-    /// `transaction-gc-parallel` it fails with "parallel snapshot collector
-    /// is unavailable".
-    fn advance_trace(
-        state: &mut TransactionState,
-        cycle: &mut RuntimePagedGc,
-        config: TransactionPersistentGcConfig,
-        report: &mut TransactionPersistentGcReport,
-    ) -> Result<TraceStep> {
-        #[cfg(feature = "transaction-gc-parallel")]
-        {
-            state.advance_parallel_trace(cycle, config, report)
-        }
-        #[cfg(not(feature = "transaction-gc-parallel"))]
-        {
-            let _ = (state, cycle, config, report);
-            bail!("parallel snapshot collector is unavailable")
-        }
-    }
-
-    /// The marker's workers keep reading E between GC calls through views of
-    /// its physical inventory. Join them and keep the completed mark set:
-    /// marks are logical identities, so importing continues on the
-    /// replacement backing without re-marking. A worker error fails the
-    /// relocation before it writes anything.
-    fn quiesce_for_relocation(cycle: &mut RuntimePagedGc) -> Result<()> {
-        #[cfg(feature = "transaction-gc-parallel")]
-        if let Some(trace) = cycle.parallel_trace.as_mut() {
-            trace.join_for_relocation()?;
-        }
-        #[cfg(not(feature = "transaction-gc-parallel"))]
-        let _ = cycle;
-        Ok(())
-    }
 }
 
 fn paged_gc_config(config: TransactionPersistentGcConfig) -> Result<PagedGcConfig> {
@@ -8563,32 +8385,16 @@ impl TransactionState {
                 batch_slices = 0;
                 continue;
             }
-            #[cfg(any(
-                feature = "transaction-gc-retained",
-                feature = "transaction-gc-parallel",
-                feature = "transaction-gc-reference"
-            ))]
-            {
-                let progress = collector::dispatch_collector!(
-                    algorithm,
-                    C => <C as CollectorTrace>::advance_trace(self, cycle, config, report)
-                )?;
-                match progress {
-                    #[cfg(feature = "transaction-gc-parallel")]
-                    TraceStep::Waiting => break,
-                    #[cfg(feature = "transaction-gc-retained")]
-                    TraceStep::PreparedSource => {}
-                    TraceStep::Marked => batch_slices += 1,
-                }
-            }
-            #[cfg(not(any(
-                feature = "transaction-gc-retained",
-                feature = "transaction-gc-parallel",
-                feature = "transaction-gc-reference"
-            )))]
-            {
-                let _ = algorithm;
-                bail!("no persistent collector is compiled into this build");
+            let progress = collector::dispatch_collector!(
+                algorithm,
+                C => C::advance_trace(self, cycle, config, report)
+            )?;
+            match progress {
+                #[cfg(feature = "transaction-gc-parallel")]
+                TraceStep::Waiting => break,
+                #[cfg(feature = "transaction-gc-retained")]
+                TraceStep::PreparedSource => {}
+                TraceStep::Marked => batch_slices += 1,
             }
         }
         report.marked_objects = cycle.collector.report().discovered;

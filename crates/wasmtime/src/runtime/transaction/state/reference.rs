@@ -86,7 +86,7 @@ impl GcGraph for ReferenceGraph<'_> {
 }
 
 impl TransactionState {
-    pub(super) fn advance_reference_trace(
+    pub(crate) fn advance_reference_trace(
         &mut self,
         cycle: &mut RuntimePagedGc,
         report: &mut TransactionPersistentGcReport,
