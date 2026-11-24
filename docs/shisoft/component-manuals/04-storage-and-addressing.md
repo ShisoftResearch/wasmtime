@@ -536,10 +536,11 @@ region, `CompositeMappedRegionSource` for a region set, `RecordBytesSource`
 for a retained view), so it stays a trait object: removing the vtable from
 the per-read identity check (`ObjectHeap::record_matches_mapped_source`)
 saves at most 0.2% of a table read's instructions and none of an offset
-read's. `TxDurableLog` caches its offset direct reader in a
-`Box<dyn ErasedReaderCache>` slot, downcast once per direct-mutator
-segment; a typed slot kept the layout but slowed offset warm reads (2026-11-23,
-`docs/shisoft/2026-11-23-dispatch-leftovers.md`).
+read's. `TxDurableLog` caches its offset direct reader in a typed slot,
+`Mutex<Option<DirectUserAddressSpace>>` (the type is compiled in every
+build). It replaced a `Box<dyn ErasedReaderCache>` slot downcast once per
+direct-mutator segment (2026-11-24; the 2026-11-23 measurement of a typed
+slot is in `docs/shisoft/2026-11-23-dispatch-leftovers.md`).
 
 ### Internal `TransactionConfig` constructors (`transaction/config.rs`)
 

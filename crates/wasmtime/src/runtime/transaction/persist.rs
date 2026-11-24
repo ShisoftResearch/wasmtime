@@ -951,20 +951,9 @@ pub(crate) struct TxDurableLog {
     publication_revision: AtomicU64,
     // Storage identity is fixed for this log lifetime. Replace the entire log
     // to change backends; any future in-place replacement must clear this cache.
-    // Type-erased so this struct compiles without the offset-only reader type;
-    // only the offset direct-read path stores and downcasts it.
-    direct_user_reader: Mutex<Option<Box<dyn ErasedReaderCache>>>,
-}
-
-/// Object-safe holder for the offset reader cache entry.
-pub(crate) trait ErasedReaderCache: core::any::Any + core::fmt::Debug + Send + Sync {
-    fn as_any(&self) -> &dyn core::any::Any;
-}
-
-impl<T: core::any::Any + core::fmt::Debug + Send + Sync> ErasedReaderCache for T {
-    fn as_any(&self) -> &dyn core::any::Any {
-        self
-    }
+    // `DirectUserAddressSpace` is compiled in every build; only the offset
+    // direct-read path fills the slot.
+    direct_user_reader: Mutex<Option<direct_address::user_read::DirectUserAddressSpace>>,
 }
 
 /// Storage backend for the transaction-owned durable log.
