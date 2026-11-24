@@ -9,8 +9,10 @@
 use super::*;
 use crate::runtime::transaction::{SourcePreparation, durable_gc::ReadBudget};
 
-// Exact scalar schemas; this is not a group/frame policy cap. Variable payloads
-// never reach this route, and each old decoder still checks its exact framing.
+// Per-schema payload limits, not a group/frame policy cap: the exact size of a
+// single-form schema, the largest form of one with several (moving `Move`).
+// Variable payloads never reach this route, and each old decoder still checks
+// its exact framing.
 fn fixed_payload_limit(class: ControlClass) -> Result<usize> {
     Ok(match class {
         ControlClass::Copy => GcCopyCertificate::ENCODED_LEN,

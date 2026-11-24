@@ -91,8 +91,9 @@ retention; the collector reads through `read_bytes` at E, never the home
 directly.
 
 **Keys.** `HomeVersionStore<K: HomeKey>` files chains under the
-addressing's home key (`Addressing::HomeKey`; `SelectedHomeStore` is the
-region's store): `ObjectId` under the object table, `DirectHomeKey` (the home
+addressing's home key (`HomeAddressing::Key`, the build's is
+`SelectedHomeKey`; `SelectedHomeStore` is the region's store): `ObjectId`
+under the object table, `DirectHomeKey` (the home
 record's data record offset) under offsets. The public methods take the
 object identity; an identity key needs nothing more, a location key is
 derived at registration (`HomeKey::for_home`) and found again through an
@@ -132,12 +133,12 @@ end of a `NonMoving` cycle (`service_installs_after_finalized`).
 The scheme's commit hooks register entries and resolve them at the commit
 point (M02 2.3):
 
-- single-version: `CommitSequence` (`vm/libcalls/commit_sequence.rs`). Undo
+- single-version: `CommitSequence` (`vm/libcalls/single_version_commit/commit_sequence.rs`). Undo
   registers pre-images, writes the homes, stamps and publishes at the commit
   point, restores homes on abort (`PreImageCommit`); Redo registers pending
   after-images, stamps them at the commit point, installs after it
   (`DelayedInstallCommit`).
-- MVCC: `MvccCommitSequence` (`vm/libcalls/mvcc_commit_sequence.rs`) with the
+- MVCC: `MvccCommitSequence` (`vm/libcalls/mvcc_commit/mvcc_commit_sequence.rs`) with the
   scheme-neutral `MvccInPlaceHomes` (`transaction/state/mvcc_in_place.rs`).
   Registration happens in the prepare guard, under the domains lock
   (`MvccPrepareGuard::register_in_place_homes`); an object published *out of

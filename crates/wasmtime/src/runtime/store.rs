@@ -1028,10 +1028,13 @@ impl<T> Store<T> {
     /// Parent directories must exist. The two paths and the manifest path must
     /// be distinct regular file paths, not symbolic links. `tx_log_blocks` is
     /// the initial capacity in 512 KiB blocks;
-    /// this prototype does not automatically grow the log. `memory_path` reserves
-    /// the backing path for transactional linear memory and is created lazily
-    /// if used. This API's recovery contract currently covers only native
-    /// transactional object roots, not persistent linear memory.
+    /// this prototype does not automatically grow the log. `memory_path` is the
+    /// backing file of transactional linear memory, a raw byte file created
+    /// lazily if used. Native transactional object roots and transactional
+    /// linear memory are both recovered by `open_transaction_storage`: the
+    /// linear memory keeps its committed contents and size, and writes of a
+    /// commit that did not complete are rolled back from the log's undo
+    /// images.
     ///
     /// # Errors
     ///

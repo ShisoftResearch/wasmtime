@@ -162,10 +162,14 @@ pub enum TransactionStorageMode {
 pub enum TransactionStorageConfig {
     /// Process-local storage. No persistent GC schedule or recovery contract.
     Volatile,
-    /// Checked file storage for supported native transactional object roots.
-    /// This does not establish persistence for transactional linear memory.
+    /// Checked file storage for supported native transactional object roots
+    /// and for transactional linear memory. Linear memory is a raw byte file
+    /// at `memory_path`, written in place; its committed contents and size
+    /// survive a reopen. On `Open`, the undo images in the log roll back
+    /// linear writes of a commit that did not complete.
     FileBacked {
-        /// Reserved backing path for transactional linear memory.
+        /// Backing file of transactional linear memory (a raw byte file,
+        /// created lazily if used).
         memory_path: PathBuf,
         /// Main object, transaction and GC log path.
         log_path: PathBuf,
