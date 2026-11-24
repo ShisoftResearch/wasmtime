@@ -54,6 +54,13 @@ readers when `T` writes):
   terminal commit, always after the authority locks are dropped. Under any
   other policy it is never touched (see the last item). Because the waiter reads the epoch before
   it acquires, no release between the acquisition and the wait is missed.
+- **Queued requests (added 2026-11-23).** As first committed, a wait-die
+  `WouldWait` recorded nothing, so younger readers kept joining the read set
+  an older writer waited to drain, and the oldest never got the lock (the
+  cc-bench file-backed hot-key cell hung; see
+  `2026-11-23-wait-die-liveness.md`). A waiting request is now queued on its
+  granule, and a younger requester that conflicts with an older queued
+  request dies. Wound-wait is unchanged.
 - **Wound safety.** A holder that has begun its terminal commit is never
   wounded: `check_terminal_owner_conflict` turns an older requester's
   conflict with it into `WouldWait`. Wounds are lazy. The victim's locks are
@@ -150,6 +157,10 @@ In the last of these, the wounded transaction reports "conflict-aborted". The
 A + B >= 1 invariant and "at most one commits" are still checked.
 
 ## Model
+
+The liveness of the oldest waiter under shared read locks is checked
+separately, in `tests/transaction_gc_tla/wait_die_shared_lock_liveness`
+(2026-11-23); this model checks safety only.
 
 `tests/transaction_gc_tla/textbook_wait_die_wound_wait` (see its README)
 covers three contexts on two threads, opposite lock orders, kept or fresh

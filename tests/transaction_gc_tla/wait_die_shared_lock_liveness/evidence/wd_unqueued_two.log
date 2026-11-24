@@ -1,0 +1,73 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 128 and seed 6624238276177988081 with 4 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 357775] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/wait-die-2026-11-23/tests/transaction_gc_tla/wait_die_shared_lock_liveness/WaitDieSharedLockLiveness.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WaitDieSharedLockLiveness
+Starting... (2026-11-23 22:06:58)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-23 22:06:58.
+Progress(7) at 2026-11-23 22:06:58: 27 states generated, 18 distinct states found, 0 states left on queue.
+Checking temporal properties for the complete state space with 18 total distinct states at (2026-11-23 22:06:58)
+Error: Temporal properties were violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ readers = {}
+/\ waiting = <<"none", "none">>
+/\ pc = <<"read", "read">>
+/\ writer = 0
+/\ woken = <<FALSE, FALSE>>
+/\ diedOnQueue = FALSE
+
+State 2: <Acquire line 92, col 5 to line 103, col 27 of module WaitDieSharedLockLiveness>
+/\ readers = {2}
+/\ waiting = <<"none", "none">>
+/\ pc = <<"read", "write">>
+/\ writer = 0
+/\ woken = <<FALSE, FALSE>>
+/\ diedOnQueue = FALSE
+
+State 3: <Acquire line 92, col 5 to line 103, col 27 of module WaitDieSharedLockLiveness>
+/\ readers = {1, 2}
+/\ waiting = <<"none", "none">>
+/\ pc = <<"write", "write">>
+/\ writer = 0
+/\ woken = <<FALSE, FALSE>>
+/\ diedOnQueue = FALSE
+
+State 4: <Acquire line 92, col 5 to line 103, col 27 of module WaitDieSharedLockLiveness>
+/\ readers = {1, 2}
+/\ waiting = <<"w", "none">>
+/\ pc = <<"write", "write">>
+/\ writer = 0
+/\ woken = <<FALSE, FALSE>>
+/\ diedOnQueue = FALSE
+
+State 5: <Acquire line 92, col 5 to line 103, col 27 of module WaitDieSharedLockLiveness>
+/\ readers = {1}
+/\ waiting = <<"w", "none">>
+/\ pc = <<"write", "read">>
+/\ writer = 0
+/\ woken = <<TRUE, FALSE>>
+/\ diedOnQueue = FALSE
+
+State 6: <Acquire line 92, col 5 to line 103, col 27 of module WaitDieSharedLockLiveness>
+/\ readers = {1, 2}
+/\ waiting = <<"w", "none">>
+/\ pc = <<"write", "write">>
+/\ writer = 0
+/\ woken = <<TRUE, FALSE>>
+/\ diedOnQueue = FALSE
+
+Back to state 4: <Acquire line 92, col 5 to line 103, col 27 of module WaitDieSharedLockLiveness>
+
+Finished checking temporal properties in 00s at 2026-11-23 22:06:58
+27 states generated, 18 distinct states found, 0 states left on queue.
+Finished in 00s at (2026-11-23 22:06:58)

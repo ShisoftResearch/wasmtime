@@ -62,7 +62,11 @@ context, eight timestamps. Run `./check.py`; it writes `evidence/`.
 
 - Shared (read) locks. They add more holders per granule but no new waits-for
   direction: the policies compare the requester with every conflicting
-  holder, so all waits still follow timestamp order.
+  holder, so all waits still follow timestamp order. They do affect
+  liveness, which this model does not check (its invariants are safety
+  properties): an older writer waiting for younger readers could be starved
+  by readers that keep restarting. See `../wait_die_shared_lock_liveness`
+  (2026-11-23).
 - The MVCC/optimistic commit-certification latch. A committer takes latches
   only after it holds its locks and never waits on the lock table while
   holding them, so it adds no cycle.

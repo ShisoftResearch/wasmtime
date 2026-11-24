@@ -518,4 +518,105 @@ mod textbook_waiting_tests {
             assert_eq!(runtime.registered_timestamps_for_test(), 0, "{op}");
         }
     }
+
+    /// Wait-die liveness under shared read locks (2026-11-23): the oldest
+    /// transaction holds a read lock and waits to upgrade it while younger
+    /// transactions spin read, write (die), restart with their timestamp,
+    /// read again, with no back-off. Each holds its read lock for
+    /// `READ_TO_WRITE` before it writes, which stands for the file-backed
+    /// access between the benchmark's read and write. The oldest must get the write lock in
+    /// bounded time. Before waiting requests were queued, the younger readers
+    /// kept the read set non-empty at every retry of the woken writer, and the
+    /// writer never got the lock (the cc-bench file-backed hot-key cell).
+    /// Bounded: if the writer is not granted within `LIMIT`, the spinners are
+    /// stopped, which lets it finish, and the test fails.
+    #[test]
+    #[cfg(all(feature = "transaction-cc-wait-die", not(feature = "transaction-mvcc")))]
+    fn wait_die_oldest_upgrader_is_not_starved_by_restarting_readers() {
+        use core::sync::atomic::AtomicBool;
+        const SPINNERS: usize = 8;
+        const LIMIT: Duration = Duration::from_secs(10);
+        const READ_TO_WRITE: Duration = Duration::from_micros(200);
+        let runtime = TransactionRegionRuntime::default();
+        let hot = granule(21);
+        let stop = Arc::new(AtomicBool::new(false));
+        let reading = Arc::new(Barrier::new(SPINNERS + 1));
+        let (older_begun_tx, older_begun_rx) = mpsc::channel();
+        let (granted_tx, granted_rx) = mpsc::channel();
+
+        let older = {
+            let runtime = runtime.clone();
+            let reading = reading.clone();
+            std::thread::spawn(move || -> Result<()> {
+                let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+                let mut state = TransactionState::default();
+                state.begin_with_region_runtime(&runtime)?;
+                state.acquire_granule_read(hot, 0)?;
+                older_begun_tx.send(()).unwrap();
+                // Every spinner has a younger read lock on `hot` now.
+                reading.wait();
+                let start = Instant::now();
+                state.acquire_granule_write(hot, 0)?;
+                assert!(state.owns_granule_write(hot));
+                granted_tx.send(start.elapsed()).unwrap();
+                state.abort()
+            })
+        };
+        older_begun_rx.recv().unwrap();
+        let spinners = (0..SPINNERS)
+            .map(|_| {
+                let runtime = runtime.clone();
+                let reading = reading.clone();
+                let stop = stop.clone();
+                std::thread::spawn(move || -> Result<u64> {
+                    let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+                    let mut state = TransactionState::default();
+                    state.begin_with_region_runtime(&runtime)?;
+                    state.acquire_granule_read(hot, 0)?;
+                    reading.wait();
+                    let mut deaths = 0u64;
+                    while !stop.load(Ordering::Acquire) {
+                        let result = state.acquire_granule_read(hot, 0).and_then(|_| {
+                            std::thread::sleep(READ_TO_WRITE);
+                            state.acquire_granule_write(hot, 0)
+                        });
+                        match result {
+                            Err(error)
+                                if crate::runtime::transaction::transaction_error_is_conflict(
+                                    &error,
+                                ) =>
+                            {
+                                deaths += 1;
+                                state.note_conflict_restart();
+                                state.abort()?;
+                                state.begin_with_region_runtime(&runtime)?;
+                            }
+                            Err(error) => return Err(error),
+                            // Granted after the older one finished: start over.
+                            Ok(_) => {
+                                state.abort()?;
+                                state.begin_with_region_runtime(&runtime)?;
+                            }
+                        }
+                    }
+                    state.abort()?;
+                    Ok(deaths)
+                })
+            })
+            .collect::<Vec<_>>();
+
+        let granted = granted_rx.recv_timeout(LIMIT);
+        stop.store(true, Ordering::Release);
+        let deaths: u64 = spinners
+            .into_iter()
+            .map(|spinner| spinner.join().unwrap().unwrap())
+            .sum();
+        older.join().unwrap().unwrap();
+        let waited = granted.unwrap_or_else(|_| {
+            panic!("the oldest writer was starved for {LIMIT:?} ({deaths} younger deaths)")
+        });
+        eprintln!("oldest writer granted after {waited:?} ({deaths} younger deaths)");
+        assert!(waited < LIMIT, "{waited:?}");
+        assert_eq!(runtime.registered_timestamps_for_test(), 0);
+    }
 }
