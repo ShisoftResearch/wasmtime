@@ -7,9 +7,7 @@ use super::version_store::{SelectedVersionStore, VersionStore};
 use super::durable_gc::{ReadBudget, ScanRead};
 use super::object_heap::RetainedRecordFrame;
 use super::persist::{GcObjectValidation, GcPageReader};
-use super::type_layout::{
-    PersistentTypeKind, PersistentTypeLayout, StructTraceField, TypeLayoutId, TypeLayoutRegistry,
-};
+use super::type_layout::{PersistentTypeKind, TypeLayoutId, TypeLayoutRegistry};
 use crate::prelude::*;
 use crate::runtime::vm::block_region::MappedRegionSource;
 use crate::runtime::vm::retained::{
@@ -17,7 +15,9 @@ use crate::runtime::vm::retained::{
     RetainedSourceDescriptor,
 };
 use crate::runtime::vm::{PackedGranuleDomain, RecoveredRegion};
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
+#[cfg(test)]
+use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -29,6 +29,7 @@ pub(crate) struct SourcePreparation {
 
 /// Occupied E metadata payloads, separate from requested allocator bytes.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[cfg(test)]
 pub(crate) struct RetainedViewUsage {
     pub(crate) inventory_entries: usize,
     pub(crate) version_entries: usize,
@@ -196,12 +197,6 @@ impl RetainedGraphView {
     pub(crate) fn e_trace_for_test(&self) -> Option<Arc<EViewTrace>> {
         self.e_home.as_ref().map(|e| e.trace.clone())
     }
-
-    #[cfg(test)]
-    pub(crate) fn e_stamp_for_test(&self) -> Option<Stamp> {
-        self.e_home.as_ref().map(|e| e.e)
-    }
-
 }
 
 impl RetainedGraphView {
@@ -322,7 +317,9 @@ impl RetainedGraphView {
     }
 
     /// Nonallocating metadata observation; no object bodies are inspected.
+    #[cfg(test)]
     pub(crate) fn metadata_usage(&self) -> RetainedViewUsage {
+        use super::type_layout::{PersistentTypeLayout, StructTraceField};
         let inventory = self.inventory.metadata_usage();
         let mut layout_entries = 0;
         let mut struct_trace_fields = 0;
@@ -433,6 +430,7 @@ impl RetainedGraphView {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn changed_versions(&self, current: &BTreeMap<u64, u32>) -> Result<BTreeSet<u64>> {
         changed_record_versions(self.inventory.versions(), current)
     }
@@ -499,7 +497,7 @@ impl RetainedGraphView {
             sources.len() == self.inventory.versions().len(),
             "moving sources do not cover the complete original E inventory"
         );
-        let mut seen = BTreeSet::new();
+        let mut seen = alloc::collections::BTreeSet::new();
         for source in sources {
             let reference = source.reference;
             reference.validate()?;
@@ -820,6 +818,7 @@ impl RetainedGraphView {
 /// Compare complete, unfiltered committed inventories, never reservation floors.
 /// Semantic record versions must be monotone and IDs must not disappear before
 /// final publication. Physical copies preserving a version are not changes.
+#[cfg(test)]
 fn changed_record_versions(
     retained: &BTreeMap<u64, u32>,
     current: &BTreeMap<u64, u32>,

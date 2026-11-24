@@ -78,6 +78,7 @@ impl FrontierEncoder {
         p.done = self.done;
         Ok(p)
     }
+    #[cfg(test)]
     pub(super) fn encoded_len(&self) -> usize {
         self.bytes.len()
     }

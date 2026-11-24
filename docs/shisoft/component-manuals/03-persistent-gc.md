@@ -422,6 +422,8 @@ pub enum GcPhase { Roots, Marking, Marked, Complete }
 
 `GcGraph` contract: cursors strictly increase; every non-yield result consumes nonzero work; reads stay within budget even on error; the graph is never mutated.
 
+The older DGC1 tracer (`DurableGc`, its replay `GcRecovery`, `GcConfig` and the DGC1 record format) is test-only: `T/durable_gc/oracle.rs`, declared `#[cfg(test)]`, is the oracle the `T/durable_gc/tests.rs` cases trace and replay. No runtime path uses it; the runtime mark store is `PagedDurableGc`.
+
 `PagedDurableGc` (`T/durable_gc/paged.rs`) is the durable mark store. A leaf covers 256 identities; 14 levels of 16-way index cover the rest. `flush_step` copies dirty leaves and their ancestor paths, then commits one PGC1 manifest on stream `PAGED_GC_STREAM = 0x1fff_fffd` (`T/persist/gc_pages.rs`). Any append error poisons the writer. Liveness after completion is `id >= birth_frontier || marked(id)`.
 
 `TransactionState::advance_paged_gc_cycle` (`T/state.rs`) loops until `max_slices`. It flushes when the collector asks or after `slices_per_batch` slices, then dispatches to one trace step:

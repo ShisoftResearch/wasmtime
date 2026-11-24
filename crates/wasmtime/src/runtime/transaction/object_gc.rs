@@ -1,5 +1,7 @@
+#[cfg(test)]
+use super::TransactionState;
 use super::visibility::CommitTimestamp;
-use super::{ObjectId, ObjectTable, TransactionState, current_thread_transaction};
+use super::{ObjectId, ObjectTable, current_thread_transaction};
 use crate::prelude::*;
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
@@ -111,8 +113,9 @@ pub(crate) struct MvccGcMetadata {
 /// state shares one, else the state's own); there is no `Selected*` alias.
 /// Production reaches only `collect_volatile_objects`, from
 /// `Store::transaction_gc`. The four persistent-mark and compaction methods
-/// are reached today only from tests (the `*_for_test` wrappers) and the
-/// test-only benchmark (`benchmark/storage.rs`, the maintenance step). The
+/// are `#[cfg(test)]` members, with their `TransactionState` callers: they
+/// serve the `*_for_test` wrappers and the test-only benchmark
+/// (`benchmark/storage.rs`, the maintenance step). The
 /// durable paged cycle (`Store::transaction_persistent_gc` and the automatic
 /// schedule) takes the same admission but its operation ignores the policy
 /// and the metadata; the admission still selects the policy (an `Arc` clone
@@ -170,9 +173,10 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
     /// state. Reports what was reachable, unreachable and dangling.
     ///
     /// Called by `TransactionState::persistent_mark_sweep_collect`, which
-    /// first requires that no transaction is active or suspended; reached
-    /// only from tests today. `CurrentStatePersistentGc` refuses metadata and
+    /// first requires that no transaction is active or suspended
+    /// (test-only). `CurrentStatePersistentGc` refuses metadata and
     /// runs `persistent_mark_sweep_collect_uncoordinated`.
+    #[cfg(test)]
     fn persistent_mark_sweep_collect(
         &self,
         mvcc: Option<&MvccGcMetadata>,
@@ -192,6 +196,7 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
     /// report counts the objects scanned and enqueued by this step.
     /// `CurrentStatePersistentGc` runs
     /// `persistent_gc_maintenance_step_uncoordinated`.
+    #[cfg(test)]
     fn persistent_gc_maintenance_step(
         &self,
         mvcc: Option<&MvccGcMetadata>,
@@ -205,10 +210,11 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
     /// needs rebuilding.
     ///
     /// Called by `TransactionState::finish_persistent_gc_cycle_and_sweep`
-    /// (same precondition), from tests only today. A mark made stale by a
+    /// (same precondition; test-only). A mark made stale by a
     /// newer shared GC epoch is rebuilt from the roots first; the impl then
     /// marks to completion, refuses to sweep a mark with dangling references
     /// or invalid roots (`ensure_sweepable`), and consumes the mark state.
+    #[cfg(test)]
     fn finish_persistent_gc_cycle_and_sweep(
         &self,
         mvcc: Option<&MvccGcMetadata>,
@@ -225,8 +231,9 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
     /// Called by `TransactionState::compact_persistent_object_chunks`,
     /// which refuses a format without `GC_COPIES_SURVIVORS` (offsets) and an
     /// active or suspended transaction before taking
-    /// admission; reached only from tests today. The report lists the
+    /// admission (test-only). The report lists the
     /// copied objects and the retired and skipped chunks.
+    #[cfg(test)]
     fn compact_persistent_object_chunks(
         &self,
         mvcc: Option<&MvccGcMetadata>,
@@ -261,13 +268,13 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
 ///
 /// **Hot path:** no. Production reaches only `collect_volatile_objects` (the
 /// trait default, from `Store::transaction_gc`), a quiescent sweep; the four
-/// persistent-mark and compaction methods are reached only from tests and
-/// the test-only benchmark.
+/// persistent-mark and compaction methods are `#[cfg(test)]`.
 ///
 /// Manual: M00 0.1.2 (Dispatch).
 #[derive(Debug, Default)]
 pub(super) struct CurrentStatePersistentGc;
 
+#[cfg(test)]
 impl CurrentStatePersistentGc {
     fn ensure_current_state_view(mvcc: Option<&MvccGcMetadata>) -> Result<()> {
         ensure!(
@@ -284,6 +291,7 @@ impl TransactionPersistentGc for CurrentStatePersistentGc {
         GcMvccMode::CurrentStateOnly
     }
 
+    #[cfg(test)]
     fn persistent_mark_sweep_collect(
         &self,
         mvcc: Option<&MvccGcMetadata>,
@@ -294,6 +302,7 @@ impl TransactionPersistentGc for CurrentStatePersistentGc {
         state.persistent_mark_sweep_collect_uncoordinated(objects)
     }
 
+    #[cfg(test)]
     fn persistent_gc_maintenance_step(
         &self,
         mvcc: Option<&MvccGcMetadata>,
@@ -305,6 +314,7 @@ impl TransactionPersistentGc for CurrentStatePersistentGc {
         state.persistent_gc_maintenance_step_uncoordinated(objects, budget)
     }
 
+    #[cfg(test)]
     fn finish_persistent_gc_cycle_and_sweep(
         &self,
         mvcc: Option<&MvccGcMetadata>,
@@ -315,6 +325,7 @@ impl TransactionPersistentGc for CurrentStatePersistentGc {
         state.finish_persistent_gc_cycle_and_sweep_uncoordinated(objects)
     }
 
+    #[cfg(test)]
     fn compact_persistent_object_chunks(
         &self,
         mvcc: Option<&MvccGcMetadata>,
@@ -546,6 +557,7 @@ impl PersistentGcState {
         self.shared_epoch = shared_epoch;
     }
 
+    #[cfg(test)]
     pub(crate) fn pending_object_count(&self) -> usize {
         self.grey.len()
     }

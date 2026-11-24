@@ -147,6 +147,7 @@ impl PreparedControlCapture {
         self.context.as_ref().expect("active control copy context")
     }
     /// Synchronous callers and fixtures drain the SAME complete initializer.
+    #[cfg(test)]
     pub(super) fn begin(
         log: &mut TxDurableLog,
         runtime: &TransactionRegionRuntime,

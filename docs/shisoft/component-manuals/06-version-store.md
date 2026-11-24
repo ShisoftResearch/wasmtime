@@ -228,11 +228,12 @@ Counters: `gc_e_overlay_hits`, `gc_e_home_reads`, `gc_pin_duration_ns`.
   `MvccCoordinator`); the history is rebased; every step may run;
 - **trace admission**: snapshots may begin and end, a commit registered before
   the call may publish, new commit registrations are refused; each step asks
-  for what it needs (`gc_step_admits`):
+  for what it needs (`gc_step_admits`). The trace steps (marking slices,
+  closing, F seal and handoff) read only the retained E view and reclaim
+  nothing, so they ask nothing and have no `GcStep`:
 
 | Step (`GcStep`) | Runs while (`GcVisibilityNeed`) | Why |
 | --- | --- | --- |
-| `Trace`: marking slices, closing, F seal and handoff | always | reads the retained E view; reclaims nothing |
 | `Capture`: the E cut, or a cycle recovered from its manifest | no commit pending | a durable but unstamped commit would be in E's inventory but not at E |
 | `Reclaim`: forgetting, whole-dead retirement, copying, control retirement | no snapshot older than E | an older snapshot can reach what is garbage at E; under Redo images are installed first (`prepare_gc_reclaim`); on offsets a control slice also waits until no image is uninstalled (install before the seal, M03 3.4.7) |
 | `Quiescent`: in-place compaction that moves a home, the offset moving epoch over in-place homes, maintenance replay | full barrier | compaction and the epoch need the store drained, which needs the rebase; the epoch is skipped for the cycle instead of deferring the call (M03 3.4.7) |

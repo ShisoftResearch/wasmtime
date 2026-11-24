@@ -380,6 +380,7 @@ pub(crate) struct RuntimePagedGc {
 }
 
 #[derive(Clone, Copy, Debug, Default)]
+#[cfg(test)]
 pub(crate) struct RetainedGcMetadataUsage {
     pub(crate) e: Option<super::retained_view::RetainedViewUsage>,
     pub(crate) closing_inventory_entries: usize,
@@ -6236,6 +6237,7 @@ impl TransactionState {
             .collect())
     }
 
+    #[cfg(test)]
     fn ensure_persistent_gc_inactive(&self, message: &'static str) -> Result<()> {
         ensure!(
             self.active.is_none()
@@ -6595,64 +6597,10 @@ impl TransactionState {
         Ok(required)
     }
 
-    pub(crate) fn durable_gc_recovery_contains(&mut self, object: ObjectId) -> Result<bool> {
-        if let Some(cycle) = &mut self.paged_gc {
-            if !cycle.collector.complete() || !cycle.finalized {
-                return Ok(true);
-            }
-            let mut store = match &self.recovery_gc_reader {
-                Some(reader) => reader.clone(),
-                None => self.durable_log.gc_page_reader()?,
-            };
-            return Ok(object.object_index >= cycle.collector.view().birth_frontier
-                || cycle
-                    .collector
-                    .contains_live(&mut store, object.object_index)?);
-        }
-        bail!("GC recovery selection missing")
-    }
-
     pub(crate) fn durable_gc_allocation_frontier(&self) -> Option<u64> {
         self.paged_gc
             .as_ref()
             .map(|cycle| cycle.collector.view().birth_frontier)
-    }
-
-    pub(crate) fn validate_durable_gc_recovery_winners(
-        &mut self,
-        winners: &[crate::runtime::vm::RecoveredObjectWinner],
-    ) -> Result<()> {
-        self.validate_durable_gc_recovery_lookup(|id| {
-            Ok(winners
-                .binary_search_by_key(&id, |winner| winner.object_id)
-                .is_ok())
-        })
-    }
-
-    /// Check the completed proof against scan-rebuilt resident winners.
-    /// Lookup errors are never interpreted as
-    /// absence, and an unfinished mark does not authorize omission.
-    pub(crate) fn validate_durable_gc_recovery_lookup(
-        &mut self,
-        mut contains: impl FnMut(u64) -> Result<bool>,
-    ) -> Result<()> {
-        if let Some(cycle) = &self.paged_gc {
-            if !cycle.collector.complete() || !cycle.finalized {
-                return Ok(());
-            }
-            let mut store = match &self.recovery_gc_reader {
-                Some(reader) => reader.clone(),
-                None => self.durable_log.gc_page_reader()?,
-            };
-            let mut cursor = durable_gc::paged::LiveCursor::default();
-            while let Some(id) = cycle.collector.next_live(&mut store, &mut cursor)? {
-                ensure!(
-                    contains(id)?,
-                    "completed GC live object is missing from durable storage"
-                );
-            }
-        }
-        Ok(())
     }
 
     #[cfg(test)]
@@ -6690,6 +6638,7 @@ impl TransactionState {
         &self.durable_log
     }
 
+    #[cfg(test)]
     pub(crate) fn retained_gc_metadata_usage(&self) -> RetainedGcMetadataUsage {
         let e = self
             .gc_capture
@@ -8484,6 +8433,7 @@ impl TransactionState {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn persistent_mark_sweep_collect(
         &mut self,
         objects: &mut ObjectTable,
@@ -8496,6 +8446,7 @@ impl TransactionState {
         })
     }
 
+    #[cfg(test)]
     pub(super) fn persistent_mark_sweep_collect_uncoordinated(
         &mut self,
         objects: &mut ObjectTable,
@@ -8506,6 +8457,7 @@ impl TransactionState {
         Ok(report)
     }
 
+    #[cfg(test)]
     pub(crate) fn persistent_gc_maintenance_step(
         &mut self,
         object_table: &mut ObjectTable,
@@ -8526,6 +8478,7 @@ impl TransactionState {
         result
     }
 
+    #[cfg(test)]
     pub(super) fn persistent_gc_maintenance_step_uncoordinated(
         &mut self,
         object_table: &mut ObjectTable,
@@ -8554,6 +8507,7 @@ impl TransactionState {
         state.mark_step(object_table, budget)
     }
 
+    #[cfg(test)]
     pub(crate) fn finish_persistent_gc_cycle_and_sweep(
         &mut self,
         objects: &mut ObjectTable,
@@ -8566,6 +8520,7 @@ impl TransactionState {
         })
     }
 
+    #[cfg(test)]
     pub(super) fn finish_persistent_gc_cycle_and_sweep_uncoordinated(
         &mut self,
         objects: &mut ObjectTable,
@@ -8629,6 +8584,7 @@ impl TransactionState {
         Ok(state)
     }
 
+    #[cfg(test)]
     pub(crate) fn compact_persistent_object_chunks(
         &mut self,
         objects: &mut ObjectTable,
@@ -8672,6 +8628,7 @@ impl TransactionState {
         Ok(identities)
     }
 
+    #[cfg(test)]
     pub(super) fn compact_persistent_object_chunks_uncoordinated(
         &mut self,
         objects: &mut ObjectTable,

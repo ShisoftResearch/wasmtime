@@ -58,6 +58,7 @@ pub(crate) struct ValidatedMvccRebasePlan {
 }
 
 impl MvccRebasePlan {
+    #[cfg(test)]
     pub(crate) fn metadata(&self) -> MvccGcMetadata {
         self.metadata
     }

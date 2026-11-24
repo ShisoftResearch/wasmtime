@@ -69,9 +69,11 @@ impl DeltaCursor {
         p.done = self.done;
         Ok(p)
     }
+    #[cfg(test)]
     pub(super) fn union_count(&self, marks: &BTreeSet<u64>) -> usize {
         marks.len() + self.outside_marks
     }
+    #[cfg(test)]
     pub(super) fn len(&self) -> usize {
         self.delta.len()
     }

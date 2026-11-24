@@ -44,6 +44,7 @@ impl RetainedClosing {
             state, cycle, marks, retries, closed,
         )?))
     }
+    #[cfg(test)]
     pub(super) fn metadata_usage(&self) -> (usize, usize, usize) {
         match self {
             Self::Capturing(p) => p.metadata_usage(),
@@ -262,6 +263,7 @@ fn charge_sync(report: &mut TransactionPersistentGcReport, start: Instant) {
 impl ReadyClosing {
     /// Occupied inline/key-value payloads only, excluding tree nodes, builder
     /// allocations, spare capacities, mappings and shared Arc targets.
+    #[cfg(test)]
     pub(super) fn metadata_usage(&self) -> (usize, usize, usize) {
         let inventory = self.inventory.metadata_usage();
         let bytes = core::mem::size_of::<Self>() + inventory.inline_bytes_lower_bound
@@ -275,11 +277,6 @@ impl ReadyClosing {
         (inventory.object_entries, self.union_count, bytes)
     }
 
-    #[cfg(all(test, feature = "transaction-gc-parallel"))]
-    pub(super) fn gathering_from_storage_for_test(&self) -> bool {
-        matches!(self.phase, Phase::Gather)
-    }
-
     pub(super) fn can_interleave(&self) -> bool {
         self.stamp.is_some()
             && matches!(self.phase, Phase::Gather | Phase::Prepare | Phase::Handoff)
@@ -287,12 +284,6 @@ impl ReadyClosing {
 
     pub(super) fn is_private_preparation(&self) -> bool {
         self.stamp.is_some() && matches!(self.phase, Phase::Gather | Phase::Prepare)
-    }
-
-    pub(super) fn needs_root_handles(&self, config: TransactionPersistentGcConfig) -> bool {
-        // One step can enter Handoff but cannot execute it. Larger calls may
-        // execute Handoff immediately and therefore need fresh entry roots.
-        self.can_interleave() && !(config.max_slices == Some(1) && self.is_private_preparation())
     }
 
     fn check_root(&self, object: ObjectId) -> Result<()> {

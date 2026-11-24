@@ -59,6 +59,7 @@ impl Default for PagedGcConfig {
 }
 
 impl PagedGcConfig {
+    #[cfg(test)]
     pub fn minimum_cache_bytes() -> usize {
         Self::fixed_bytes() + 2 * mem::size_of::<Leaf>()
     }
@@ -419,22 +420,28 @@ impl<S: GcPageStore> CompletedMarkReads<'_, S> {
 
 #[derive(Clone, Copy, Debug)]
 pub struct PagedGcReport {
+    #[cfg(test)]
     pub epoch: u64,
+    #[cfg(test)]
     pub sequence: u64,
     pub phase: GcPhase,
-    pub durable_phase: Option<GcPhase>,
     pub root_cursor: u64,
     pub discovered: u64,
     pub pending: u64,
+    #[cfg(test)]
     pub work: u64,
     pub buffered_work: u64,
     pub dirty_pages: usize,
     /// Optional configured metadata reservation, including fixed scratch.
     /// None means no configured RAM bound, not zero memory consumption.
+    #[cfg(test)]
     pub cache_bound_bytes: Option<usize>,
     /// Allocated dirty Vec capacity times leaf size ONLY; not total GC peak RAM.
+    #[cfg(test)]
     pub dirty_allocated_bytes: usize,
+    #[cfg(test)]
     pub cache_peak_pages: usize,
+    #[cfg(test)]
     pub requires_replay: bool,
     pub checkpoint_active: bool,
 }
@@ -542,6 +549,7 @@ impl PagedDurableGc {
     pub fn view(&self) -> GcView {
         self.working.view
     }
+    #[cfg(test)]
     pub fn allocation_floor(&self) -> u64 {
         self.working.allocation_floor
     }
@@ -674,28 +682,30 @@ impl PagedDurableGc {
     }
     pub fn report(&self) -> PagedGcReport {
         PagedGcReport {
+            #[cfg(test)]
             epoch: self.working.epoch,
+            #[cfg(test)]
             sequence: self.committed.sequence,
             phase: self.working.phase,
-            durable_phase: if self.manifest_ref.is_some() || self.committed.sequence > 0 {
-                Some(self.committed.phase)
-            } else {
-                None
-            },
             root_cursor: self.working.root_cursor,
             discovered: self.working.discovered,
             pending: self.working.pending,
+            #[cfg(test)]
             work: self.working.work,
             buffered_work: self.working.work - self.committed.work,
             dirty_pages: self.dirty.len(),
+            #[cfg(test)]
             cache_peak_pages: self.peak,
             // Config validation checked this arithmetic and allocation layout.
+            #[cfg(test)]
             cache_bound_bytes: self
                 .config
                 .max_dirty_pages
                 .map(|pages| PagedGcConfig::fixed_bytes() + pages * mem::size_of::<Leaf>()),
             // A Vec's allocated element layout is representable by construction.
+            #[cfg(test)]
             dirty_allocated_bytes: self.dirty.capacity() * mem::size_of::<Leaf>(),
+            #[cfg(test)]
             requires_replay: self.poisoned,
             checkpoint_active: self.flush.is_some(),
         }

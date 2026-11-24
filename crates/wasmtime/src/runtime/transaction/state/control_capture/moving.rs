@@ -90,9 +90,6 @@ pub(crate) fn prepare_moving_control(
     })
 }
 impl MovingControlPublication {
-    pub(crate) fn proof(&self) -> &PreparedMovingEpoch {
-        &self.proof
-    }
     pub(crate) fn at_seal(&self) -> bool {
         self.reservation.as_ref().is_some_and(|r| {
             r.next_extent().is_none()

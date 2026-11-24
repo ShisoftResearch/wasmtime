@@ -360,6 +360,7 @@ impl MvccCoordinator {
     pub(crate) fn gc_need_met(&self, need: GcVisibilityNeed) -> Result<bool> {
         let mut state = self.lock()?;
         let met = match need {
+            #[cfg(test)]
             GcVisibilityNeed::Nothing => true,
             GcVisibilityNeed::NoPendingCommit => {
                 state.pending_commits == 0 && state.check_admission().is_ok()
