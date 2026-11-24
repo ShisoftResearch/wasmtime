@@ -36,7 +36,7 @@ and not kept; each is on its own branch: removing
 `ConcurrencyControl::release_transaction_result`
 (`experiment/review-pass-F5b-2026-11-22`), tightening the concurrency
 facade's trait impl (`-F4-`, `-F4-gated-`), the dead `dyn Any` path of
-`NoCommitStaging::publish_relocated` (`-F8-`), `HomeStoreVisibility<K>` for
+`NoCommitStaging::publish_relocated` (`-F8-`; re-applied 2026-11-24), `HomeStoreVisibility<K>` for
 the visibility's home-store hooks (`-F9-`), the medium name of
 `UnavailablePmem` (`-F14-`; the type is now `!`), deleting four uncalled storage-tier members
 (`-12-`) and gating three test-only members (`-14-`); all branches are

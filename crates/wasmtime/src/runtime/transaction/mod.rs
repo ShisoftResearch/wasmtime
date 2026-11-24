@@ -270,7 +270,6 @@ pub(crate) use state::PersistentRootKey;
 pub(crate) use state::{DirectMovingAdmission, moving_test_crash};
 pub(crate) use state::{
     GlobalSnapshot, StagedObjectRecord, StagedRecord, TableElementSnapshot, TransactionState,
-    TransactionStateG,
 };
 #[cfg(feature = "transaction-mvcc")]
 pub(crate) use state::{
