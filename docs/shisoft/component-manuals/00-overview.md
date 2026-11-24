@@ -327,7 +327,10 @@ itself; the matrix combines them; no trait names another component's
 variants. Each fact is a trait constant mirrored by a `const fn` on the public
 enum, so combinations not compiled into the library are validated too (and
 the golden file `components/compatibility_golden.txt` records the decisions of
-every recorded build).
+every recorded build). `validate` (rules 1–3) takes the build's components
+only: no rule there combines a collector, so it takes none; the collector's
+own contract is `TransactionPersistentCollector::validate`, and rule 5, the
+one rule that combines a collector, runs per GC call with rule 4.
 
 | # | Rule | Facts combined | Checked |
 | --- | --- | --- | --- |
