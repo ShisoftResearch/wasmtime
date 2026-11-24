@@ -1,5 +1,5 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 62 and seed -8406786987953075716 with 4 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 357894] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Running breadth-first search Model-Checking with fp 33 and seed -6208065578090649867 with 4 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 492521] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
 Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/wait-die-2026-11-23/tests/transaction_gc_tla/wait_die_shared_lock_liveness/WaitDieSharedLockLiveness.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,52 +8,57 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module WaitDieSharedLockLiveness
-Starting... (2026-11-23 22:06:59)
+Starting... (2026-11-24 01:00:50)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-23 22:07:00.
+Finished computing initial states: 1 distinct state generated at 2026-11-24 01:00:50.
 Error: Invariant NoDieOnQueue is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
+/\ queued = <<"none", "none", "none">>
 /\ readers = {}
 /\ waiting = <<"none", "none", "none">>
+/\ onQueue = FALSE
 /\ pc = <<"read", "read", "read">>
 /\ writer = 0
 /\ woken = <<FALSE, FALSE, FALSE>>
-/\ diedOnQueue = FALSE
 
-State 2: <Acquire line 92, col 5 to line 103, col 27 of module WaitDieSharedLockLiveness>
+State 2: <Acquire line 108, col 5 to line 120, col 34 of module WaitDieSharedLockLiveness>
+/\ queued = <<"none", "none", "none">>
 /\ readers = {1}
 /\ waiting = <<"none", "none", "none">>
+/\ onQueue = FALSE
 /\ pc = <<"write", "read", "read">>
 /\ writer = 0
 /\ woken = <<FALSE, FALSE, FALSE>>
-/\ diedOnQueue = FALSE
 
-State 3: <Acquire line 92, col 5 to line 103, col 27 of module WaitDieSharedLockLiveness>
-/\ readers = {1, 2}
+State 3: <Acquire line 108, col 5 to line 120, col 34 of module WaitDieSharedLockLiveness>
+/\ queued = <<"none", "none", "none">>
+/\ readers = {1, 3}
 /\ waiting = <<"none", "none", "none">>
-/\ pc = <<"write", "write", "read">>
+/\ onQueue = FALSE
+/\ pc = <<"write", "read", "write">>
 /\ writer = 0
 /\ woken = <<FALSE, FALSE, FALSE>>
-/\ diedOnQueue = FALSE
 
-State 4: <Acquire line 92, col 5 to line 103, col 27 of module WaitDieSharedLockLiveness>
-/\ readers = {1, 2}
+State 4: <Acquire line 108, col 5 to line 120, col 34 of module WaitDieSharedLockLiveness>
+/\ queued = <<"w", "none", "none">>
+/\ readers = {1, 3}
 /\ waiting = <<"w", "none", "none">>
-/\ pc = <<"write", "write", "read">>
+/\ onQueue = FALSE
+/\ pc = <<"write", "read", "write">>
 /\ writer = 0
 /\ woken = <<FALSE, FALSE, FALSE>>
-/\ diedOnQueue = FALSE
 
-State 5: <Acquire line 92, col 5 to line 103, col 27 of module WaitDieSharedLockLiveness>
-/\ readers = {1, 2}
+State 5: <Acquire line 108, col 5 to line 120, col 34 of module WaitDieSharedLockLiveness>
+/\ queued = <<"w", "none", "none">>
+/\ readers = {1, 3}
 /\ waiting = <<"w", "none", "none">>
-/\ pc = <<"write", "write", "read">>
+/\ onQueue = TRUE
+/\ pc = <<"write", "read", "write">>
 /\ writer = 0
 /\ woken = <<TRUE, FALSE, FALSE>>
-/\ diedOnQueue = TRUE
 
-84 states generated, 59 distinct states found, 17 states left on queue.
-The depth of the complete state graph search is 9.
+84 states generated, 58 distinct states found, 17 states left on queue.
+The depth of the complete state graph search is 8.
 The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 3 and the 95th percentile is 3).
-Finished in 00s at (2026-11-23 22:07:00)
+Finished in 00s at (2026-11-24 01:00:50)

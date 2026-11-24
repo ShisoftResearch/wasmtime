@@ -18,7 +18,10 @@ CASES = {'wd_queued': None,
          'wd_unqueued': ('temporal', 'Termination'),
          'wd_unqueued_two': ('temporal', 'Termination'),
          'ww_unqueued': ('temporal', 'Termination'),
-         'wd_queued_die_witness': ('invariant', 'NoDieOnQueue')}
+         'ww_queued': None,
+         'ww_queued_five': None,
+         'wd_queued_die_witness': ('invariant', 'NoDieOnQueue'),
+         'ww_queued_wait_witness': ('invariant', 'NoWaitOnQueue')}
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()

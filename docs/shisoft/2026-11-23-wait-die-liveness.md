@@ -30,9 +30,9 @@ Fix commit **`98fca623c6`**. Not merged.
   rows and the runner tests all pass with the expected counts.
 - **Machine code** of the non-wait-die builds: byte-identical (six Zero
   binaries, rebuilt from scratch in one path; 0 differing functions).
-- **Wound-wait** does not show the problem in the runtime, but the new TLA+
-  model finds the same lasso for it in principle. Left unchanged; this needs
-  the user's decision.
+- **Wound-wait** did not show the problem in the runtime, but the new TLA+
+  model finds the same lasso for it in principle. A follow-up commit gives
+  it the same kind of queue (see "Follow-up: the wound-wait queue").
 
 ## The symptom (final pre-freeze matrix)
 
@@ -381,21 +381,117 @@ changed (`lock_table.rs` and `wound_wait.rs` are untouched).
 The Zero A/B was not run, as instructed. With identical binaries it would
 measure only noise.
 
+## Follow-up: the wound-wait queue (2026-11-24)
+
+Decided after the first round (the user delegated it): wound-wait gets a
+queue too, in one separate commit that can be reverted alone. Only
+`concurrency/wound_wait.rs` changes, plus its tests, the model and the docs.
+
+**Design.** It mirrors wait-die, with wound-wait's direction of waiting.
+
+- A request that is not granted is queued on its granule. That is one that
+  returns `WouldWait`, or one that wounded a holder but still has holders
+  left (`AbortOther` without the lock; the requester retries at once).
+- A younger requester that conflicts with an older queued request (either
+  side writes), and does not only repeat a lock it holds, gets
+  `WouldWait(that waiter)` and is queued too. It neither takes the lock nor
+  wounds anyone for it. The queued older transaction does the wounding.
+- An older requester ignores younger queued requests.
+- A grant, a release, or being wounded dequeues.
+- No new `cfg` gate (gate count 1279), and no runtime change. The fast and
+  slow paths of `acquire_granule_with` both run the policy, and a
+  `WouldWait` for a queued waiter blocks like any other wait. It is woken by
+  the next release, normally the waiter's commit.
+
+**Deadlock freedom.** Wound-wait already waits only from younger to older.
+The queue adds waits of the same direction (younger behind an older queued
+request), so the waits-for graph stays acyclic. The oldest transaction never
+waits on the queue: no older request can be queued. So it only wounds, or
+waits for a terminal (committing) holder, as before. TLC's deadlock check
+is on in every model case and finds none.
+
+**Model.** `wait_die_shared_lock_liveness` now separates "queued" from
+"sleeping", since a wounder is queued while it retries without sleeping.
+
+| case | result |
+| --- | --- |
+| `ww_unqueued` (3 contexts) | `Termination` violated (the old behaviour) |
+| `ww_queued` (4), `ww_queued_five` (5) | pass, 1,490 and 10,174 distinct states, no deadlock |
+| `ww_queued_wait_witness` | `NoWaitOnQueue` violated, as expected: the queue makes younger requesters wait |
+| the wait-die cases | unchanged (`wd_queued` 670 states, as before) |
+
+**Tests** (`tests/cc/wound_wait.rs`):
+
+- `wound_wait_younger_requester_waits_behind_queued_older_writer`: a
+  wounder left with a holder is queued, and a new younger reader waits
+  behind it. A repeated held read is granted, and the writer's next attempt
+  wounds the last holder and gets the lock.
+- `wound_wait_older_requester_ignores_younger_queue_and_wounds_dequeue`:
+  the oldest is not held up by a younger queued waiter, and release
+  dequeues.
+- `wound_wait_wound_drops_the_victims_queued_request`.
+- `shared_runtime_wound_wait_restarted_reader_waits_behind_wounding_writer`:
+  a deterministic replay through the shared runtime. The wounded reader
+  restarts with its timestamp and reads again before the writer's retry. It
+  must get `WouldWait(writer)`, and the retry wins.
+
+Negative control (the same tree with `older_queued_conflict` disabled): the
+first test and the replay fail, and the two dequeue tests pass, as they
+should. With the queue, all 20 wound-wait / textbook-waiting tests pass.
+
+**Results.**
+
+- Genoa lib rows: `wound-wait` 2462 passed / 23 ignored and
+  `wound-wait + mvcc` 2613 / 24, which are base (2458, 2609) plus the 4 new
+  tests, 0 failed.
+- CC policy grid, 14 builds: identical to the matrix (38/41, nowait-abort
+  39/42, 1 ignored).
+- Six Zero binaries, base and the B tree built clean in one path: `.text`
+  and bytes identical, 0 of 23,537–61,809 normalized functions differ,
+  `.cwasm` 27/27 identical. Rebuilt from scratch again, the md5s still equal
+  base (the same md5s as in the first round). Wait-die and the other
+  policies do not compile `wound_wait.rs`, so their binaries cannot change
+  either.
+- Selene full quick profile on the B tree: 560 cells, 0 failures, rc=0,
+  started idle. Other policies against the first round: median ratio 1.011,
+  range 0.4–2.24 (noise).
+
+Wound-wait throughput, file-backed hot-key, Selene: an A/B of the tree
+without the wound-wait queue (`7d4e540e58`) and with it, 5 runs each,
+1-minute load at most 0.8. Values are commits / attempts / ops/s:
+
+| workers | without the queue | with the queue |
+| --- | --- | --- |
+| 4 | 649–1018 / 1028–1583 / 1289–2020 (median 1627 ops/s) | 398–468 / 1167–1471 / 789–929 (median 896 ops/s) |
+| 16 | 138–155 / 3441–5020 / 257–291 (median 264 ops/s) | 139–162 / 1462–1735 / 260–309 (median 267 ops/s) |
+
+- At 16 workers throughput is unchanged, and wounds and restarts drop by
+  about 2.7×, as attempts show.
+- At 4 workers throughput is about 45% lower. A younger transaction now
+  blocks behind the queued older writer until that writer commits. Before,
+  it took its read lock at once and often finished before it was wounded.
+- The full profile's single cells show the same thing: wound-wait
+  file-backed hot-key 1989 / 1974 / 893 / 540 / 247 ops/s at 1 / 2 / 4 / 8 /
+  16 workers, against 2040 / 2005 / 1741 / 595 / 294 in the first round.
+- That is the price of starvation freedom by construction; see the
+  decision below.
+
 ## Needs the user's decision
 
-1. **Wound-wait.** It has the same lasso in the model (`ww_unqueued`), but it
-   is not seen in the runtime, because the wounder retries without
-   sleeping. Should wound-wait also get a queue, so that it is
-   starvation-free by construction and not only by timing? For wound-wait a
-   younger requester behind an older queued request would wait (younger
-   waits), not die. That changes `wound_wait.rs` (wound-wait machine code
-   only) and needs its own model case. Not done.
+1. **Wound-wait queue: keep it or revert it.** It is starvation-free by
+   construction now (`ww_queued`). But wound-wait's file-backed hot-key
+   throughput at 4 workers drops by about 45% (median 1627 → 896 ops/s); it
+   is unchanged at 16. If the thesis prefers wound-wait's old throughput,
+   revert that one commit. Wound-wait is then "starvation-free by timing,
+   not by construction" (`ww_unqueued`), and the docs must say so.
 2. **Benchmark numbers.** The cc-bench restarts now keep their timestamp.
    That changes what the wait-die and wound-wait rows measure, in every
    cell, not only the failing one. The matrix's wait-die / wound-wait /
    mvcc-wait-die / mvcc-wound-wait rows were measured with fresh restart
    timestamps; this round's full quick profile replaces them for the record.
-   The thesis tables should take the new rows.
+   The thesis tables should take the new rows. With the wound-wait queue,
+   take the wound-wait rows from the second full profile
+   (`evidence/ccbenchB`).
 3. **Merge.** The branch is ready to merge into the main line; this round did
    not merge it. After a merge, the interface reference should be
    regenerated (memory note). The change adds no trait or method, but it
@@ -406,6 +502,12 @@ Not a decision, for completeness: no other policy needs this fix. Strict
 wounds; optimistic validation and timestamp ordering hold no read locks.
 MVCC wait-die takes no read locks either, but its queued writes still
 refuse younger writers.
+
+The lock-based policy (the Zero default) makes no starvation-freedom claim.
+Its type doc says it "reads no registry, so a restart gets a new, younger
+id". The manual (01, table of the seven policies) says only "Older wins by
+wounding; younger fails". Manual 01's list of liveness limits names only
+timestamp ordering's writer starvation. No doc was changed for it.
 
 ## Evidence
 
@@ -423,7 +525,12 @@ refuse younger writers.
   `wd-ccsum.py`), `cell/` (per cell and tree: `results`, run logs, raw
   JSONL; `trace-w16-a` and `trace-w16` hold the traced runs and
   `proc-samples.txt`), `ccbench/` (full quick profile: `summary.txt`,
-  `results/`), `selene.log`, `README.txt`.
+  `results/`), `selene.log`, `README.txt`. Second round: `ccbenchB/` (full
+  profile with the wound-wait queue), `cell/fixB-ww-w16` and
+  `cell/ab-wdA-ww-w*`, `cell/ab-wdB-ww-w*` (the wound-wait A/B);
+  `cell/fixB-ww-w16-shimfail` is a harness failure (a parenthesis in the git
+  stand-in's commit string). The scripts are `wd-seleneB*.sh`, `B.patch` and
+  `B-new.tar`.
 - Build trees and targets were removed on both machines; only `evidence/`
   is kept (peak disk: Genoa 9.3G sampled, Selene about 4G).
 - The model: `tests/transaction_gc_tla/wait_die_shared_lock_liveness/` with

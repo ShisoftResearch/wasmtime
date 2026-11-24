@@ -60,7 +60,23 @@ readers when `T` writes):
   cc-bench file-backed hot-key cell hung; see
   `2026-11-23-wait-die-liveness.md`). A waiting request is now queued on its
   granule, and a younger requester that conflicts with an older queued
-  request dies. Wound-wait is unchanged.
+  request dies.
+
+  Wound-wait had the same gap. An older writer wounds the younger readers
+  one per acquisition and retries, and a wounded reader that restarted and
+  read again before that retry was granted. The TLA+ case `ww_unqueued`
+  shows the cycle; in the runtime only timing kept it rare. Wound-wait now
+  queues every request it does not grant: one that waits, and one that
+  wounded a holder but still has holders left. A younger requester that
+  conflicts with an older queued request, and does not already hold the
+  lock, gets `WouldWait` for that waiter and is queued too. An older
+  requester ignores younger queued requests. Grant, release and being
+  wounded dequeue.
+
+  These queue waits go from younger to older, like wound-wait's own waits,
+  so the waits-for graph stays acyclic. With the queue, both schemes are
+  starvation-free by construction (`ww_queued` and `wd_queued` hold
+  `Termination`).
 - **Wound safety.** A holder that has begun its terminal commit is never
   wounded: `check_terminal_owner_conflict` turns an older requester's
   conflict with it into `WouldWait`. Wounds are lazy. The victim's locks are

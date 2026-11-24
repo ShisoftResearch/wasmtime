@@ -8,7 +8,15 @@
 //! holder releases). A holder that has begun its terminal commit is never
 //! wounded; the runtime makes an older requester wait for it instead. Waits
 //! only go from younger to older, so the waits-for graph is acyclic.
+//!
+//! A request that is not granted (it waits, or it wounded a holder and must
+//! retry) is queued on its granule. A younger requester that conflicts with
+//! an older queued request waits behind it instead of being granted or
+//! wounding, so younger transactions cannot keep re-taking the locks the
+//! older one is wounding them for (see
+//! `docs/shisoft/2026-11-23-wait-die-liveness.md`).
 use crate::prelude::*;
+use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 
 use super::super::{GranuleId, TransactionId};
@@ -30,8 +38,12 @@ use super::{ConcurrencyControl, TransactionConflictAction, TransactionTimestamps
 /// `TransactionTimestamps`), that holder is released here and returned as
 /// `AbortOther(victim)`: with the access granted if no conflicting holder is
 /// left, else ungranted, and the caller retries. Otherwise it returns
-/// `WouldWait(first holder)`. It never refuses a lock conflict itself; only a
-/// changed read version fails. A holder that has begun its terminal commit is
+/// `WouldWait(first holder)`. An ungranted request is queued (`queued`): a
+/// later requester younger than a queued request it conflicts with (either
+/// side writes), and not repeating a lock it holds, gets `WouldWait(that
+/// waiter)` and is queued too; an older requester ignores younger queued
+/// requests. It never refuses a lock conflict itself; only a changed read
+/// version fails. A holder that has begun its terminal commit is
 /// never wounded: in a shared region `check_terminal_owner_conflict` makes the
 /// older requester wait for it. Waits go only from younger to older, so there
 /// is no deadlock. `LockBased` also wounds when older but refuses when younger,
@@ -41,21 +53,26 @@ use super::{ConcurrencyControl, TransactionConflictAction, TransactionTimestamps
 /// attempt); on a local domain a `WouldWait` fails the access with
 /// `transaction conflict would wait`. After a conflict abort the next attempt
 /// on the same state keeps its timestamp (`note_conflict_restart`), so it ages
-/// until it is the oldest: starvation-free. `READS_EXCLUDE_COMMITTER = true`;
+/// until it is the oldest, and the queue keeps younger requesters from
+/// re-taking the locks it wounds them for: starvation-free (TLA+ model
+/// `wait_die_shared_lock_liveness`, case `ww_queued`). Queue waits also go
+/// from younger to older only. `READS_EXCLUDE_COMMITTER = true`;
 /// `CERTIFIES_COMMITS = true` (a single-version commit takes a certification
 /// permit before it validates).
 ///
 /// **State:** `locks`, the shared lock table: writer per granule, readers
 /// per granule (a writer is also a reader), first read versions, and the
-/// domain's timestamp registry (attached by `attach_transaction_timestamps`).
-/// `release_transaction`, and a wound for its victim, drop every lock and
-/// record of the transaction.
+/// domain's timestamp registry (attached by `attach_transaction_timestamps`);
+/// `queued`, the ungranted requests per granule. `release_transaction`, and a
+/// wound for its victim, drop every lock, queued request and record of the
+/// transaction.
 ///
 /// **Hot path:** a first access computes the conflicting holders (a `Vec`
 /// allocation when there are any) and compares timestamps under the
 /// registry's `std::sync::Mutex`; a wound also scans the whole table to
 /// release the victim and recomputes the holders. With no holder it costs a
-/// few `BTreeMap` lookups and inserts. A wait parks the thread on the
+/// few `BTreeMap` lookups and inserts, plus one lookup in `queued` (usually
+/// empty). A wait parks the thread on the
 /// region's release signal. At commit: the certification permit and one
 /// validation lookup per granule.
 ///
@@ -65,6 +82,10 @@ pub(crate) struct WoundWait {
     /// Read and write locks, first read versions and the timestamp registry
     /// of this domain (`lock_table.rs`).
     pub(crate) locks: LockTable,
+    /// Requests neither granted nor released yet (waiting, or retrying after
+    /// a wound): per granule, each requester and whether it asks to write.
+    /// A younger conflicting requester waits behind them.
+    queued: BTreeMap<GranuleId, BTreeMap<TransactionId, bool>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -154,6 +175,12 @@ impl WoundWait {
 
     pub(crate) fn release_transaction(&mut self, transaction: TransactionId) {
         self.locks.release(transaction);
+        if !self.queued.is_empty() {
+            self.queued.retain(|_, waiters| {
+                waiters.remove(&transaction);
+                !waiters.is_empty()
+            });
+        }
     }
 
     pub(crate) fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
@@ -172,18 +199,51 @@ impl WoundWait {
         }
     }
 
-    /// Wound one younger conflicting holder, or wait for an older one.
+    /// Wound one younger conflicting holder, or wait for an older one or for
+    /// an older queued request.
     ///
     /// A wound releases the victim here (the runtime releases it in every
     /// shard and marks it conflict-aborted). The requester is granted the
     /// lock only once no conflicting holder remains; otherwise it retries the
-    /// acquisition after the wound, or waits.
+    /// acquisition after the wound, or waits. Until it is granted its request
+    /// stays queued.
     fn resolve(
         &mut self,
         transaction: TransactionId,
         granule: GranuleId,
         is_write: bool,
     ) -> Resolution {
+        let resolution = self.decide(transaction, granule, is_write);
+        match resolution {
+            Resolution::Pending(_) => {
+                *self
+                    .queued
+                    .entry(granule)
+                    .or_default()
+                    .entry(transaction)
+                    .or_insert(false) |= is_write;
+            }
+            Resolution::Grant | Resolution::GrantAfterWound(_) => {
+                self.dequeue(transaction, granule);
+            }
+        }
+        resolution
+    }
+
+    fn decide(
+        &mut self,
+        transaction: TransactionId,
+        granule: GranuleId,
+        is_write: bool,
+    ) -> Resolution {
+        // An older request queued ahead: wait behind it rather than take or
+        // wound for a lock it is acquiring. Repeating a held lock is no new
+        // grant.
+        if let Some(waiter) = self.older_queued_conflict(transaction, granule, is_write) {
+            if !self.already_holds(transaction, granule, is_write) {
+                return Resolution::Pending(TransactionConflictAction::WouldWait(waiter));
+            }
+        }
         let holders = self.locks.holders(transaction, granule, is_write);
         let Some(first) = holders.first().copied() else {
             return Resolution::Grant;
@@ -193,7 +253,7 @@ impl WoundWait {
             .copied()
             .find(|holder| self.locks.is_older(transaction, *holder))
         {
-            self.locks.release(victim);
+            self.release_transaction(victim);
             return if self
                 .locks
                 .holders(transaction, granule, is_write)
@@ -205,6 +265,51 @@ impl WoundWait {
             };
         }
         Resolution::Pending(TransactionConflictAction::WouldWait(first))
+    }
+
+    fn dequeue(&mut self, transaction: TransactionId, granule: GranuleId) {
+        if let Some(waiters) = self.queued.get_mut(&granule) {
+            waiters.remove(&transaction);
+            if waiters.is_empty() {
+                self.queued.remove(&granule);
+            }
+        }
+    }
+
+    /// Whether `transaction` already holds a lock that covers the request.
+    fn already_holds(
+        &self,
+        transaction: TransactionId,
+        granule: GranuleId,
+        is_write: bool,
+    ) -> bool {
+        if is_write {
+            self.locks.owners.get(&granule) == Some(&transaction)
+        } else {
+            self.locks
+                .readers
+                .get(&granule)
+                .is_some_and(|readers| readers.contains(&transaction))
+        }
+    }
+
+    /// An older queued request on `granule` that conflicts with this one
+    /// (either side writes).
+    fn older_queued_conflict(
+        &self,
+        transaction: TransactionId,
+        granule: GranuleId,
+        is_write: bool,
+    ) -> Option<TransactionId> {
+        self.queued
+            .get(&granule)?
+            .iter()
+            .find_map(|(waiter, waits_to_write)| {
+                (*waiter != transaction
+                    && (is_write || *waits_to_write)
+                    && self.locks.is_older(*waiter, transaction))
+                .then_some(*waiter)
+            })
     }
 
     fn record_read_typed(
@@ -359,6 +464,13 @@ impl WoundWait {
     pub(crate) fn timestamps_for_test(&self) -> &Arc<TransactionTimestamps> {
         &self.locks.timestamps
     }
+
+    pub(crate) fn queued_for_test(&self, granule: GranuleId) -> Vec<(TransactionId, bool)> {
+        self.queued
+            .get(&granule)
+            .map(|waiters| waiters.iter().map(|(t, w)| (*t, *w)).collect())
+            .unwrap_or_default()
+    }
 }
 
 impl ConcurrencyControl for WoundWait {
@@ -367,9 +479,10 @@ impl ConcurrencyControl for WoundWait {
     const READS_EXCLUDE_COMMITTER: bool = true;
     const CERTIFIES_COMMITS: bool = true;
 
-    /// Refuses a changed version first; then wounds a younger conflicting
-    /// writer (`AbortOther`, read granted) or waits for an older one
-    /// (`WouldWait`, nothing recorded).
+    /// Refuses a changed version first; then waits behind an older queued
+    /// writer (`WouldWait`), wounds a younger conflicting writer
+    /// (`AbortOther`, read granted) or waits for an older one (`WouldWait`);
+    /// a request that waits is queued.
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,

@@ -21,16 +21,21 @@
    A waiter sleeps until the next release (any die, wound or commit bumps the
    runtime's release epoch) and then retries the same acquisition.
 
-   `Queued` is the fix: a waiting request also counts against later
-   requesters. Under wait-die a requester dies if an older context waits
-   for the granule in a conflicting mode (either side writes). *)
+   `Queued` is the fix: a request that is not granted is queued, and it
+   counts against later requesters that conflict with it (either side
+   writes). Under wait-die a waiting request is queued, and a younger
+   requester dies against an older queued one. Under wound-wait a waiting
+   request and a wounder that still has holders left are queued, and a
+   younger requester waits behind an older queued one instead of being
+   granted or wounding; a wound also dequeues its victim.
+   TLC's deadlock check is on, so a wait cycle would be reported. *)
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS Contexts, Policy, Queued
 
-VARIABLES pc, readers, writer, waiting, woken, diedOnQueue
+VARIABLES pc, readers, writer, waiting, woken, queued, onQueue
 
-vars == <<pc, readers, writer, waiting, woken, diedOnQueue>>
+vars == <<pc, readers, writer, waiting, woken, queued, onQueue>>
 
 None == 0
 
@@ -40,7 +45,8 @@ Init ==
     /\ writer = None
     /\ waiting = [c \in Contexts |-> "none"]
     /\ woken = [c \in Contexts |-> FALSE]
-    /\ diedOnQueue = FALSE
+    /\ queued = [c \in Contexts |-> "none"]
+    /\ onQueue = FALSE
 
 Mode(c) == IF pc[c] = "read" THEN "r" ELSE "w"
 
@@ -50,7 +56,7 @@ Holders(c) ==
 QueuedAgainst(c) ==
     IF Queued
     THEN {d \in Contexts \ {c} :
-            waiting[d] # "none" /\ (Mode(c) = "w" \/ waiting[d] = "w")}
+            queued[d] # "none" /\ (Mode(c) = "w" \/ queued[d] = "w")}
     ELSE {}
 
 \* Every release wakes every waiter, as `ReleaseSignal::notify` does.
@@ -58,13 +64,14 @@ WakeAllBut(c) ==
     [d \in Contexts |-> IF d = c THEN FALSE
                         ELSE IF waiting[d] # "none" THEN TRUE ELSE woken[d]]
 
-Die(c, onQueue) ==
+Die(c, byQueue) ==
     /\ readers' = readers \ {c}
     /\ writer' = IF writer = c THEN None ELSE writer
     /\ pc' = [pc EXCEPT ![c] = "read"]
     /\ waiting' = [waiting EXCEPT ![c] = "none"]
     /\ woken' = WakeAllBut(c)
-    /\ diedOnQueue' = (diedOnQueue \/ onQueue)
+    /\ queued' = [queued EXCEPT ![c] = "none"]
+    /\ onQueue' = (onQueue \/ byQueue)
 
 Grant(c) ==
     /\ readers' = readers \cup {c}
@@ -72,20 +79,29 @@ Grant(c) ==
     /\ pc' = [pc EXCEPT ![c] = IF Mode(c) = "r" THEN "write" ELSE "commit"]
     /\ waiting' = [waiting EXCEPT ![c] = "none"]
     /\ woken' = [woken EXCEPT ![c] = FALSE]
-    /\ UNCHANGED diedOnQueue
+    /\ queued' = [queued EXCEPT ![c] = "none"]
+    /\ UNCHANGED onQueue
 
-Wait(c) ==
+\* Wait (sleep until the next release); the request is queued under the fix.
+Wait(c, byQueue) ==
     /\ waiting' = [waiting EXCEPT ![c] = Mode(c)]
     /\ woken' = [woken EXCEPT ![c] = FALSE]
-    /\ UNCHANGED <<pc, readers, writer, diedOnQueue>>
+    /\ queued' = IF Queued THEN [queued EXCEPT ![c] = Mode(c)] ELSE queued
+    /\ onQueue' = (onQueue \/ byQueue)
+    /\ UNCHANGED <<pc, readers, writer>>
 
-Wound(v) ==
+\* `c` wounds `v`: the victim loses its locks and its queued request and
+\* restarts; `c` retries at once (it does not sleep) and, under the fix,
+\* its request stays queued meanwhile.
+Wound(c, v) ==
     /\ readers' = readers \ {v}
     /\ writer' = IF writer = v THEN None ELSE writer
     /\ pc' = [pc EXCEPT ![v] = "read"]
     /\ waiting' = [waiting EXCEPT ![v] = "none"]
     /\ woken' = WakeAllBut(v)
-    /\ UNCHANGED diedOnQueue
+    /\ queued' = [queued EXCEPT ![v] = "none",
+                                ![c] = IF Queued THEN Mode(c) ELSE queued[c]]
+    /\ UNCHANGED onQueue
 
 \* One acquisition attempt: a first request, or a waiter's retry after a wake.
 Acquire(c) ==
@@ -97,10 +113,11 @@ Acquire(c) ==
           THEN IF \E h \in H : h < c THEN Die(c, FALSE)
                ELSE IF \E q \in Q : q < c THEN Die(c, TRUE)
                ELSE IF H = {} THEN Grant(c)
-               ELSE Wait(c)
-          ELSE IF \E h \in H : h > c THEN \E v \in {h \in H : h > c} : Wound(v)
+               ELSE Wait(c, FALSE)
+          ELSE IF \E q \in Q : q < c THEN Wait(c, TRUE)
+               ELSE IF \E h \in H : h > c THEN \E v \in {h \in H : h > c} : Wound(c, v)
                ELSE IF H = {} THEN Grant(c)
-               ELSE Wait(c)
+               ELSE Wait(c, FALSE)
 
 Commit(c) ==
     /\ pc[c] = "commit"
@@ -109,7 +126,8 @@ Commit(c) ==
     /\ pc' = [pc EXCEPT ![c] = "done"]
     /\ waiting' = [waiting EXCEPT ![c] = "none"]
     /\ woken' = WakeAllBut(c)
-    /\ UNCHANGED diedOnQueue
+    /\ queued' = [queued EXCEPT ![c] = "none"]
+    /\ UNCHANGED onQueue
 
 AllDone == \A c \in Contexts : pc[c] = "done"
 
@@ -125,6 +143,7 @@ TypeOK ==
     /\ readers \subseteq Contexts
     /\ writer \in Contexts \cup {None}
     /\ waiting \in [Contexts -> {"none", "r", "w"}]
+    /\ queued \in [Contexts -> {"none", "r", "w"}]
 \* Shared/exclusive compatibility; a writer is also a reader.
 LockCompat == writer # None => readers = {writer}
 \* Only a context between its read and its commit holds a lock.
@@ -134,6 +153,8 @@ Safe == TypeOK /\ LockCompat /\ HoldersLive
 \* ---- Liveness ----
 \* Every context commits: in particular the oldest one is never starved.
 Termination == <>AllDone
-\* Witness: under the fix, a younger requester does die on a queued request.
-NoDieOnQueue == ~diedOnQueue
+\* Witnesses: under the fix, a younger requester does die (wait-die) or wait
+\* (wound-wait) because of a queued request.
+NoDieOnQueue == ~onQueue
+NoWaitOnQueue == ~onQueue
 ================================================================================
