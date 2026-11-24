@@ -2179,11 +2179,6 @@ impl StoreOpaque {
     }
 
     #[allow(dead_code)]
-    pub(crate) fn transaction_region_runtime_mut(&mut self) -> &mut TransactionRegionRuntime {
-        &mut self.transaction_region_runtime
-    }
-
-    #[allow(dead_code)]
     pub(crate) fn transaction_state_mut(&mut self) -> &mut TransactionState {
         &mut self.transaction_state
     }
@@ -2594,15 +2589,6 @@ impl StoreOpaque {
     ) -> (&mut TransactionState, &mut ObjectTable) {
         (
             &mut self.transaction_state,
-            &mut self.transaction_object_table,
-        )
-    }
-
-    pub(crate) fn transaction_durable_refs_and_object_table_mut(
-        &mut self,
-    ) -> (&mut DurableReferenceRegistry, &mut ObjectTable) {
-        (
-            &mut self.transaction_durable_refs,
             &mut self.transaction_object_table,
         )
     }
