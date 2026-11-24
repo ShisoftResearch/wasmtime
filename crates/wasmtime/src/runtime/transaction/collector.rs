@@ -496,9 +496,8 @@ pub(crate) struct RetainedGraph;
 /// store. Implements `PersistentCollector` (below) and `state::CollectorTrace`
 /// (`advance_parallel_trace`, `state/parallel_snapshot.rs`).
 ///
-/// **Selected by:** compiled in by `transaction-gc-parallel` (also implied by
-/// `transaction-gc-batching-experiment`). Chosen per store at run time by
-/// `TransactionComponentConfig::persistent_collector` =
+/// **Selected by:** compiled in by `transaction-gc-parallel`. Chosen per
+/// store at run time by `TransactionComponentConfig::persistent_collector` =
 /// `TransactionPersistentCollector::ParallelSnapshot`, bound by
 /// recovery-format byte 4 (object table), 5 (offsets) or 8 (offsets with the
 /// moving epoch). The default under Zero only when `transaction-gc-retained`
@@ -511,8 +510,8 @@ pub(crate) struct RetainedGraph;
 /// clamped to 2..=4) over clones of the view. They share one queue
 /// (`MarkQueue`: a `Mutex` over a `VecDeque` worklist and a `BTreeSet` seen
 /// set, with a `Condvar`) and publish discoveries in sorted, locally deduped
-/// batches of up to 64 ids (`SelectedMarkMeter` may select unbatched). With
-/// `max_slices` set the call returns `TraceStep::Waiting` while the workers
+/// batches of up to 64 ids. With `max_slices` set the call returns
+/// `TraceStep::Waiting` while the workers
 /// run (application calls run in between when `interleave_transactions` is
 /// set); with `max_slices = None` it waits for the join. After the join the
 /// marks are imported, `slice_work` ids per step. Trade-off: marking uses

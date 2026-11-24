@@ -80,7 +80,6 @@ Declared in `crates/wasmtime/Cargo.toml`. The CLI crate forwards them (`Cargo.to
 |---|---|
 | `transaction-gc-retained` | Compiles `RetainedGraph`. **In the default feature set** of both `wasmtime` and the CLI. |
 | `transaction-gc-parallel` | Compiles `ParallelSnapshot`. |
-| `transaction-gc-batching-experiment` | Implies `-parallel`. Adds A/B mark batching via `WASMTIME_GC_MARK_BATCHING=baseline|batched` and four extra report fields. Research only. |
 | `transaction-gc-reference` | Compiles `Reference`. |
 | `transaction-gc-offset-moving` | Implies `transaction-address-offset` and `-retained`. Adds an exclusive moving compaction after `RetainedGraph` marking, and `Store::transaction_persistent_gc_relocate`. |
 | `transaction-logging-undo`, `transaction-logging-redo` | Each implies `transaction-gc-reference`, the default collector of in-place homes. All three collectors are accepted with Undo/Redo. |
@@ -296,8 +295,6 @@ Phase wall times: `retained_close_nanos`, `closing_retries`, `resident_cleanup_n
 
 Diagnostic timers: about twenty `measurement_*_nanos` fields (`T/state.rs`). They are wall time for nested parts of one call (Store adapter, state operation, root authentication, entry probe, capture, control initialization, cycle take/restore). None is an admission-wait measurement. `measurement_cycle_size_bytes` is a compile-time size, not traffic.
 
-With `transaction-gc-batching-experiment` only: `parallel_mark_wall_nanos`, `parallel_publication_locks`, `parallel_discovery_input_ids`, `parallel_published_ids`.
-
 ### 3.3.4 Volatile report
 
 `TransactionGcReport` (`T/object_gc.rs`): `deferred`, `live_objects`, `reclaimed_objects`, `retained_records`, `reclaimed_records`, `volatile_record_bytes`, `volatile_capacity_bytes`, `retired_handle_ranges`. It describes RAM only.
@@ -429,7 +426,7 @@ pub enum GcPhase { Roots, Marking, Marked, Complete }
 | `RetainedGraph` | `advance_retained_trace` (`T/state/retained_graph.rs`) | One bounded slice per step: either prepares (validates) one source object, or runs `PagedDurableGc::slice` over root/edge cursors. Progress is durable at each flush. |
 | `ParallelSnapshot` | `advance_parallel_trace` (`T/state/parallel_snapshot.rs`) | First call starts a coordinator thread (`wasmtime-persistent-gc`) with 2–4 workers over a read-only copy of E. Returns `Waiting` while it runs. When joined, the Store thread imports marks in `slice_work` chunks. |
 
-The mark-batching experiment's counters and its `WASMTIME_GC_MARK_BATCHING` switch live in `T/state/parallel_snapshot/batching_experiment.rs`, behind the private `MarkMeter` hooks; other builds select `()`, whose hooks are empty and whose counters are zero-sized.
+`ParallelSnapshot` workers always batch discoveries: each sorts and dedups locally and publishes to the shared queue every 64 ids (`DISCOVERY_CAPACITY`) or 256 edge items (`DISCOVERY_EDGE_LIMIT`), and once more, with its active-count release, when its object is done. The mark-batching A/B experiment that chose this (`transaction-gc-batching-experiment`, `docs/shisoft/2026-11-14-parallel-mark-batching-results.md`) was removed on 2026-11-24; it is in git history at `0a68873009`.
 
 `parallel_trace_waiting_report` (`T/state/parallel_snapshot.rs`) returns early, with no admission, while workers run and `max_slices` is set. `ParallelTrace::drop` cancels and joins workers before the Store releases source admission.
 

@@ -189,18 +189,6 @@ fn gc_measurement_nanos(start: std::time::Instant) -> u64 {
 /// Progress and physical reclamation performed by persistent collection.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct TransactionPersistentGcReport {
-    /// Coordinator wall time for the completed immutable parallel mark, emitted once.
-    #[cfg(feature = "transaction-gc-batching-experiment")]
-    pub parallel_mark_wall_nanos: u64,
-    /// Discovery/final-publication mutex acquisitions, excluding claims and waits.
-    #[cfg(feature = "transaction-gc-batching-experiment")]
-    pub parallel_publication_locks: u64,
-    /// Discovered IDs after the existing consecutive-target shortcut, before batch dedup.
-    #[cfg(feature = "transaction-gc-batching-experiment")]
-    pub parallel_discovery_input_ids: u64,
-    /// IDs submitted to the shared seen set, after optional local deduplication.
-    #[cfg(feature = "transaction-gc-batching-experiment")]
-    pub parallel_published_ids: u64,
     /// Whether ordinary application transactions may run after this call.
     /// Capture, recovery, final sealing and physical cleanup keep admission closed.
     pub transactions_allowed: bool,

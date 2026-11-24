@@ -256,7 +256,7 @@ hooks. Implementation-only code lives in a module declared once for its
 builds (for example `vm/libcalls/mvcc_commit.rs`, `state/mvcc_commit.rs`,
 `addressing/offset.rs`, `persist/gc_control/moving.rs`,
 `state/control_capture/moving.rs`, `object_heap/direct_move.rs`,
-`state/parallel_snapshot/batching_experiment.rs`, `storage/optane.rs`),
+`storage/optane.rs`),
 reached through the component's trait (`CommitDriver`,
 `Visibility::State`, `ObjectAccessAddressing`,
 `Addressing::MovingEpoch`). A trait whose bodies need the selected state's

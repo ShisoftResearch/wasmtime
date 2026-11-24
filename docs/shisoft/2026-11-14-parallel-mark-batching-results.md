@@ -1,5 +1,10 @@
 # Parallel marker batching: measured results
 
+> **Removed 2026-11-24.** The `transaction-gc-batching-experiment` feature, its
+> meter and `experiments/transaction-components/parallel-mark-batching/` were
+> removed; batched discovery is now the only path. The links below resolve at
+> commit `0a68873009`.
+
 Batching reduced parallel-marker wall time by **42.1% on the broad graph** and
 **40.6% on the duplicate-heavy graph** at 1,024 nodes. Those gains are supported
 by the paired bootstrap intervals in this local campaign. The complete public GC
