@@ -289,8 +289,8 @@ Exactly one policy is compiled.
 | `LockBased` (`lock_based.rs`) | `owners: granule→tx`, `read_versions: (tx,granule)→u64` | Foreign owner: if requester is older, wound the owner (`AbortOther`); else fail. Record version. | Same resolution, then become owner. | Older wins by wounding; younger fails. | No |
 | `NoWaitAbort` (`no_wait_abort.rs`) | `owners`, `read_versions` | Any foreign owner → fail. | Any foreign owner → fail. | Requester always fails. | No |
 | `StrictTwoPhaseLocking` (`strict_2pl.rs`) | `readers: granule→{tx}`, `writers: granule→tx`, `read_versions` | Foreign writer → fail. Add to readers. | Foreign writer → fail. Any other reader → fail (`WriteReadLockedByOther`). Upgrade only for the sole reader. | Requester fails (no-wait 2PL). | No |
-| `WoundWait` (`wound_wait.rs`) | shared read and exclusive write locks (`LockTable`, `lock_table.rs`), read versions | Requester older than a conflicting holder wounds it (`AbortOther`); younger → `WouldWait`. | Same, against the writer and every reader. | Older wins; younger waits. | Yes (`WAITS`) |
-| `WaitDie` (`wait_die.rs`) | `LockTable`, read versions | Requester older than every conflicting holder → `WouldWait`; younger → fail ("dies", restarts with its timestamp). | Same. | Older waits; younger dies. | Yes (`WAITS`) |
+| `WoundWait` (`wound_wait.rs`) | shared read and exclusive write locks (`LockTable`, `lock_table.rs`), read versions, wait queue `queued: granule→{tx→writes?}` | Requester older than a conflicting holder wounds it (`AbortOther`); younger → `WouldWait`. Behind an older queued request it conflicts with → `WouldWait(waiter)`. An ungranted request is queued. | Same, against the writer and every reader. | Older wins; younger waits (also behind older queued requests). | Yes (`WAITS`) |
+| `WaitDie` (`wait_die.rs`) | `LockTable`, read versions, wait queue `queued` | Requester older than every conflicting holder → `WouldWait` (queued); younger → fail ("dies", restarts with its timestamp). Younger than an older queued request it conflicts with → fail too. | Same. | Older waits; younger dies. | Yes (`WAITS`) |
 | `OptimisticValidation` (`optimistic_validation.rs`) | `read_versions`, `write_versions` | Record version; mismatch with own record → fail. | Record version; mismatch → fail. No owner. | Detected at commit by version validation under certification latches. | Only at certification |
 | `TimestampOrdering` (`timestamp_ordering.rs`) | `read_timestamps: granule→ts`, `write_timestamps: granule→ts`, `read_versions`, `write_versions` | Fail if `ts < write_ts(g)`. Raise `read_ts(g)` to `max`. Record version. | Fail if `ts < read_ts(g)` or `ts < write_ts(g)`. Record version. No owner. | Requester fails. `write_ts` advances only in `commit_transaction_result`. | Only at certification |
 
@@ -298,6 +298,7 @@ Notes on the table:
 
 - Every policy except the two ownerless ones (`OptimisticValidation`, `TimestampOrdering`) validates at commit that it still owns its writes. All policies validate recorded read versions at commit.
 - `LockBased` keeps owners only and never waits: an older requester wounds the younger owner, a younger one fails. Wound-wait instead waits when younger and holds read locks.
+- **Wait queues (wait-die, wound-wait).** Each waiting policy keeps, per granule, the requests it has not granted: under wait-die the ones that returned `WouldWait`, under wound-wait also a wounder that still has holders left (`AbortOther` without the lock; it retries at once). Two requests conflict when either writes. A requester younger than a queued request it conflicts with is held back by it: wait-die refuses it (`ReadQueuedBehindOlder` / `WriteQueuedBehindOlder`, "an older transaction waits ..."), wound-wait returns `WouldWait(that waiter)` and queues it as well, so it neither takes the lock nor wounds for it. An older requester ignores younger queued requests, and a request that only repeats a lock the requester already holds is not held back (granule acquisition is idempotent). A grant, a death, a wound of the waiter and `release_transaction` dequeue. The queue adds no wait from older to younger under wound-wait and makes requesters die, never wait, under wait-die, so the waits-for graph stays acyclic. Without it, younger transactions kept re-taking read locks between the oldest transaction's wake-up and its retry, and the oldest never got the lock: a livelock on the file-backed hot-key benchmark under wait-die (16 workers, Selene: 0 commits), found in principle for wound-wait too. With it, both are starvation-free by construction: the TLA+ model `tests/transaction_gc_tla/wait_die_shared_lock_liveness` checks `Termination` under weak fairness (cases `wd_queued`, `ww_queued`; the unqueued cases violate it). The runtime needs no change: both the one-shard fast path and the all-shards path run the policy, and every shard where a request was queued is in the transaction's touched set, so release reaches it. Cost: one lookup in the (usually empty) queue per acquisition; wound-wait's file-backed hot-key throughput at 4 workers fell by about 45% (Selene, median 1627 → 896 ops/s; unchanged at 16 workers), because a younger transaction now blocks behind the queued older writer until it commits. That is the price of starvation freedom by construction. Design and evidence: `docs/shisoft/2026-11-23-wait-die-liveness.md`.
 - In the shared runtime an older requester never wounds an owner that has started its terminal commit. `check_terminal_owner_conflict` (`region_runtime.rs`) fails the requester instead. Ownerless policies return `Continue` in that case (test `shared_region_runtime_terminal_owner_cannot_be_preempted`, `tests.rs`).
 
 ### How conflicts surface
@@ -543,9 +544,14 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
    struct and `impl ConcurrencyControl` for it: `KIND`,
    `READS_EXCLUDE_COMMITTER`, `CERTIFIES_COMMITS` (and
    `READS_REFUSE_OLDER_WRITERS` if reads refuse older writers); every
-   required method; the test hooks that fit (`remove_owner_for_granule_for_test`
+   required method, the `#[cfg(test)]` one (`write_granules_for_transaction`)
+   included; the test hooks that fit (`remove_owner_for_granule_for_test`
    for an owner-based policy, `remove_write_version_for_test` for an
-   ownerless one). Follow the existing pattern: a private `*ConflictKind`
+   ownerless one). `HOLDS_WRITES_THROUGH_PUBLISH`
+   (`READS_EXCLUDE_COMMITTER || CERTIFIES_COMMITS`) and
+   `VALIDATES_READ_VERSIONS` (`!READS_EXCLUDE_COMMITTER`) are derived by the
+   trait's defaults; override one only if the policy really differs, and
+   then change its mirror too (step 4). Follow the existing pattern: a private `*ConflictKind`
    enum whose `message()` starts with `"transaction read conflict"` or
    `"transaction write conflict"` (else `transaction_error_is_conflict` in
    `mod.rs` treats the refusal as a hard failure), `*_typed` functions,
@@ -567,7 +573,12 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
    variant (with a doc line) and its arms in the fact mirrors
    `reads_exclude_committer`, `certifies_commits` and
    `reads_refuse_older_writers` (exhaustive matches, so the compiler lists
-   them). `default_for_build` and `ensure_compiled_for_build` read `KIND`: no
+   them). The mirrors `holds_writes_through_publish` and
+   `validates_read_versions` are derived like the trait's defaults, so they
+   need no edit unless the impl overrides `HOLDS_WRITES_THROUGH_PUBLISH` or
+   `VALIDATES_READ_VERSIONS` (step 1): then the mirror needs an arm for the
+   variant, or the const assert in `concurrency/mod.rs` fails for that build.
+   `default_for_build` and `ensure_compiled_for_build` read `KIND`: no
    edit.
 5. **Cargo features.** `crates/wasmtime/Cargo.toml`:
    `transaction-cc-<name> = ["transaction"]`; root `Cargo.toml`: the
@@ -584,7 +595,13 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
    `SELECTED_POLICY_VALIDATES_READ_VERSIONS`, `SINGLE_VERSION_CERTIFICATION`,
    `CERTIFICATION_AUTHORITY` (`concurrency/mod.rs`); `VALIDATED_HOME_READS`
    and `HOME_OVERLAY` (`version_store.rs`, when reads do not exclude a
-   committer). `components/tests.rs` (`identity_pins`): add
+   committer). A policy that does not certify (`CERTIFIES_COMMITS = false`,
+   as strict 2PL) also extends the `cfg`s that stand for
+   `CERTIFICATION_AUTHORITY` in test code: the test-only re-export of
+   `CertificationMode` (`concurrency/mod.rs`,
+   `all(test, any(not(feature = "transaction-cc-strict-2pl"), feature = "transaction-mvcc"))`;
+   only the certification tests read it) and `mod certification`
+   (`tests/single_version.rs`, `not(feature = "transaction-cc-strict-2pl")`). `components/tests.rs` (`identity_pins`): add
    `matches!(CC, Cc::<Name>) == cfg!(feature = …)`, add the feature to the
    `not(any(…))` list of the `LockBased` pin, and to the
    `SELECTED_POLICY_WAITS` pin if it waits.
@@ -726,10 +743,10 @@ and `region_runtime.rs`.
 | Coordinator | `mvcc/coordinator.rs` |
 | Lock-based reference model | `model_lock_based_*` (`tests.rs`) |
 | Logging combinations | `logging/tests.rs` |
-| TLA+ | `tests/transaction_gc_tla/certification_shards/` (`CertificationShards.tla`, `check.py`, `evidence/`). It checks `LatchesExclusive`, `HeldReserved`, `NoStrandedWaiter`, `WaitersCounted`, with three negative controls and two witnesses. Safety only; quarantine and poisoning are not modelled. |
+| TLA+ | `tests/transaction_gc_tla/certification_shards/` (`CertificationShards.tla`, `check.py`, `evidence/`). It checks `LatchesExclusive`, `HeldReserved`, `NoStrandedWaiter`, `WaitersCounted`, with three negative controls and two witnesses. Safety only; quarantine and poisoning are not modelled. The waiting policies: `tests/transaction_gc_tla/textbook_wait_die_wound_wait/` (safety: who may kill or wait for whom, restart timestamps; exclusive locks only) and `tests/transaction_gc_tla/wait_die_shared_lock_liveness/` (`Termination` under weak fairness with shared read locks and the wait queues; the unqueued cases are its negative controls). |
 | Build matrix | `scripts/transaction-component-modules-check.py`: 7 policies × 2 visibilities = 14 profiles. Checks dependency files so only the selected policy and visibility files are linked, runs `runtime::transaction::` tests per profile, and checks the two build-script selection messages (`crates/wasmtime/build.rs`). |
 
-No TLA+ model in `tests/transaction_gc_tla/` covers the seven policies' decision rules or MVCC snapshot visibility. MVCC appears in several GC/offset models only as part of GC and visibility interaction (for example `offset_mutator_view/Visibility.tla`).
+Apart from the two waiting-policy models above, no TLA+ model in `tests/transaction_gc_tla/` covers the policies' decision rules, and none covers MVCC snapshot visibility. MVCC appears in several GC/offset models only as part of GC and visibility interaction (for example `offset_mutator_view/Visibility.tla`).
 
 ---
 
@@ -747,6 +764,7 @@ No TLA+ model in `tests/transaction_gc_tla/` covers the seven policies' decision
 10. **Per-shard policy instances.** A policy instance sees only the granules of its shard. Policies that need a global view of a transaction cannot be written against one instance.
 11. **Wound cleanup is partial on remote victims.** `discard_conflict_aborted_transaction` (`state.rs`) bumps versions only for a victim suspended in the same `TransactionState`. Other victims clean up at their own next terminal step.
 12. **Timestamp ordering can starve a writer (accepted).** Every read raises the granule's read timestamp, and a writer older than the newest reader is refused (`READS_REFUSE_OLDER_WRITERS`). Basic timestamp ordering has no aging, and a restarted writer keeps no priority (it is not a waiting policy), so a writer whose begin-to-write window is longer than the spacing of other transactions' reads of the same granule can be refused on every restart. This is a liveness limit, never a safety one: no torn or uncommitted value is read. Seen on persistent offsets with in-place homes (Undo, Redo), where a guest write resolves the word and refreshes the object from the shared directory before the write is admitted: a writer against three host readers that re-read the object every 60–85 µs took thousands of restarts per commit or never committed (design 2026-11-20, Phase 3 notes). The object-table builds, with a shorter window, need a few dozen. Applications that need writer progress under read-heavy contention choose another policy; `in_place_occ_tests::concurrent_readers_never_commit_a_torn_or_uncommitted_home` spaces its readers by 1 ms under this fact and still bounds each writer round at 100,000 conflicts.
+13. **Wait-die and wound-wait are starvation-free only through their wait queues** (1.4, "Wait queues"). The oldest live transaction is eventually granted: no queued request holds it back, younger requesters cannot overtake it, and restarts keep their timestamp (item 3). This holds within item 2's bounds (a 30 s wait still ends as a conflict) and needs restarts to go through `note_conflict_restart` (the runtime's abort paths do; the cc benchmark harness did not until 2026-11-23). The queue costs wound-wait throughput at moderate contention (about 45% at 4 workers on the file-backed hot key). `LockBased` makes no such claim: it reads no registry, so a restart gets a new, younger id.
 
 ---
 
