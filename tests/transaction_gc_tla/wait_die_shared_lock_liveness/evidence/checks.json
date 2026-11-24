@@ -1,0 +1,135 @@
+{
+  "java": "openjdk version \"25.0.5.1\" 2026-11-17\nOpenJDK Runtime Environment (build 25.0.5.1+2-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.1+2-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "WaitDieSharedLockLiveness.tla": "f7fec0df3440914fe48b8aaf7c17e43b03c9738fb8ae94d566186e942e6b90fa",
+    "check.py": "376007748371b65f2d2e06892bf004f92536e3465c49e95eedf1a63899714c3d",
+    "README.md": "23da7cdd20c04f08ba09d85806c9329ef4c085933a078cfe4d4c12c07bd7997f",
+    "wd_queued.cfg": "763cae0a90136704d0454173d6c194a45e7ab052315af20dad8e296af9adc6cf",
+    "wd_queued_die_witness.cfg": "b216f28a8f058f89a164a3db19e3c29d6b6f2afa515c4a2c87f4c469365d8ce7",
+    "wd_queued_five.cfg": "3ddbd847331564c3a4877ecbe615b8130529d03322c527236616474a5442f2e3",
+    "wd_unqueued.cfg": "d189df1fd85141eb7aace6ec6550038642b4774760cb542af6629156fb99e453",
+    "wd_unqueued_two.cfg": "6e27dc68aa5985db1a23eba651dca621ddc143aa122030ff66aabf5a04a30fb5",
+    "ww_queued.cfg": "54cb6d7583a0fd58f88da2aa3af9dbe5a8931c2f38c6551aa1c0c17f99d33a65",
+    "ww_queued_five.cfg": "a088b1ce2cc4b2c0996ce1a0d343ad29a1d6a202317728a44acedc4a043c9cf1",
+    "ww_queued_wait_witness.cfg": "26476f0277abe151154f0b7896fe1afa4b7673dd57edb923fd4bd014f167b45c",
+    "ww_unqueued.cfg": "438a710785968b4736af76fca39e9dc0a1870736666e4cc6cf4c13283f178da9"
+  },
+  "results": [
+    {
+      "case": "wd_queued",
+      "expected": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 1740,
+        "distinct": 670,
+        "queued": 0
+      }
+    },
+    {
+      "case": "wd_queued_five",
+      "expected": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 10698,
+        "distinct": 3283,
+        "queued": 0
+      }
+    },
+    {
+      "case": "wd_unqueued",
+      "expected": [
+        "temporal",
+        "Termination"
+      ],
+      "exit_code": 13,
+      "passed": true,
+      "counts": {
+        "generated": 175,
+        "distinct": 86,
+        "queued": 0
+      }
+    },
+    {
+      "case": "wd_unqueued_two",
+      "expected": [
+        "temporal",
+        "Termination"
+      ],
+      "exit_code": 13,
+      "passed": true,
+      "counts": {
+        "generated": 27,
+        "distinct": 18,
+        "queued": 0
+      }
+    },
+    {
+      "case": "ww_unqueued",
+      "expected": [
+        "temporal",
+        "Termination"
+      ],
+      "exit_code": 13,
+      "passed": true,
+      "counts": {
+        "generated": 169,
+        "distinct": 80,
+        "queued": 0
+      }
+    },
+    {
+      "case": "ww_queued",
+      "expected": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 4233,
+        "distinct": 1490,
+        "queued": 0
+      }
+    },
+    {
+      "case": "ww_queued_five",
+      "expected": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 37594,
+        "distinct": 10174,
+        "queued": 0
+      }
+    },
+    {
+      "case": "wd_queued_die_witness",
+      "expected": [
+        "invariant",
+        "NoDieOnQueue"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 84,
+        "distinct": 58,
+        "queued": 17
+      }
+    },
+    {
+      "case": "ww_queued_wait_witness",
+      "expected": [
+        "invariant",
+        "NoWaitOnQueue"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 81,
+        "distinct": 59,
+        "queued": 22
+      }
+    }
+  ]
+}

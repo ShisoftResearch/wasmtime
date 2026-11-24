@@ -372,6 +372,11 @@ impl BenchmarkStorage {
                         .iter()
                         .any(|marker| message.contains(marker))
                 };
+                // A conflict restart keeps its age under wait-die and
+                // wound-wait, as on the runtime's conflict exits (`func.rs`).
+                if is_conflict {
+                    state.note_conflict_restart();
+                }
                 let cleanup = self.abort_if_active(state);
                 let outer_cleanup_failed = state.take_benchmark_cleanup_failure_for_test();
                 let cleanup_failed =

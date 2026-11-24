@@ -54,6 +54,29 @@ readers when `T` writes):
   terminal commit, always after the authority locks are dropped. Under any
   other policy it is never touched (see the last item). Because the waiter reads the epoch before
   it acquires, no release between the acquisition and the wait is missed.
+- **Queued requests (added 2026-11-23).** As first committed, a wait-die
+  `WouldWait` recorded nothing, so younger readers kept joining the read set
+  an older writer waited to drain, and the oldest never got the lock (the
+  cc-bench file-backed hot-key cell hung; see
+  `2026-11-23-wait-die-liveness.md`). A waiting request is now queued on its
+  granule, and a younger requester that conflicts with an older queued
+  request dies.
+
+  Wound-wait had the same gap. An older writer wounds the younger readers
+  one per acquisition and retries, and a wounded reader that restarted and
+  read again before that retry was granted. The TLA+ case `ww_unqueued`
+  shows the cycle; in the runtime only timing kept it rare. Wound-wait now
+  queues every request it does not grant: one that waits, and one that
+  wounded a holder but still has holders left. A younger requester that
+  conflicts with an older queued request, and does not already hold the
+  lock, gets `WouldWait` for that waiter and is queued too. An older
+  requester ignores younger queued requests. Grant, release and being
+  wounded dequeue.
+
+  These queue waits go from younger to older, like wound-wait's own waits,
+  so the waits-for graph stays acyclic. With the queue, both schemes are
+  starvation-free by construction (`ww_queued` and `wd_queued` hold
+  `Termination`).
 - **Wound safety.** A holder that has begun its terminal commit is never
   wounded: `check_terminal_owner_conflict` turns an older requester's
   conflict with it into `WouldWait`. Wounds are lazy. The victim's locks are
@@ -150,6 +173,10 @@ In the last of these, the wounded transaction reports "conflict-aborted". The
 A + B >= 1 invariant and "at most one commits" are still checked.
 
 ## Model
+
+The liveness of the oldest waiter under shared read locks is checked
+separately, in `tests/transaction_gc_tla/wait_die_shared_lock_liveness`
+(2026-11-23); this model checks safety only.
 
 `tests/transaction_gc_tla/textbook_wait_die_wound_wait` (see its README)
 covers three contexts on two threads, opposite lock orders, kept or fresh
