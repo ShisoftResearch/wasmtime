@@ -439,15 +439,6 @@ impl WoundWait {
         self.validate_read(transaction, granule, current_version)
     }
 
-    pub(crate) fn validate_read_result_for_test(
-        &self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) -> core::result::Result<(), WoundWaitConflictKindForTest> {
-        self.validate_read_typed(transaction, granule, current_version)
-    }
-
     pub(crate) fn abort_for_test(&mut self, transaction: TransactionId) {
         self.release_transaction(transaction);
     }
@@ -555,6 +546,7 @@ impl ConcurrencyControl for WoundWait {
         self.locks.read_granules(transaction)
     }
 
+    #[cfg(test)]
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
         self.locks.write_granules(transaction)
     }

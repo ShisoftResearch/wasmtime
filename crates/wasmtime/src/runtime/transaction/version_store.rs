@@ -420,15 +420,6 @@ impl VersionStore for DelayedInstallStore {
 }
 
 impl VersionStoreKind {
-    /// [`VersionStore::CURRENT_IN_STORE`] of this store.
-    pub(crate) const fn current_in_store(self) -> bool {
-        match self {
-            Self::None => NoVersionStore::CURRENT_IN_STORE,
-            Self::PreImage => PreImageStore::CURRENT_IN_STORE,
-            Self::DelayedInstall => DelayedInstallStore::CURRENT_IN_STORE,
-        }
-    }
-
     /// [`VersionStore::SERVES_SNAPSHOTS`] of this store.
     pub(crate) const fn serves_snapshots(self) -> bool {
         match self {

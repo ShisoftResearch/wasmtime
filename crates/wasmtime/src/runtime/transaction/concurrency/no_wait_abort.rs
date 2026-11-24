@@ -372,6 +372,7 @@ impl ConcurrencyControl for NoWaitAbort {
             .collect()
     }
 
+    #[cfg(test)]
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
         self.owners
             .iter()

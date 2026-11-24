@@ -70,6 +70,7 @@ impl MvccVisibility {
         self.0.coordinator.restore_timestamp_floor(floor)
     }
 
+    #[cfg(test)]
     pub(crate) fn new(runtime: Arc<MvccRuntime>) -> Self {
         Self(runtime)
     }
@@ -102,6 +103,7 @@ impl MvccVisibility {
     }
 
     /// Step 7 counters of the persistent GC calls this runtime admitted.
+    #[cfg(test)]
     pub(crate) fn gc_snapshot_counters(&self) -> Result<super::MvccGcSnapshotCounters> {
         self.0.coordinator.gc_snapshot_counters()
     }

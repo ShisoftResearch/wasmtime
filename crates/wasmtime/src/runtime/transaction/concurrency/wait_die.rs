@@ -534,6 +534,7 @@ impl ConcurrencyControl for WaitDie {
         self.locks.read_granules(transaction)
     }
 
+    #[cfg(test)]
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
         self.locks.write_granules(transaction)
     }

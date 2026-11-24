@@ -39,7 +39,8 @@
 //! Seqlock: every mutation of a chain bumps the shard generation (release). A
 //! reader that did not find a chain, or found `InHome`, reads the home outside
 //! the lock and must validate the generation afterwards;
-//! [`HomeVersionStore::read_home_checked`] is that loop. Undo registers (and
+//! [`HomeVersionStore::read_current_validated`] is that loop (and the
+//! test-only `read_home_checked`, at a snapshot). Undo registers (and
 //! bumps) before the caller touches the home, so a torn home read always sees
 //! a changed generation.
 //!
@@ -50,7 +51,9 @@
 
 use crate::prelude::*;
 use super::ids::ObjectId;
-use super::version_chain::{CommitRecord, CommitState, Version, VersionChain};
+#[cfg(test)]
+use super::version_chain::Version;
+use super::version_chain::{CommitRecord, CommitState, VersionChain};
 use super::visibility::{BASELINE_TIMESTAMP, CommitTimestamp};
 use super::version_store::VersionStoreKind;
 use std::collections::{BTreeMap, HashMap};
@@ -237,10 +240,6 @@ impl DirectHomeKey {
     pub(crate) fn new(data_record_offset: u64) -> Self {
         Self { data_record_offset }
     }
-
-    pub(crate) fn data_record_offset(self) -> u64 {
-        self.data_record_offset
-    }
 }
 
 impl HomeKey for DirectHomeKey {
@@ -295,7 +294,9 @@ pub(crate) enum InstallPolicy {
     /// `publish_object` installs only once an object has `batch` or more
     /// committed uninstalled images; `advance_object`/`advance_all` always
     /// install. Intermediate images are skipped (superseded), which saves
-    /// home writes and flushes.
+    /// home writes and flushes. Test-only: production stores use
+    /// `AtPublish` (`HomeStoreConfig::new`).
+    #[cfg(test)]
     Lazy { batch: usize },
 }
 
@@ -331,6 +332,7 @@ pub(crate) enum HomeStoreError {
 }
 
 impl HomeStoreError {
+    #[cfg(test)]
     pub(crate) fn is_retryable(&self) -> bool {
         matches!(self, Self::CapExceeded { .. })
     }
@@ -565,7 +567,6 @@ impl InstallGroup {
 #[derive(Debug)]
 pub(crate) struct InstalledVersion {
     pub(crate) id: ObjectId,
-    pub(crate) commit: Arc<CommitRecord>,
     pub(crate) stamp: Stamp,
     pub(crate) superseded: bool,
     pub(crate) group: Option<Arc<InstallGroup>>,
@@ -759,15 +760,6 @@ impl ObjChain {
             frozen: Vec::new(),
         }
     }
-
-    /// Position of the newest entry the home stands for (pending included:
-    /// a pending out-of-place head stands for its new record), if any.
-    fn newest_in_home(&self) -> Option<usize> {
-        self.chain.iter().position(|version| {
-            matches!(version.value, HomeBody::InHome)
-                && !matches!(version.commit.state(), CommitState::Aborted)
-        })
-    }
 }
 
 struct ShardState<K> {
@@ -782,7 +774,9 @@ impl<K> Default for ShardState<K> {
     }
 }
 
-/// What a lock-light [`HomeVersionStore::read`] found.
+/// What a lock-light [`HomeVersionStore::read`] found (test-only, as is
+/// the read).
+#[cfg(test)]
 #[derive(Clone, Debug)]
 pub(crate) enum ReadOutcome {
     /// The visible version is what the home holds. Validate the generation
@@ -817,6 +811,9 @@ pub(crate) enum CurrentRead {
     Home(Vec<u8>),
 }
 
+/// What [`HomeVersionStore::read_home_checked`] found (test-only, as is the
+/// read).
+#[cfg(test)]
 #[derive(Clone, Debug)]
 pub(crate) enum CheckedRead {
     Overlay(Arc<[u8]>),
@@ -899,6 +896,9 @@ fn stamps_strictly_decrease(chain: &VersionChain<HomeBody>) -> bool {
     true
 }
 
+// Test-only: production stores, identity-keyed included, are built by
+// `new_keyed` (`RegionHomeVersions::for_selected_scheme`).
+#[cfg(test)]
 impl HomeVersionStore {
     /// An identity-keyed store (object-table addressing, and unit tests).
     pub(crate) fn new(
@@ -950,10 +950,6 @@ impl<K: HomeKey> HomeVersionStore<K> {
         self.install_service.load(Ordering::Acquire)
     }
 
-    pub(crate) fn mode(&self) -> HomeVersionMode {
-        self.config.mode
-    }
-
     pub(crate) fn counters(&self) -> &HomeStoreCounters {
         &self.counters
     }
@@ -974,6 +970,7 @@ impl<K: HomeKey> HomeVersionStore<K> {
         self.home_clock.load(Ordering::Acquire)
     }
 
+    #[cfg(test)]
     pub(crate) fn held_bytes(&self) -> u64 {
         self.counters.preimage_bytes_held.load(Ordering::Relaxed)
     }
@@ -1088,7 +1085,8 @@ impl<K: HomeKey> HomeVersionStore<K> {
     }
 
     /// Resolve `id` at `snapshot`, reading the home (through `read_home`)
-    /// outside the lock and retrying while a writer overlaps.
+    /// outside the lock and retrying while a writer overlaps. Test-only.
+    #[cfg(test)]
     pub(crate) fn read_home_checked(
         &self,
         id: ObjectId,
@@ -1400,7 +1398,8 @@ impl<K: HomeKey> HomeVersionStore<K> {
 
     /// Undo abort that restores the home itself, from the RAM pre-image, under
     /// the shard write lock, then flips. On an I/O error nothing changes and
-    /// readers keep using the pre-image.
+    /// readers keep using the pre-image. Test-only.
+    #[cfg(test)]
     pub(crate) fn abort_pre_image_restoring(
         &self,
         commit: &Arc<CommitRecord>,
@@ -1837,6 +1836,7 @@ impl<K: HomeKey> HomeVersionStore<K> {
             HomeVersionMode::PreImage => self.advance_inner(id, true, 1, writer),
             HomeVersionMode::DelayedInstall => match self.config.install_policy {
                 InstallPolicy::AtPublish => self.advance_inner(id, true, 1, writer),
+                #[cfg(test)]
                 InstallPolicy::Lazy { batch } => {
                     self.advance_inner(id, true, batch.max(1), writer)
                 }
@@ -1853,6 +1853,7 @@ impl<K: HomeKey> HomeVersionStore<K> {
         self.advance_inner(id, false, 1, None)
     }
 
+    #[cfg(test)]
     pub(crate) fn advance_object_with(
         &self,
         id: ObjectId,
@@ -2062,7 +2063,6 @@ impl<K: HomeKey> HomeVersionStore<K> {
             dead.push(InstalledVersion {
                 id,
                 stamp: is_committed(&commit).unwrap_or(BASELINE_TIMESTAMP),
-                commit,
                 superseded: true,
                 group: Some(group),
                 group_complete,
@@ -2322,7 +2322,6 @@ impl<K: HomeKey> HomeVersionStore<K> {
                 .fetch_add(1, Ordering::Relaxed);
             installed.push(InstalledVersion {
                 id,
-                commit,
                 stamp,
                 superseded: number != 0,
                 group,
@@ -2335,17 +2334,6 @@ impl<K: HomeKey> HomeVersionStore<K> {
             .published
             .retain(|(c, _)| chain.iter().any(|v| Arc::ptr_eq(&v.commit, c)));
         Ok(installed)
-    }
-
-    /// After a GC pin was released under exclusive admission (no commit
-    /// pending): prune what no pin needs, then drop the chains that collapsed
-    /// to their committed home entry. Returns the number of chains released.
-    /// For builds whose readers never need a collapsed chain (no MVCC); the
-    /// region runtime pairs [`Self::drain_pre_images`] with the visibility's
-    /// release rule instead.
-    pub(crate) fn drain_after_unpin(&self) -> Result<usize, HomeStoreError> {
-        self.drain_pre_images()?;
-        Ok(self.release_collapsed_chains())
     }
 
     /// Undo: prune every chain down to what the pins need, without releasing
@@ -2374,16 +2362,6 @@ impl<K: HomeKey> HomeVersionStore<K> {
                 return Ok(installed);
             }
         }
-    }
-
-    /// `drain_installs_with`, then release every collapsed chain (the
-    /// single-version release rule). Returns the number of chains released.
-    pub(crate) fn drain_after_unpin_with(
-        &self,
-        writer: HomeWriteFn<'_>,
-    ) -> Result<(usize, Vec<InstalledVersion>), HomeStoreError> {
-        let installed = self.drain_installs_with(writer)?;
-        Ok((self.release_collapsed_chains(), installed))
     }
 
     /// Redo: the number of committed-but-uninstalled images plus pending ones
@@ -2445,7 +2423,9 @@ impl<K: HomeKey> HomeVersionStore<K> {
     // -- reads
 
     /// Resolve `id` at `snapshot` without reading the home. See
-    /// [`ReadOutcome`].
+    /// [`ReadOutcome`]. Test-only: production reads go through
+    /// `read_current_validated`, `read_bytes` and `visible_entry`.
+    #[cfg(test)]
     pub(crate) fn read(&self, id: ObjectId, snapshot: Stamp) -> ReadOutcome {
         self.counters
             .current_read_store_probes

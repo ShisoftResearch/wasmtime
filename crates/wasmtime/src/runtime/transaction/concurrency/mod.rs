@@ -366,6 +366,7 @@ const _: () = assert!(
         ))
 );
 
+#[cfg(test)]
 fn is_younger(requester: TransactionId, owner: TransactionId) -> bool {
     timestamp_for_transaction(requester) > timestamp_for_transaction(owner)
 }
@@ -674,17 +675,12 @@ pub(crate) trait ConcurrencyControl {
     /// every granule `validate_read` would check.
     fn read_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId>;
 
-    /// The granules `transaction` holds write permission for in this
-    /// instance (owned granules, or recorded write versions for ownerless
-    /// policies). Read only by tests (directly and through the lock
+    /// Test hook: the granules `transaction` holds write permission for in
+    /// this instance (owned granules, or recorded write versions for
+    /// ownerless policies). Read only by tests (directly and through the lock
     /// authority's test footprint); commit validation iterates the state's
-    /// own write set. Not `#[cfg(test)]`: removing the never-called impl
-    /// bodies repartitions the release (CGU 16) build and changes Zero
-    /// machine code; gated together with two storage-tier members
-    /// (`TxDurableLogGcCopy::validate_gc_object_ref`,
-    /// `MappedRegionSource::store_rebuildable_forward_cell`) it slowed Zero
-    /// warm reads by up to 4% on Selene (A/B of 2026-11-21), and again by up
-    /// to 6.4% (table cold transactions) when retried on 2026-11-22.
+    /// own write set.
+    #[cfg(test)]
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId>;
 
     /// Note that `transaction` committed, before it is released.
@@ -855,18 +851,6 @@ impl ConcurrencyControlState {
     }
 
     pub(crate) fn acquire_granule_write(
-        &mut self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) -> Result<TransactionConflictAction> {
-        self.policy
-            .acquire_granule_write(transaction, granule, current_version)
-    }
-
-    /// The MVCC tests' name for `acquire_granule_write` (the same call).
-    #[cfg(all(test, feature = "transaction-mvcc"))]
-    pub(crate) fn acquire_mvcc_granule_write(
         &mut self,
         transaction: TransactionId,
         granule: GranuleId,

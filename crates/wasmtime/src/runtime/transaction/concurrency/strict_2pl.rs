@@ -320,19 +320,6 @@ impl StrictTwoPhaseLocking {
         self.acquire_write_typed(transaction, granule, current_version)
     }
 
-    pub(crate) fn validate_read_result_for_test(
-        &self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) -> core::result::Result<(), StrictTwoPhaseLockingConflictKindForTest> {
-        self.validate_read_typed(transaction, granule, current_version)
-    }
-
-    pub(crate) fn abort_for_test(&mut self, transaction: TransactionId) {
-        self.release_transaction(transaction);
-    }
-
     pub(crate) fn owner_for_test(&self, granule: GranuleId) -> Option<TransactionId> {
         self.writers.get(&granule).copied()
     }
@@ -410,6 +397,7 @@ impl ConcurrencyControl for StrictTwoPhaseLocking {
             .collect()
     }
 
+    #[cfg(test)]
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
         self.writers
             .iter()

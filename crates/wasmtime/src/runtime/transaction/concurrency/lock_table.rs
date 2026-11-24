@@ -113,6 +113,7 @@ impl LockTable {
             .collect()
     }
 
+    #[cfg(test)]
     pub(crate) fn write_granules(&self, transaction: TransactionId) -> Vec<GranuleId> {
         self.owners
             .iter()

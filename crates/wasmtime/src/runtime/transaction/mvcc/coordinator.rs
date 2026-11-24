@@ -448,6 +448,7 @@ impl MvccCoordinator {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn gc_snapshot_counters(&self) -> Result<MvccGcSnapshotCounters> {
         Ok(self.lock()?.gc_counters)
     }

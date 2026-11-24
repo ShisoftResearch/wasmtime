@@ -130,10 +130,10 @@ pub(crate) trait ConcurrencyControl {
         is_write: bool) -> Vec<TransactionId>;            // default: the foreign owner
     fn attach_transaction_timestamps(&mut self, timestamps: Arc<TransactionTimestamps>); // default: ignore
     fn read_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId>;
-    fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId>;
     fn commit_transaction_result(&mut self, _transaction: TransactionId) -> Result<()>; // default: Ok
-    // #[cfg(test)] hooks: remove_owner_for_granule_for_test, remove_write_version_for_test,
-    // committed_transactions_for_test, fail_commit_transaction_once_for_test
+    // #[cfg(test)] members: write_granules_for_transaction (required), and the hooks
+    // remove_owner_for_granule_for_test, remove_write_version_for_test,
+    // committed_transactions_for_test, fail_commit_transaction_once_for_test (defaulted)
 }
 ```
 
@@ -153,7 +153,7 @@ Contracts, as the seven implementations and their callers use them:
 | `conflicting_holders` | Every other transaction whose lock conflicts with reading (`is_write == false`) or writing the granule. Default: the foreign owner from `owner_for_granule`. | The shared runtime takes the one-shard fast path only when it is empty (`acquire_granule_with`, `region_runtime.rs`), and the waiting policies use it to wait for a holder that has begun its terminal commit instead of wounding it (`check_terminal_owner_conflict`). |
 | `attach_transaction_timestamps` | The domain's shared `TransactionTimestamps`. Default: ignore. | Called by the facade when it builds a policy (`Default`, `sharing_certification`), so every shard of a domain sees one registry. Only the waiting policies keep it. |
 | `read_granules_for_transaction` | Footprint. | Read by the local (non-shared) path to list the reads to validate at commit (`TransactionState::active_read_granules`, `state.rs`), and by tests. The shared runtime and MVCC keep footprints in `TransactionState::read_granules`/`write_granules` instead, because each shard has its own policy instance. |
-| `write_granules_for_transaction` | Footprint. | Read only by tests (directly and through the lock authority's `#[cfg(test)]` footprint, `region_runtime/lock_authority.rs`). Commit validation iterates the state's own write set (`TransactionState::active_write_granules`). Deliberately not `#[cfg(test)]`: gating it changes the release (CGU 16) build's code partitioning and so Zero machine code; gated together with two storage-tier members (`TxDurableLogGcCopy::validate_gc_object_ref`, `MappedRegionSource::store_rebuildable_forward_cell`, also test-only and ungated for the same reason) it slowed Zero warm reads by up to 4% (Selene A/B, 2026-11-21); retried on top of `refactor/review-pass-2026-11-22`, it slowed Zero table cold transactions by 6.4% and MVCC warm `scalar_cast` by 5.2% against a base-vs-base control within 0.7% (Selene A/B, 2026-11-22; the attempt is on `experiment/review-pass-14-2026-11-22`). The facade's inherent forward is `#[cfg(test)]`; its trait forward is not. |
+| `write_granules_for_transaction` (`#[cfg(test)]`) | Footprint. | Read only by tests (directly, through the contract test, and through the lock authority's `#[cfg(test)]` footprint, `region_runtime/lock_authority.rs`). Commit validation iterates the state's own write set (`TransactionState::active_write_granules`). Gated on 2026-11-24, with its seven implementations and the lock table's `write_granules`; it was kept ungated until then only because gating it moved Zero machine code between codegen units and was measured slower on Selene (A/Bs of 2026-11-21 and 2026-11-22, `experiment/review-pass-14-2026-11-22`). The author now accepts code-layout shifts. |
 | `commit_transaction_result` | — | Called once per lock domain after the commit is applied and its versions bumped, before `release_transaction` (`TransactionState::commit_transaction_authority`, `state.rs`; in a shared runtime once per touched shard, `region_runtime.rs`). Default: `Ok`. Only `TimestampOrdering` uses it in production (it raises each written granule's write timestamp); `LockBased` overrides it only to serve the test hooks `committed_transactions_for_test` and `fail_commit_transaction_once_for_test`. |
 
 All conflict errors are created with `bail!(kind.message())`. Each policy has a private `*ConflictKind` enum with a test alias (for example `concurrency/lock_based.rs`).
@@ -197,8 +197,6 @@ impl ConcurrencyControlState {
         -> Result<OptimisticCertificationPermit>;
     pub(super) fn optimistic_certification_authority(&self)
         -> Arc<OptimisticCertificationAuthority>;
-    #[cfg(all(test, feature = "transaction-mvcc"))]
-    pub(crate) fn acquire_mvcc_granule_write(..) -> Result<TransactionConflictAction>;
     #[cfg(feature = "transaction-mvcc")]
     pub(crate) fn acquire_mvcc_certification(..) -> Result<MvccCertificationPermit>;
     // #[cfg(test)]: remove_owner_for_granule_for_test, remove_write_version_for_test,
@@ -219,7 +217,7 @@ impl ConcurrencyControlState {
 - `timestamps()` is the registry in which the transaction state registers and unregisters attempts on the local path when the policy `WAITS` (`state.rs`).
 - In test builds the facade also implements the trait by delegation (`#[cfg(test)] impl ConcurrencyControl for ConcurrencyControlState`, `concurrency/mod.rs`): the stated facts and every member go to the policy, `attach_transaction_timestamps` (which also replaces the facade's own registry, so the facade and its policy share one) and the four test hooks included, so the facade answers the contract as its policy does. Only the contract test (`tests.rs`, `assert_contract`) reaches it; production code calls the inherent forwards, so a non-test build has no such impl. Both ways of tightening it were tried on 2026-11-22 and left out then because they moved Zero machine code between codegen units (`experiment/review-pass-F4-gated-2026-11-22`, `experiment/review-pass-F4-2026-11-22`); on 2026-11-24 the author accepted code-layout shifts, and both were applied.
 - The facade's inherent forwards are written `self.policy.<name>(..)`, so where the policy type has an inherent method of the same name Rust calls that, not the trait method: every policy has inherent `validate_read`, `validate_write`, `refresh_read_version`, `release_transaction` and `owner_for_granule` (and timestamp ordering `commit_transaction_result`). The other forwards (`acquire_granule_read`/`_write`, `conflicting_holders`, `read_granules_for_transaction`, the remaining `commit_transaction_result`s) resolve to the trait methods, statically. Each policy's trait impl forwards to the same inherent methods, so both paths run the same code; the trait is the contract, but these calls do not go through it.
-- `acquire_mvcc_granule_write` is test-only (the MVCC tests' name, `tests/mvcc/`) and calls the same `acquire_granule_write` as the single-version path. The MVCC write path itself calls `acquire_granule_write`.
+- The MVCC write path calls `acquire_granule_write`, as the single-version path does. The MVCC tests' name for it, `acquire_mvcc_granule_write` (`#[cfg(test)]`, `tests/mvcc/`), is on the region runtime (`region_runtime.rs`); the facade's copy, which no test called, was removed on 2026-11-24.
 
 ---
 

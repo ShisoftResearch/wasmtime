@@ -108,7 +108,8 @@ every shard generation.
 snapshot pin is the coordinator's published horizon (an atomic), so a shard
 lock never waits for the coordinator mutex. A reader that finds no chain or
 `InHome` reads the home outside the lock and validates the shard generation
-(seqlock, `read_home_checked`).
+(seqlock, `read_current_validated`; the test-only `read_home_checked` is the
+same loop at a snapshot).
 
 **Pins.** `PinSet` combines the MVCC snapshot pin (`SnapshotPinSource`, the
 coordinator's horizon) with the GC E pins (`GcPinRegistry`, `epoch → E`, held
@@ -126,7 +127,8 @@ the pins allow and retire finished image chunks: the end of a Store
 transaction (`clear_active`, when a request is pending), the MVCC commit's
 publish step, every GC call (`store/gc.rs`), in-place compaction, and the
 end of a `NonMoving` cycle (`service_installs_after_finalized`).
-`InstallPolicy::Lazy` exists but is not exercised under MVCC.
+`InstallPolicy::Lazy` is test-only (`#[cfg(test)]`): production stores
+install `AtPublish`.
 
 ## 6.3 The commit side
 
@@ -333,7 +335,7 @@ needed only for the reason given. The contract of each item is in the
    the kind differs from the defaults (6.1 table). No hook may need a
    Store's durable sink.
 2. **Kind and mirrors.** `version_store.rs`: a `VersionStoreKind` variant
-   and its arms in `current_in_store`, `serves_snapshots`,
+   and its arms in `serves_snapshots`,
    `validates_current_reads` and `serves_gc_e_view` (read by the
    compatibility matrix for builds not compiled in).
 3. **Data structure mode.** `home_versions.rs`: a `HomeVersionMode` variant,

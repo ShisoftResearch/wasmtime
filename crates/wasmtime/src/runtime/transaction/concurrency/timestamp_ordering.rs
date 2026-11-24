@@ -431,6 +431,7 @@ impl ConcurrencyControl for TimestampOrdering {
             .collect()
     }
 
+    #[cfg(test)]
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
         self.write_versions
             .keys()

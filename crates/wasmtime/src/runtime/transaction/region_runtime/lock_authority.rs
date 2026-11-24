@@ -577,14 +577,7 @@ impl AllGuard<'_> {
         }
     }
 
-    pub(super) fn granule_version(&self, granule: GranuleId) -> u64 {
-        self.shard(granule)
-            .granule_versions
-            .get(&granule)
-            .copied()
-            .unwrap_or(0)
-    }
-
+    #[cfg(test)]
     pub(super) fn set_granule_version(&mut self, granule: GranuleId, version: u64) {
         self.shard_mut(granule)
             .granule_versions

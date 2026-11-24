@@ -973,6 +973,7 @@ pub(crate) struct MvccPrepareGuard<'a> {
 }
 
 impl MvccPrepareGuard<'_> {
+    #[cfg(test)]
     pub(crate) fn values(&self) -> &PreparedDomainValues {
         &self.values
     }
