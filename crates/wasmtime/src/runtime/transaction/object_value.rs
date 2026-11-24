@@ -199,20 +199,6 @@ impl ObjectValueAbi {
         Ok(Self { tag, low, high })
     }
 
-    /// Encode a physical durable edge. The identity word serves validation and
-    /// collector bookkeeping; it is never an address-resolution key.
-    pub(crate) fn from_direct_reference(raw: u64, identity: Option<ObjectId>) -> Result<Self> {
-        let high = identity
-            .map(|id| {
-                id.object_index
-                    .checked_add(1)
-                    .context("direct identity exhausted")
-            })
-            .transpose()?
-            .unwrap_or(0);
-        Self::from_parts(OBJECT_VALUE_ABI_TAG_DIRECT_REF, raw, high)
-    }
-
     pub(crate) fn from_live_parts(tag: u32, low: u64, high: u64) -> Result<Self> {
         if tag != OBJECT_VALUE_ABI_TAG_REF {
             return Self::from_parts(tag, low, high);

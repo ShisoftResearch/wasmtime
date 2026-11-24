@@ -202,7 +202,6 @@ pub(crate) struct TraceArrayDescriptor {
 pub(crate) enum TraceDescriptor {
     Struct(Vec<TraceFieldDescriptor>),
     Array(TraceArrayDescriptor),
-    Scalar,
 }
 
 #[derive(Clone, Debug)]
@@ -2263,26 +2262,6 @@ fn trace_array_element_kind(elements: &[ObjectValue]) -> TraceValueKind {
     } else {
         TraceValueKind::Scalar
     }
-}
-
-fn align_up(value: usize, align: usize) -> Result<usize> {
-    debug_assert!(align.is_power_of_two());
-    let mask = align - 1;
-    value
-        .checked_add(mask)
-        .map(|value| value & !mask)
-        .context("object heap alignment overflow")
-}
-
-fn required_object_chunk_blocks(bytes_len: usize) -> Result<usize> {
-    ensure!(
-        bytes_len > 0,
-        "object heap cannot allocate an empty record chunk"
-    );
-    bytes_len
-        .checked_add(BLOCK_SIZE - 1)
-        .map(|bytes| bytes / BLOCK_SIZE)
-        .context("object heap chunk size overflow")
 }
 
 fn object_value_offset(values: &[ObjectValue], field_index: usize) -> Result<u32> {

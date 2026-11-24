@@ -227,20 +227,6 @@ pub(super) fn wasmtime_struct_field_layouts_from_values(
     Ok((body_size, layouts))
 }
 
-#[cfg(test)]
-pub(super) fn wasmtime_array_layout_from_values(
-    type_layout_id: TypeLayoutId,
-    elements: &[ObjectValue],
-) -> PersistentTypeLayout {
-    persistent_layout_for_wasmtime_array_type(
-        type_layout_id,
-        PERSISTENT_OBJECT_ABI_SLOT_SIZE,
-        elements
-            .iter()
-            .any(|value| matches!(value, ObjectValue::Ref(_))),
-    )
-}
-
 pub(super) fn wasmtime_array_layout_from_element_layout(
     type_layout_id: TypeLayoutId,
     element_size: u32,

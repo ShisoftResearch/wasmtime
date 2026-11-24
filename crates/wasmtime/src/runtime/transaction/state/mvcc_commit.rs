@@ -395,11 +395,6 @@ impl TransactionState {
             || self.promoted_objects.get(&object) == Some(&object))
     }
 
-    pub(crate) fn direct_extern_history_is_quiescent(&self) -> Result<bool> {
-        self.visibility_for_new_workspace()
-            .extern_bridge_history_is_quiescent()
-    }
-
     #[cfg(test)]
     pub(in crate::runtime::transaction) fn begin_visibility_gc_barrier_for_test(
         &self,

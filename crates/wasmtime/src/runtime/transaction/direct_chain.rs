@@ -213,9 +213,6 @@ impl PreparedDirectChainState {
 /// Keep the displaced registry alive until this and all outer locks are dropped.
 pub(crate) struct DirectChainInstallGuard<'a>(MutexGuard<'a, ChainState>);
 impl DirectChainInstallGuard<'_> {
-    pub(crate) fn timestamp_floor(&self) -> u64 {
-        self.0.timestamp_floor
-    }
     pub(crate) fn validate_checkpoint(&self, prepared: &PreparedDirectChainState) -> Result<()> {
         if let Some(expected) = prepared.expected_live {
             ensure!(

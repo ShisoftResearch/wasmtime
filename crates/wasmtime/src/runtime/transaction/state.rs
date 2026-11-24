@@ -1387,15 +1387,6 @@ impl VisibilityReadContext {
             .read_table_size(self.snapshot, granule, current)
     }
 
-    pub(crate) fn read_object(
-        &self,
-        object_id: ObjectId,
-        current: impl FnOnce() -> Result<Option<ObjectPayload>>,
-    ) -> Result<Option<ObjectPayload>> {
-        self.visibility
-            .read_object(self.snapshot, object_id, current)
-    }
-
     fn read_object_request(
         &self,
         object_id: ObjectId,
@@ -1482,14 +1473,6 @@ impl TransactionLocalObjectTable {
         self.slot(object_id).map(|slot| slot.kind).with_context(|| {
             format!("transaction-local object table slot is not live: {object_id:?}")
         })
-    }
-
-    fn payload(&self, object_id: ObjectId) -> Result<ObjectPayload> {
-        self.slot(object_id)
-            .map(|slot| slot.payload.clone())
-            .with_context(|| {
-                format!("transaction-local object table slot is not live: {object_id:?}")
-            })
     }
 
     fn runtime_type_index(&self, object_id: ObjectId) -> Result<Option<VMSharedTypeIndex>> {
@@ -1581,10 +1564,6 @@ impl StagedObjectRecord {
 
     pub(crate) fn payload(&self) -> &ObjectPayload {
         &self.payload
-    }
-
-    pub(crate) fn into_payload(self) -> ObjectPayload {
-        self.payload
     }
 }
 
@@ -2486,15 +2465,6 @@ impl TransactionState {
             owner,
         )?;
         self.ensure_publication_allocator_initialized()
-    }
-
-    pub(crate) fn open_file_backed_durable_log(&mut self, path: &Path) -> Result<()> {
-        let durable_log = if let Some(runtime) = &self.shared_region_runtime {
-            TxDurableLog::open_file_backed_for_execution(path, runtime.storage_execution_owner()?)?
-        } else {
-            TxDurableLog::open_file_backed(path)?
-        };
-        self.install_durable_log(durable_log)
     }
 
     pub(crate) fn open_shared_file_backed_durable_log(
@@ -4312,30 +4282,6 @@ impl TransactionState {
             .or_else(|| object_table.known_object_id_for_transaction_ref_handle(handle))
     }
 
-    pub(crate) fn object_id_for_live_bridge_transaction_ref_raw(
-        &self,
-        object_table: &ObjectTable,
-        raw_ref: u32,
-    ) -> Result<ObjectId> {
-        ensure!(raw_ref != 0, "transactional object cannot use null ref");
-        if let Some(object_id) = self.known_object_id_for_volatile_handle(object_table, raw_ref) {
-            return Ok(object_id);
-        }
-        object_table.object_id_for_live_bridge_transaction_ref_raw(raw_ref)
-    }
-
-    pub(crate) fn known_persistent_object_id_for_transaction_ref_handle(
-        &self,
-        object_table: &ObjectTable,
-        handle: TransactionRefBits,
-    ) -> Result<Option<ObjectId>> {
-        let object = self.object_id_for_transaction_ref_handle(object_table, handle)?;
-        if self.local_object_table.contains(object) {
-            return Ok(None);
-        }
-        Ok(object_table.is_persistent(object)?.then_some(object))
-    }
-
     pub(crate) fn object_kind(
         &self,
         object_table: &ObjectTable,
@@ -4702,17 +4648,6 @@ impl TransactionState {
 
     pub(crate) fn fail(&mut self) -> Result<()> {
         self.abort()
-    }
-
-    pub(crate) fn fail_structured(&mut self) -> Result<()> {
-        self.fail_structured_with_code(0)
-    }
-
-    pub(crate) fn fail_structured_with_code(&mut self, code: u32) -> Result<()> {
-        self.abort()?;
-        self.failed = true;
-        self.failure_code = code;
-        Ok(())
     }
 
     pub(crate) fn stage_memory_size(&mut self, memory_index: u32, new_pages: u64) -> Result<bool> {
@@ -5292,37 +5227,6 @@ impl TransactionState {
         })
     }
 
-    pub(crate) fn flush_memory_store_scratch(&mut self, backing: &[u8]) -> Result<bool> {
-        self.flush_memory_store_scratch_from_backing(0, backing, backing.len())
-    }
-
-    pub(crate) fn flush_memory_store_scratch_from_backing(
-        &mut self,
-        backing_base: u64,
-        backing: &[u8],
-        memory_len: usize,
-    ) -> Result<bool> {
-        self.ensure_active()?;
-        let Some(pending) = self.pending_memory_store.take() else {
-            return Ok(false);
-        };
-        ensure!(
-            self.scratch.len() == pending.len,
-            "pending tmemory store scratch length mismatch"
-        );
-        let bytes = self.scratch[..pending.len].to_vec();
-        self.stage_memory_write_owned_from_backing(
-            pending.owner_instance_key,
-            pending.memory_index,
-            pending.addr,
-            &bytes,
-            backing_base,
-            backing,
-            memory_len,
-        )?;
-        Ok(true)
-    }
-
     pub(crate) fn flush_tmemory_store_scratch_from_snapshot(
         &mut self,
         snapshot: &TMemoryAccessSnapshot,
@@ -5461,20 +5365,6 @@ impl TransactionState {
                 granule_index,
             ))
             .map(Vec::as_slice)
-    }
-
-    pub(crate) fn staged_memory_granule_mut(
-        &mut self,
-        memory_index: u32,
-        granule_index: u64,
-    ) -> Option<&mut [u8]> {
-        self.staged_granules
-            .get_mut(&memory_granule_id_from_u64(
-                None,
-                memory_index,
-                granule_index,
-            ))
-            .map(Vec::as_mut_slice)
     }
 
     pub(crate) fn acquire_memory_granule_read(
@@ -9367,38 +9257,6 @@ impl TransactionState {
         Ok(())
     }
 
-    pub(crate) fn owns_memory_size_read_owned(
-        &self,
-        owner_instance: Option<InstanceId>,
-        memory_index: u32,
-    ) -> bool {
-        self.owns_granule_read(memory_size_granule_id(owner_instance, memory_index))
-    }
-
-    pub(crate) fn owns_memory_size_write_owned(
-        &self,
-        owner_instance: Option<InstanceId>,
-        memory_index: u32,
-    ) -> bool {
-        self.owns_granule_write(memory_size_granule_id(owner_instance, memory_index))
-    }
-
-    pub(crate) fn owns_global_read_owned(
-        &self,
-        owner_instance: Option<InstanceId>,
-        global_index: u32,
-    ) -> bool {
-        self.owns_granule_read(self.global_granule_id(owner_instance, global_index))
-    }
-
-    pub(crate) fn owns_global_write_owned(
-        &self,
-        owner_instance: Option<InstanceId>,
-        global_index: u32,
-    ) -> bool {
-        self.owns_granule_write(self.global_granule_id(owner_instance, global_index))
-    }
-
     pub(crate) fn owns_object_read(&self, object_id: ObjectId) -> bool {
         self.owns_granule_read(GranuleId::Object { object_id })
     }
@@ -9999,69 +9857,6 @@ impl TransactionState {
                 chunk,
             );
         }
-    }
-}
-
-fn persistent_root_object_id_for_global_snapshot(
-    state: &TransactionState,
-    object_table: &ObjectTable,
-    value: GlobalSnapshot,
-) -> Result<Option<ObjectId>> {
-    match value {
-        GlobalSnapshot::RootedExtern { inner, .. } => inner
-            .map(|raw| {
-                state.persistent_object_id_for_transaction_snapshot_after_promotion(
-                    object_table,
-                    raw,
-                )
-            })
-            .transpose()
-            .map(Option::flatten),
-        #[cfg(feature = "transaction-mvcc")]
-        GlobalSnapshot::ExternalizedObjectRoot { inner, .. } => Ok(Some(inner)),
-        GlobalSnapshot::GcRef(gc_ref) => {
-            object_table.persistent_object_id_for_live_bridge_or_promotion_required(gc_ref)
-        }
-        GlobalSnapshot::TxnRef(raw) | GlobalSnapshot::ExternalizedRef { inner: raw, .. } => {
-            state.persistent_object_id_for_transaction_snapshot_after_promotion(object_table, raw)
-        }
-        #[cfg(feature = "transaction-mvcc")]
-        GlobalSnapshot::PersistentObjectRef(object)
-        | GlobalSnapshot::ExternalizedObjectRef { inner: object, .. } => Ok(Some(object)),
-        _ => Ok(None),
-    }
-}
-
-fn persistent_root_object_id_for_table_element_snapshot(
-    state: &TransactionState,
-    object_table: &ObjectTable,
-    value: TableElementSnapshot,
-) -> Result<Option<ObjectId>> {
-    match value {
-        TableElementSnapshot::RootedExtern { inner, .. } => inner
-            .map(|raw| {
-                state.persistent_object_id_for_transaction_snapshot_after_promotion(
-                    object_table,
-                    raw,
-                )
-            })
-            .transpose()
-            .map(Option::flatten),
-        #[cfg(feature = "transaction-mvcc")]
-        TableElementSnapshot::ExternalizedObjectRoot { inner, .. } => Ok(Some(inner)),
-        TableElementSnapshot::GcRef(gc_ref) => {
-            object_table.persistent_object_id_for_live_bridge_or_promotion_required(gc_ref)
-        }
-        TableElementSnapshot::TxnRef(raw) => {
-            state.persistent_object_id_for_transaction_snapshot_after_promotion(object_table, raw)
-        }
-        #[cfg(feature = "transaction-mvcc")]
-        TableElementSnapshot::PersistentObjectRef(object) => Ok(Some(object)),
-        #[cfg(feature = "transaction-mvcc")]
-        TableElementSnapshot::NativeExternRef(_) | TableElementSnapshot::SelectedExternRef(_) => {
-            Ok(None)
-        }
-        TableElementSnapshot::FuncRef(_) => Ok(None),
     }
 }
 

@@ -477,16 +477,6 @@ impl TransactionState {
         }
     }
 
-    fn rewrite_value_ref_for_promotion(
-        &mut self,
-        object_table: &mut ObjectTable,
-        value: ObjectValue,
-    ) -> Result<ObjectValue> {
-        self.run_promotion_attempt(object_table, |state, object_table, attempt| {
-            state.rewrite_value_ref_for_promotion_in_attempt(object_table, value, attempt)
-        })
-    }
-
     fn rewrite_value_ref_for_promotion_in_attempt(
         &mut self,
         object_table: &mut ObjectTable,
@@ -665,19 +655,6 @@ impl TransactionState {
                 Ok(Some(promoted))
             }
         }
-    }
-
-    fn persistent_object_id_for_live_bridge_after_promotion(
-        &mut self,
-        object_table: &mut ObjectTable,
-        gc_ref: u32,
-    ) -> Result<Option<ObjectId>> {
-        let mut adapter = NoOrdinaryGcPromotionAdapter;
-        self.persistent_object_id_for_live_bridge_after_promotion_with_adapter(
-            object_table,
-            gc_ref,
-            &mut adapter,
-        )
     }
 
     // This is the allowed bridge from an ordinary live Wasmtime GC object into the

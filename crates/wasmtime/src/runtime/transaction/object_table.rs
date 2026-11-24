@@ -499,24 +499,6 @@ impl ObjectTable {
         self.allocate_payload(ObjectPayload::Struct(fields))
     }
 
-    pub(crate) fn allocate_persistent_struct_for_gc_ref_with_wasmtime_type_layout(
-        &mut self,
-        gc_ref: u32,
-        owner_instance: Option<InstanceId>,
-        type_index: u32,
-        field_layouts: Vec<WasmtimePersistentFieldLayout>,
-        fields: Vec<ObjectValue>,
-    ) -> Result<ObjectId> {
-        let namespace = wasmtime_type_layout_namespace(owner_instance)?;
-        self.allocate_persistent_struct_for_gc_ref_with_wasmtime_type_layout_namespace(
-            gc_ref,
-            namespace,
-            type_index,
-            field_layouts,
-            fields,
-        )
-    }
-
     pub(crate) fn allocate_persistent_struct_for_gc_ref_with_wasmtime_type_layout_namespace(
         &mut self,
         gc_ref: u32,
@@ -685,42 +667,6 @@ impl ObjectTable {
         self.allocate_payload(ObjectPayload::Array(elements))
     }
 
-    #[cfg(test)]
-    pub(crate) fn allocate_persistent_array_for_gc_ref_with_wasmtime_type(
-        &mut self,
-        gc_ref: u32,
-        owner_instance: Option<InstanceId>,
-        type_index: u32,
-        elements: Vec<ObjectValue>,
-    ) -> Result<ObjectId> {
-        let namespace = wasmtime_type_layout_namespace(owner_instance)?;
-        self.allocate_persistent_array_for_gc_ref_with_wasmtime_type_namespace(
-            gc_ref, namespace, type_index, elements,
-        )
-    }
-
-    pub(crate) fn allocate_persistent_array_for_gc_ref_with_wasmtime_element_layout_and_initializer(
-        &mut self,
-        gc_ref: u32,
-        owner_instance: Option<InstanceId>,
-        type_index: u32,
-        element_size: u32,
-        element_is_object_ref: bool,
-        initializer: ObjectValue,
-        len: usize,
-    ) -> Result<ObjectId> {
-        let namespace = wasmtime_type_layout_namespace(owner_instance)?;
-        self.allocate_persistent_array_for_gc_ref_with_wasmtime_element_layout_and_initializer_namespace(
-            gc_ref,
-            namespace,
-            type_index,
-            element_size,
-            element_is_object_ref,
-            initializer,
-            len,
-        )
-    }
-
     pub(crate) fn allocate_persistent_array_with_wasmtime_element_layout_and_initializer(
         &mut self,
         owner_instance: Option<InstanceId>,
@@ -735,27 +681,6 @@ impl ObjectTable {
             namespace,
             type_index,
             element_size,
-            element_is_object_ref,
-            initializer,
-            len,
-        )
-    }
-
-    #[cfg(test)]
-    pub(crate) fn allocate_persistent_array_for_gc_ref_with_wasmtime_type_and_initializer(
-        &mut self,
-        gc_ref: u32,
-        owner_instance: Option<InstanceId>,
-        type_index: u32,
-        initializer: ObjectValue,
-        len: usize,
-    ) -> Result<ObjectId> {
-        let element_is_object_ref = matches!(initializer, ObjectValue::Ref(_));
-        self.allocate_persistent_array_for_gc_ref_with_wasmtime_element_layout_and_initializer(
-            gc_ref,
-            owner_instance,
-            type_index,
-            PERSISTENT_OBJECT_ABI_SLOT_SIZE,
             element_is_object_ref,
             initializer,
             len,
@@ -1498,91 +1423,11 @@ impl ObjectTable {
         Some(object_id)
     }
 
-    pub(crate) fn object_id_for_live_bridge_transaction_ref_raw(
-        &self,
-        raw_ref: u32,
-    ) -> Result<ObjectId> {
-        ensure!(raw_ref != 0, "transactional object cannot use null ref");
-        if let Some(object_id) = self.known_object_id_for_transaction_ref_handle(raw_ref) {
-            return Ok(object_id);
-        }
-        if let Some(object_id) = self.known_object_id_for_live_gc_ref_bridge(raw_ref) {
-            return Ok(object_id);
-        }
-        if let Some(object_id) = self.persistent_object_id_for_raw_ref(u64::from(raw_ref))? {
-            return Ok(object_id);
-        }
-        self.object_id_for_live_gc_ref_bridge(raw_ref)
-    }
-
     pub(crate) fn known_object_id_for_live_gc_ref_bridge(&self, gc_ref: u32) -> Option<ObjectId> {
         if gc_ref == 0 {
             return None;
         }
         self.live_bridge_gc_refs_to_objects.get(&gc_ref).copied()
-    }
-
-    pub(crate) fn known_persistent_object_id_for_live_gc_ref_bridge(
-        &self,
-        gc_ref: u32,
-    ) -> Result<Option<ObjectId>> {
-        let Some(object_id) = self.known_object_id_for_live_gc_ref_bridge(gc_ref) else {
-            return Ok(None);
-        };
-        if self.is_persistent(object_id)? {
-            Ok(Some(object_id))
-        } else {
-            Ok(None)
-        }
-    }
-
-    pub(crate) fn known_persistent_object_id_for_live_bridge_transaction_ref_raw(
-        &self,
-        raw_ref: u32,
-    ) -> Result<Option<ObjectId>> {
-        if let Some(object_id) =
-            self.known_persistent_object_id_for_transaction_ref_handle(raw_ref)?
-        {
-            return Ok(Some(object_id));
-        }
-        if let Some(object_id) = self.known_persistent_object_id_for_live_gc_ref_bridge(raw_ref)? {
-            return Ok(Some(object_id));
-        }
-        self.persistent_object_id_for_raw_ref(u64::from(raw_ref))
-    }
-
-    pub(crate) fn persistent_object_id_for_live_bridge_or_promotion_required(
-        &self,
-        gc_ref: u32,
-    ) -> Result<Option<ObjectId>> {
-        if gc_ref == 0 {
-            return Ok(None);
-        }
-        let Some(object_id) = self.known_object_id_for_live_gc_ref_bridge(gc_ref) else {
-            bail!(VOLATILE_GC_REF_PROMOTION_UNIMPLEMENTED);
-        };
-        ensure!(
-            self.is_persistent(object_id)?,
-            VOLATILE_GC_REF_PROMOTION_UNIMPLEMENTED
-        );
-        Ok(Some(object_id))
-    }
-
-    pub(crate) fn live_bridge_gc_ref_lookup_for_object_id(
-        &self,
-        object_id: ObjectId,
-    ) -> Result<u32> {
-        self.live_slot(object_id)?;
-        self.object_to_live_bridge_gc_ref
-            .get(&object_id)
-            .copied()
-            .with_context(|| {
-                format!("transactional object has no GC ref association: {object_id:?}")
-            })
-    }
-
-    pub(crate) fn raw_ref_for_object_id(&self, object_id: ObjectId) -> Result<u64> {
-        Ok(self.persistent_ref_abi_for_object_id(object_id)?.0)
     }
 
     pub(crate) fn persistent_ref_abi_for_object_id(
@@ -3224,28 +3069,6 @@ impl ObjectTable {
         Ok(())
     }
 
-    #[cfg(test)]
-    pub(crate) fn rebuild_from_recovered_object_winners(
-        &mut self,
-        recovered_type_layouts: &TypeLayoutRegistry,
-        winners: &[crate::runtime::vm::RecoveredObjectWinner],
-        source: &dyn MappedRegionSource,
-    ) -> Result<()> {
-        self.clear_volatile_index();
-        self.heap = self.heap.replacement();
-        self.install_recovered_type_layouts(recovered_type_layouts)?;
-        self.rebuild_slots_for_recovered_winners(winners)?;
-
-        for winner in winners {
-            let record_bytes = copied_recovered_winner_record_bytes(winner, source)?;
-            let handle = self.heap.install_record_bytes(&record_bytes)?;
-            self.install_recovered_slot_from_handle(winner, handle)?;
-        }
-
-        self.rebuild_free_list_holes()?;
-        Ok(())
-    }
-
     pub(crate) fn rebuild_from_mapped_recovered_object_winners(
         &mut self,
         recovered_type_layouts: &TypeLayoutRegistry,
@@ -3295,39 +3118,6 @@ impl ObjectTable {
 
         self.rebuild_free_list_holes()?;
         Ok(())
-    }
-
-    #[cfg(test)]
-    pub(crate) fn rebuild_reachable_from_recovered_object_winners(
-        &mut self,
-        recovered_type_layouts: &TypeLayoutRegistry,
-        winners: &[crate::runtime::vm::RecoveredObjectWinner],
-        root_object_ids: &[u64],
-        source: &dyn MappedRegionSource,
-    ) -> Result<PersistentRecoveryGcReport> {
-        let report = Self::persistent_recovery_gc_report(
-            recovered_type_layouts,
-            winners,
-            root_object_ids,
-            source,
-        )?;
-        let reachable_winners = winners
-            .iter()
-            .filter(|winner| {
-                report.mark.reachable.contains(&ObjectId {
-                    object_index: winner.object_id,
-                })
-            })
-            .cloned()
-            .collect::<Vec<_>>();
-        let mut rebuilt = ObjectTable::default();
-        rebuilt.rebuild_from_recovered_object_winners(
-            recovered_type_layouts,
-            &reachable_winners,
-            source,
-        )?;
-        *self = rebuilt;
-        Ok(report)
     }
 
     pub(crate) fn rebuild_reachable_from_mapped_recovered_object_winners(

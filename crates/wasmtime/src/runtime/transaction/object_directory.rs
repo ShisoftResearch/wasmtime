@@ -76,34 +76,4 @@ impl PersistentObjectMetadata {
             source: None,
         }
     }
-
-    pub(crate) fn from_source(
-        directory_version: u64,
-        source: super::persist::ObjectSourceRef,
-    ) -> Result<Self> {
-        source.validate()?;
-        Ok(Self {
-            object_id: ObjectId {
-                object_index: source.object,
-            },
-            kind: match source.kind {
-                6 => ObjectKind::Struct,
-                7 => ObjectKind::Array,
-                _ => bail!("invalid persistent metadata object domain"),
-            },
-            directory_version,
-            record_version: source.version,
-            type_layout_id: source.layout,
-            runtime_type_index: None,
-            source: Some(source),
-        })
-    }
-
-    pub(crate) fn ensure_matches_object(self, object: ObjectId) -> Result<Self> {
-        ensure!(
-            self.object_id == object,
-            "persistent metadata object id mismatch"
-        );
-        Ok(self)
-    }
 }
