@@ -9,6 +9,7 @@ pub(crate) struct GcCopyGroupEntry<'a> {
 }
 
 impl TxDurableLog {
+    #[cfg(test)]
     pub(crate) fn publish_gc_copy_certificate(
         &mut self,
         certificate: GcCopyCertificate,

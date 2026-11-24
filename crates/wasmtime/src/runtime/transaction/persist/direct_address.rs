@@ -207,6 +207,7 @@ impl DirectAddressSpace {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn select_version(
         &self,
         reference: PersistentDirectRef,
@@ -666,6 +667,7 @@ impl PinnedPersistentRecord {
             object_index: self.header().object_id,
         }
     }
+    #[cfg(test)]
     pub(crate) fn kind(&self) -> ObjectKind {
         if self.array_length.is_some() {
             ObjectKind::Array
@@ -673,9 +675,11 @@ impl PinnedPersistentRecord {
             ObjectKind::Struct
         }
     }
+    #[cfg(test)]
     pub(crate) fn record_version(&self) -> u32 {
         self.header().version
     }
+    #[cfg(test)]
     pub(crate) fn type_layout_id(&self) -> TypeLayoutId {
         TypeLayoutId::new(self.header().type_layout_id).unwrap()
     }
@@ -793,6 +797,7 @@ impl PinnedPersistentRecord {
 
     /// Read a checked inner-record range. No caller can access a neighbouring
     /// record merely because it shares this pin's physical chunk.
+    #[cfg(test)]
     pub(crate) fn read_range(&self, offset: usize, len: usize) -> Result<Vec<u8>> {
         let end = offset
             .checked_add(len)
@@ -808,6 +813,7 @@ impl PinnedPersistentRecord {
         self.read_absolute(absolute, len)
     }
 
+    #[cfg(test)]
     pub(crate) fn read(&self, request: ObjectRead) -> Result<DirectObjectReadResult> {
         match project_object_record(self.header(), self.array_length, request)? {
             ObjectRecordProjection::Value { offset } => {

@@ -87,12 +87,6 @@ pub(crate) fn validate_cxl_path(path: &Path) -> Result<CxlDeviceIdentity> {
     identity_from_sysfs(Path::new("/sys"), major, minor)
 }
 
-/// Intel NFIT topology preflight; does not establish DAX for a future file.
-pub(crate) fn validate_optane_path(path: &Path) -> Result<()> {
-    let (major, minor) = path_device(path)?;
-    optane_from_sysfs(Path::new("/sys"), major, minor)
-}
-
 fn metadata_device(metadata: &fs::Metadata) -> Result<(u64, u64)> {
     #[cfg(target_os = "linux")]
     {

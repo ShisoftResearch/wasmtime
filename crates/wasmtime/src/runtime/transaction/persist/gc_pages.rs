@@ -5,10 +5,12 @@ pub(crate) use crate::runtime::transaction::durable_gc::page_store::GcPageRef;
 use crate::runtime::transaction::durable_gc::page_store::{
     GcPageStore, MAX_GC_PAGE_BYTES, MAX_GC_PAGE_PAYLOAD_BYTES,
 };
+#[cfg(test)]
+use crate::runtime::vm::block_region::OrdinaryCopyOrigin;
 use crate::runtime::vm::block_region::{
     GcBlockKind as BlockKind, GcDataRecordHeader as TxDataRecordHeader,
-    GcDataRecordRole as TxDataRecordRole, MappedGcReadBackend, OrdinaryCopyOrigin,
-    capture_copy_origins, discover_streams, is_application_log_stream,
+    GcDataRecordRole as TxDataRecordRole, MappedGcReadBackend, capture_copy_origins,
+    discover_streams, is_application_log_stream,
 };
 
 /// PGC owns this stream exclusively; DGC1 keeps its original stream.
@@ -144,6 +146,7 @@ impl GcPageReader {
     /// object/version keys in different regions remain separate for the join.
     /// Only log metadata is read, never original object bodies. Any error drops
     /// the partial result. This is derived RAM state, not reclamation authority.
+    #[cfg(test)]
     pub(crate) fn capture_ordinary_copy_origins(
         &self,
     ) -> Result<Vec<BTreeMap<(u64, u32), OrdinaryCopyOrigin>>> {
@@ -255,9 +258,6 @@ impl<'a> TxGcPageStore<'a> {
     pub(crate) fn last_commit_position(&self) -> Option<GcCommittedPosition> {
         self.last_commit
     }
-    pub(crate) fn reader(&self) -> Result<GcPageReader> {
-        self.log.gc_page_reader()
-    }
 
     fn append(&mut self, payload: &[u8], publish: bool) -> Result<GcPageRef> {
         ensure!(
@@ -319,6 +319,7 @@ impl TxDurableLog {
             regions: self.storage.gc_reader_regions()?,
         })
     }
+    #[cfg(test)]
     pub(crate) fn gc_page_store(
         &mut self,
         stream: u32,
@@ -327,18 +328,6 @@ impl TxDurableLog {
         txid: u32,
     ) -> Result<TxGcPageStore<'_>> {
         TxGcPageStore::new(self, stream, epoch, sequence, txid)
-    }
-
-    /// Addressed legacy append; the DGC1 wrapper remains unchanged.
-    pub(crate) fn append_gc_record_ref(
-        &mut self,
-        stream: u32,
-        txid: u32,
-        epoch: u64,
-        sequence: u64,
-        payload: &[u8],
-    ) -> Result<GcPageRef> {
-        self.append_gc_record_ref_impl(stream, txid, epoch, sequence, payload, 0, true)
     }
 
     fn append_gc_record_ref_impl(
@@ -419,6 +408,7 @@ impl TxDurableLog {
         Ok(record.payload[4..].to_vec())
     }
 
+    #[cfg(test)]
     pub(crate) fn scan_gc_manifests_step(
         &self,
         cursor: &mut GcManifestScanCursor,
@@ -464,6 +454,7 @@ pub(super) fn decode_addressed_record(
     Ok(record)
 }
 
+#[cfg(test)]
 pub(super) fn in_memory_manifest_ref(
     incarnation: StorageIncarnation,
     entry: TxLogEntry,

@@ -365,6 +365,7 @@ where
     bail!("durable storage identity changed repeatedly while binding its operation lock")
 }
 
+#[cfg(test)]
 pub(super) fn bind_opened_file_backed_region(
     mut region: FileBackedMemoryBlockRegion,
     preferred: Option<Arc<Mutex<()>>>,
@@ -500,12 +501,6 @@ impl DurableLogCleanupIdentity {
 
     pub(super) fn shared_file_backed(storage_incarnation: StorageIncarnation) -> Self {
         Self::SharedFileBacked(storage_incarnation)
-    }
-
-    pub(super) fn shared_file_backed_path(path: &Path) -> Result<Self> {
-        Ok(Self::shared_file_backed(
-            crate::runtime::vm::block_region::file_backed_region_storage_incarnation(path)?,
-        ))
     }
 
     fn reopenable_path(
@@ -942,6 +937,7 @@ pub(crate) trait DurableSink {
     /// retries through `TxDurableLog::retire_committed_linear_undo_chunk`.
     /// `TxDurableLogSink` forwards to the bound backend; the default retires
     /// nothing.
+    #[cfg(test)]
     fn retire_committed_linear_undo_chunk(&mut self, _chunk: LinearUndoChunkId) -> Result<()> {
         Ok(())
     }
@@ -1178,6 +1174,7 @@ pub(crate) trait TxDurableLogObjectHomes: TxDurableLogFlushOrdering {
     /// (`note_leftover_image_chunks`), which the image-log retirement of
     /// later commits consults. `DurableRegionLog<R>` answers true when it
     /// cannot take its lock (conservative); others say false.
+    #[cfg(test)]
     fn has_live_image_chunks(&self) -> bool {
         false
     }
@@ -1540,6 +1537,7 @@ pub(crate) trait TxDurableLogTypeLayouts: TxDurableLogAppend {
     /// Whether the backend holds the metadata of layout `id` (for a region
     /// set: every region does). Read only by tests and by the region set's
     /// test hooks; no production path asks.
+    #[cfg(test)]
     fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool>;
 }
 
@@ -1717,6 +1715,7 @@ pub(crate) trait TxDurableLogGcStream: TxDurableLogRecovery {
     /// `TxDurableLog::recover_gc_records`, whose callers are tests.
     /// `InMemoryTxDurableLog` decodes its own streams; the default refuses a
     /// backend without a snapshot.
+    #[cfg(test)]
     fn recover_gc_records(&self) -> Result<Vec<RecoveredGcRecord>> {
         Ok(self
             .recover_region_snapshot()?
@@ -1778,6 +1777,7 @@ pub(crate) trait TxDurableLogGcPages: TxDurableLogGcStream {
     /// `gc_pages.rs`). A region set scans its regions in order and stamps
     /// each candidate with its region. Only tests call the `TxDurableLog`
     /// wrapper today. The default refuses.
+    #[cfg(test)]
     fn scan_gc_manifests_step(
         &self,
         _cursor: &mut GcManifestScanCursor,
@@ -1868,9 +1868,8 @@ pub(crate) trait TxDurableLogGcCopy: TxDurableLogGcPages {
     }
     /// Validate a whole object record reference in one call. Read only by
     /// tests (directly and through the region set's forward); copies validate
-    /// incrementally through `gc_validate_object_step`. Not `#[cfg(test)]`:
-    /// see `ConcurrencyControl::write_granules_for_transaction`, with which it
-    /// was gated and measured (Zero code layout).
+    /// incrementally through `gc_validate_object_step`.
+    #[cfg(test)]
     fn validate_gc_object_ref(&self, _: GcObjectRecordRef) -> Result<()> {
         bail!("durable backend does not support object copy validation")
     }
@@ -2267,15 +2266,6 @@ pub(super) trait DurableRegionAppend {
         stream: StreamCursor,
         record: &[u8],
     ) -> Result<DurableDataRecordPointer>;
-    /// Whether appending `record` at `stream` would need a new data chunk.
-    /// No caller reaches it through this trait (tests call the regions'
-    /// inherent methods of the same name); `DurableRegionLog<R>` uses only
-    /// the log-entry check.
-    fn append_data_record_requires_allocation(
-        &self,
-        stream: StreamCursor,
-        record: &[u8],
-    ) -> Result<bool>;
     /// Append one log entry at `stream`'s current log block, allocating a new
     /// block when it is full, and return the receipt (region identity,
     /// stream, block, generation, sequence, entry and the entry's preimage)
@@ -2314,13 +2304,6 @@ pub(super) trait DurableRegionAppend {
     /// region). Called by `DurableRegionLog<R>`'s `fence` and `fence_for`
     /// and after GC history stabilization.
     fn fence(&self) -> Result<()>;
-    /// Retire the linear-memory undo chunks at `chunk_starts` and return the
-    /// start blocks retired. No caller reaches it through this trait: the
-    /// regions' inherent methods of the same name are called directly
-    /// (`retire_completed_linear_undo_chunks`, `vm/memory/tmemory/block_region.rs`).
-    fn retire_linear_undo_chunks<I>(&mut self, chunk_starts: I) -> Result<Vec<u32>>
-    where
-        I: IntoIterator<Item = u32>;
     /// Retire one linear-memory undo chunk if its generation still matches
     /// `expected_generation`; `Ok(false)` when it does not (the chunk was
     /// retired or reused). Post-commit retirement:
@@ -2382,6 +2365,7 @@ pub(super) trait DurableRegionObjectHomes {
     /// is still active or sealed in the region. Read through
     /// `TxDurableLogObjectHomes::has_live_image_chunks` (reopen notes such
     /// chunks as leftovers of an interrupted retirement).
+    #[cfg(test)]
     fn has_live_image_chunks(&self) -> bool {
         false
     }
@@ -2773,17 +2757,6 @@ pub(super) trait DurableRegionRecovery {
     /// returns, read by `DurableRegionLog<R>` under its storage lock so no
     /// commit changes metadata meanwhile. Required.
     fn recover_region_snapshot(&self) -> Result<crate::runtime::vm::RecoveredRegion>;
-    /// `recover_region_snapshot` with recovery options; the default ignores
-    /// them. Both native regions override it, but no caller reaches it
-    /// through this trait: `DurableRegionLog<R>`'s option-taking recovery
-    /// input calls the block-region recovery functions directly.
-    fn recover_region_snapshot_with_options(
-        &self,
-        options: crate::runtime::vm::RecoveryOptions,
-    ) -> Result<crate::runtime::vm::RecoveredRegion> {
-        let _ = options;
-        self.recover_region_snapshot()
-    }
     /// The start block of the object data chunk that contains `data_block`,
     /// or `None` when no object chunk holds it, in region-local blocks; the
     /// backing of `TxDurableLogRecovery::object_data_chunk_start_for_block`.
@@ -3088,6 +3061,7 @@ impl TxDurableLog {
     /// (Undo/Redo logging); otherwise they publish new versions.
     /// Whether any undo or redo image chunk is live; see
     /// `TransactionState::retire_committed_image_logs`.
+    #[cfg(test)]
     pub(crate) fn has_live_image_chunks(&self) -> bool {
         self.storage.has_live_image_chunks()
     }
@@ -3127,6 +3101,7 @@ impl TxDurableLog {
         self.publication_instance
     }
 
+    #[cfg(test)]
     pub(crate) fn append_gc_record(
         &mut self,
         stream_id: u32,
@@ -3145,6 +3120,7 @@ impl TxDurableLog {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn recover_gc_records(&self) -> Result<Vec<RecoveredGcRecord>> {
         self.storage.recover_gc_records()
     }
@@ -3162,6 +3138,7 @@ impl TxDurableLog {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn stream_sink(&mut self, stream_id: u32) -> TxDurableLogSink<'_> {
         TxDurableLogSink {
             log: self,
@@ -3224,10 +3201,12 @@ impl TxDurableLog {
             .retire_whole_dead_object_chunks(reachable, unreachable)
     }
 
+    #[cfg(test)]
     pub(crate) fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
         self.storage.ensure_type_layout(layout)
     }
 
+    #[cfg(test)]
     pub(crate) fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool> {
         self.storage.has_type_layout(id)
     }
@@ -3516,6 +3495,7 @@ impl TxDurableLog {
         Ok(log)
     }
 
+    #[cfg(test)]
     pub(crate) fn open_file_backed_with_allocator_lock_for_execution(
         path: &Path,
         lock: Arc<Mutex<()>>,
@@ -3535,6 +3515,7 @@ impl TxDurableLog {
         Self::open_file_backed_with_shared_allocator_lock(path, Some(shared_allocator_lock))
     }
 
+    #[cfg(test)]
     pub(crate) fn open_file_backed_with_allocator_lock_during_transition<T>(
         path: &Path,
         shared_allocator_lock: Arc<Mutex<()>>,
@@ -3651,14 +3632,6 @@ impl TxDurableLog {
         Ok(log)
     }
 
-    fn from_file_backed_region(
-        region: FileBackedMemoryBlockRegion,
-        shared_allocator_lock: Option<Arc<Mutex<()>>>,
-    ) -> Result<Self> {
-        let backend = bind_region_allocator_lock(region, shared_allocator_lock)?;
-        Ok(Self::from_file_backed_backend(backend))
-    }
-
     fn from_file_backed_backend(backend: DurableRegionLog<FileBackedMemoryBlockRegion>) -> Self {
         let storage_incarnation = backend.storage_incarnation;
         let mut log = Self::with_backend(backend);
@@ -3707,20 +3680,6 @@ impl TxDurableLog {
             storage_incarnation,
         );
         log.restore_control_writer_authority()?;
-        Ok(log)
-    }
-
-    #[cfg(all(test, target_os = "linux"))]
-    pub(crate) fn create_dax_pmem_fsdax_regions_for_test(
-        regions: Vec<TMemoryRegionConfig>,
-    ) -> Result<Self> {
-        let backend = MultiRegionDurableLogBackend::create_fsdax_regions_for_test(regions)?;
-        let cleanup_identity = DurableLogCleanupIdentity::reopenable_regions(
-            DurableLogCleanupBackend::DaxPmemRegions,
-            backend.storage_incarnations()?,
-        );
-        let mut log = Self::with_backend(backend);
-        log.cleanup_identity = cleanup_identity;
         Ok(log)
     }
 
@@ -3946,6 +3905,7 @@ impl TxDurableLogTypeLayouts for InMemoryTxDurableLog {
         self.type_layouts.insert(layout.clone())
     }
 
+    #[cfg(test)]
     fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool> {
         Ok(self.type_layouts.contains(id))
     }
@@ -3982,6 +3942,7 @@ impl TxDurableLogGcStream for InMemoryTxDurableLog {
     /// Decodes its own streams, with no snapshot: entries are grouped by txid,
     /// and each committed transaction's GC-role entries name their data record by
     /// index (`data_block`). A duplicate (epoch, sequence) pair is refused.
+    #[cfg(test)]
     fn recover_gc_records(&self) -> Result<Vec<RecoveredGcRecord>> {
         let mut records = Vec::new();
         let mut identities = BTreeSet::new();
@@ -4082,6 +4043,7 @@ impl TxDurableLogGcPages for InMemoryTxDurableLog {
     /// Scans only `PAGED_GC_STREAM`, one work unit per entry, from
     /// `cursor.entry`. An entry that is not a committed GC entry is an error, not
     /// skipped. A missing stream finishes the scan at once.
+    #[cfg(test)]
     fn scan_gc_manifests_step(
         &self,
         cursor: &mut GcManifestScanCursor,
@@ -4340,14 +4302,6 @@ impl DurableRegionAppend for FileBackedMemoryBlockRegion {
         })
     }
 
-    fn append_data_record_requires_allocation(
-        &self,
-        stream: StreamCursor,
-        record: &[u8],
-    ) -> Result<bool> {
-        FileBackedMemoryBlockRegion::append_data_record_requires_allocation(self, stream, record)
-    }
-
     fn append_log_entry(
         &mut self,
         stream: StreamCursor,
@@ -4390,13 +4344,6 @@ impl DurableRegionAppend for FileBackedMemoryBlockRegion {
         FileBackedMemoryBlockRegion::fence(self)
     }
 
-    fn retire_linear_undo_chunks<I>(&mut self, chunk_starts: I) -> Result<Vec<u32>>
-    where
-        I: IntoIterator<Item = u32>,
-    {
-        FileBackedMemoryBlockRegion::retire_linear_undo_chunks(self, chunk_starts)
-    }
-
     /// Runs `retire_image_chunk_generation_consistently` as a trusted image
     /// operation; `Ok(false)` when the chunk's generation moved on.
     fn retire_linear_undo_chunk_generation(
@@ -4421,6 +4368,7 @@ impl DurableRegionTypeLayouts for FileBackedMemoryBlockRegion {
 }
 
 impl DurableRegionObjectHomes for FileBackedMemoryBlockRegion {
+    #[cfg(test)]
     fn has_live_image_chunks(&self) -> bool {
         FileBackedMemoryBlockRegion::has_live_image_chunks(self)
     }
@@ -4617,15 +4565,6 @@ impl DurableRegionRecovery for FileBackedMemoryBlockRegion {
         crate::runtime::vm::block_region::recover_file_backed_region_snapshot(self)
     }
 
-    fn recover_region_snapshot_with_options(
-        &self,
-        options: crate::runtime::vm::RecoveryOptions,
-    ) -> Result<crate::runtime::vm::RecoveredRegion> {
-        crate::runtime::vm::block_region::recover_file_backed_region_snapshot_with_options(
-            self, options,
-        )
-    }
-
     fn object_data_chunk_start_for_block(&self, data_block: u32) -> Result<Option<u32>> {
         FileBackedMemoryBlockRegion::object_data_chunk_start_for_block(self, data_block)
     }
@@ -4666,14 +4605,6 @@ impl DurableRegionAppend for DaxPmemBlockRegion {
             data_block_generation: DaxPmemBlockRegion::block_generation(self, location.data_block)?,
             durable_region_index: 0,
         })
-    }
-
-    fn append_data_record_requires_allocation(
-        &self,
-        stream: StreamCursor,
-        record: &[u8],
-    ) -> Result<bool> {
-        DaxPmemBlockRegion::append_data_record_requires_allocation(self, stream, record)
     }
 
     fn append_log_entry(
@@ -4718,13 +4649,6 @@ impl DurableRegionAppend for DaxPmemBlockRegion {
         DaxPmemBlockRegion::fence(self)
     }
 
-    fn retire_linear_undo_chunks<I>(&mut self, chunk_starts: I) -> Result<Vec<u32>>
-    where
-        I: IntoIterator<Item = u32>,
-    {
-        DaxPmemBlockRegion::retire_linear_undo_chunks(self, chunk_starts)
-    }
-
     /// Runs `retire_image_chunk_generation_consistently` as a trusted image
     /// operation; `Ok(false)` when the chunk's generation moved on.
     fn retire_linear_undo_chunk_generation(
@@ -4749,6 +4673,7 @@ impl DurableRegionTypeLayouts for DaxPmemBlockRegion {
 }
 
 impl DurableRegionObjectHomes for DaxPmemBlockRegion {
+    #[cfg(test)]
     fn has_live_image_chunks(&self) -> bool {
         DaxPmemBlockRegion::has_live_image_chunks(self)
     }
@@ -4945,15 +4870,6 @@ impl DurableRegionRecovery for DaxPmemBlockRegion {
         crate::runtime::vm::block_region::recover_dax_pmem_region_snapshot(self)
     }
 
-    fn recover_region_snapshot_with_options(
-        &self,
-        options: crate::runtime::vm::RecoveryOptions,
-    ) -> Result<crate::runtime::vm::RecoveredRegion> {
-        crate::runtime::vm::block_region::recover_dax_pmem_region_snapshot_with_options(
-            self, options,
-        )
-    }
-
     fn object_data_chunk_start_for_block(&self, data_block: u32) -> Result<Option<u32>> {
         DaxPmemBlockRegion::object_data_chunk_start_for_block(self, data_block)
     }
@@ -4975,6 +4891,7 @@ impl<R> DurableRegionLog<R>
 where
     R: DurableRegionStorage,
 {
+    #[cfg(test)]
     pub(super) fn new(region: R, shared_allocator_lock: Option<Arc<Mutex<()>>>) -> Result<Self> {
         bind_region_allocator_lock(region, shared_allocator_lock)
     }
@@ -5053,20 +4970,6 @@ where
         self.ensure_storage_incarnation()?;
         let _drain = self.region.drain_commits();
         let _arenas = self.region.exclusive_arenas_ref()?;
-        f(self)
-    }
-
-    /// The file's operation lock only, for coordination that touches no
-    /// block metadata (publication leases).
-    fn with_operation_lock_ref<T>(&self, f: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
-        if let Some(lock) = self.shared_allocator_lock.as_ref() {
-            let _guard = lock
-                .lock()
-                .map_err(|_| crate::format_err!("shared durable log operation lock poisoned"))?;
-            self.ensure_storage_incarnation()?;
-            return f(self);
-        }
-        self.ensure_storage_incarnation()?;
         f(self)
     }
 
@@ -5225,6 +5128,7 @@ where
         self.with_shared_storage_lock(|this| this.region.repair_object_homes(recovered))
     }
 
+    #[cfg(test)]
     fn has_live_image_chunks(&self) -> bool {
         self.with_shared_storage_lock_ref(|this| Ok(this.region.has_live_image_chunks()))
             .unwrap_or(true)
@@ -5519,6 +5423,7 @@ where
 
     /// Reads the layout block from the image under exclusive maintenance, not the
     /// per-handle cache `ensure_type_layout` uses.
+    #[cfg(test)]
     fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool> {
         self.with_shared_storage_lock_ref(|this| {
             Ok(this.region.load_type_layout_metadata()?.contains(id))
@@ -5681,6 +5586,7 @@ where
         })
     }
 
+    #[cfg(test)]
     fn scan_gc_manifests_step(
         &self,
         cursor: &mut GcManifestScanCursor,
@@ -5728,6 +5634,7 @@ where
     ) -> Result<GcObjectRecordRef> {
         self.with_shared_storage_lock_ref(|this| gc_copy::describe_in_region(this, l))
     }
+    #[cfg(test)]
     fn validate_gc_object_ref(&self, r: GcObjectRecordRef) -> Result<()> {
         ensure!(r.region == 0, "GC raw copy region mismatch");
         self.with_shared_storage_lock_ref(|this| {
@@ -6055,6 +5962,7 @@ impl DurableSink for TxDurableLogSink<'_> {
         self.publication_backend()?.overwrite_object_home(write)
     }
 
+    #[cfg(test)]
     fn retire_committed_linear_undo_chunk(&mut self, chunk: LinearUndoChunkId) -> Result<()> {
         self.publication_backend()?
             .retire_committed_linear_undo_chunk(chunk)
@@ -6185,6 +6093,7 @@ where
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn publish_object_publication_before_commit(
         &mut self,
         pub_: &PendingPublication,
@@ -6242,6 +6151,7 @@ where
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn publish_object_publications_before_commit(
         &mut self,
         publications: &[PendingPublication],
@@ -6409,6 +6319,7 @@ where
         Ok(markers)
     }
 
+    #[cfg(test)]
     pub(crate) fn publish_commit_lp(&mut self, marker: PendingCommitLogEntry) -> Result<()> {
         self.publish_commit_lp_deferred_retirement(marker)?;
         if marker.role == TxLogEntryRole::TMemoryUndo {
@@ -6442,6 +6353,7 @@ where
         result
     }
 
+    #[cfg(test)]
     pub(crate) fn abort_transaction(&mut self, _pubs: &[PendingPublication]) -> Result<()> {
         let _ = self.stream_id;
         Ok(())
@@ -6621,6 +6533,7 @@ impl TxDurableLogTypeLayouts for RecordingTxDurableLogBackend {
         Ok(())
     }
 
+    #[cfg(test)]
     fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool> {
         Ok(self.type_layouts.contains(id))
     }
@@ -6766,6 +6679,7 @@ impl DurableSink for RetirementFailingDurability {
         self.inner.fence()
     }
 
+    #[cfg(test)]
     fn retire_committed_linear_undo_chunk(&mut self, chunk: LinearUndoChunkId) -> Result<()> {
         self.retired_chunks.push(chunk.chunk_start_block);
         bail!("post-LP cleanup failure")

@@ -119,9 +119,11 @@ impl ControlPlannedRecord {
     pub(crate) fn txid(&self) -> u32 {
         self.txid
     }
+    #[cfg(test)]
     pub(crate) fn epoch(&self) -> u64 {
         self.epoch
     }
+    #[cfg(test)]
     pub(crate) fn sequence(&self) -> u64 {
         self.sequence
     }

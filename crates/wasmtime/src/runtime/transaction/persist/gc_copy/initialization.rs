@@ -43,6 +43,7 @@ pub(crate) struct CapturedCopyContext {
     selection: ControlSelection,
 }
 impl CapturedCopyContext {
+    #[cfg(test)]
     pub(crate) fn selection(&self) -> &ControlSelection {
         &self.selection
     }

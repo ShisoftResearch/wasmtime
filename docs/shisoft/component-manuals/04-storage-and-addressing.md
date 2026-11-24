@@ -70,16 +70,16 @@ group of the same suffix. Log groups in their chain order:
 | Capability | `TxDurableLogBackend` group (members) | `DurableRegionStorage` group (members) |
 |---|---|---|
 | Whether flushes are synchronous | `TxDurableLogFlushOrdering` (1) | in `DurableRegionAppend` (`flush_is_synchronous`) |
-| In-place object homes and image logs (Undo, Redo) | `TxDurableLogObjectHomes` (5) | `DurableRegionObjectHomes` (4) |
+| In-place object homes and image logs (Undo, Redo) | `TxDurableLogObjectHomes` (5, one `#[cfg(test)]`) | `DurableRegionObjectHomes` (4, one `#[cfg(test)]`) |
 | Direct records (persistent offsets, moving GC) | `TxDurableLogDirectRecords` (3) | `DurableRegionDirectRecords` (2) |
 | Control records of a control publication | `TxDurableLogControl` (6) | `DurableRegionControl` (4) |
 | Publication binding, execution ownership | `TxDurableLogPublication` (6) | `DurableRegionPublication` (4, append-policy slots) |
-| Appends, the commit point, flushes, fence; linear-undo retirement | `TxDurableLogAppend` (9) | `DurableRegionAppend` (12, with stream cursors) |
-| Type-layout metadata | `TxDurableLogTypeLayouts` (2) | `DurableRegionTypeLayouts` (2) |
-| Recovery snapshot | `TxDurableLogRecovery` (4) | `DurableRegionRecovery` (3) |
-| GC record stream | `TxDurableLogGcStream` (8) | `DurableRegionGcStream` (2) |
-| GC pages and manifests (`gc_pages.rs`) | `TxDurableLogGcPages` (5) | – (read through `DurableRegionImage::view`) |
-| GC object scans, validation and copies | `TxDurableLogGcCopy` (10) | `DurableRegionGcCopy` (4, raw copies) |
+| Appends, the commit point, flushes, fence; linear-undo retirement | `TxDurableLogAppend` (9) | `DurableRegionAppend` (10, with stream cursors) |
+| Type-layout metadata | `TxDurableLogTypeLayouts` (2, one `#[cfg(test)]`) | `DurableRegionTypeLayouts` (2) |
+| Recovery snapshot | `TxDurableLogRecovery` (4) | `DurableRegionRecovery` (2) |
+| GC record stream | `TxDurableLogGcStream` (8, one `#[cfg(test)]`) | `DurableRegionGcStream` (2) |
+| GC pages and manifests (`gc_pages.rs`) | `TxDurableLogGcPages` (5, one `#[cfg(test)]`) | – (read through `DurableRegionImage::view`) |
+| GC object scans, validation and copies | `TxDurableLogGcCopy` (10, one `#[cfg(test)]`) | `DurableRegionGcCopy` (4, raw copies) |
 | GC retirement | `TxDurableLogGcRetirement` (4) | `DurableRegionGcRetirement` (2) |
 | Test hooks (`#[cfg(test)]` groups; outside test builds an empty stand-in every type implements) | `TxDurableLogTestHooks` (9) | `DurableRegionTestHooks` (1) |
 | Arenas and commit admission | – | `DurableRegionArenas` (4) |
@@ -96,7 +96,9 @@ displacement). Groups named side by side on the umbrella instead add an
 upcasting pointer per group and a vtable per group and implementation,
 which moved the Zero code layout by 18 KB and slowed Zero warm reads by
 up to 5.5% (Selene A/B, 2026-11-22; `experiment/durable-groups-flat-2026-11-22`).
-Reorder neither the groups nor the members within one. The region groups
+Reorder neither the groups nor the members within one. A member marked
+`#[cfg(test)]` is in test builds only; elsewhere the members after it move
+up one slot. The region groups
 are bounds only (`DurableRegionLog<R>` is generic), so they are plain
 supertraits of `DurableRegionStorage`. An implementation implements every
 group, and an empty `impl` takes a group's defaults.

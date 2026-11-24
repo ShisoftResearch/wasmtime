@@ -41,7 +41,10 @@ the visibility's home-store hooks (`-F9-`), the medium name of
 `UnavailablePmem` (`-F14-`; the type is now `!`), deleting four uncalled storage-tier members
 (`-12-`) and gating three test-only members (`-14-`); all branches are
 `experiment/review-pass-<step>-2026-11-22`, and the full set is
-`experiment/review-pass-full-2026-11-22`.
+`experiment/review-pass-full-2026-11-22`. The storage simplification
+(`refactor/simplify-storage-2026-11-24`, code-layout shifts accepted) applies
+the storage parts of `-12-` and `-14-`, with the storage entries of the
+2026-11-24 dead-code inventory.
 
 The dispatch-leftovers round (`refactor/dispatch-leftovers-2026-11-23`, no
 code change) re-measured the last two avoidable trait objects of 0.1.2,

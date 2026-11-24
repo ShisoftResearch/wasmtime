@@ -168,6 +168,7 @@ fn chunk_has_live_direct_member(
 impl TxDurableLog {
     /// Synchronous metadata inventory. No fixed RAM cap or heap-independent
     /// pause bound is claimed. All source bytes remain untouched here.
+    #[cfg(test)]
     pub(crate) fn prepare_control_retirement(
         &mut self,
         runtime: &TransactionRegionRuntime,

@@ -26,8 +26,10 @@
 
 use super::{GcCoordinationState, TransactionRegionRuntime};
 use crate::prelude::*;
+#[cfg(test)]
+use crate::runtime::transaction::home_versions::HomeStoreCountersSnapshot;
 use crate::runtime::transaction::home_versions::{
-    GcPinRegistry, HomeIo, HomeLoc, HomeStoreConfig, HomeStoreCounters, HomeStoreCountersSnapshot,
+    GcPinRegistry, HomeIo, HomeLoc, HomeStoreConfig, HomeStoreCounters,
     HomeVersionMode, SelectedHomeStore, PinSet, SnapshotPinSource, Stamp,
 };
 use crate::runtime::transaction::logging::{LoggingScheme, SelectedLoggingScheme};
@@ -201,6 +203,7 @@ impl TransactionRegionRuntime {
     }
 
     /// Counter snapshot for the benchmark wiring (step 8).
+    #[cfg(test)]
     pub(crate) fn home_store_counters(&self) -> Option<HomeStoreCountersSnapshot> {
         self.home_versions().map(|store| store.snapshot())
     }
@@ -229,7 +232,6 @@ impl TransactionRegionRuntime {
         home.pins.gc().pin(epoch, stamp);
         state.home_gc_pin = Some(HomeGcPin {
             key: epoch,
-            stamp,
             since: Instant::now(),
         });
         Ok(Some((home.store.clone(), stamp)))
@@ -352,6 +354,7 @@ impl TransactionRegionRuntime {
     }
 
     /// The stamp of the held GC pin, if any.
+    #[cfg(test)]
     pub(crate) fn gc_e_pin_stamp(&self) -> Option<Stamp> {
         self.home_gc_pins().and_then(|pins| pins.min_stamp())
     }
@@ -400,7 +403,5 @@ impl TransactionRegionRuntime {
 #[derive(Debug)]
 pub(super) struct HomeGcPin {
     key: u64,
-    #[allow(dead_code, reason = "read by tests and diagnostics")]
-    stamp: Stamp,
     since: Instant,
 }

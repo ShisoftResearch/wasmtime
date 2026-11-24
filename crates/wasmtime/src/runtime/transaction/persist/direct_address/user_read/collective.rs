@@ -103,10 +103,6 @@ impl DirectSelectionKey {
         }
     }
 
-    pub(crate) fn snapshot(&self) -> u64 {
-        self.snapshot
-    }
-
     pub(crate) fn read_version(&self) -> u64 {
         self.read_version
     }
@@ -299,19 +295,6 @@ impl DirectFrameFacts {
             object_index: self.header.object_id,
         }
     }
-    pub(crate) fn kind(&self) -> ObjectKind {
-        if self.array_length.is_some() {
-            ObjectKind::Array
-        } else {
-            ObjectKind::Struct
-        }
-    }
-    pub(crate) fn record_version(&self) -> u32 {
-        self.header.version
-    }
-    pub(crate) fn type_layout_id(&self) -> TypeLayoutId {
-        TypeLayoutId::new(self.header.type_layout_id).unwrap()
-    }
 }
 
 fn check_borrowed_binding(
@@ -338,9 +321,11 @@ fn check_borrowed_binding(
 }
 
 impl DirectSelectedFacts {
+    #[cfg(test)]
     pub(crate) fn original_reference(&self) -> PersistentDirectRef {
         self.proof.anchor
     }
+    #[cfg(test)]
     pub(crate) fn reference(&self) -> PersistentDirectRef {
         self.frame.reference
     }
@@ -447,6 +432,7 @@ impl<'a> DirectUserReadScope<'a> {
         }))
     }
 
+    #[cfg(test)]
     pub(crate) fn select_version_from_keyed(
         &self,
         record: DirectUserRecord<'a>,

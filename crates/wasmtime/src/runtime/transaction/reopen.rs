@@ -59,6 +59,7 @@ impl CheckedModule {
             | <super::SelectedLoggingScheme as super::LoggingScheme>::MANIFEST_BITS
     }
 
+    #[cfg(test)]
     pub(crate) fn new(
         engine: &Engine,
         module: &Module,

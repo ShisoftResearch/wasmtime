@@ -13,7 +13,9 @@ use super::persist::{GcSmallCopyBatch, GcSmallCopyProgress};
 use super::persist::{MultiRegionRecoveryTimingForTest, TxDurableLogTestHooks};
 #[cfg(test)]
 use super::persist::{bind_opened_file_backed_region, bind_region_allocator_lock};
-use super::type_layout::{PersistentTypeLayout, TypeLayoutId};
+use super::type_layout::PersistentTypeLayout;
+#[cfg(test)]
+use super::type_layout::TypeLayoutId;
 use crate::prelude::*;
 #[cfg(test)]
 use crate::runtime::transaction::config::TMemoryRegionConfig;
@@ -268,6 +270,7 @@ where
         Ok(())
     }
 
+    #[cfg(test)]
     pub(super) fn storage_incarnations(&self) -> Result<Vec<StorageIncarnation>> {
         self.regions
             .iter()
@@ -913,6 +916,7 @@ where
         Ok(())
     }
 
+    #[cfg(test)]
     fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool> {
         for region in &self.regions {
             if !region.has_type_layout(id)? {
@@ -1092,6 +1096,7 @@ where
         region.read_gc_record_bytes(local)
     }
 
+    #[cfg(test)]
     fn scan_gc_manifests_step(
         &self,
         cursor: &mut super::persist::GcManifestScanCursor,
@@ -1154,6 +1159,7 @@ where
         r.region = route.region_index as u32;
         Ok(r)
     }
+    #[cfg(test)]
     fn validate_gc_object_ref(&self, mut r: GcObjectRecordRef) -> Result<()> {
         let region = self
             .regions
@@ -1501,48 +1507,6 @@ impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::DaxPmemBlock
 
 #[cfg(all(test, target_os = "linux"))]
 impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::DaxPmemBlockRegion> {
-    pub(super) fn create_fsdax_regions_for_test(regions: Vec<TMemoryRegionConfig>) -> Result<Self> {
-        ensure!(
-            !regions.is_empty(),
-            "test multi-region durable log requires regions"
-        );
-        let placements = placements_for_regions(&regions)?;
-        let mut durable_regions = Vec::with_capacity(regions.len());
-        for region in &regions {
-            let num_blocks = usize::try_from(fixed_window_num_blocks(region)?)
-                .context("multi-region DAX durable log block count overflow")?;
-            let reserved_blocks = crate::runtime::vm::tmemory_reserved_metadata_blocks(num_blocks)?;
-            ensure!(
-                num_blocks >= reserved_blocks,
-                "multi-region DAX durable log region {} cannot fit metadata into reserved window",
-                region.path.display()
-            );
-            let payload_blocks = num_blocks - reserved_blocks;
-            let backend = super::persist::create_bound_file_backed_region(
-                &region.path,
-                None,
-                || {
-                    crate::runtime::vm::block_region::DaxPmemBlockRegion::create_fsdax_path_in_window(
-                        region.path.clone(),
-                        payload_blocks,
-                        fixed_window_for_region(region),
-                    )
-                },
-            )?;
-            durable_regions.push(backend);
-        }
-        Ok(Self {
-            backend_id: next_multi_region_backend_id(),
-            placements,
-            regions: durable_regions,
-            selection: RegionSelection::Pinned(0),
-            #[cfg(test)]
-            last_planned_recovery_worker_counts: Mutex::new(Vec::new()),
-            #[cfg(test)]
-            last_recovery_timing: Mutex::new(None),
-        })
-    }
-
     pub(super) fn open_fsdax_regions_for_test(regions: Vec<TMemoryRegionConfig>) -> Result<Self> {
         ensure!(
             !regions.is_empty(),
@@ -1723,7 +1687,6 @@ mod tests {
         fail_flush_log: bool,
         fail_fence: bool,
         next_data_block: u32,
-        next_log_block: u32,
     }
 
     impl RecordingRegion {
@@ -1740,7 +1703,6 @@ mod tests {
                 fail_flush_log,
                 fail_fence,
                 next_data_block: 1,
-                next_log_block: 1,
             }
         }
     }
@@ -1764,14 +1726,6 @@ mod tests {
                 data_block_generation: 0,
                 durable_region_index: 0,
             })
-        }
-
-        fn append_data_record_requires_allocation(
-            &self,
-            _stream: StreamCursor,
-            _record: &[u8],
-        ) -> Result<bool> {
-            Ok(false)
         }
 
         fn append_log_entry(
@@ -1817,13 +1771,6 @@ mod tests {
                 bail!("unselected region fence failure");
             }
             Ok(())
-        }
-
-        fn retire_linear_undo_chunks<I>(&mut self, _chunk_starts: I) -> Result<Vec<u32>>
-        where
-            I: IntoIterator<Item = u32>,
-        {
-            Ok(Vec::new())
         }
 
         fn retire_linear_undo_chunk_generation(

@@ -600,11 +600,6 @@ impl<'a> DirectUserReadScope<'a> {
         }
     }
 
-    pub(crate) fn tail_from(&self, anchor: DirectUserRecord<'a>) -> Result<DirectUserRecord<'a>> {
-        self.tail_with_budget(anchor, None)?
-            .context("unbounded direct navigation exhausted a budget")
-    }
-
     fn tail_with_budget(
         &self,
         anchor: DirectUserRecord<'a>,

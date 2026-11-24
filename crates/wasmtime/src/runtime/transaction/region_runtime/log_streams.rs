@@ -442,6 +442,7 @@ impl Drop for LogSegmentsGuard<'_> {
 }
 
 impl LogSegmentsGuard<'_> {
+    #[cfg(test)]
     fn shard(&self, stream_id: u32) -> &StreamShard {
         &self.shards[shard_of(stream_id)]
     }
@@ -472,10 +473,12 @@ impl LogSegmentsGuard<'_> {
         self.streams.raise_local_next(next);
     }
 
+    #[cfg(test)]
     pub(super) fn assigned(&self, stream_id: u32) -> Option<&AssignedDurableSegment> {
         self.shard(stream_id).assigned(stream_id)
     }
 
+    #[cfg(test)]
     pub(super) fn assigned_mut(&mut self, stream_id: u32) -> Option<&mut AssignedDurableSegment> {
         let shard = self.shard_mut(stream_id);
         let index = shard.assigned_index(stream_id)?;
@@ -483,6 +486,7 @@ impl LogSegmentsGuard<'_> {
         Some(&mut shard.assigned[index].1)
     }
 
+    #[cfg(test)]
     pub(super) fn owns(&self, segment: DurableLogSegment) -> bool {
         self.shard(segment.stream_id).owns(segment)
     }
@@ -514,6 +518,7 @@ impl LogSegmentsGuard<'_> {
             .min_by_key(|(stream_id, _)| *stream_id)
     }
 
+    #[cfg(test)]
     pub(super) fn retired_all(&self) -> BTreeSet<u32> {
         self.shards
             .iter()
@@ -521,6 +526,7 @@ impl LogSegmentsGuard<'_> {
             .collect()
     }
 
+    #[cfg(test)]
     pub(super) fn reclaim_on_release_all(&self) -> BTreeSet<u32> {
         self.shards
             .iter()
