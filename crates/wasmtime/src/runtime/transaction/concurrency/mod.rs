@@ -764,9 +764,9 @@ pub(crate) struct ConcurrencyControlStateG<C> {
 }
 
 /// The lock domain of the build's policy: `ConcurrencyControlStateG` of
-/// `SelectedConcurrencyControl`. It implements `ConcurrencyControl` by
-/// forwarding to the policy, and adds the domain's timestamp registry and
-/// certification authority.
+/// `SelectedConcurrencyControl`. It forwards to the policy (and, in test
+/// builds, implements `ConcurrencyControl` the same way), and adds the
+/// domain's timestamp registry and certification authority.
 ///
 /// **Selected by:** `SelectedConcurrencyControl` (exactly one
 /// `transaction-cc-*` feature); one facade serves every policy. The
@@ -776,12 +776,11 @@ pub(crate) struct ConcurrencyControlStateG<C> {
 /// `sharing_certification` from one template.
 ///
 /// **Compared with siblings:** not a policy and without siblings: it decides
-/// nothing. Its trait impl states the policy's constants and forwards every
-/// required member. It keeps the default `attach_transaction_timestamps`
-/// (the policy got the registry at construction) and the default test hooks
-/// (callers reach the inherent forwards of the same names instead). Only the
-/// contract test (`tests.rs`, `assert_contract`) calls it through the trait;
-/// production code calls the inherent forwards.
+/// nothing. Its trait impl is `#[cfg(test)]`: only the contract test
+/// (`tests.rs`, `assert_contract`) calls it through the trait, and there it
+/// states the policy's constants and forwards every member, test hooks and
+/// `attach_transaction_timestamps` included. Production code calls the
+/// inherent forwards.
 ///
 /// **State:** a local domain owns its policy, registry and authority. The
 /// shards of one lock authority each own a policy (each sees only its own
@@ -990,6 +989,11 @@ impl ConcurrencyControlState {
     }
 }
 
+/// The facade as a `ConcurrencyControl` itself, for the contract test
+/// (`tests.rs`, `assert_contract`), the only code that reaches it; production
+/// code calls the facade's inherent methods. It forwards every member to the
+/// policy, so the facade answers the contract exactly as its policy does.
+#[cfg(test)]
 impl ConcurrencyControl for ConcurrencyControlState {
     const KIND: TransactionConcurrencyPolicy = <SelectedConcurrencyControl as ConcurrencyControl>::KIND;
     const WAITS: bool = <SelectedConcurrencyControl as ConcurrencyControl>::WAITS;
@@ -1082,5 +1086,34 @@ impl ConcurrencyControl for ConcurrencyControlState {
 
     fn commit_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
         self.policy.commit_transaction_result(transaction)
+    }
+
+    /// The domain's registry becomes `timestamps`, for the facade and its
+    /// policy alike (the facade attaches its own at construction).
+    fn attach_transaction_timestamps(&mut self, timestamps: Arc<TransactionTimestamps>) {
+        self.policy
+            .attach_transaction_timestamps(timestamps.clone());
+        self.timestamps = timestamps;
+    }
+
+    fn remove_owner_for_granule_for_test(&mut self, granule: GranuleId) -> Option<TransactionId> {
+        self.policy.remove_owner_for_granule_for_test(granule)
+    }
+
+    fn remove_write_version_for_test(
+        &mut self,
+        transaction: TransactionId,
+        granule: GranuleId,
+    ) -> bool {
+        self.policy
+            .remove_write_version_for_test(transaction, granule)
+    }
+
+    fn committed_transactions_for_test(&self) -> Option<BTreeSet<TransactionId>> {
+        ConcurrencyControl::committed_transactions_for_test(&self.policy)
+    }
+
+    fn fail_commit_transaction_once_for_test(&mut self) {
+        self.policy.fail_commit_transaction_once_for_test();
     }
 }
