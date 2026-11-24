@@ -313,8 +313,17 @@ fn native_wasm_cyclic_direct_graph_survives_updates_and_cold_recovery() -> Resul
             // are shared across Stores) and each read names the newest
             // committed record of the chain. Both words are aliases of one
             // identity; `tref.eq` compares identities (`read` checks it).
+            // Zero appends a fresh record, so the newest record has a new
+            // word. Undo/Redo keep one record per object, its home,
+            // overwritten in place (in-place offset design, D1): the chain
+            // stays a singleton and the newest record is the home itself.
             TransactionVisibilityMode::Mvcc => {
-                assert_ne!(updated_raw, first_raw);
+                if TransactionBuildComponents::compiled().logging == TransactionLoggingScheme::Zero
+                {
+                    assert_ne!(updated_raw, first_raw, "MVCC root read kept the old record");
+                } else {
+                    assert_eq!(updated_raw, first_raw, "the in-place home's word changed");
+                }
                 assert_eq!(
                     u32_at(fresh, 36),
                     42,
