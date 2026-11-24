@@ -42,8 +42,8 @@ The backend is not one trait. It is a stack of four layers.
 | Persist engine | `PersistEngine`, `PersistenceMode` | `br.rs`, `br.rs` | CLWB/SFENCE, or no-op in research mode. |
 | Block region | `BlockRegionBackend` (trait) | `br.rs` | Chunk allocation and block metadata over a region image. |
 | GC view | `PersistentGcRegion` (trait) | `br.rs` | Block-metadata access and retirement for the persistent collector. |
-| Log storage | `DurableRegionStorage` (trait, 13 groups below) | `transaction/persist.rs` | Streams, appends, commit marking, recovery snapshot. |
-| Log backend | `TxDurableLogBackend` (trait, 13 groups below) | `transaction/persist.rs` | What `TxDurableLog` calls, through a trait object (4.4); implemented by `DurableRegionLog<R>` for any `R: DurableRegionStorage` and by `MultiRegionDurableLogBackend<R>` for region sets. |
+| Log storage | `DurableRegionStorage` (trait, 13 sections below) | `transaction/persist.rs` | Streams, appends, commit marking, recovery snapshot. |
+| Log backend | `TxDurableLogBackend` (trait, 13 sections below) | `transaction/persist.rs` | What `TxDurableLog` calls, through a trait object (4.4); implemented by `DurableRegionLog<R>` for any `R: DurableRegionStorage` and by `MultiRegionDurableLogBackend<R>` for region sets. |
 | Linear memory | `TMemoryBackendStorage` (trait) | `vm/memory/tmemory.rs` | Byte view for transactional linear memory (`tmemory`). |
 
 Concrete implementations:
@@ -59,49 +59,42 @@ Concrete implementations:
 | `MultiRegionDurableLogBackend<R>` | `transaction/persist_region_set.rs` | `TxDurableLogBackend`; routes a bound publication to one `DurableRegionLog<R>` of the set |
 | `VMemory`, `DaxPmemMemory`, `FileBackedMemory` | `vm/memory/tmemory.rs` | `TMemoryBackendStorage` |
 
-**Groups of the log traits.** The two log traits are split into
-supertraits, one per capability, and each is their union with a blanket
-impl (`persist.rs`): `TxDurableLogBackend` stays the one object-safe type
-the log holds (4.4), `DurableRegionStorage` the one bound
-`DurableRegionLog<R>` and the GC helpers take. Paired groups share a
-suffix, and `DurableRegionLog<R>` implements a log group over the region
-group of the same suffix. Log groups in their chain order:
+**Sections of the log traits.** Each log trait is one trait whose members
+are grouped by capability into `// ----` sections, each with its contract
+as a comment (`persist.rs`): `TxDurableLogBackend` is the one object-safe
+type the log holds (4.4), so its trait object has one vtable;
+`DurableRegionStorage` is the one bound `DurableRegionLog<R>` and the GC
+helpers take. `DurableRegionLog<R>` implements a log section over the
+region section of the same name. Sections in their order (members; a
+`#[cfg(test)]` member is in test builds only):
 
-| Capability | `TxDurableLogBackend` group (members) | `DurableRegionStorage` group (members) |
+| Capability | `TxDurableLogBackend` section (members) | `DurableRegionStorage` section (members) |
 |---|---|---|
-| Whether flushes are synchronous | `TxDurableLogFlushOrdering` (1) | in `DurableRegionAppend` (`flush_is_synchronous`) |
-| In-place object homes and image logs (Undo, Redo) | `TxDurableLogObjectHomes` (5, one `#[cfg(test)]`) | `DurableRegionObjectHomes` (4, one `#[cfg(test)]`) |
-| Direct records (persistent offsets, moving GC) | `TxDurableLogDirectRecords` (3) | `DurableRegionDirectRecords` (2) |
-| Control records of a control publication | `TxDurableLogControl` (6) | `DurableRegionControl` (4) |
-| Publication binding, execution ownership | `TxDurableLogPublication` (6) | `DurableRegionPublication` (4, append-policy slots) |
-| Appends, the commit point, flushes, fence; linear-undo retirement | `TxDurableLogAppend` (9) | `DurableRegionAppend` (10, with stream cursors) |
-| Type-layout metadata | `TxDurableLogTypeLayouts` (2, one `#[cfg(test)]`) | `DurableRegionTypeLayouts` (2) |
-| Recovery snapshot | `TxDurableLogRecovery` (4) | `DurableRegionRecovery` (2) |
-| GC record stream | `TxDurableLogGcStream` (8, one `#[cfg(test)]`) | `DurableRegionGcStream` (2) |
-| GC pages and manifests (`gc_pages.rs`) | `TxDurableLogGcPages` (5, one `#[cfg(test)]`) | – (read through `DurableRegionImage::view`) |
-| GC object scans, validation and copies | `TxDurableLogGcCopy` (10, one `#[cfg(test)]`) | `DurableRegionGcCopy` (4, raw copies) |
-| GC retirement | `TxDurableLogGcRetirement` (4) | `DurableRegionGcRetirement` (2) |
-| Test hooks (`#[cfg(test)]` groups; outside test builds an empty stand-in every type implements) | `TxDurableLogTestHooks` (10) | `DurableRegionTestHooks` (1) |
-| Arenas and commit admission | – | `DurableRegionArenas` (4) |
-| Storage identity and the mapped image | – | `DurableRegionImage` (4) |
+| Whether flushes are synchronous | Flush ordering (1) | in Append (`flush_is_synchronous`) |
+| In-place object homes and image logs (Undo, Redo) | Object homes (5, one `#[cfg(test)]`) | Object homes (4, one `#[cfg(test)]`) |
+| Direct records (persistent offsets, moving GC) | Direct records (3) | Direct records (2) |
+| Control records of a control publication | Control records (6) | Control records (4) |
+| Publication binding, execution ownership | Publication (6) | Publication (4, append-policy slots) |
+| Appends, the commit point, flushes, fence; linear-undo retirement | Append (9) | Append (10, with stream cursors) |
+| Type-layout metadata | Type layouts (2, one `#[cfg(test)]`) | Type layouts (2) |
+| Recovery snapshot | Recovery (4) | Recovery (2) |
+| GC record stream | GC stream (8, one `#[cfg(test)]`) | GC stream (2) |
+| GC pages and manifests (`gc_pages.rs`) | GC pages (5, one `#[cfg(test)]`) | – (read through `DurableRegionStorage::view`) |
+| GC object scans, validation and copies | GC copy (10, one `#[cfg(test)]`) | GC copy (4, raw copies) |
+| GC retirement | GC retirement (4) | GC retirement (2) |
+| Test hooks | Test hooks (10, all `#[cfg(test)]`) | Test hooks (1, `#[cfg(test)]`) |
+| Arenas and commit admission | – | Arenas (4) |
+| Storage identity and the mapped image | – | Image (4) |
 
-Each log group names the previous one as its only supertrait (the first
-names `core::fmt::Debug + Send + Sync`), and `TxDurableLogBackend` names
-them all, last first. The chain claims no dependency (only
-`TxDurableLogGcStream` and `TxDurableLogTestHooks` call earlier groups'
-members): it keeps the trait object's vtable one prefix chain, as long as
-the flat trait's, with the members of the first four groups in the slots
-the flat trait gave them (the ones a call reaches with an 8-bit
-displacement). Groups named side by side on the umbrella instead add an
-upcasting pointer per group and a vtable per group and implementation,
-which moved the Zero code layout by 18 KB and slowed Zero warm reads by
-up to 5.5% (Selene A/B, 2026-11-22; `experiment/durable-groups-flat-2026-11-22`).
-Reorder neither the groups nor the members within one. A member marked
-`#[cfg(test)]` is in test builds only; elsewhere the members after it move
-up one slot. The region groups
-are bounds only (`DurableRegionLog<R>` is generic), so they are plain
-supertraits of `DurableRegionStorage`. An implementation implements every
-group, and an empty `impl` takes a group's defaults.
+Each implementer has one `impl` block of a log trait, laid out in the same
+sections. The two native regions share theirs: `native_region_storage!`
+(`persist.rs`) forwards every `DurableRegionStorage` member to the region's
+inherent method, and differs per region only in its arguments (the
+`ControlReservationRegion`/`ControlRegionWriter` variant, the preparation
+binder, the recovery function, and `flush_is_synchronous` for the
+file-backed region). The log traits were split into 13 chained supertraits
+each until 2026-11-24; the flat traits have the same members, defaults and
+overrides.
 
 The Optane and CXL backends are **not** separate region types. Both use
 `DaxPmemBlockRegion` with a `DaxPmemMapping`. Only the media policy, the
@@ -1330,9 +1323,11 @@ This is how CXL was added (`docs/shisoft/2026-11-13-cxl-native-backend.md`).
    durable; a failed flush must leave the range dirty.
 2. Build a region on it that keeps the TRG5 image and rules (§4.2). The safest
    route is to reuse `DaxPmemBlockRegion` by wrapping the new mapping.
-3. Otherwise implement `BlockRegionBackend`, `PersistentGcRegion` and the
-   13 groups of `DurableRegionStorage` (4.1; an empty `impl` takes a group's
-   defaults, and the blanket impl then provides `DurableRegionStorage`).
+3. Otherwise implement `BlockRegionBackend`, `PersistentGcRegion` and
+   `DurableRegionStorage` in one `impl` (4.1; provide the required members,
+   and the defaults cover the sections the region does not have). A region
+   whose members all forward to its inherent methods can use
+   `native_region_storage!` (`persist.rs`).
    `DurableRegionLog<R>` then provides
    `TxDurableLogBackend` for free (`persist.rs`), and `TxDurableLog::with_backend`
    accepts it without a change to the log.

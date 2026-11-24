@@ -5195,8 +5195,8 @@ impl BlockRegionBackend for MappedGcReadBackend {
 /// over a native region (`FileBackedMemoryBlockRegion`, `DaxPmemBlockRegion`;
 /// tests add fault-injecting wrappers). Statically dispatched; no `Selected*`
 /// alias (the region type follows the storage configuration). The durable
-/// log reaches it through the native regions' `DurableRegionControl` and
-/// `DurableRegionGcRetirement` impls (`transaction/persist.rs`), which forward
+/// log reaches it through the native regions' `DurableRegionStorage` impl
+/// (control records and GC retirement, `transaction/persist.rs`), which forward
 /// to the provided retirement members, and through their inherent
 /// `retire_*` wrappers; the allocator-image rebuild
 /// (`apply_allocation_repair`) uses the primitives directly. Retirement is
@@ -5266,7 +5266,7 @@ pub(crate) trait PersistentGcRegion {
     fn gc_current_log_block(&self, stream: u32) -> Option<u32>;
     /// The writable data chunk of `stream`, if any, from the region's RAM
     /// stream state. As for `gc_current_log_block`, a retirement never
-    /// retires it. The native regions' `DurableRegionGcCopy::gc_chunk_is_writable`
+    /// retires it. The native regions' `DurableRegionStorage::gc_chunk_is_writable`
     /// also reads it, so GC copy treats a stream's live tail as writable.
     fn gc_current_data_chunk(&self, stream: u32) -> Option<u32>;
 
@@ -5281,7 +5281,7 @@ pub(crate) trait PersistentGcRegion {
     /// flushes, fences, then frees the blocks in RAM and returns `true`
     /// (idempotent on an already retired extent). Caller holds the scoped
     /// source-retirement token and selected authority; reached through
-    /// `DurableRegionControl::retire_control_extent` (control retirement, M03
+    /// `DurableRegionStorage::retire_control_extent` (control retirement, M03
     /// 3.4.7).
     fn retire_control_extent(
         &mut self,
@@ -5300,7 +5300,7 @@ pub(crate) trait PersistentGcRegion {
     /// start and not its stream's writable tail; returns `false` otherwise,
     /// writing nothing. On `true` the retirement is fenced. Called by GC
     /// page/log retirement (`persist/gc_retirement.rs`) and GC copy
-    /// (`persist/gc_copy.rs`) through `DurableRegionGcRetirement`.
+    /// (`persist/gc_copy.rs`) through `DurableRegionStorage::gc_retire_generation`.
     fn gc_retire_generation(&mut self, block: u32, generation: u32, log: bool) -> Result<bool> {
         let _mutation = self.gc_mutation_guard()?;
         let kind = if log {
@@ -5487,7 +5487,7 @@ pub(crate) trait PersistentGcRegion {
     /// `chunk_contains_retained_records`). Records must lie inside region
     /// and chunk bounds, or the call errors. One fence covers the batch. The
     /// collector's whole-dead step (M03 3.4.7), through
-    /// `DurableRegionGcRetirement`.
+    /// `DurableRegionStorage::retire_whole_dead_object_chunks`.
     fn retire_whole_dead_object_chunks(
         &mut self,
         reachable: &[PersistentRecoveredRecordLocation],
@@ -6171,8 +6171,8 @@ impl ChunkList {
 
 /// A volatile block region: the region image in a heap `Vec<u8>`, with the
 /// block table, line marks and stream state in RAM. Implements
-/// `BlockRegionBackend` only (no `PersistentGcRegion`, no `DurableRegion*`
-/// groups, no mapped source).
+/// `BlockRegionBackend` only (no `PersistentGcRegion`, no
+/// `DurableRegionStorage`, no mapped source).
 ///
 /// **Selected by:** `TMemoryBackend::VMemory`, the `TransactionConfig`
 /// default, which every `TransactionStorageConfig::Volatile` store keeps:
@@ -7231,8 +7231,8 @@ impl BlockRegionBackend for VMemoryBlockRegion {
 /// A durable block region in persistent memory: the region image of M04 4.2
 /// (`RegionHeader`, block table, metadata blocks, log blocks, data chunks)
 /// over a `DaxPmemMapping`. Implements `BlockRegionBackend`,
-/// `PersistentGcRegion` and every `DurableRegion*` group of
-/// `transaction/persist.rs` (so `DurableRegionStorage`), which makes
+/// `PersistentGcRegion` and `DurableRegionStorage` (`transaction/persist.rs`,
+/// `native_region_storage!`), which makes
 /// `DurableRegionLog<DaxPmemBlockRegion>` the log of native PMEM storage; it
 /// also backs DAX linear memory.
 ///
@@ -9719,8 +9719,8 @@ impl BlockRegionBackend for DaxPmemBlockRegion {
 /// A durable block region in a regular file: the region image of M04 4.2
 /// (`RegionHeader`, block table, metadata blocks, log blocks, data chunks)
 /// over a `FileBackedMapping`. Implements `BlockRegionBackend`,
-/// `PersistentGcRegion` and every `DurableRegion*` group of
-/// `transaction/persist.rs` (so `DurableRegionStorage`), which makes
+/// `PersistentGcRegion` and `DurableRegionStorage` (`transaction/persist.rs`,
+/// `native_region_storage!`), which makes
 /// `DurableRegionLog<FileBackedMemoryBlockRegion>` the file-backed log.
 ///
 /// **Selected by:** the run-time storage choice

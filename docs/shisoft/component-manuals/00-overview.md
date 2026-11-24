@@ -319,10 +319,11 @@ group's feature prefix in the pattern (for example
 
 Variant-only hooks are traits of their own in a module gated once
 (`addressing/mvcc.rs`, `logging/mvcc.rs`). One trait member is still gated
-on a component feature: `TxDurableLogDirectRecords::prepare_gc_direct_records`
+on a component feature: `TxDurableLogBackend::prepare_gc_direct_records`
 (`transaction-gc-offset-moving`, `persist.rs`), a member of the log
-backend's direct-records group and so of its trait object (0.1.2); moving it would need a second trait object
-or a provided no-op, and was left out of the review pass.
+backend's direct-records section and so of its trait object (0.1.2); moving
+it would need a second trait object or a provided no-op, and ungating it
+would add the member to the vtable of every build without the moving GC.
 
 ## 0.3 Combination rules: the compatibility matrix
 

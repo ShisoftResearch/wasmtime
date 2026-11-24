@@ -1,16 +1,13 @@
+#[cfg(test)]
+use super::persist::MultiRegionRecoveryTimingForTest;
 use super::persist::{
     DurableDataRecordPointer, DurableDataStream, DurableRegionLog, DurableRegionStorage,
     GcMixedRetirementCursor, GcMixedRetirementReport, GcObjectChunkRead, GcObjectChunkRef,
     GcObjectChunkScan, GcObjectChunkScanCursor, GcObjectCopy, GcObjectExtent, GcObjectRecordRef,
     GcObjectValidation, GcValidatedObject, GcValidationProgress, LinearUndoChunkId,
-    LogAppendReceipt, PendingCommitLogEntry, TxDurableLogAppend, TxDurableLogBackend,
-    TxDurableLogControl, TxDurableLogDirectRecords, TxDurableLogFlushOrdering, TxDurableLogGcCopy,
-    TxDurableLogGcPages, TxDurableLogGcRetirement, TxDurableLogGcStream, TxDurableLogObjectHomes,
-    TxDurableLogPublication, TxDurableLogRecovery, TxDurableLogTypeLayouts,
+    LogAppendReceipt, PendingCommitLogEntry, TxDurableLogBackend,
 };
 use super::persist::{GcSmallCopyBatch, GcSmallCopyProgress};
-#[cfg(test)]
-use super::persist::{MultiRegionRecoveryTimingForTest, TxDurableLogTestHooks};
 #[cfg(test)]
 use super::persist::{bind_opened_file_backed_region, bind_region_allocator_lock};
 use super::type_layout::PersistentTypeLayout;
@@ -60,8 +57,8 @@ fn fixed_window_for_region(
 }
 
 /// The log backend over a set of native regions, each a `DurableRegionLog<R>`.
-/// It implements every `TxDurableLog*` group of `TxDurableLogBackend` by
-/// routing each call to one member region or fanning it out to all of them.
+/// It implements `TxDurableLogBackend` by routing each call to one member
+/// region or fanning it out to all of them.
 ///
 /// **Selected by:** no configuration value. In production only
 /// `TxDurableLog::from_pending_native_regions` (`persist/pending_recovery.rs`)
@@ -87,8 +84,9 @@ fn fixed_window_for_region(
 ///   source and virtual block numbers (the regions concatenated in order).
 ///
 /// It refuses direct records and moving-GC reservations unless the set has
-/// exactly one region. It takes the defaults of `TxDurableLogObjectHomes` (no
-/// in-place homes) and `TxDurableLogFlushOrdering` (false). Unlike
+/// exactly one region. It takes the object-homes defaults of
+/// `TxDurableLogBackend` (no in-place homes) and its flush-ordering default
+/// (false). Unlike
 /// `InMemoryTxDurableLog`, it is durable and recoverable.
 ///
 /// **State:**
@@ -419,19 +417,20 @@ where
     }
 }
 
-/// Takes the default (false): a bound sink asks the selected member instead, so
-/// this answer reaches only an unbound sink (test callers only).
-impl<R> TxDurableLogFlushOrdering for MultiRegionDurableLogBackend<R> where R: DurableRegionStorage {}
-
-/// Takes every default: no in-place homes, and `repair_object_homes` returns 0
-/// without asking the members. Undo/Redo builds never reach this backend
-/// (`recover_owned_transition_for_runtime`).
-impl<R> TxDurableLogObjectHomes for MultiRegionDurableLogBackend<R> where R: DurableRegionStorage {}
-
-impl<R> TxDurableLogDirectRecords for MultiRegionDurableLogBackend<R>
+impl<R> TxDurableLogBackend for MultiRegionDurableLogBackend<R>
 where
     R: DurableRegionStorage,
 {
+    // ---- Flush ordering ----
+    // Takes the default (false): a bound sink asks the selected member instead,
+    // so this answer reaches only an unbound sink (test callers only).
+
+    // ---- Object homes (Undo, Redo) ----
+    // Takes every default: no in-place homes, and `repair_object_homes` returns
+    // 0 without asking the members. Undo/Redo builds never reach this backend
+    // (`recover_owned_transition_for_runtime`).
+
+    // ---- Direct records ----
     #[cfg(feature = "transaction-gc-offset-moving")]
     fn prepare_gc_direct_records(
         &mut self,
@@ -442,11 +441,7 @@ where
             self.regions.len() == 1,
             "moving GC requires one native region"
         );
-        TxDurableLogDirectRecords::prepare_gc_direct_records(
-            &mut self.regions[0],
-            preparation,
-            lengths,
-        )
+        TxDurableLogBackend::prepare_gc_direct_records(&mut self.regions[0], preparation, lengths)
     }
 
     fn prepare_direct_records(
@@ -458,7 +453,7 @@ where
             self.regions.len() == 1,
             "direct reservations require a single native region"
         );
-        TxDurableLogDirectRecords::prepare_direct_records(&mut self.regions[0], stream, lengths)
+        TxDurableLogBackend::prepare_direct_records(&mut self.regions[0], stream, lengths)
     }
 
     fn write_direct_records(
@@ -470,14 +465,10 @@ where
             self.regions.len() == 1,
             "direct reservations require a single native region"
         );
-        TxDurableLogDirectRecords::write_direct_records(&mut self.regions[0], batch, records)
+        TxDurableLogBackend::write_direct_records(&mut self.regions[0], batch, records)
     }
-}
 
-impl<R> TxDurableLogControl for MultiRegionDurableLogBackend<R>
-where
-    R: DurableRegionStorage,
-{
+    // ---- Control records ----
     fn gc_global_block(&self, region: u32, block: u32) -> Result<u32> {
         let target = self
             .regions
@@ -502,7 +493,7 @@ where
             .regions
             .get_mut(extent.key.region as usize)
             .context("control retirement region missing")?;
-        TxDurableLogControl::retire_control_extent(region, extent)
+        TxDurableLogBackend::retire_control_extent(region, extent)
     }
     fn control_participants<'a>(
         &'a self,
@@ -545,12 +536,8 @@ where
         }
         Ok(())
     }
-}
 
-impl<R> TxDurableLogPublication for MultiRegionDurableLogBackend<R>
-where
-    R: DurableRegionStorage,
-{
+    // ---- Publication ----
     fn bind_execution_owner(
         &self,
         owner: Arc<crate::runtime::vm::block_region::StorageExecutionOwner>,
@@ -611,12 +598,8 @@ where
             .get_mut(region as usize)
             .context("bound publication region is missing")?)
     }
-}
 
-impl<R> TxDurableLogAppend for MultiRegionDurableLogBackend<R>
-where
-    R: DurableRegionStorage,
-{
+    // ---- Append ----
     fn append_data_record(
         &mut self,
         transaction_stream_id: u32,
@@ -699,12 +682,8 @@ where
             })?
             .retire_committed_linear_undo_chunk(chunk)
     }
-}
 
-impl<R> TxDurableLogTypeLayouts for MultiRegionDurableLogBackend<R>
-where
-    R: DurableRegionStorage,
-{
+    // ---- Type layouts ----
     /// Writes to every member in region order. An error leaves the earlier
     /// members holding the layout, which is harmless: the write is idempotent.
     fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
@@ -723,12 +702,8 @@ where
         }
         Ok(true)
     }
-}
 
-impl<R> TxDurableLogRecovery for MultiRegionDurableLogBackend<R>
-where
-    R: DurableRegionStorage,
-{
+    // ---- Recovery ----
     /// Runs `f` on the merged snapshot (see `recover_region_snapshot`) with its
     /// composite mapped source; `Err` when the merge has no composite source.
     fn with_recovered_region_snapshot(
@@ -783,12 +758,8 @@ where
             .ok()
             .and_then(DurableRegionLog::cloned_mapped_region_source)
     }
-}
 
-impl<R> TxDurableLogGcStream for MultiRegionDurableLogBackend<R>
-where
-    R: DurableRegionStorage,
-{
+    // ---- GC stream ----
     fn ensure_gc_relocation_region(&self, region: u32) -> Result<()> {
         ensure!(
             (region as usize) < self.regions.len(),
@@ -842,12 +813,8 @@ where
         position.region = u32::try_from(index)?;
         Ok(position)
     }
-}
 
-impl<R> TxDurableLogGcPages for MultiRegionDurableLogBackend<R>
-where
-    R: DurableRegionStorage,
-{
+    // ---- GC pages ----
     fn verify_gc_manifest_candidate(
         &self,
         candidate: super::persist::GcManifestCandidate,
@@ -929,12 +896,8 @@ where
         result.done = cursor.done;
         Ok(result)
     }
-}
 
-impl<R> TxDurableLogGcCopy for MultiRegionDurableLogBackend<R>
-where
-    R: DurableRegionStorage,
-{
+    // ---- GC copy ----
     fn describe_gc_object_extent(
         &self,
         mut location: super::PersistentRecoveredRecordLocation,
@@ -1082,12 +1045,8 @@ where
             .context("GC candidate region missing")?
             .gc_object_chunk_record(c, n)
     }
-}
 
-impl<R> TxDurableLogGcRetirement for MultiRegionDurableLogBackend<R>
-where
-    R: DurableRegionStorage,
-{
+    // ---- GC retirement ----
     fn retire_mixed_object_chunk_step(
         &mut self,
         c: &mut GcMixedRetirementCursor,
@@ -1203,13 +1162,9 @@ where
 
         Ok(retired)
     }
-}
 
-#[cfg(test)]
-impl<R> TxDurableLogTestHooks for MultiRegionDurableLogBackend<R>
-where
-    R: DurableRegionStorage,
-{
+    // ---- Test hooks (`#[cfg(test)]`) ----
+    #[cfg(test)]
     fn force_gc_stream_rollover_for_test(
         &mut self,
         stream: u32,
@@ -1223,6 +1178,7 @@ where
         self.regions[0].force_gc_stream_rollover_for_test(stream, logs, data)
     }
 
+    #[cfg(test)]
     fn log_entries_for_test(&self, stream_id: u32) -> Vec<TxLogEntry> {
         let index = self
             .selected_region_index()
@@ -1230,24 +1186,29 @@ where
         self.log_entries_for_region_for_test(index, stream_id)
     }
 
+    #[cfg(test)]
     fn latest_planned_recovery_worker_counts_for_test(&self) -> Vec<usize> {
         MultiRegionDurableLogBackend::latest_planned_recovery_worker_counts_for_test(self)
     }
 
+    #[cfg(test)]
     fn latest_multi_region_recovery_timing_for_test(
         &self,
     ) -> Option<MultiRegionRecoveryTimingForTest> {
         MultiRegionDurableLogBackend::latest_recovery_timing_for_test(self)
     }
 
+    #[cfg(test)]
     fn region_count_for_test(&self) -> usize {
         self.regions.len()
     }
 
+    #[cfg(test)]
     fn select_region_for_test(&mut self, index: usize) -> Result<()> {
         MultiRegionDurableLogBackend::select_region_for_test(self, index)
     }
 
+    #[cfg(test)]
     fn log_entries_for_region_for_test(
         &self,
         region_index: usize,
@@ -1259,6 +1220,7 @@ where
             .unwrap_or_default()
     }
 
+    #[cfg(test)]
     fn has_type_layout_for_region_for_test(
         &self,
         region_index: usize,
@@ -1270,6 +1232,7 @@ where
         }
     }
 
+    #[cfg(test)]
     fn data_chunk_stream_id_for_data_block_for_test(&self, data_block: u32) -> Result<u32> {
         self.selected_region()?
             .data_chunk_stream_id_for_data_block_for_test(data_block)
@@ -1428,13 +1391,9 @@ mod tests {
     use crate::prelude::*;
     use crate::runtime::transaction::encode_object_record_for_test;
     use crate::runtime::transaction::persist::{
-        DurableDataRecordPointer, DurableDataStream, DurableRegionAppend, DurableRegionArenas,
-        DurableRegionControl, DurableRegionDirectRecords, DurableRegionGcCopy,
-        DurableRegionGcRetirement, DurableRegionGcStream, DurableRegionImage, DurableRegionLog,
-        DurableRegionObjectHomes, DurableRegionPublication, DurableRegionRecovery,
-        DurableRegionStorage, DurableRegionTestHooks, DurableRegionTypeLayouts, LinearUndoChunkId,
-        PendingCommitLogEntry, PendingPublication, TxDurableLog, TxDurableLogAppend,
-        TxDurableLogGcRetirement, TxDurableLogRecovery, TxDurableLogTypeLayouts,
+        DurableDataRecordPointer, DurableDataStream, DurableRegionLog, DurableRegionStorage,
+        LinearUndoChunkId, PendingCommitLogEntry, PendingPublication, TxDurableLog,
+        TxDurableLogBackend,
     };
     use crate::runtime::transaction::type_layout::{
         PersistentTypeLayout, TypeLayoutId, TypeLayoutRegistry,
@@ -1491,7 +1450,8 @@ mod tests {
         }
     }
 
-    impl DurableRegionAppend for RecordingRegion {
+    impl DurableRegionStorage for RecordingRegion {
+        // ---- Append ----
         fn stream_cursor(&mut self, stream_id: u32) -> StreamCursor {
             self.inner.stream_cursor(stream_id)
         }
@@ -1565,9 +1525,8 @@ mod tests {
             self.state.lock().unwrap().retire_linear_undo_count += 1;
             Ok(true)
         }
-    }
 
-    impl DurableRegionTypeLayouts for RecordingRegion {
+        // ---- Type layouts ----
         fn append_type_layout_metadata(&mut self, _layout: &PersistentTypeLayout) -> Result<()> {
             Ok(())
         }
@@ -1575,19 +1534,8 @@ mod tests {
         fn load_type_layout_metadata(&self) -> Result<TypeLayoutRegistry> {
             Ok(TypeLayoutRegistry::default())
         }
-    }
 
-    impl DurableRegionObjectHomes for RecordingRegion {}
-
-    impl DurableRegionDirectRecords for RecordingRegion {}
-
-    impl DurableRegionControl for RecordingRegion {}
-
-    impl DurableRegionPublication for RecordingRegion {}
-
-    impl DurableRegionArenas for RecordingRegion {}
-
-    impl DurableRegionImage for RecordingRegion {
+        // ---- Image ----
         fn storage_incarnation(&self) -> Result<StorageIncarnation> {
             self.inner.view().replay_incarnation()
         }
@@ -1605,17 +1553,13 @@ mod tests {
         fn view(&self) -> BlockRegionBackendView<'_> {
             self.inner.view()
         }
-    }
 
-    impl DurableRegionGcStream for RecordingRegion {
+        // ---- GC stream ----
         fn flush_gc_log_header(&self, log_block: u32) -> Result<()> {
             self.flush_log_block(log_block)
         }
-    }
 
-    impl DurableRegionGcCopy for RecordingRegion {}
-
-    impl DurableRegionGcRetirement for RecordingRegion {
+        // ---- GC retirement ----
         fn retire_whole_dead_object_chunks(
             &mut self,
             _reachable: &[crate::runtime::transaction::PersistentRecoveredRecordLocation],
@@ -1623,9 +1567,8 @@ mod tests {
         ) -> Result<Vec<u32>> {
             Ok(Vec::new())
         }
-    }
 
-    impl DurableRegionRecovery for RecordingRegion {
+        // ---- Recovery ----
         fn recover_region_snapshot(&self) -> Result<crate::runtime::vm::RecoveredRegion> {
             unimplemented!("recording region recovery is not used by these tests")
         }
@@ -1634,8 +1577,6 @@ mod tests {
             Ok(None)
         }
     }
-
-    impl DurableRegionTestHooks for RecordingRegion {}
 
     fn without_durable_io<T>(action: impl FnOnce() -> T) -> T {
         use crate::runtime::vm::block_region::io_measurement;
@@ -1787,7 +1728,7 @@ mod tests {
         )
         .unwrap();
 
-        let pointer = TxDurableLogAppend::append_data_record(
+        let pointer = TxDurableLogBackend::append_data_record(
             &mut backend,
             12,
             DurableDataStream::TMemoryUndo,
@@ -1797,7 +1738,7 @@ mod tests {
         assert_eq!(pointer.durable_region_index, 0);
 
         backend.select_region_for_test(1).unwrap();
-        TxDurableLogAppend::retire_committed_linear_undo_chunk(
+        TxDurableLogBackend::retire_committed_linear_undo_chunk(
             &mut backend,
             LinearUndoChunkId {
                 chunk_start_block: pointer.chunk_start_block,
@@ -1865,7 +1806,7 @@ mod tests {
         let mut backend = MultiRegionDurableLogBackend::new_for_test(2, 32, 0).unwrap();
         let publication = test_publication(test_layout().id().get());
         let record = super::super::persist::encode_data_record(&publication).unwrap();
-        let pointer = TxDurableLogAppend::append_data_record(
+        let pointer = TxDurableLogBackend::append_data_record(
             &mut backend.regions[1],
             12,
             DurableDataStream::ObjectPublication,
@@ -1875,7 +1816,7 @@ mod tests {
         let block_base = backend.regions[0].mapped_block_len().unwrap();
 
         assert_eq!(
-            TxDurableLogRecovery::object_data_chunk_start_for_block(
+            TxDurableLogBackend::object_data_chunk_start_for_block(
                 &backend,
                 block_base + pointer.data_block,
             )
@@ -1891,8 +1832,8 @@ mod tests {
         let publication_region1 = test_publication_with(99, 3, layout.id().get(), 22);
 
         let mut backend = MultiRegionDurableLogBackend::new_for_test(2, 32, 0).unwrap();
-        TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[0], &layout).unwrap();
-        TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[1], &layout).unwrap();
+        TxDurableLogBackend::ensure_type_layout(&mut backend.regions[0], &layout).unwrap();
+        TxDurableLogBackend::ensure_type_layout(&mut backend.regions[1], &layout).unwrap();
         append_committed_publication_to_region_log(
             &mut backend.regions[0],
             12,
@@ -1907,7 +1848,7 @@ mod tests {
         .unwrap();
         let region1_block_base = backend.regions[0].mapped_block_len().unwrap();
 
-        let recovered = TxDurableLogRecovery::recover_region_snapshot(&backend)
+        let recovered = TxDurableLogBackend::recover_region_snapshot(&backend)
             .unwrap()
             .unwrap();
         // This test supplies its own explicit live/dead inventory for physical
@@ -1950,7 +1891,7 @@ mod tests {
         assert_eq!(unreachable.len(), 1);
         assert!(unreachable[0].data_block >= region1_block_base);
 
-        let retired = TxDurableLogGcRetirement::retire_whole_dead_object_chunks(
+        let retired = TxDurableLogBackend::retire_whole_dead_object_chunks(
             &mut backend,
             &reachable,
             &unreachable,
@@ -1972,7 +1913,7 @@ mod tests {
             .map(|region| region.mapped_block_len().unwrap())
             .sum::<u32>();
 
-        let err = TxDurableLogGcRetirement::retire_whole_dead_object_chunks(
+        let err = TxDurableLogBackend::retire_whole_dead_object_chunks(
             &mut backend,
             &[],
             &[PersistentRecoveredRecordLocation {
@@ -2042,8 +1983,8 @@ mod tests {
         .unwrap();
 
         let mut backend = MultiRegionDurableLogBackend::new_for_test(2, 32, 0).unwrap();
-        TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[0], &layout).unwrap();
-        TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[1], &layout).unwrap();
+        TxDurableLogBackend::ensure_type_layout(&mut backend.regions[0], &layout).unwrap();
+        TxDurableLogBackend::ensure_type_layout(&mut backend.regions[1], &layout).unwrap();
         append_committed_publication_to_region_log(&mut backend.regions[0], 12, &publication_v1)
             .unwrap();
         append_committed_publication_to_region_log(&mut backend.regions[1], 12, &publication_v2)
@@ -2060,7 +2001,7 @@ mod tests {
         )
         .unwrap();
 
-        let recovered = TxDurableLogRecovery::recover_region_snapshot(&backend)
+        let recovered = TxDurableLogBackend::recover_region_snapshot(&backend)
             .unwrap()
             .unwrap();
         let winners = recovered.materialize_reachable_objects().unwrap();
@@ -2080,7 +2021,7 @@ mod tests {
         assert_eq!(observed, expected_record);
 
         let mut callback_seen = false;
-        TxDurableLogRecovery::with_recovered_region_snapshot(&backend, &mut |recovered, source| {
+        TxDurableLogBackend::with_recovered_region_snapshot(&backend, &mut |recovered, source| {
             let source = source.expect("merged region recovery should provide a mapped source");
             let winner = recovered.materialize_reachable_objects()?.remove(0);
             let mut callback_record = Vec::new();
@@ -2103,8 +2044,8 @@ mod tests {
         let publication_region1 = test_publication_with(99, 3, layout.id().get(), 22);
 
         let mut backend = MultiRegionDurableLogBackend::new_for_test(2, 32, 0).unwrap();
-        TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[0], &layout).unwrap();
-        TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[1], &layout).unwrap();
+        TxDurableLogBackend::ensure_type_layout(&mut backend.regions[0], &layout).unwrap();
+        TxDurableLogBackend::ensure_type_layout(&mut backend.regions[1], &layout).unwrap();
         append_committed_publication_to_region_log(
             &mut backend.regions[0],
             12,
@@ -2151,7 +2092,7 @@ mod tests {
         )
         .unwrap();
 
-        let recovered = TxDurableLogRecovery::recover_region_snapshot(&backend)
+        let recovered = TxDurableLogBackend::recover_region_snapshot(&backend)
             .unwrap()
             .unwrap();
         let mut winners = recovered.materialize_reachable_objects().unwrap();
