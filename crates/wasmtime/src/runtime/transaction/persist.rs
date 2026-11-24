@@ -2932,8 +2932,8 @@ struct TxDurableStreamState {
 ///
 /// **State:** the region; the storage incarnation recorded at bind time
 /// (every locked call or commit call refuses once the region's incarnation
-/// differs); the data chunks and log blocks appended to since the last
-/// `flush_data` or `flush_log`; the process-wide operation lock of the
+/// differs); the data chunks and log blocks appended to and not yet
+/// flushed by `flush_data` or `flush_log`; the process-wide operation lock of the
 /// backing; the last GC commit position appended through this handle; the
 /// type layouts this handle saw durable.
 ///
@@ -2968,12 +2968,14 @@ pub(super) struct DurableRegionLog<R> {
     /// written before every append and commit-point call; nothing in this
     /// crate reads it back (each call asks the region again).
     streams: BTreeMap<u32, StreamCursor>,
-    /// Start blocks of the data chunks appended to since the last
-    /// `flush_data`, which drains the set (one `flush_data_chunk` per chunk).
-    /// Per handle, not shared with other handles of the backing.
+    /// Start blocks of the data chunks appended to and not yet flushed.
+    /// `flush_data` drains the set (one `flush_data_chunk` per chunk); when it
+    /// fails it puts back the chunk that failed and every later one. Per
+    /// handle, not shared with other handles of the backing.
     pending_data_chunks: BTreeSet<u32>,
-    /// Log blocks appended to, or committed in, since the last `flush_log`,
-    /// which drains the set. `flush_log_for` removes only its receipt's
+    /// Log blocks appended to, or committed in, and not yet flushed.
+    /// `flush_log` drains the set and, when it fails, puts back the block that
+    /// failed and every later one. `flush_log_for` removes only its receipt's
     /// block; a retired image log block is removed too.
     pending_log_blocks: BTreeSet<u32>,
     /// Serializes durable image mutations across independent mappings and
@@ -5330,6 +5332,26 @@ where
     }
 }
 
+/// After `DurableRegionLog::flush_data` or `flush_log` fails on `failed`, one
+/// of the chunks or blocks it took from `pending`: put `failed` and the rest
+/// of the taken set (`rest`, the members the loop has not reached) back into
+/// `pending`, so a retried flush still writes them back, and return `error`.
+/// The loop runs in ascending order, so the members below `failed` were
+/// flushed and stay out. Cold and out of line, so the hot loop stays the
+/// plain consuming loop and a flush that succeeds pays nothing for it.
+#[cold]
+#[inline(never)]
+fn requeue_unflushed(
+    pending: &mut BTreeSet<u32>,
+    failed: u32,
+    rest: &mut alloc::collections::btree_set::IntoIter<u32>,
+    error: crate::Error,
+) -> crate::Error {
+    pending.insert(failed);
+    pending.extend(rest);
+    error
+}
+
 impl<R> TxDurableLogAppend for DurableRegionLog<R>
 where
     R: DurableRegionStorage,
@@ -5411,24 +5433,43 @@ where
         })
     }
 
-    /// One `flush_data_chunk` per chunk in `pending_data_chunks`. The set is
-    /// emptied before the loop, so after an error the chunks not yet flushed are
-    /// no longer pending.
+    /// One `flush_data_chunk` per chunk in `pending_data_chunks`, in ascending
+    /// order. The set is taken and consumed as before the fix. When a chunk
+    /// fails, it and every chunk the loop has not reached go back into the
+    /// set (`requeue_unflushed`), so a retry still flushes them, and the error
+    /// is returned; the chunks flushed before it stay out.
     fn flush_data(&mut self) -> Result<()> {
         self.with_commit_handle(|this| {
-            for chunk in core::mem::take(&mut this.pending_data_chunks) {
-                this.region.flush_data_chunk(chunk)?;
+            let mut chunks = core::mem::take(&mut this.pending_data_chunks).into_iter();
+            while let Some(chunk) = chunks.next() {
+                if let Err(error) = this.region.flush_data_chunk(chunk) {
+                    return Err(requeue_unflushed(
+                        &mut this.pending_data_chunks,
+                        chunk,
+                        &mut chunks,
+                        error,
+                    ));
+                }
             }
             Ok(())
         })
     }
 
-    /// One `flush_log_block` per block in `pending_log_blocks`. The set is emptied
-    /// before the loop, as in `flush_data`.
+    /// One `flush_log_block` per block in `pending_log_blocks`, in ascending
+    /// order. A failure puts the failing block and every later one back, as in
+    /// `flush_data`.
     fn flush_log(&mut self) -> Result<()> {
         self.with_commit_handle(|this| {
-            for block in core::mem::take(&mut this.pending_log_blocks) {
-                this.region.flush_log_block(block)?;
+            let mut blocks = core::mem::take(&mut this.pending_log_blocks).into_iter();
+            while let Some(block) = blocks.next() {
+                if let Err(error) = this.region.flush_log_block(block) {
+                    return Err(requeue_unflushed(
+                        &mut this.pending_log_blocks,
+                        block,
+                        &mut blocks,
+                        error,
+                    ));
+                }
             }
             Ok(())
         })
@@ -7195,6 +7236,74 @@ mod tests {
             );
             assert!(recovered.root_object_ids.is_empty());
         }
+    }
+
+    /// `flush_data` and `flush_log` keep what they did not flush pending: when
+    /// a write-back fails part way, the failing chunk or block and every later
+    /// one stay pending, the ones before it do not, and a retry flushes them.
+    #[test]
+    fn durable_region_flush_failure_keeps_unflushed_work_pending() {
+        use crate::runtime::vm::block_region::{
+            pmem_flush_counters_for_test as flushes, pmem_flush_fault_for_test,
+        };
+        let region = DaxPmemBlockRegion::new_for_test(32).unwrap();
+        let mut log = DurableRegionLog::new(region, None).unwrap();
+        // Three transaction streams: three data chunks and three log blocks.
+        for stream in 1..=3u32 {
+            let record = RecoveredGcRecord {
+                stream_id: stream,
+                txid: stream,
+                epoch: 1,
+                sequence: 0,
+                payload: b"pending".to_vec(),
+            }
+            .encode()
+            .unwrap();
+            let pointer = log
+                .append_data_record(stream, DurableDataStream::ObjectPublication, &record)
+                .unwrap();
+            let mut entry = TxLogEntry::new(
+                u64::from(stream),
+                stream,
+                stream << 1,
+                pointer.data_block,
+                pointer.data_offset,
+            );
+            entry
+                .set_data_block_generation(pointer.data_block_generation)
+                .unwrap();
+            entry.seal_crc32();
+            log.append_log_entry(stream, entry).unwrap();
+        }
+        let chunks = log.pending_data_chunks.iter().copied().collect::<Vec<_>>();
+        let blocks = log.pending_log_blocks.iter().copied().collect::<Vec<_>>();
+        assert_eq!((chunks.len(), blocks.len()), (3, 3));
+        // Write the first chunk and block back directly. They stay pending but
+        // clean, so the next flush of each issues no PMEM write-back for them
+        // and the injected fault hits the second.
+        log.region.flush_data_chunk(chunks[0]).unwrap();
+        log.region.flush_log_block(blocks[0]).unwrap();
+
+        let fault = pmem_flush_fault_for_test::fail_nth(1);
+        assert!(log.flush_data().is_err());
+        drop(fault);
+        let pending = log.pending_data_chunks.iter().copied().collect::<Vec<_>>();
+        assert_eq!(pending, chunks[1..]);
+
+        let fault = pmem_flush_fault_for_test::fail_nth(1);
+        assert!(log.flush_log().is_err());
+        drop(fault);
+        let pending = log.pending_log_blocks.iter().copied().collect::<Vec<_>>();
+        assert_eq!(pending, blocks[1..]);
+
+        // A retry writes back the two chunks and two blocks left.
+        let (calls, _) = flushes::snapshot();
+        log.flush_data().unwrap();
+        log.flush_log().unwrap();
+        assert!(flushes::snapshot().0 >= calls + 4);
+        assert!(log.pending_data_chunks.is_empty());
+        assert!(log.pending_log_blocks.is_empty());
+        log.fence().unwrap();
     }
 
     #[test]

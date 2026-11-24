@@ -215,7 +215,7 @@ from a durable replacement; callers must never match by address after reuse.
 ```rust
 pub(crate) fn tag(self) -> u8;                                   // 0/1/2
 pub(crate) fn validate_available(self) -> Result<()>;            // feature + Linux
-pub(crate) fn preflight_path(self, path: &Path) -> Result<()>;   // topology of nearest existing ancestor
+pub(crate) fn preflight_path(self, path: &Path) -> Result<()>;   // topology of the path, else its immediate parent
 pub(crate) fn validate_mapping(self, file: &File, path: &Path) -> Result<()>; // actual opened FD
 pub(crate) fn create_recovery_identity(self, path: &Path) -> Result<Vec<u8>>;
 pub(crate) fn verify_recovery_identity(self, path: &Path, baseline: &[u8]) -> Result<()>;
@@ -245,7 +245,9 @@ What each policy checks:
   region with a protected `memory_controller` domain
   (`cxl_topology.rs`). The recovery identity binds the namespace UUID and,
   per mapped device, its stable serial and dirty-shutdown counter
-  (`encode_identity`, `cxl.rs`). Missing UUID, missing or zero serial,
+  (`encode_identity`, `cxl.rs`). It is read through `validate_cxl_path`,
+  the one check that walks up to the nearest existing ancestor of a missing
+  path. Missing UUID, missing or zero serial,
   missing counter, counter `>= u32::MAX`, or duplicate devices are errors. The
   identity is written into the module manifest at creation
   (`transaction/reopen.rs`). On open, a changed identity refuses recovery
@@ -582,6 +584,12 @@ optional NUMA node) and are validated through `RegionSetDescriptor`
 The rejection of linear memory for native backends is in
 `CheckedModule::with_storage_backend` (`transaction/reopen.rs`): "native
 persistent object storage does not support transactional linear memory".
+Under FileBacked, transactional linear memory persists: `memory_path` is the
+raw byte file (`with_file_backed_tmemory_path` on create, `_existing_path` on
+open), and `Store::open_transaction_storage` reconciles it with the log, rolling
+back the undo images of a commit that did not complete and restoring the
+committed size (`TMemory::reconcile_capture_rollbacks`, `store.rs`). The public
+`TransactionStorageConfig::FileBacked` doc says the same.
 
 ---
 
@@ -1297,8 +1305,9 @@ This is how CXL was added (`docs/shisoft/2026-11-13-cxl-native-backend.md`).
    `transaction-storage-cxl`.
 2. Add a variant to `PersistentStorageBackend` (`storage/mod.rs`) with a new
    `tag()`. Never reuse a tag; the manifest stores it.
-3. Implement, in a new `storage/<name>.rs`, `preflight_path` (nearest existing
-   ancestor) and `validate_mapping` (the actual opened FD). Extend
+3. Implement, in a new `storage/<name>.rs`, `preflight_path` (the path, or
+   its immediate parent when the path does not exist yet; a missing parent is
+   an error) and `validate_mapping` (the actual opened FD). Extend
    `validate_available`.
 4. If the medium has health or identity evidence, return it from
    `create_recovery_identity`. It is compared byte-for-byte on reopen.

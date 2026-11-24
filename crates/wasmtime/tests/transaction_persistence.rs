@@ -103,6 +103,51 @@ fn file_backed_region_recovers_committed_tmemory_update() {
     assert_eq!(recovered.winners[0].version, 1);
 }
 
+/// `TransactionStorageConfig::FileBacked` (here through
+/// `Store::create_transaction_storage`) persists transactional linear memory:
+/// a fresh Engine and Store that open the storage see the committed bytes and
+/// the committed size.
+#[test]
+fn checked_file_backed_storage_persists_transactional_linear_memory() -> Result<()> {
+    const WAT: &str = r#"
+        (module
+          (tmemory 1 4)
+          (tfunc (export "write") (param i32 i32)
+            (i32.tstore (local.get 0) (local.get 1)))
+          (tfunc (export "grow") (result i32) (tmemory.grow (i32.const 1)))
+          (tfunc (export "read") (param i32) (result i32) (i32.tload (local.get 0)))
+          (tfunc (export "size") (result i32) (tmemory.size)))
+    "#;
+    let dir = tempdir()?;
+    let memory = dir.path().join("memory");
+    let log = dir.path().join("log");
+    for create in [true, false] {
+        let engine = transaction_root_engine()?;
+        let module = Module::new(&engine, WAT)?;
+        let mut store = Store::new(&engine, ());
+        if create {
+            store.create_transaction_storage(&module, &memory, &log, 64)?;
+        } else {
+            store.open_transaction_storage(&module, &memory, &log)?;
+        }
+        let instance = Instance::new(&mut store, &module, &[])?;
+        let read = instance.get_typed_func::<i32, i32>(&mut store, "read")?;
+        let size = instance.get_typed_func::<(), i32>(&mut store, "size")?;
+        if create {
+            let write = instance.get_typed_func::<(i32, i32), ()>(&mut store, "write")?;
+            let grow = instance.get_typed_func::<(), i32>(&mut store, "grow")?;
+            assert_eq!(grow.call(&mut store, ())?, 1);
+            write.call(&mut store, (16, 0x0bad_cafe))?;
+            write.call(&mut store, (65536 + 16, 0x1234_5678))?;
+        }
+        assert_eq!(size.call(&mut store, ())?, 2);
+        assert_eq!(read.call(&mut store, 16)?, 0x0bad_cafe);
+        assert_eq!(read.call(&mut store, 65536 + 16)?, 0x1234_5678);
+    }
+    assert!(memory.exists());
+    Ok(())
+}
+
 #[test]
 fn file_backed_region_rejects_corrupted_log_crc() {
     let dir = tempdir().unwrap();

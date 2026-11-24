@@ -113,8 +113,9 @@ trait MvccLoggingScheme: LoggingScheme {
                                                 // capacity the commit reserved
 }
 
-// vm/libcalls/commit_sequence.rs (single-version builds): steps that need the
-// VM store and the commit's rollback journal. Zero takes every default.
+// vm/libcalls/single_version_commit/commit_sequence.rs (single-version builds):
+// steps that need the VM store and the commit's rollback journal. Zero takes
+// every default.
 trait CommitSequence: LoggingScheme + Sized {
     type HomeCommit: Default;   // () | PreImageCommit (Undo) | DelayedInstallCommit (Redo)
     fn install_homes_before_commit(store: &mut dyn VMStore, stream_id: u32, txid: u32,
@@ -128,7 +129,7 @@ trait CommitSequence: LoggingScheme + Sized {
     fn abort_homes(store: &mut dyn VMStore, homes: &mut Self::HomeCommit); // before the commit point
 }
 
-// vm/libcalls/mvcc_commit_sequence.rs (MVCC builds). The in-place state,
+// vm/libcalls/mvcc_commit/mvcc_commit_sequence.rs (MVCC builds). The in-place state,
 // MvccInPlaceHomes, is shared; registration, image logging, relocation,
 // version notes and rollback act on it the same way for every scheme.
 trait MvccCommitSequence: LoggingScheme {
@@ -277,7 +278,7 @@ and `MvccCommitSequence` (2.2). The drivers call them through
   benchmark kernels): a linear-memory-only commit. It uses the tmemory hooks
   and orders the home writes by `HOMES_AFTER_COMMIT`.
 - The MVCC terminal commit (`vm/libcalls.rs`) runs under every scheme and
-  calls the in-place steps of `vm/libcalls/mvcc_commit_sequence.rs` in every
+  calls the in-place steps of `vm/libcalls/mvcc_commit/mvcc_commit_sequence.rs` in every
   MVCC build; they are no-ops unless the commit registered an object in the
   home version store, which happens only where `SNAPSHOT_PINS_VERSION_STORE`
   holds (Undo + MVCC since 6a, Redo + MVCC since 6b). The two steps whose

@@ -51,9 +51,10 @@ trait PmemPolicy {
     /// Qualify `path` before any storage is created or opened
     /// (`Store` storage setup, after the manifest paths are validated, and on
     /// reopen after the manifest is verified): open
-    /// the path, or its nearest existing parent when it does not exist yet,
-    /// and check that it lies on a medium of this kind (fsdax, device
-    /// topology). Must not create or change anything.
+    /// the path, or its immediate parent (`.` for a bare name) when the path
+    /// does not exist yet, and check that it lies on a medium of this kind
+    /// (device topology). A missing parent is an error: neither policy walks
+    /// further up. Must not create or change anything.
     fn preflight_path(path: &Path) -> Result<()>;
     /// Qualify the file actually opened for the mapping (`file`, at `path`),
     /// after the shared fsdax check and before the storage is used, on

@@ -208,10 +208,13 @@ pub(crate) trait MovingControlRecords:
     /// fixed-size class.
     fn decode(class: Self::Class, bytes: &[u8]) -> Result<Self>;
 
-    /// The exact size of a fixed-size class (`ranged.rs`). The staged
+    /// The payload size limit of a fixed-size class (`ranged.rs`): its exact
+    /// size, or for a class with several exact forms the largest of them
+    /// (`MovingControl`'s `Move`: 332, the selected-member form; the
+    /// ordinary form is 288). It is a limit, not an exact size: the staged
     /// decoder rejects a larger frame before [`Self::decode`] copies
-    /// anything; `decode` still checks the exact framing. `Err` for a
-    /// class that decodes in stages (the offset epoch's `PhysicalRoot`).
+    /// anything, and `decode` checks the exact framing. `Err` for a class
+    /// that decodes in stages (the offset epoch's `PhysicalRoot`).
     fn fixed_payload_limit(class: Self::Class) -> Result<usize>;
     /// Begin a staged decode after the carrier header; `None` for a
     /// fixed-size class, which then decodes in one step.

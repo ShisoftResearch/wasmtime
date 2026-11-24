@@ -284,7 +284,7 @@ impl ConcurrencyControl for OptimisticValidation {
 
     /// Records the version in `write_versions` (refusing one that differs
     /// from this transaction's earlier write record). It does not compare
-    /// the transaction's recorded read version, which the trait asks for; a
+    /// the transaction's recorded read version: as the trait allows, a
     /// changed read is refused at commit by `validate_read` instead.
     fn acquire_granule_write(
         &mut self,
