@@ -22,65 +22,20 @@ use crate::runtime::transaction::config::TMemoryRegionConfig;
 use crate::runtime::vm::block_region::{
     ControlRegionWriter, ControlReservationRegion, ControlSuccessorRequest, PreparationExclusion,
 };
-#[cfg(test)]
-use crate::runtime::vm::cpus_for_node;
-use crate::runtime::vm::{
-    CpuSet, NumaNode, RecoveryOptions, RecoveryParallelism, StorageIncarnation, TxLogEntry,
-    current_cpu, node_for_cpu, pin_current_thread,
-};
+use crate::runtime::vm::{RecoveryOptions, RecoveryParallelism, StorageIncarnation, TxLogEntry};
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::cell::Cell;
-use core::sync::atomic::{AtomicUsize, Ordering};
 #[cfg(test)]
 use std::sync::Mutex;
 
 const REGION_RECOVERY_WORKERS: usize = 8;
-static NEXT_MULTI_REGION_BACKEND_ID: AtomicUsize = AtomicUsize::new(1);
-
-std::thread_local! {
-    static THREAD_OWNED_REGION_OWNER: Cell<Option<ThreadOwnedRegionOwner>> = const { Cell::new(None) };
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum RegionSelection {
-    Pinned(usize),
-    ThreadOwned,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-struct RegionPlacement {
-    numa_node: Option<NumaNode>,
-    cpu_set: Option<CpuSet>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct ThreadOwnedRegionOwner {
-    backend_id: usize,
-    region_index: usize,
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct RegionBlockRoute {
     region_index: usize,
     region_local_block: u32,
     block_base: u32,
-}
-
-#[cfg(test)]
-fn placements_for_regions(regions: &[TMemoryRegionConfig]) -> Result<Vec<RegionPlacement>> {
-    regions
-        .iter()
-        .map(|region| {
-            let numa_node = region.numa_node.map(NumaNode::new).transpose()?;
-            let cpu_set = match numa_node {
-                Some(node) => cpus_for_node(node)?,
-                None => None,
-            };
-            Ok(RegionPlacement { numa_node, cpu_set })
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -102,49 +57,6 @@ fn fixed_window_for_region(
         base: region.address_base,
         reserved_len: region.reserved_len,
     }
-}
-
-fn next_multi_region_backend_id() -> usize {
-    let id = NEXT_MULTI_REGION_BACKEND_ID.fetch_add(1, Ordering::Relaxed);
-    assert!(
-        id != usize::MAX,
-        "multi-region durable log backend id exhausted"
-    );
-    id
-}
-
-fn thread_owned_region_owner() -> Option<ThreadOwnedRegionOwner> {
-    THREAD_OWNED_REGION_OWNER.with(Cell::get)
-}
-
-fn set_thread_owned_region_owner(owner: Option<ThreadOwnedRegionOwner>) {
-    THREAD_OWNED_REGION_OWNER.with(|slot| slot.set(owner));
-}
-
-#[cfg(test)]
-struct ScopedThreadOwnedRegionOwner {
-    previous: Option<ThreadOwnedRegionOwner>,
-}
-
-#[cfg(test)]
-impl Drop for ScopedThreadOwnedRegionOwner {
-    fn drop(&mut self) {
-        set_thread_owned_region_owner(self.previous);
-    }
-}
-
-#[cfg(test)]
-fn scoped_thread_owned_region_owner_for_test(
-    backend_id: usize,
-    owner: Option<usize>,
-) -> ScopedThreadOwnedRegionOwner {
-    let previous = thread_owned_region_owner();
-    let owner = owner.map(|region_index| ThreadOwnedRegionOwner {
-        backend_id,
-        region_index,
-    });
-    set_thread_owned_region_owner(owner);
-    ScopedThreadOwnedRegionOwner { previous }
 }
 
 /// The log backend over a set of native regions, each a `DurableRegionLog<R>`.
@@ -180,11 +92,9 @@ fn scoped_thread_owned_region_owner_for_test(
 /// `InMemoryTxDurableLog`, it is durable and recoverable.
 ///
 /// **State:**
-/// - a process-unique backend id;
 /// - the member logs in region order (at least one, no backing twice, total
 ///   blocks within `u32`);
-/// - the region selection;
-/// - one NUMA placement per region;
+/// - the selected region;
 /// - test-only recovery measurements.
 ///
 /// **Hot path:** a bound commit publication reaches the selected member
@@ -193,8 +103,8 @@ fn scoped_thread_owned_region_owner_for_test(
 /// acquires one lease per region (`prepare_publication_regions`), and
 /// `ensure_type_layout` makes one member call per region (lock-free once a
 /// member knows the layout). Routing by virtual block scans the regions in
-/// order; only GC and recovery do that. In production the selection is
-/// `Pinned(0)` and the placements are empty. A Store reopened after a pending
+/// order; only GC and recovery do that. In production the selected region is
+/// region 0. A Store reopened after a pending
 /// capture commits through this backend.
 ///
 /// Manual: M04 4.1 (Layers and key types), 4.4 (Backend selection).
@@ -203,25 +113,15 @@ pub(super) struct MultiRegionDurableLogBackend<R>
 where
     R: DurableRegionStorage,
 {
-    /// Process-unique id (`next_multi_region_backend_id`). A thread's
-    /// thread-local `ThreadOwnedRegionOwner` applies to this backend only when
-    /// its id matches.
-    backend_id: usize,
     /// The member logs in region order. The index is the region number that
     /// receipts, record pointers, GC references and control scopes carry.
     /// Virtual block numbers concatenate the members' mapped block counts in
     /// this order. Non-empty, and no two members share a coordination key.
     regions: Vec<DurableRegionLog<R>>,
-    /// Which member gets appends and receipt-less flushes and fences.
-    /// `Pinned(i)` names one; `ThreadOwned` picks the region on the current
-    /// CPU's NUMA node and pins the thread. Every production constructor sets
-    /// `Pinned(0)`; only tests build `ThreadOwned`.
-    selection: RegionSelection,
-    /// Per region, the NUMA node and CPU set (from `TMemoryRegionConfig::numa_node`).
-    /// `ThreadOwned` selection uses them, and so does the pinning of
-    /// per-region recovery threads. All default (no node) from
-    /// `from_bound_regions`.
-    placements: Vec<RegionPlacement>,
+    /// The index of the member that gets appends and receipt-less flushes and
+    /// fences. Every production constructor selects region 0; tests move it
+    /// with `select_region_for_test`.
+    selected_region: usize,
     /// Test hook: the recovery worker count planned per region by the last
     /// merged recovery.
     #[cfg(test)]
@@ -250,10 +150,8 @@ where
                 .context("durable cohort block range overflow")?;
         }
         Ok(Self {
-            backend_id: next_multi_region_backend_id(),
-            placements: vec![RegionPlacement::default(); regions.len()],
             regions,
-            selection: RegionSelection::Pinned(0),
+            selected_region: 0,
             #[cfg(test)]
             last_planned_recovery_worker_counts: Mutex::new(Vec::new()),
             #[cfg(test)]
@@ -266,7 +164,7 @@ where
             index < self.regions.len(),
             "test selected region is out of bounds"
         );
-        self.selection = RegionSelection::Pinned(index);
+        self.selected_region = index;
         Ok(())
     }
 
@@ -276,72 +174,6 @@ where
             .iter()
             .map(DurableRegionLog::storage_incarnation)
             .collect()
-    }
-
-    fn region_placement(&self, index: usize) -> Option<&RegionPlacement> {
-        self.placements.get(index)
-    }
-
-    fn thread_owned_region_index(&self) -> Result<usize> {
-        if let Some(owner) = thread_owned_region_owner()
-            && owner.backend_id == self.backend_id
-        {
-            let index = owner.region_index;
-            ensure!(
-                index < self.regions.len(),
-                "thread-owned multi-region durable log owner {index} is out of bounds for {} regions",
-                self.regions.len()
-            );
-            return Ok(index);
-        }
-
-        ensure!(
-            self.regions.iter().enumerate().any(|(index, _)| {
-                self.region_placement(index)
-                    .and_then(|placement| placement.numa_node)
-                    .is_some()
-            }),
-            "thread-owned multi-region durable log selection requires at least one region placement with a NUMA node"
-        );
-
-        let cpu = current_cpu().context(
-            "thread-owned multi-region durable log selection requires current CPU support",
-        )?;
-        let node = node_for_cpu(cpu)
-            .with_context(|| {
-                format!(
-                    "thread-owned multi-region durable log selection requires NUMA node lookup for CPU {cpu}"
-                )
-            })?
-            .with_context(|| {
-                format!("thread-owned multi-region durable log selection found no NUMA node for CPU {cpu}")
-            })?;
-
-        let Some((index, placement)) = self.regions.iter().enumerate().find_map(|(index, _)| {
-            let placement = self.region_placement(index)?;
-            (placement.numa_node.map(NumaNode::id) == Some(node)).then_some((index, placement))
-        }) else {
-            bail!(
-                "thread-owned multi-region durable log selection found no region placement for NUMA node {node}"
-            );
-        };
-
-        let previous_owner = thread_owned_region_owner();
-        set_thread_owned_region_owner(Some(ThreadOwnedRegionOwner {
-            backend_id: self.backend_id,
-            region_index: index,
-        }));
-        if let Some(cpu_set) = placement.cpu_set.as_ref()
-            && let Err(error) = pin_current_thread(cpu_set.as_slice()).with_context(|| {
-                format!(
-                    "failed to pin thread-owned multi-region durable log thread to region {index}"
-                )
-            })
-        {
-            set_thread_owned_region_owner(previous_owner);
-            return Err(error);
-        }
-        Ok(index)
     }
 
     fn region_recovery_options(&self, _index: usize) -> RecoveryOptions {
@@ -394,7 +226,6 @@ where
     ) -> Result<(
         Vec<crate::runtime::vm::RecoveredRegionInput>,
         Vec<std::time::Duration>,
-        Vec<Vec<Option<i32>>>,
     )> {
         #[cfg(test)]
         {
@@ -418,7 +249,6 @@ where
         std::thread::scope(|scope| {
             let mut handles = Vec::with_capacity(self.regions.len());
             for (index, region) in self.regions.iter().enumerate() {
-                let placement = self.region_placement(index).cloned();
                 let options = self.region_recovery_options(index);
                 #[cfg(test)]
                 let observation = super::recovery_measurement::token();
@@ -426,56 +256,39 @@ where
                     #[cfg(test)]
                     let _observation = observation.enter();
                     let started = std::time::Instant::now();
-                    if let Some(cpu_set) = placement.and_then(|placement| placement.cpu_set) {
-                        pin_current_thread(cpu_set.as_slice()).with_context(|| {
-                            format!(
-                                "failed to pin multi-region durable log recovery thread for region {index}"
-                            )
-                        })?;
-                    }
                     let input = region
                         .recovered_region_input_with_options(options, u32::try_from(index)?)
                         .with_context(|| {
                             format!("failed to recover multi-region durable log region {index}")
                         })?;
-                    #[cfg(test)]
-                    let worker_nodes = input.recovered.recovery_worker_nodes_for_test().to_vec();
-                    #[cfg(not(test))]
-                    let worker_nodes = Vec::new();
-                    Ok((input, started.elapsed(), worker_nodes))
+                    Ok((input, started.elapsed()))
                 }));
             }
 
             let mut inputs = Vec::with_capacity(handles.len());
             let mut elapsed = Vec::with_capacity(handles.len());
-            let mut worker_nodes = Vec::with_capacity(handles.len());
             for handle in handles {
                 match handle.join() {
                     Ok(result) => {
-                        let (input, region_elapsed, region_worker_nodes) = result?;
+                        let (input, region_elapsed) = result?;
                         inputs.push(input);
                         elapsed.push(region_elapsed);
-                        worker_nodes.push(region_worker_nodes);
                     }
                     Err(panic) => std::panic::resume_unwind(panic),
                 }
             }
-            Ok((inputs, elapsed, worker_nodes))
+            Ok((inputs, elapsed))
         })
     }
 
     fn selected_region_index(&self) -> Result<usize> {
-        match self.selection {
-            RegionSelection::Pinned(index) => {
-                ensure!(
-                    index < self.regions.len(),
-                    "pinned multi-region durable log selection {index} is out of bounds for {} regions",
-                    self.regions.len()
-                );
-                Ok(index)
-            }
-            RegionSelection::ThreadOwned => self.thread_owned_region_index(),
-        }
+        let index = self.selected_region;
+        ensure!(
+            index < self.regions.len(),
+            "selected multi-region durable log region {index} is out of bounds for {} regions",
+            self.regions.len()
+        );
+        Ok(index)
     }
 
     fn selected_region(&self) -> Result<&DurableRegionLog<R>> {
@@ -560,7 +373,6 @@ where
                     let elapsed = total_started.elapsed();
                     self.record_recovery_timing_for_test(MultiRegionRecoveryTimingForTest {
                         region_recovery_elapsed: Vec::new(),
-                        region_worker_nodes: Vec::new(),
                         merge_elapsed: elapsed,
                         total_elapsed: elapsed,
                     });
@@ -568,8 +380,7 @@ where
                 return Ok(Some(recovered));
             }
         }
-        let (inputs, region_recovery_elapsed, region_worker_nodes) =
-            self.recovered_region_inputs()?;
+        let (inputs, region_recovery_elapsed) = self.recovered_region_inputs()?;
         let merge_started = std::time::Instant::now();
         let recovered = crate::runtime::vm::RecoveredRegion::merge_region_set(inputs)?;
         let merge_elapsed = merge_started.elapsed();
@@ -577,25 +388,14 @@ where
         #[cfg(test)]
         self.record_recovery_timing_for_test(MultiRegionRecoveryTimingForTest {
             region_recovery_elapsed,
-            region_worker_nodes,
             merge_elapsed,
             total_elapsed,
         });
         #[cfg(not(test))]
         {
-            let _ = (
-                region_recovery_elapsed,
-                region_worker_nodes,
-                merge_elapsed,
-                total_elapsed,
-            );
+            let _ = (region_recovery_elapsed, merge_elapsed, total_elapsed);
         }
         Ok(Some(recovered))
-    }
-
-    #[cfg(test)]
-    fn backend_id_for_test(&self) -> usize {
-        self.backend_id
     }
 
     #[cfg(test)]
@@ -952,8 +752,7 @@ where
     /// members it takes every member's operation lock (in backing-key order) and
     /// recovers the selected control seal across them (`recover_selected`).
     /// Without mapped members or a selected seal, it recovers each region on
-    /// its own scoped thread (8 workers each, pinned to the region's placement
-    /// if it has one) and merges the results
+    /// its own scoped thread (8 workers each) and merges the results
     /// (`RecoveredRegion::merge_region_set`). Never `None` here: the set is
     /// not empty.
     fn recover_region_snapshot(&self) -> Result<Option<crate::runtime::vm::RecoveredRegion>> {
@@ -1445,6 +1244,10 @@ where
         self.regions.len()
     }
 
+    fn select_region_for_test(&mut self, index: usize) -> Result<()> {
+        MultiRegionDurableLogBackend::select_region_for_test(self, index)
+    }
+
     fn log_entries_for_region_for_test(
         &self,
         region_index: usize,
@@ -1478,7 +1281,7 @@ impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::DaxPmemBlock
     pub(super) fn new_for_test(
         region_count: usize,
         payload_blocks: usize,
-        selection: RegionSelection,
+        selected_region: usize,
     ) -> Result<Self> {
         ensure!(
             region_count > 0,
@@ -1491,10 +1294,8 @@ impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::DaxPmemBlock
             regions.push(DurableRegionLog::new(region, None)?);
         }
         Ok(Self {
-            backend_id: next_multi_region_backend_id(),
-            placements: vec![RegionPlacement::default(); region_count],
             regions,
-            selection,
+            selected_region,
             #[cfg(test)]
             last_planned_recovery_worker_counts: Mutex::new(Vec::new()),
             #[cfg(test)]
@@ -1510,7 +1311,6 @@ impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::DaxPmemBlock
             !regions.is_empty(),
             "test multi-region durable log requires regions"
         );
-        let placements = placements_for_regions(&regions)?;
         let mut durable_regions = Vec::with_capacity(regions.len());
         for region in &regions {
             let num_blocks = usize::try_from(fixed_window_num_blocks(region)?)
@@ -1531,10 +1331,8 @@ impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::DaxPmemBlock
             durable_regions.push(bind_region_allocator_lock(backend, None)?);
         }
         Ok(Self {
-            backend_id: next_multi_region_backend_id(),
-            placements,
             regions: durable_regions,
-            selection: RegionSelection::Pinned(0),
+            selected_region: 0,
             #[cfg(test)]
             last_planned_recovery_worker_counts: Mutex::new(Vec::new()),
             #[cfg(test)]
@@ -1552,16 +1350,13 @@ impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::FileBackedMe
             !opened.is_empty(),
             "test multi-region backend requires regions"
         );
-        let placements = vec![RegionPlacement::default(); opened.len()];
         let regions = opened
             .into_iter()
             .map(|region| bind_opened_file_backed_region(region, None))
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
-            backend_id: next_multi_region_backend_id(),
             regions,
-            selection: RegionSelection::Pinned(0),
-            placements,
+            selected_region: 0,
             last_planned_recovery_worker_counts: Mutex::new(Vec::new()),
             last_recovery_timing: Mutex::new(None),
         })
@@ -1574,7 +1369,6 @@ impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::FileBackedMe
             !regions.is_empty(),
             "test multi-region durable log requires regions"
         );
-        let placements = placements_for_regions(&regions)?;
         let mut durable_regions = Vec::with_capacity(regions.len());
         for region in &regions {
             let backend =
@@ -1588,10 +1382,8 @@ impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::FileBackedMe
             durable_regions.push(backend);
         }
         Ok(Self {
-            backend_id: next_multi_region_backend_id(),
-            placements,
             regions: durable_regions,
-            selection: RegionSelection::Pinned(0),
+            selected_region: 0,
             #[cfg(test)]
             last_planned_recovery_worker_counts: Mutex::new(Vec::new()),
             #[cfg(test)]
@@ -1606,7 +1398,6 @@ impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::FileBackedMe
             !regions.is_empty(),
             "test multi-region durable log requires regions"
         );
-        let placements = placements_for_regions(&regions)?;
         let mut durable_regions = Vec::with_capacity(regions.len());
         for region in &regions {
             let backend =
@@ -1617,10 +1408,8 @@ impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::FileBackedMe
             durable_regions.push(bind_opened_file_backed_region(backend, None)?);
         }
         Ok(Self {
-            backend_id: next_multi_region_backend_id(),
-            placements,
             regions: durable_regions,
-            selection: RegionSelection::Pinned(0),
+            selected_region: 0,
             #[cfg(test)]
             last_planned_recovery_worker_counts: Mutex::new(Vec::new()),
             #[cfg(test)]
@@ -1635,10 +1424,7 @@ mod tests {
     mod linear_execution_owner_tests;
     mod publication_binding_tests;
     mod receipt_tests;
-    use super::{
-        MultiRegionDurableLogBackend, RegionPlacement, RegionSelection,
-        scoped_thread_owned_region_owner_for_test,
-    };
+    use super::MultiRegionDurableLogBackend;
     use crate::prelude::*;
     use crate::runtime::transaction::encode_object_record_for_test;
     use crate::runtime::transaction::persist::{
@@ -1900,8 +1686,7 @@ mod tests {
 
     #[test]
     fn multi_region_durable_log_routes_transaction_to_owned_region() {
-        let backend =
-            MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::Pinned(1)).unwrap();
+        let backend = MultiRegionDurableLogBackend::new_for_test(2, 32, 1).unwrap();
         let mut log = TxDurableLog::with_backend(backend);
         let layout = test_layout();
         log.ensure_type_layout(&layout).unwrap();
@@ -1932,8 +1717,7 @@ mod tests {
 
     #[test]
     fn multi_region_durable_log_exposes_region_count_for_tests() {
-        let backend =
-            MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::Pinned(1)).unwrap();
+        let backend = MultiRegionDurableLogBackend::new_for_test(2, 32, 1).unwrap();
         let log = TxDurableLog::with_backend(backend);
 
         assert_eq!(log.region_count_for_test(), 2);
@@ -1941,8 +1725,7 @@ mod tests {
 
     #[test]
     fn multi_region_durable_log_fans_out_type_layout_metadata_to_all_regions() {
-        let backend =
-            MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::Pinned(1)).unwrap();
+        let backend = MultiRegionDurableLogBackend::new_for_test(2, 32, 1).unwrap();
         let mut log = TxDurableLog::with_backend(backend);
         let layout = test_layout();
 
@@ -1962,8 +1745,7 @@ mod tests {
 
     #[test]
     fn multi_region_durable_log_rejects_pinned_region_out_of_bounds() {
-        let backend =
-            MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::Pinned(2)).unwrap();
+        let backend = MultiRegionDurableLogBackend::new_for_test(2, 32, 2).unwrap();
         let mut log = TxDurableLog::with_backend(backend);
         let runtime = crate::runtime::transaction::TransactionRegionRuntime::default();
         let err = without_durable_io(|| log.prepare_publication_target(&runtime).unwrap_err());
@@ -1976,67 +1758,10 @@ mod tests {
     }
 
     #[test]
-    fn multi_region_durable_log_rejects_thread_owned_selection_without_owner_or_placement() {
-        let backend =
-            MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::ThreadOwned)
-                .unwrap();
-        let _owner = scoped_thread_owned_region_owner_for_test(backend.backend_id_for_test(), None);
-        let mut log = TxDurableLog::with_backend(backend);
-        let runtime = crate::runtime::transaction::TransactionRegionRuntime::default();
-        let err = without_durable_io(|| log.prepare_publication_target(&runtime).unwrap_err());
-        for region in 0..2 {
-            assert!(log.log_entries_for_region_for_test(region, 12).is_empty());
-        }
-        assert!(runtime.begin_persistent_gc().is_ok());
-
-        assert!(
-            err.to_string()
-                .contains("requires at least one region placement")
-        );
-    }
-
-    #[test]
-    fn multi_region_durable_log_routes_thread_owned_transaction_to_scoped_region_owner() {
-        let backend =
-            MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::ThreadOwned)
-                .unwrap();
-        let _owner =
-            scoped_thread_owned_region_owner_for_test(backend.backend_id_for_test(), Some(1));
-        let mut log = TxDurableLog::with_backend(backend);
-        let layout = test_layout();
-        log.ensure_type_layout(&layout).unwrap();
-        let publication = PendingPublication::tmemory_size(None, 0, 7, 9).unwrap();
-        let mut fixture = super::super::persist::test_support::PublicationFixture::default();
-        let binding = fixture.bind(&log, 12).unwrap();
-        let stream = binding.stream_id();
-
-        let marker = {
-            let mut sink = log.bound_stream_sink(&binding).unwrap();
-            let mut publisher = StreamPublisher::new(&mut sink, stream, 12);
-            publisher
-                .publish_object_publication_before_commit(&publication)
-                .unwrap()
-        };
-        {
-            let mut sink = log.bound_stream_sink(&binding).unwrap();
-            let mut publisher = StreamPublisher::new(&mut sink, stream, 12);
-            publisher.publish_commit_lp(marker).unwrap();
-        }
-
-        assert!(log.log_entries_for_region_for_test(0, stream).is_empty());
-        let entries = log.log_entries_for_region_for_test(1, stream);
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].role().unwrap(), TxLogEntryRole::TObjectPub);
-        assert_eq!(entries[0].tx_meta & 1, 1);
-    }
-
-    #[test]
-    fn multi_region_deferred_undo_retirement_uses_recorded_region_after_owner_changes() {
+    fn multi_region_deferred_undo_retirement_uses_recorded_region_after_selection_changes() {
         let first_state = Arc::new(Mutex::new(RecordingRegionState::default()));
         let second_state = Arc::new(Mutex::new(RecordingRegionState::default()));
         let mut backend = MultiRegionDurableLogBackend {
-            backend_id: super::next_multi_region_backend_id(),
-            placements: vec![RegionPlacement::default(); 2],
             regions: vec![
                 DurableRegionLog::new(
                     RecordingRegion::new(first_state.clone(), false, false, false),
@@ -2049,11 +1774,10 @@ mod tests {
                 )
                 .unwrap(),
             ],
-            selection: RegionSelection::ThreadOwned,
+            selected_region: 0,
             last_planned_recovery_worker_counts: Mutex::new(Vec::new()),
             last_recovery_timing: Mutex::new(None),
         };
-        let backend_id = backend.backend_id_for_test();
         let record = TMemory::encode_granule_undo_data_record(
             0x1000_0000_0000_000c,
             1,
@@ -2063,57 +1787,28 @@ mod tests {
         )
         .unwrap();
 
-        let pointer = {
-            let _owner = scoped_thread_owned_region_owner_for_test(backend_id, Some(0));
-            TxDurableLogAppend::append_data_record(
-                &mut backend,
-                12,
-                DurableDataStream::TMemoryUndo,
-                &record,
-            )
-            .unwrap()
-        };
+        let pointer = TxDurableLogAppend::append_data_record(
+            &mut backend,
+            12,
+            DurableDataStream::TMemoryUndo,
+            &record,
+        )
+        .unwrap();
         assert_eq!(pointer.durable_region_index, 0);
 
-        {
-            let _owner = scoped_thread_owned_region_owner_for_test(backend_id, Some(1));
-            TxDurableLogAppend::retire_committed_linear_undo_chunk(
-                &mut backend,
-                LinearUndoChunkId {
-                    chunk_start_block: pointer.chunk_start_block,
-                    generation: pointer.data_block_generation,
-                    durable_region_index: pointer.durable_region_index,
-                },
-            )
-            .unwrap();
-        }
+        backend.select_region_for_test(1).unwrap();
+        TxDurableLogAppend::retire_committed_linear_undo_chunk(
+            &mut backend,
+            LinearUndoChunkId {
+                chunk_start_block: pointer.chunk_start_block,
+                generation: pointer.data_block_generation,
+                durable_region_index: pointer.durable_region_index,
+            },
+        )
+        .unwrap();
 
         assert_eq!(first_state.lock().unwrap().retire_linear_undo_count, 1);
         assert_eq!(second_state.lock().unwrap().retire_linear_undo_count, 0);
-    }
-
-    #[test]
-    fn multi_region_durable_log_ignores_thread_owned_owner_from_other_backend() {
-        let stale_backend =
-            MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::ThreadOwned)
-                .unwrap();
-        let _owner =
-            scoped_thread_owned_region_owner_for_test(stale_backend.backend_id_for_test(), Some(1));
-        let backend =
-            MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::ThreadOwned)
-                .unwrap();
-        let mut log = TxDurableLog::with_backend(backend);
-        let runtime = crate::runtime::transaction::TransactionRegionRuntime::default();
-        let err = without_durable_io(|| log.prepare_publication_target(&runtime).unwrap_err());
-        for region in 0..2 {
-            assert!(log.log_entries_for_region_for_test(region, 12).is_empty());
-        }
-        assert!(runtime.begin_persistent_gc().is_ok());
-
-        assert!(
-            err.to_string()
-                .contains("requires at least one region placement")
-        );
     }
 
     #[test]
@@ -2121,8 +1816,6 @@ mod tests {
         let selected_state = Arc::new(Mutex::new(RecordingRegionState::default()));
         let unselected_state = Arc::new(Mutex::new(RecordingRegionState::default()));
         let backend = MultiRegionDurableLogBackend {
-            backend_id: super::next_multi_region_backend_id(),
-            placements: vec![RegionPlacement::default(); 2],
             regions: vec![
                 DurableRegionLog::new(
                     RecordingRegion::new(selected_state.clone(), false, false, false),
@@ -2135,7 +1828,7 @@ mod tests {
                 )
                 .unwrap(),
             ],
-            selection: RegionSelection::Pinned(0),
+            selected_region: 0,
             last_planned_recovery_worker_counts: Mutex::new(Vec::new()),
             last_recovery_timing: Mutex::new(None),
         };
@@ -2169,8 +1862,7 @@ mod tests {
 
     #[test]
     fn multi_region_durable_log_object_data_chunk_start_for_second_region_includes_block_base() {
-        let mut backend =
-            MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::Pinned(0)).unwrap();
+        let mut backend = MultiRegionDurableLogBackend::new_for_test(2, 32, 0).unwrap();
         let publication = test_publication(test_layout().id().get());
         let record = super::super::persist::encode_data_record(&publication).unwrap();
         let pointer = TxDurableLogAppend::append_data_record(
@@ -2198,8 +1890,7 @@ mod tests {
         let publication_region0 = test_publication_with(41, 7, layout.id().get(), 11);
         let publication_region1 = test_publication_with(99, 3, layout.id().get(), 22);
 
-        let mut backend =
-            MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::Pinned(0)).unwrap();
+        let mut backend = MultiRegionDurableLogBackend::new_for_test(2, 32, 0).unwrap();
         TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[0], &layout).unwrap();
         TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[1], &layout).unwrap();
         append_committed_publication_to_region_log(
@@ -2274,8 +1965,7 @@ mod tests {
 
     #[test]
     fn multi_region_gc_rejects_out_of_range_virtual_block() {
-        let mut backend =
-            MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::Pinned(0)).unwrap();
+        let mut backend = MultiRegionDurableLogBackend::new_for_test(2, 32, 0).unwrap();
         let total_blocks = backend
             .regions
             .iter()
@@ -2351,8 +2041,7 @@ mod tests {
         )
         .unwrap();
 
-        let mut backend =
-            MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::Pinned(0)).unwrap();
+        let mut backend = MultiRegionDurableLogBackend::new_for_test(2, 32, 0).unwrap();
         TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[0], &layout).unwrap();
         TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[1], &layout).unwrap();
         append_committed_publication_to_region_log(&mut backend.regions[0], 12, &publication_v1)
@@ -2413,8 +2102,7 @@ mod tests {
         let publication_region0 = test_publication_with(41, 7, layout.id().get(), 11);
         let publication_region1 = test_publication_with(99, 3, layout.id().get(), 22);
 
-        let mut backend =
-            MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::Pinned(0)).unwrap();
+        let mut backend = MultiRegionDurableLogBackend::new_for_test(2, 32, 0).unwrap();
         TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[0], &layout).unwrap();
         TxDurableLogTypeLayouts::ensure_type_layout(&mut backend.regions[1], &layout).unwrap();
         append_committed_publication_to_region_log(
@@ -2488,7 +2176,6 @@ mod tests {
             .latest_recovery_timing_for_test()
             .expect("multi-region recovery should record phase timing");
         assert_eq!(timing.region_recovery_elapsed.len(), 2);
-        assert_eq!(timing.region_worker_nodes.len(), 2);
         assert!(timing.merge_elapsed <= timing.total_elapsed);
     }
 

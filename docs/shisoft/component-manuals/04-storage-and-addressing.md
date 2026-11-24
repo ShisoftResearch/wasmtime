@@ -81,7 +81,7 @@ group of the same suffix. Log groups in their chain order:
 | GC pages and manifests (`gc_pages.rs`) | `TxDurableLogGcPages` (5, one `#[cfg(test)]`) | – (read through `DurableRegionImage::view`) |
 | GC object scans, validation and copies | `TxDurableLogGcCopy` (10, one `#[cfg(test)]`) | `DurableRegionGcCopy` (4, raw copies) |
 | GC retirement | `TxDurableLogGcRetirement` (4) | `DurableRegionGcRetirement` (2) |
-| Test hooks (`#[cfg(test)]` groups; outside test builds an empty stand-in every type implements) | `TxDurableLogTestHooks` (9) | `DurableRegionTestHooks` (1) |
+| Test hooks (`#[cfg(test)]` groups; outside test builds an empty stand-in every type implements) | `TxDurableLogTestHooks` (10) | `DurableRegionTestHooks` (1) |
 | Arenas and commit admission | – | `DurableRegionArenas` (4) |
 | Storage identity and the mapped image | – | `DurableRegionImage` (4) |
 
@@ -561,9 +561,11 @@ These are `pub(crate)`. They configure transactional linear memory, not the log.
 research mode; every path-backed DAX backing is `RequireDaxPmem`.
 `DaxPmemMemory::new_with_execution_owner` (`vm/memory/tmemory.rs`)
 rejects any other mode/backing pair. Multi-region configurations take a
-`TMemoryRegionConfig` (`config.rs`: path, address base, reserved length,
-optional NUMA node) and are validated through `RegionSetDescriptor`
-(`tm/region.rs`).
+`TMemoryRegionConfig` (`config.rs`: path, address base, reserved length)
+and are validated through `RegionSetDescriptor` (`tm/region.rs`). A region
+set takes appends in its selected region, region 0 in every production
+constructor (tests move it with `select_region_for_test`); there is no
+per-thread or NUMA placement.
 
 ### Backend comparison
 

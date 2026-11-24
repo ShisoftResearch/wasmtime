@@ -39,7 +39,6 @@ pub(crate) struct TMemoryRegionConfig {
     pub(crate) path: PathBuf,
     pub(crate) address_base: usize,
     pub(crate) reserved_len: usize,
-    pub(crate) numa_node: Option<i32>,
 }
 
 impl TMemoryRegionConfig {
@@ -53,7 +52,6 @@ impl TMemoryRegionConfig {
             path: path.into(),
             address_base,
             reserved_len,
-            numa_node: None,
         }
     }
 }
@@ -102,8 +100,6 @@ fn validate_tmemory_regions(
                     reserved_len: region.reserved_len,
                     mapped_len: region.reserved_len,
                 },
-                numa_node: region.numa_node,
-                cpu_set: None,
             })
         })
         .collect::<Result<Vec<_>>>()?;

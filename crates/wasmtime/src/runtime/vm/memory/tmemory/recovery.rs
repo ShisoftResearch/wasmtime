@@ -95,8 +95,6 @@ pub(crate) struct RecoveredRegion {
     pub(crate) tmemory_undo_rollbacks: Vec<RecoveredTMemoryUndoRollback>,
     pub(crate) next_stream_id: u32,
     mapped_region_source: Option<Arc<dyn MappedRegionSource>>,
-    #[cfg(test)]
-    recovery_worker_nodes_for_test: Vec<Option<i32>>,
 }
 
 #[derive(Debug)]
@@ -246,24 +244,16 @@ struct PendingTransaction {
 #[derive(Debug)]
 struct RecoveryPhaseResult<T> {
     value: T,
-    #[cfg(test)]
-    worker_nodes: Vec<Option<i32>>,
 }
 
 #[derive(Debug)]
 struct RecoveryWorkerBatch<T> {
     value: T,
-    #[cfg(test)]
-    worker_node: Option<i32>,
 }
 
 impl<T> RecoveryWorkerBatch<T> {
     fn from_current_thread(value: T) -> Self {
-        Self {
-            value,
-            #[cfg(test)]
-            worker_node: current_worker_numa_node_for_test(),
-        }
+        Self { value }
     }
 }
 
@@ -288,12 +278,6 @@ impl Default for RecoveryOptions {
 }
 
 const RECOVERY_MAX_WORKERS: usize = 8;
-
-#[cfg(test)]
-fn current_worker_numa_node_for_test() -> Option<i32> {
-    let cpu = super::numa::current_cpu().ok()?;
-    super::numa::node_for_cpu(cpu).ok().flatten()
-}
 
 impl CompositeMappedRegionSource {
     fn new(segments: Vec<CompositeMappedRegionSegment>, total_len: usize) -> Self {
@@ -548,8 +532,6 @@ fn recover_region_inner(
         relocations.candidates().collect(),
     )?;
     object_metadata.validate_global_origins()?;
-    #[cfg(test)]
-    let recovery_worker_nodes_for_test = replays.worker_nodes;
     let selected: BTreeMap<_, _> = winners.iter().map(|w| (w.logical_id, w)).collect();
     for (stream, replay) in discovered.streams.iter().zip(replays.value) {
         for missing in replay.missing_publications {
@@ -622,8 +604,6 @@ fn recover_region_inner(
         root_winners: classified.root_winners,
         tmemory_undo_rollbacks,
         mapped_region_source: region.mapped_region_source(),
-        #[cfg(test)]
-        recovery_worker_nodes_for_test,
     })
 }
 
@@ -826,8 +806,6 @@ fn replay_streams_with_sink(
                     replay_stream(region, stream, data_chunk_index, &relocations, winner_sink)
                 })
                 .collect::<Result<Vec<_>>>()?,
-            #[cfg(test)]
-            worker_nodes: Vec::new(),
         }
     } else {
         replay_streams_parallel(
@@ -880,8 +858,6 @@ fn replay_streams_parallel(
             }
 
             let mut out = Vec::new();
-            #[cfg(test)]
-            let mut worker_nodes = Vec::new();
             for handle in handles {
                 let mut batch = handle.join().map_err(|panic| {
                     if let Some(message) = panic.downcast_ref::<&str>() {
@@ -892,15 +868,9 @@ fn replay_streams_parallel(
                         format_err!("parallel recovery stream replay worker panicked")
                     }
                 })??;
-                #[cfg(test)]
-                worker_nodes.push(batch.worker_node);
                 out.append(&mut batch.value);
             }
-            Ok(RecoveryPhaseResult {
-                value: out,
-                #[cfg(test)]
-                worker_nodes,
-            })
+            Ok(RecoveryPhaseResult { value: out })
         },
     )?;
 
@@ -908,8 +878,6 @@ fn replay_streams_parallel(
     indexed.sort_by_key(|(index, _)| *index);
     Ok(RecoveryPhaseResult {
         value: indexed.into_iter().map(|(_, replay)| replay).collect(),
-        #[cfg(test)]
-        worker_nodes: phase.worker_nodes,
     })
 }
 
@@ -963,8 +931,6 @@ impl RecoveredRegion {
         let mut control_object_allocation_floor = 0;
         let mut undo_metadata = UndoMetadata::default();
         let mut undo_block_bases = BTreeMap::new();
-        #[cfg(test)]
-        let mut recovery_worker_nodes_for_test = Vec::new();
 
         for (region_index, mut input) in inputs.into_iter().enumerate() {
             forgotten_application_commits = forgotten_application_commits
@@ -1015,14 +981,6 @@ impl RecoveredRegion {
                 reference.region = u32::try_from(region_index)?;
                 manifests::select_latest_ref(&mut gc_manifest, reference)?;
             }
-            #[cfg(test)]
-            recovery_worker_nodes_for_test.extend(
-                input
-                    .recovered
-                    .recovery_worker_nodes_for_test
-                    .iter()
-                    .copied(),
-            );
             winners.extend(input.recovered.winners);
             gc_records.extend(input.recovered.gc_records);
             for (stream_id, commits) in input.recovered.application_frontier {
@@ -1090,14 +1048,7 @@ impl RecoveredRegion {
             tmemory_undo_rollbacks,
             next_stream_id,
             mapped_region_source: Some(composite_source),
-            #[cfg(test)]
-            recovery_worker_nodes_for_test,
         })
-    }
-
-    #[cfg(test)]
-    pub(crate) fn recovery_worker_nodes_for_test(&self) -> &[Option<i32>] {
-        &self.recovery_worker_nodes_for_test
     }
 
     #[cfg(test)]
@@ -1274,16 +1225,12 @@ fn classify_recovered_winners(
                 .iter()
                 .map(|winner| classify_recovered_winner(region, data_chunk_index, winner))
                 .collect::<Result<Vec<_>>>()?,
-            #[cfg(test)]
-            worker_nodes: Vec::new(),
         }
     } else {
         classify_recovered_winners_parallel(region, data_chunk_index, winners, worker_count)?
     };
     Ok(RecoveryPhaseResult {
         value: merge_classified_winners(classifications.value)?,
-        #[cfg(test)]
-        worker_nodes: classifications.worker_nodes,
     })
 }
 
@@ -1348,8 +1295,6 @@ fn classify_recovered_winners_parallel(
             }
 
             let mut out = Vec::new();
-            #[cfg(test)]
-            let mut worker_nodes = Vec::new();
             for handle in handles {
                 let mut batch = handle.join().map_err(|panic| {
                     if let Some(message) = panic.downcast_ref::<&str>() {
@@ -1364,15 +1309,9 @@ fn classify_recovered_winners_parallel(
                         format_err!("parallel recovery winner classification worker panicked")
                     }
                 })??;
-                #[cfg(test)]
-                worker_nodes.push(batch.worker_node);
                 out.append(&mut batch.value);
             }
-            Ok(RecoveryPhaseResult {
-                value: out,
-                #[cfg(test)]
-                worker_nodes,
-            })
+            Ok(RecoveryPhaseResult { value: out })
         },
     )?;
 
@@ -1380,8 +1319,6 @@ fn classify_recovered_winners_parallel(
     indexed.sort_by_key(|(index, _)| *index);
     Ok(RecoveryPhaseResult {
         value: indexed.into_iter().map(|(_, item)| item).collect(),
-        #[cfg(test)]
-        worker_nodes: phase.worker_nodes,
     })
 }
 
@@ -3257,10 +3194,6 @@ mod tests {
             serial.tmemory_undo_rollbacks,
             parallel.tmemory_undo_rollbacks
         );
-        assert!(
-            !parallel.recovery_worker_nodes_for_test().is_empty(),
-            "parallel recovery should record worker NUMA-node samples for test diagnostics"
-        );
     }
 
     #[test]
@@ -3346,10 +3279,6 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(
-            !parallel.worker_nodes.is_empty(),
-            "parallel classification should record worker NUMA-node samples for test diagnostics"
-        );
         let parallel = parallel.value;
 
         assert_eq!(serial.root_object_ids, parallel.root_object_ids);
@@ -3694,7 +3623,6 @@ mod tests {
             tmemory_undo_rollbacks: Vec::new(),
             next_stream_id: 1,
             mapped_region_source: None,
-            recovery_worker_nodes_for_test: Vec::new(),
         };
 
         assert_eq!(
@@ -5592,7 +5520,6 @@ mod tests {
                 tmemory_undo_rollbacks: Vec::new(),
                 next_stream_id: 1,
                 mapped_region_source: None,
-                recovery_worker_nodes_for_test: Vec::new(),
             },
             mapped_source:
                 crate::runtime::vm::block_region::synthetic_recovered_winner_source_for_test(

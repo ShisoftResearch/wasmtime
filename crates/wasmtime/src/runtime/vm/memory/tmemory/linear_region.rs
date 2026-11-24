@@ -723,7 +723,7 @@ impl CompositeLinearRegionChild {
 }
 
 /// A linear-memory backend over several child backends laid end to end in
-/// one byte space: the multi-region (NUMA, fixed address window) form of
+/// one byte space: the multi-region (fixed address window) form of
 /// transactional linear memory. Implements `BlockRegionBackend` by routing
 /// each byte range to the child that holds it.
 ///

@@ -2061,6 +2061,13 @@ pub(crate) trait TxDurableLogTestHooks: TxDurableLogGcRetirement {
         1
     }
 
+    /// Test hook: make region `index` the one that takes appends and
+    /// receipt-less flushes and fences. A region set overrides it
+    /// (`select_region_for_test`); the default refuses.
+    fn select_region_for_test(&mut self, _index: usize) -> Result<()> {
+        bail!("only a region set selects a region")
+    }
+
     /// Test hook: `log_entries_for_test` of one region; the default answers
     /// for region 0 and is empty for any other.
     fn log_entries_for_region_for_test(
@@ -2108,7 +2115,6 @@ impl<T> TxDurableLogTestHooks for T {}
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct MultiRegionRecoveryTimingForTest {
     pub(crate) region_recovery_elapsed: Vec<std::time::Duration>,
-    pub(crate) region_worker_nodes: Vec<Vec<Option<i32>>>,
     pub(crate) merge_elapsed: std::time::Duration,
     pub(crate) total_elapsed: std::time::Duration,
 }
@@ -3226,6 +3232,11 @@ impl TxDurableLog {
     #[cfg(test)]
     pub(crate) fn region_count_for_test(&self) -> usize {
         self.storage.region_count_for_test()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn select_region_for_test(&mut self, index: usize) -> Result<()> {
+        self.storage.select_region_for_test(index)
     }
 
     #[cfg(test)]
@@ -8383,9 +8394,7 @@ mod tests {
     #[derive(Clone, Debug)]
     struct RegionRecoveryStatsForTest {
         root_index: usize,
-        numa_node: Option<i32>,
         workers: usize,
-        worker_nodes: Vec<Option<i32>>,
         recovered_bytes: u64,
         elapsed: std::time::Duration,
     }
@@ -8417,7 +8426,6 @@ mod tests {
     struct MultiRegionDaxObjectLogForTest {
         root_index: usize,
         path: std::path::PathBuf,
-        numa_node: Option<i32>,
         object_count: usize,
         encoded_bytes: u64,
         seed: u64,
@@ -8603,7 +8611,6 @@ mod tests {
                 path: region.path.clone(),
                 address_base,
                 reserved_len,
-                numa_node: region.numa_node,
             });
         }
 
@@ -8642,12 +8649,6 @@ mod tests {
             timing.region_recovery_elapsed.len() == regions.len(),
             "multi-region DAX object recovery reported {} region timings for {} regions",
             timing.region_recovery_elapsed.len(),
-            regions.len()
-        );
-        ensure!(
-            timing.region_worker_nodes.len() == regions.len(),
-            "multi-region DAX object recovery reported {} region worker-node samples for {} regions",
-            timing.region_worker_nodes.len(),
             regions.len()
         );
         let recovered_winners = recover_published_stress_objects(
@@ -8691,17 +8692,12 @@ mod tests {
             .iter()
             .zip(worker_counts)
             .zip(timing.region_recovery_elapsed.iter().copied())
-            .zip(timing.region_worker_nodes.iter().cloned())
-            .map(
-                |(((region, workers), elapsed), worker_nodes)| RegionRecoveryStatsForTest {
-                    root_index: region.root_index,
-                    numa_node: region.numa_node,
-                    workers,
-                    worker_nodes,
-                    recovered_bytes: region.encoded_bytes,
-                    elapsed,
-                },
-            )
+            .map(|((region, workers), elapsed)| RegionRecoveryStatsForTest {
+                root_index: region.root_index,
+                workers,
+                recovered_bytes: region.encoded_bytes,
+                elapsed,
+            })
             .collect::<Vec<_>>();
         Ok((region_stats, timing.merge_elapsed, timing.total_elapsed))
     }
@@ -8787,11 +8783,9 @@ mod tests {
                     &linear,
                 )
             );
-            let numa_node = infer_dax_stress_numa_node(root);
             multi_region_object_logs.push(MultiRegionDaxObjectLogForTest {
                 root_index,
                 path: object.path.clone(),
-                numa_node,
                 object_count: object.object_count,
                 encoded_bytes: object.encoded_bytes,
                 seed: object_seed,
@@ -9102,30 +9096,6 @@ pages={} linear_segments={} obj_path={} tmemory_path={}",
             .map(|region| region.workers.to_string())
             .collect::<Vec<_>>()
             .join(",");
-        let numa = regions
-            .iter()
-            .map(|region| match region.numa_node {
-                Some(node) => node.to_string(),
-                None => "?".to_string(),
-            })
-            .collect::<Vec<_>>()
-            .join(",");
-        let region_worker_nodes = regions
-            .iter()
-            .map(|region| {
-                let nodes = region
-                    .worker_nodes
-                    .iter()
-                    .map(|node| match node {
-                        Some(node) => node.to_string(),
-                        None => "?".to_string(),
-                    })
-                    .collect::<Vec<_>>()
-                    .join(",");
-                format!("[{nodes}]")
-            })
-            .collect::<Vec<_>>()
-            .join(",");
         let region_recovery_mibps = regions
             .iter()
             .map(|region| format!("{:.1}", mib_per_sec(region.recovered_bytes, region.elapsed)))
@@ -9149,7 +9119,7 @@ pages={} linear_segments={} obj_path={} tmemory_path={}",
 
         format!(
             "dax-stress multi-root roots=[{roots}] region_workers=[{region_workers}] \
-total_workers={total_workers} worker_budget=planned numa=[{numa}] region_worker_nodes=[{region_worker_nodes}] region_recovery_mibps=[{region_recovery_mibps}] \
+total_workers={total_workers} worker_budget=planned region_recovery_mibps=[{region_recovery_mibps}] \
 region_recovery_elapsed=[{region_recovery_elapsed}]s region_recovery_max={:.3}s merge_elapsed={:.3}s \
 total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
             region_recovery_max.as_secs_f64(),
@@ -9158,26 +9128,6 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
             bytes_to_mib(total_recovered_bytes),
             total_elapsed.as_secs_f64(),
         )
-    }
-
-    #[cfg(target_os = "linux")]
-    fn infer_dax_stress_numa_node(root: &Path) -> Option<i32> {
-        root.components().find_map(|component| {
-            let std::path::Component::Normal(name) = component else {
-                return None;
-            };
-            let name = name.to_str()?;
-            parse_dax_stress_numa_component(name)
-        })
-    }
-
-    #[cfg(target_os = "linux")]
-    fn parse_dax_stress_numa_component(component: &str) -> Option<i32> {
-        let suffix = component.strip_prefix("pmem")?;
-        if suffix.is_empty() || !suffix.chars().all(|ch| ch.is_ascii_digit()) {
-            return None;
-        }
-        suffix.parse::<i32>().ok()
     }
 
     #[cfg(target_os = "linux")]
@@ -10135,17 +10085,13 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         let regions = vec![
             RegionRecoveryStatsForTest {
                 root_index: 0,
-                numa_node: Some(0),
                 workers: 8,
-                worker_nodes: vec![Some(0), Some(0)],
                 recovered_bytes: 512 * 1024 * 1024,
                 elapsed: std::time::Duration::from_secs(1),
             },
             RegionRecoveryStatsForTest {
                 root_index: 1,
-                numa_node: Some(1),
                 workers: 8,
-                worker_nodes: vec![Some(1), Some(1)],
                 recovered_bytes: 512 * 1024 * 1024,
                 elapsed: std::time::Duration::from_secs(1),
             },
@@ -10160,9 +10106,7 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         assert!(line.contains("region_workers=[8,8]"));
         assert!(line.contains("total_workers=16"));
         assert!(line.contains("worker_budget=planned"));
-        assert!(line.contains("numa=[0,1]"));
         assert!(line.contains("region_recovery_elapsed=["));
-        assert!(line.contains("region_worker_nodes=[[0,0],[1,1]]"));
         assert!(line.contains("region_recovery_max=1.000s"));
         assert!(line.contains("merge_elapsed=0.250s"));
         assert!(line.contains("total_recovery_elapsed=1.250s"));
@@ -10193,7 +10137,6 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
             MultiRegionDaxObjectLogForTest {
                 root_index: 0,
                 path: path0.clone(),
-                numa_node: infer_dax_stress_numa_node(&pmem0),
                 object_count: 0,
                 encoded_bytes: 0,
                 seed: 0,
@@ -10202,7 +10145,6 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
             MultiRegionDaxObjectLogForTest {
                 root_index: 1,
                 path: path1.clone(),
-                numa_node: infer_dax_stress_numa_node(&pmem1),
                 object_count: 0,
                 encoded_bytes: 0,
                 seed: 0,
@@ -10215,10 +10157,8 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         assert_eq!(configs.len(), 2);
         assert_eq!(configs[0].path, path0);
         assert_eq!(configs[0].reserved_len, 16 * 1024 * 1024);
-        assert_eq!(configs[0].numa_node, Some(0));
         assert_eq!(configs[1].path, path1);
         assert_eq!(configs[1].reserved_len, 32 * 1024 * 1024);
-        assert_eq!(configs[1].numa_node, Some(1));
         assert!(configs[0].address_base < configs[1].address_base);
         assert!(configs[0].address_base + configs[0].reserved_len <= configs[1].address_base);
     }

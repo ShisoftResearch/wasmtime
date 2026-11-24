@@ -22,7 +22,6 @@ pub(crate) mod block_region;
 mod durable_log;
 mod linear_region;
 pub(crate) mod metadata;
-pub(crate) mod numa;
 pub(crate) mod recovery;
 pub(crate) mod region;
 

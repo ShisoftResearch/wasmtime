@@ -1,5 +1,6 @@
-//! Real-file bound-publication integration. Placement changes are scoped TLS
-//! owner changes, exercising the production thread-owned routing decision.
+//! Real-file bound-publication integration. A selection change is a
+//! `select_region_for_test` call on the log: a binding keeps the region that
+//! was selected when it was prepared.
 use super::super::*;
 use super::*;
 use crate::runtime::transaction::TransactionRegionRuntime;
@@ -9,19 +10,16 @@ use crate::runtime::vm::block_region::{FileBackedMemoryBlockRegion, io_measureme
 struct Files {
     _directory: tempfile::TempDir,
     paths: [std::path::PathBuf; 2],
-    owner: usize,
     log: TxDurableLog,
 }
-fn open(paths: &[std::path::PathBuf; 2]) -> (usize, TxDurableLog) {
+fn open(paths: &[std::path::PathBuf; 2]) -> TxDurableLog {
     let regions = paths
         .iter()
         .map(|path| FileBackedMemoryBlockRegion::open_for_test(path).unwrap())
         .collect();
-    let mut backend =
+    let backend =
         MultiRegionDurableLogBackend::from_opened_file_backed_regions_for_test(regions).unwrap();
-    backend.selection = RegionSelection::ThreadOwned;
-    let owner = backend.backend_id;
-    (owner, TxDurableLog::with_backend(backend))
+    TxDurableLog::with_backend(backend)
 }
 fn files() -> Files {
     let directory = tempfile::tempdir().unwrap();
@@ -29,11 +27,10 @@ fn files() -> Files {
     for path in &paths {
         drop(FileBackedMemoryBlockRegion::create_for_test(path, 64).unwrap());
     }
-    let (owner, log) = open(&paths);
+    let log = open(&paths);
     Files {
         _directory: directory,
         paths,
-        owner,
         log,
     }
 }
@@ -52,13 +49,15 @@ fn no_writes(action: impl FnOnce()) {
     assert_eq!(measured.fence_data_attempted_calls, 0);
     assert_eq!(measured.fence_all_attempted_calls, 0);
 }
-fn bind(files: &Files, runtime: &TransactionRegionRuntime, txid: u32) -> Arc<BoundPublication> {
-    let _owner = scoped_thread_owned_region_owner_for_test(files.owner, Some(1));
+/// Bind with region 1 selected, then select region 0.
+fn bind(files: &mut Files, runtime: &TransactionRegionRuntime, txid: u32) -> Arc<BoundPublication> {
+    files.log.select_region_for_test(1).unwrap();
     let prepared = files.log.prepare_publication_target(runtime).unwrap();
     let segment = runtime.acquire_log_segment().unwrap();
     let (segment, binding) = prepared.bind(runtime, segment, txid).unwrap();
     assert_eq!(binding.stream_id(), segment.stream_id());
     assert_eq!(binding.scope().unwrap().region, 1);
+    files.log.select_region_for_test(0).unwrap();
     binding
 }
 fn graph_publications() -> Vec<PendingPublication> {
@@ -188,12 +187,11 @@ fn assert_reopened(
 fn publication_binding_prepare_fixes_actual_file_destination_before_first_data() {
     let mut files = files();
     let runtime = TransactionRegionRuntime::default();
-    let prepared = {
-        let _owner = scoped_thread_owned_region_owner_for_test(files.owner, Some(1));
-        files.log.prepare_publication_target(&runtime).unwrap()
-    };
-    // Placement changes after prepare, before bind and before any data append.
-    let _other = scoped_thread_owned_region_owner_for_test(files.owner, Some(0));
+    files.log.select_region_for_test(1).unwrap();
+    let prepared = files.log.prepare_publication_target(&runtime).unwrap();
+    // The selection changes after prepare, before bind and before any data
+    // append.
+    files.log.select_region_for_test(0).unwrap();
     let segment = runtime.acquire_log_segment().unwrap();
     let (_, binding) = prepared.bind(&runtime, segment, 11).unwrap();
     assert_eq!(binding.scope().unwrap().region, 1);
@@ -235,7 +233,7 @@ fn publication_binding_prepare_fixes_actual_file_destination_before_first_data()
 fn publication_binding_actual_file_destination_stays_fixed_after_data_before_lp() {
     let mut files = files();
     let runtime = TransactionRegionRuntime::default();
-    let binding = bind(&files, &runtime, 11);
+    let binding = bind(&mut files, &runtime, 11);
     files
         .log
         .ensure_type_layout_for(&binding, &test_layout())
@@ -255,7 +253,7 @@ fn publication_binding_actual_file_destination_stays_fixed_after_data_before_lp(
     let stream = binding.stream_id();
     let mut markers = Vec::new();
     {
-        let _owner = scoped_thread_owned_region_owner_for_test(files.owner, Some(1));
+        files.log.select_region_for_test(1).unwrap();
         let mut sink = files.log.bound_stream_sink(&binding).unwrap();
         sink.validate_publication(stream, 11).unwrap();
         let pointers = encoded
@@ -268,7 +266,9 @@ fn publication_binding_actual_file_destination_stays_fixed_after_data_before_lp(
         sink.flush_data().unwrap();
         sink.fence().unwrap();
         // Both object/root data are durable; LPs have not yet been appended.
-        let _other = scoped_thread_owned_region_owner_for_test(files.owner, Some(0));
+        drop(sink);
+        files.log.select_region_for_test(0).unwrap();
+        let mut sink = files.log.bound_stream_sink(&binding).unwrap();
         for (publication, pointer) in values.iter().zip(pointers) {
             let receipt = sink
                 .append_log_entry(
@@ -323,7 +323,7 @@ fn publication_binding_layout_fanout_holds_admission_for_all_actual_regions() {
         assert_eq!(slot.active_writers_for_test().unwrap(), 0);
     }
     let runtime = TransactionRegionRuntime::default();
-    let binding = bind(&files, &runtime, 11);
+    let binding = bind(&mut files, &runtime, 11);
     for slot in &slots {
         assert_eq!(slot.active_writers_for_test().unwrap(), 1);
     }
@@ -339,7 +339,7 @@ fn publication_binding_layout_fanout_holds_admission_for_all_actual_regions() {
                 .is_none()
         );
     }
-    let _other = scoped_thread_owned_region_owner_for_test(files.owner, Some(0));
+    files.log.select_region_for_test(0).unwrap();
     files.log.ensure_type_layout_for(&binding, &layout).unwrap();
     for path in &files.paths {
         let image = FileBackedMemoryBlockRegion::open_for_test(path).unwrap();
@@ -364,10 +364,10 @@ fn publication_binding_layout_fanout_holds_admission_for_all_actual_regions() {
 
 #[test]
 fn publication_binding_foreign_backend_same_storage_is_rejected_before_any_write() {
-    let files = files();
+    let mut files = files();
     let runtime = TransactionRegionRuntime::default();
-    let binding = bind(&files, &runtime, 11);
-    let (_other_owner, mut foreign) = open(&files.paths);
+    let binding = bind(&mut files, &runtime, 11);
+    let mut foreign = open(&files.paths);
     let before = bytes(&files.paths);
     no_writes(|| {
         assert!(foreign.bound_stream_sink(&binding).is_err());
@@ -394,7 +394,7 @@ fn publication_binding_missing_runtime_on_durable_backend_rejects_before_any_wri
 fn publication_binding_wrong_publisher_stream_or_txid_rejects_before_data_append() {
     let mut files = files();
     let runtime = TransactionRegionRuntime::default();
-    let binding = bind(&files, &runtime, 11);
+    let binding = bind(&mut files, &runtime, 11);
     let before = bytes(&files.paths);
     let value = test_publication_with(41, 7, test_layout().id().get(), 99);
     for (stream, txid) in [(binding.stream_id() + 1, 11), (binding.stream_id(), 12)] {
@@ -435,11 +435,11 @@ fn publication_binding_wrong_publisher_stream_or_txid_rejects_before_data_append
 
 #[test]
 fn publication_binding_foreign_runtime_and_oversized_txid_fail_before_any_write() {
-    let files = files();
+    let mut files = files();
     let runtime = TransactionRegionRuntime::default();
     let foreign = TransactionRegionRuntime::default();
     let before = bytes(&files.paths);
-    let _owner = scoped_thread_owned_region_owner_for_test(files.owner, Some(1));
+    files.log.select_region_for_test(1).unwrap();
     no_writes(|| {
         let prepared = files.log.prepare_publication_target(&runtime).unwrap();
         let segment = foreign.acquire_log_segment().unwrap();

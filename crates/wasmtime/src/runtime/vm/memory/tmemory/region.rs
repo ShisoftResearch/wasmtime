@@ -53,8 +53,6 @@ pub(crate) struct RegionDescriptor {
     pub(crate) backend: RegionBackendKind,
     pub(crate) path: PathBuf,
     pub(crate) window: RegionAddressWindow,
-    pub(crate) numa_node: Option<i32>,
-    pub(crate) cpu_set: Option<Vec<usize>>,
 }
 
 fn region_path_key(path: &Path, cwd: &Path) -> Result<PathBuf> {
@@ -108,14 +106,6 @@ impl RegionSetDescriptor {
             let path_key = region_path_key(&region.path, &cwd)?;
             ensure!(paths.insert(path_key.clone()), "duplicate region path");
             region.path = path_key;
-            if let Some(numa_node) = region.numa_node {
-                ensure!(numa_node >= 0, "region NUMA node must be nonnegative");
-            }
-            if let Some(cpu_set) = region.cpu_set.as_mut() {
-                ensure!(!cpu_set.is_empty(), "region CPU set must be nonempty");
-                cpu_set.sort_unstable();
-                cpu_set.dedup();
-            }
             region.window.validate()?;
         }
 
@@ -167,8 +157,6 @@ mod tests {
                 reserved_len: len,
                 mapped_len: len / 2,
             },
-            numa_node: None,
-            cpu_set: None,
         }
     }
 
@@ -285,33 +273,6 @@ mod tests {
 
         let set = RegionSetDescriptor::new(vec![descriptor]).unwrap();
         assert_eq!(set.regions()[0].path, expected);
-    }
-
-    #[test]
-    fn region_set_rejects_negative_numa_node() {
-        let mut bad = region(0, 0x1000_0000, 0x0100_0000, RegionBackendKind::DaxPmem);
-        bad.numa_node = Some(-1);
-
-        let err = RegionSetDescriptor::new(vec![bad]).unwrap_err();
-        assert!(err.to_string().contains("NUMA node"));
-    }
-
-    #[test]
-    fn region_set_rejects_empty_cpu_set() {
-        let mut bad = region(0, 0x1000_0000, 0x0100_0000, RegionBackendKind::DaxPmem);
-        bad.cpu_set = Some(Vec::new());
-
-        let err = RegionSetDescriptor::new(vec![bad]).unwrap_err();
-        assert!(err.to_string().contains("CPU set"));
-    }
-
-    #[test]
-    fn region_set_normalizes_cpu_set() {
-        let mut descriptor = region(0, 0x1000_0000, 0x0100_0000, RegionBackendKind::DaxPmem);
-        descriptor.cpu_set = Some(vec![3, 1, 3, 2]);
-
-        let set = RegionSetDescriptor::new(vec![descriptor]).unwrap();
-        assert_eq!(set.regions()[0].cpu_set.as_deref(), Some(&[1, 2, 3][..]));
     }
 
     #[test]

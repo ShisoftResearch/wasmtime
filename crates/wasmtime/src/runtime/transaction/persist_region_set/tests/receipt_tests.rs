@@ -21,10 +21,8 @@ fn make_recording() -> (
         .collect();
     (
         MultiRegionDurableLogBackend {
-            backend_id: next_multi_region_backend_id(),
             regions,
-            selection: RegionSelection::Pinned(1),
-            placements: vec![RegionPlacement::default(); 2],
+            selected_region: 1,
             last_planned_recovery_worker_counts: Mutex::new(Vec::new()),
             last_recovery_timing: Mutex::new(None),
         },
@@ -87,7 +85,7 @@ fn commit_receipt_multi_region_changed_selection_marks_flushes_and_fences_actual
         let s = states[1].lock().unwrap();
         (s.flush_log_count, s.fence_count)
     };
-    backend.selection = RegionSelection::Pinned(0); // changed thread/NUMA placement
+    backend.selected_region = 0; // the selection changed
     backend.mark_last_log_entry_committed(7, marker).unwrap();
     backend.flush_log_for(marker.receipt).unwrap();
     backend.fence_for(marker.receipt).unwrap();
@@ -113,7 +111,7 @@ fn commit_receipt_multi_region_data_and_log_route_mismatch_is_rejected() {
     let pointer = backend
         .append_data_record(7, DurableDataStream::ObjectPublication, &[0; 32])
         .unwrap();
-    backend.selection = RegionSelection::Pinned(0);
+    backend.selected_region = 0;
     let mut entry = TxLogEntry::new(41, 7, 11 << 1, pointer.data_block, pointer.data_offset);
     entry.seal_crc32();
     let receipt = backend.append_log_entry(7, entry).unwrap();
@@ -144,10 +142,10 @@ fn commit_receipt_multi_region_actual_files_reopen_correct_commit_after_placemen
         .collect();
     let mut backend =
         MultiRegionDurableLogBackend::from_opened_file_backed_regions_for_test(regions).unwrap();
-    backend.selection = RegionSelection::Pinned(1);
+    backend.selected_region = 1;
     let marker = marker(&mut backend);
     let native = marker.receipt.native_receipt().unwrap();
-    backend.selection = RegionSelection::Pinned(0);
+    backend.selected_region = 0;
     backend.mark_last_log_entry_committed(7, marker).unwrap();
     backend.flush_log_for(marker.receipt).unwrap();
     backend.fence_for(marker.receipt).unwrap();

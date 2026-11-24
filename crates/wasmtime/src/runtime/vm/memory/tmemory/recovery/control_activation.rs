@@ -435,8 +435,6 @@ pub(crate) fn recover_selected(
                 next_stream_id,
                 control_object_allocation_floor: floor.next_object_id,
                 mapped_region_source: Some(mapped_source.clone()),
-                #[cfg(test)]
-                recovery_worker_nodes_for_test: Vec::new(),
             };
             Ok(RecoveredRegionInput {
                 recovered,
