@@ -136,7 +136,7 @@ GROUPS = [
     ("gc", "Persistent collector",
      "Reclaims persistent objects without read or write barriers. The build compiles a set of collectors; each store's configuration picks one at run time.",
      "<code>transaction-gc-*</code> features, then the store's configuration", "03-persistent-gc.md", "collector",
-     ["PersistentCollector", "CollectorTrace", "TransactionPersistentGc", "TransactionMvccGcView", "MarkMeter"]),
+     ["PersistentCollector", "TransactionPersistentGc"]),
     ("store", "Storage backend",
      "Where log records and images live: volatile memory, a file, DAX PMEM, Optane or CXL. Chosen when a Store's runtime is opened, so the log calls its backend through a trait object (<code>Box&lt;dyn TxDurableLogBackend&gt;</code>; manual M00 0.1.2). The log backend and the per-region log storage are one trait each, their members grouped by capability (manual M04 4.1).",
      "<code>TransactionStorageConfig</code> at run time; <code>transaction-storage-optane</code> / <code>-cxl</code> compile the native media",
