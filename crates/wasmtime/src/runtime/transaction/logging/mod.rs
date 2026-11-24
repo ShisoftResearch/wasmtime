@@ -694,6 +694,7 @@ impl TransactionLoggingScheme {
     }
 
     /// [`LoggingScheme::HOMES_AFTER_COMMIT`] of this scheme.
+    #[cfg(test)]
     pub(crate) const fn homes_after_commit(self) -> bool {
         match self {
             Self::Zero => ZeroLogging::HOMES_AFTER_COMMIT,
@@ -703,6 +704,7 @@ impl TransactionLoggingScheme {
     }
 
     /// [`LoggingScheme::MANIFEST_BITS`] of this scheme.
+    #[cfg(test)]
     pub(crate) const fn manifest_bits(self) -> u8 {
         match self {
             Self::Zero => ZeroLogging::MANIFEST_BITS,

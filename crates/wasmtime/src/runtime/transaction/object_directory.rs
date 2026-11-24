@@ -1,3 +1,4 @@
+#[cfg(test)]
 use crate::prelude::*;
 use crate::runtime::transaction::{ObjectId, ObjectKind};
 use crate::runtime::vm::block_region::MappedRegionSource;
@@ -39,6 +40,7 @@ pub(crate) struct PersistentObjectDirectoryEntry {
 }
 
 impl PersistentObjectDirectoryEntry {
+    #[cfg(test)]
     pub(crate) fn ensure_matches_object(self, object_id: ObjectId) -> Result<Self> {
         ensure!(
             self.object_id == object_id,
@@ -53,6 +55,7 @@ impl PersistentObjectDirectoryEntry {
 /// `source == None` denotes resident metadata without an addressed source; it
 /// does not denote an absent object. Reading backing still requires a source
 /// lease or an admitted active record.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct PersistentObjectMetadata {
     pub(crate) object_id: ObjectId,
@@ -64,6 +67,7 @@ pub(crate) struct PersistentObjectMetadata {
     pub(crate) source: Option<super::persist::ObjectSourceRef>,
 }
 
+#[cfg(test)]
 impl PersistentObjectMetadata {
     pub(crate) fn from_resident(entry: &PersistentObjectDirectoryEntry) -> Self {
         Self {
@@ -75,35 +79,5 @@ impl PersistentObjectMetadata {
             runtime_type_index: entry.runtime_type_index,
             source: None,
         }
-    }
-
-    pub(crate) fn from_source(
-        directory_version: u64,
-        source: super::persist::ObjectSourceRef,
-    ) -> Result<Self> {
-        source.validate()?;
-        Ok(Self {
-            object_id: ObjectId {
-                object_index: source.object,
-            },
-            kind: match source.kind {
-                6 => ObjectKind::Struct,
-                7 => ObjectKind::Array,
-                _ => bail!("invalid persistent metadata object domain"),
-            },
-            directory_version,
-            record_version: source.version,
-            type_layout_id: source.layout,
-            runtime_type_index: None,
-            source: Some(source),
-        })
-    }
-
-    pub(crate) fn ensure_matches_object(self, object: ObjectId) -> Result<Self> {
-        ensure!(
-            self.object_id == object,
-            "persistent metadata object id mismatch"
-        );
-        Ok(self)
     }
 }

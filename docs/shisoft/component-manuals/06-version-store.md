@@ -290,7 +290,8 @@ the commit and read paths except the one increment per in-place home write.
 
 Rule B's `aborted_births_forgotten` and `orphan_births_dropped` (M02 2.3.6)
 are not the store's: the direct-chain registry keeps them
-(`direct_chain::DirectChainCounters`, read by `DirectChain::counters`) in
+(`direct_chain::DirectChainCounters`, read by the `#[cfg(test)]`
+`DirectChain::counters`, which the benchmark report calls) in
 every scheme on offsets, Zero included, and the report puts their window
 differences into the same `in_place.totals` under the same names (and CSV
 columns `in_place_aborted_births_forgotten`, `in_place_orphan_births_dropped`).

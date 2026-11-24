@@ -625,6 +625,7 @@ fn paged_gc_config(config: TransactionPersistentGcConfig) -> Result<PagedGcConfi
     }
 }
 
+#[cfg(test)]
 fn paged_runtime_context(
     roots: GcPageRef,
     count: u64,
@@ -1387,15 +1388,6 @@ impl VisibilityReadContext {
             .read_table_size(self.snapshot, granule, current)
     }
 
-    pub(crate) fn read_object(
-        &self,
-        object_id: ObjectId,
-        current: impl FnOnce() -> Result<Option<ObjectPayload>>,
-    ) -> Result<Option<ObjectPayload>> {
-        self.visibility
-            .read_object(self.snapshot, object_id, current)
-    }
-
     fn read_object_request(
         &self,
         object_id: ObjectId,
@@ -1416,6 +1408,7 @@ impl TransactionLocalObjectTable {
         self.slots.is_empty()
     }
 
+    #[cfg(test)]
     fn len(&self) -> usize {
         self.slots.len()
     }
@@ -1482,14 +1475,6 @@ impl TransactionLocalObjectTable {
         self.slot(object_id).map(|slot| slot.kind).with_context(|| {
             format!("transaction-local object table slot is not live: {object_id:?}")
         })
-    }
-
-    fn payload(&self, object_id: ObjectId) -> Result<ObjectPayload> {
-        self.slot(object_id)
-            .map(|slot| slot.payload.clone())
-            .with_context(|| {
-                format!("transaction-local object table slot is not live: {object_id:?}")
-            })
     }
 
     fn runtime_type_index(&self, object_id: ObjectId) -> Result<Option<VMSharedTypeIndex>> {
@@ -1581,10 +1566,6 @@ impl StagedObjectRecord {
 
     pub(crate) fn payload(&self) -> &ObjectPayload {
         &self.payload
-    }
-
-    pub(crate) fn into_payload(self) -> ObjectPayload {
-        self.payload
     }
 }
 
@@ -1718,6 +1699,7 @@ impl PersistentRootDelta {
 }
 
 impl TransactionState {
+    #[cfg(test)]
     pub(crate) fn begin(&mut self) -> Result<TransactionId> {
         self.prepare_to_begin_transaction()?;
         let visibility = self.visibility.clone();
@@ -1799,6 +1781,7 @@ impl TransactionState {
         Ok(())
     }
 
+    #[cfg(test)]
     fn allocate_local_transaction_id(&mut self) -> Result<TransactionId> {
         let id = TransactionId::from_raw(self.next_id);
         self.next_id = self
@@ -1913,6 +1896,7 @@ impl TransactionState {
         self.active == Some(transaction) || self.suspended.contains_key(&transaction)
     }
 
+    #[cfg(test)]
     pub(crate) fn abort_transaction(&mut self, transaction: TransactionId) -> Result<bool> {
         self.ensure_no_pending_conflict_aborted_allocated_objects()?;
         if self.active == Some(transaction) {
@@ -2177,6 +2161,7 @@ impl TransactionState {
         self.pause_next_commit_before_lp_for_test.take()
     }
 
+    #[cfg(test)]
     pub(crate) fn active_transaction_required_raw(&self) -> Result<u64> {
         Ok(self.active_transaction_required()?.as_raw())
     }
@@ -2421,6 +2406,7 @@ impl TransactionState {
         self.shared_region_runtime = runtime;
     }
 
+    #[cfg(test)]
     pub(crate) fn create_file_backed_durable_log(
         &mut self,
         path: &Path,
@@ -2441,6 +2427,7 @@ impl TransactionState {
         self.install_durable_log(durable_log)
     }
 
+    #[cfg(test)]
     pub(crate) fn create_shared_file_backed_durable_log(
         &mut self,
         shared: &crate::runtime::transaction::region_runtime::SharedFileBackedStorageConfig,
@@ -2488,15 +2475,7 @@ impl TransactionState {
         self.ensure_publication_allocator_initialized()
     }
 
-    pub(crate) fn open_file_backed_durable_log(&mut self, path: &Path) -> Result<()> {
-        let durable_log = if let Some(runtime) = &self.shared_region_runtime {
-            TxDurableLog::open_file_backed_for_execution(path, runtime.storage_execution_owner()?)?
-        } else {
-            TxDurableLog::open_file_backed(path)?
-        };
-        self.install_durable_log(durable_log)
-    }
-
+    #[cfg(test)]
     pub(crate) fn open_shared_file_backed_durable_log(
         &mut self,
         shared: &crate::runtime::transaction::region_runtime::SharedFileBackedStorageConfig,
@@ -2896,6 +2875,7 @@ impl TransactionState {
         result
     }
 
+    #[cfg(test)]
     pub(crate) fn publish_object_publications_before_commit(
         &mut self,
         stream_id: u32,
@@ -3295,10 +3275,12 @@ impl TransactionState {
         self.write_granules.contains(&granule)
     }
 
+    #[cfg(test)]
     pub(crate) fn commit(&mut self) -> Result<()> {
         self.commit_with(|_| Ok(()))
     }
 
+    #[cfg(test)]
     pub(crate) fn commit_with<F>(&mut self, mut apply: F) -> Result<()>
     where
         F: FnMut(&StagedRecord) -> Result<()>,
@@ -3306,6 +3288,7 @@ impl TransactionState {
         self.commit_with_read_validation(|_| Ok(0), |record| apply(record))
     }
 
+    #[cfg(test)]
     pub(crate) fn commit_with_read_validation<V, F>(
         &mut self,
         current_version_fn: V,
@@ -3347,6 +3330,7 @@ impl TransactionState {
         result
     }
 
+    #[cfg(test)]
     pub(crate) fn validate_active_reads_with<F>(&self, current_version_fn: F) -> Result<()>
     where
         F: FnMut(GranuleId) -> Result<u64>,
@@ -3560,6 +3544,7 @@ impl TransactionState {
     /// reports a wait the caller must complete with
     /// `complete_deferred_conflict_wait` before retrying the access; the
     /// transaction keeps every lock it already holds.
+    #[cfg(test)]
     pub(crate) fn with_deferred_conflict_waits<T>(
         &mut self,
         access: impl FnOnce(&mut Self) -> Result<T>,
@@ -3570,10 +3555,12 @@ impl TransactionState {
         result
     }
 
+    #[cfg(test)]
     pub(crate) fn take_deferred_conflict_wait(&mut self) -> Option<(TransactionId, u64)> {
         self.deferred_conflict_wait.take()
     }
 
+    #[cfg(test)]
     pub(crate) fn complete_deferred_conflict_wait(
         &mut self,
         (holder, epoch): (TransactionId, u64),
@@ -3691,6 +3678,7 @@ impl TransactionState {
         }
     }
 
+    #[cfg(test)]
     fn validate_active_read_granules_with<F>(&self, current_version_fn: &mut F) -> Result<()>
     where
         F: FnMut(GranuleId) -> Result<u64>,
@@ -3702,6 +3690,7 @@ impl TransactionState {
         Ok(())
     }
 
+    #[cfg(test)]
     fn validate_active_writes_with<F>(&self, current_version_fn: &mut F) -> Result<()>
     where
         F: FnMut(GranuleId) -> Result<u64>,
@@ -3881,6 +3870,7 @@ impl TransactionState {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(super) fn ensure_no_active_allocated_objects_for_generic_abort(&self) -> Result<()> {
         ensure!(
             self.allocated_objects.is_empty(),
@@ -4135,6 +4125,7 @@ impl TransactionState {
         Ok(records)
     }
 
+    #[cfg(test)]
     pub(crate) fn abort(&mut self) -> Result<()> {
         self.ensure_active()?;
         SelectedCommitStaging::abort_outcome(self)?;
@@ -4310,30 +4301,6 @@ impl TransactionState {
         self.local_object_table
             .known_object_id_for_transaction_ref_handle(handle)
             .or_else(|| object_table.known_object_id_for_transaction_ref_handle(handle))
-    }
-
-    pub(crate) fn object_id_for_live_bridge_transaction_ref_raw(
-        &self,
-        object_table: &ObjectTable,
-        raw_ref: u32,
-    ) -> Result<ObjectId> {
-        ensure!(raw_ref != 0, "transactional object cannot use null ref");
-        if let Some(object_id) = self.known_object_id_for_volatile_handle(object_table, raw_ref) {
-            return Ok(object_id);
-        }
-        object_table.object_id_for_live_bridge_transaction_ref_raw(raw_ref)
-    }
-
-    pub(crate) fn known_persistent_object_id_for_transaction_ref_handle(
-        &self,
-        object_table: &ObjectTable,
-        handle: TransactionRefBits,
-    ) -> Result<Option<ObjectId>> {
-        let object = self.object_id_for_transaction_ref_handle(object_table, handle)?;
-        if self.local_object_table.contains(object) {
-            return Ok(None);
-        }
-        Ok(object_table.is_persistent(object)?.then_some(object))
     }
 
     pub(crate) fn object_kind(
@@ -4700,21 +4667,12 @@ impl TransactionState {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn fail(&mut self) -> Result<()> {
         self.abort()
     }
 
-    pub(crate) fn fail_structured(&mut self) -> Result<()> {
-        self.fail_structured_with_code(0)
-    }
-
-    pub(crate) fn fail_structured_with_code(&mut self, code: u32) -> Result<()> {
-        self.abort()?;
-        self.failed = true;
-        self.failure_code = code;
-        Ok(())
-    }
-
+    #[cfg(test)]
     pub(crate) fn stage_memory_size(&mut self, memory_index: u32, new_pages: u64) -> Result<bool> {
         self.stage_memory_size_owned(None, memory_index, new_pages)
     }
@@ -4746,6 +4704,7 @@ impl TransactionState {
             .copied()
     }
 
+    #[cfg(test)]
     pub(crate) fn stage_global(
         &mut self,
         global_index: u32,
@@ -4887,6 +4846,7 @@ impl TransactionState {
             .copied()
     }
 
+    #[cfg(test)]
     pub(crate) fn stage_memory_granule(
         &mut self,
         memory_index: u32,
@@ -4899,6 +4859,7 @@ impl TransactionState {
         Ok(self.staged_granules.insert(key, bytes).is_none())
     }
 
+    #[cfg(test)]
     pub(crate) fn stage_memory_write(
         &mut self,
         memory_index: u32,
@@ -4909,6 +4870,7 @@ impl TransactionState {
         self.stage_memory_write_owned(None, memory_index, addr, bytes, backing)
     }
 
+    #[cfg(test)]
     pub(crate) fn stage_memory_write_owned(
         &mut self,
         owner_instance: Option<InstanceId>,
@@ -4928,6 +4890,7 @@ impl TransactionState {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn stage_memory_write_owned_from_backing(
         &mut self,
         owner_instance: Option<InstanceId>,
@@ -4988,6 +4951,7 @@ impl TransactionState {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn stage_tmemory_write_owned(
         &mut self,
         owner_instance: Option<InstanceId>,
@@ -5055,6 +5019,7 @@ impl TransactionState {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn read_memory_overlay(
         &mut self,
         memory_index: u32,
@@ -5065,6 +5030,7 @@ impl TransactionState {
         self.read_memory_overlay_owned(None, memory_index, addr, len, backing)
     }
 
+    #[cfg(test)]
     pub(crate) fn read_memory_overlay_owned(
         &mut self,
         owner_instance: Option<InstanceId>,
@@ -5084,6 +5050,7 @@ impl TransactionState {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn read_memory_overlay_owned_from_backing(
         &mut self,
         owner_instance: Option<InstanceId>,
@@ -5120,6 +5087,7 @@ impl TransactionState {
         Ok(bytes)
     }
 
+    #[cfg(test)]
     pub(crate) fn read_tmemory_owned(
         &mut self,
         owner_instance: Option<InstanceId>,
@@ -5236,6 +5204,7 @@ impl TransactionState {
         self.scratch.as_mut_ptr()
     }
 
+    #[cfg(test)]
     pub(crate) fn set_memory_store_scratch(
         &mut self,
         instance: InstanceId,
@@ -5292,37 +5261,6 @@ impl TransactionState {
         })
     }
 
-    pub(crate) fn flush_memory_store_scratch(&mut self, backing: &[u8]) -> Result<bool> {
-        self.flush_memory_store_scratch_from_backing(0, backing, backing.len())
-    }
-
-    pub(crate) fn flush_memory_store_scratch_from_backing(
-        &mut self,
-        backing_base: u64,
-        backing: &[u8],
-        memory_len: usize,
-    ) -> Result<bool> {
-        self.ensure_active()?;
-        let Some(pending) = self.pending_memory_store.take() else {
-            return Ok(false);
-        };
-        ensure!(
-            self.scratch.len() == pending.len,
-            "pending tmemory store scratch length mismatch"
-        );
-        let bytes = self.scratch[..pending.len].to_vec();
-        self.stage_memory_write_owned_from_backing(
-            pending.owner_instance_key,
-            pending.memory_index,
-            pending.addr,
-            &bytes,
-            backing_base,
-            backing,
-            memory_len,
-        )?;
-        Ok(true)
-    }
-
     pub(crate) fn flush_tmemory_store_scratch_from_snapshot(
         &mut self,
         snapshot: &TMemoryAccessSnapshot,
@@ -5346,6 +5284,7 @@ impl TransactionState {
         Ok(true)
     }
 
+    #[cfg(test)]
     pub(crate) fn commit_tmemory_owned(
         &mut self,
         owner_instance: Option<InstanceId>,
@@ -5361,6 +5300,7 @@ impl TransactionState {
         self.commit_tmemory_owned_inner(owner_instance, memory_index, tmemory)
     }
 
+    #[cfg(test)]
     fn commit_tmemory_owned_inner(
         &mut self,
         owner_instance: Option<InstanceId>,
@@ -5449,6 +5389,7 @@ impl TransactionState {
         Ok(true)
     }
 
+    #[cfg(test)]
     pub(crate) fn staged_memory_granule(
         &self,
         memory_index: u32,
@@ -5463,20 +5404,7 @@ impl TransactionState {
             .map(Vec::as_slice)
     }
 
-    pub(crate) fn staged_memory_granule_mut(
-        &mut self,
-        memory_index: u32,
-        granule_index: u64,
-    ) -> Option<&mut [u8]> {
-        self.staged_granules
-            .get_mut(&memory_granule_id_from_u64(
-                None,
-                memory_index,
-                granule_index,
-            ))
-            .map(Vec::as_mut_slice)
-    }
-
+    #[cfg(test)]
     pub(crate) fn acquire_memory_granule_read(
         &mut self,
         memory_index: u32,
@@ -5485,6 +5413,7 @@ impl TransactionState {
         self.acquire_memory_granule_read_owned(None, memory_index, granule_index)
     }
 
+    #[cfg(test)]
     pub(crate) fn acquire_memory_granule_read_owned(
         &mut self,
         owner_instance: Option<InstanceId>,
@@ -5505,6 +5434,7 @@ impl TransactionState {
         self.acquire_granule_read(memory_size_granule_id(owner_instance, memory_index), 0)
     }
 
+    #[cfg(test)]
     pub(crate) fn acquire_memory_size_write_owned(
         &mut self,
         owner_instance: Option<InstanceId>,
@@ -5521,6 +5451,7 @@ impl TransactionState {
         self.acquire_granule_read(self.global_granule_id(owner_instance, global_index), 0)
     }
 
+    #[cfg(test)]
     pub(crate) fn acquire_global_write_owned(
         &mut self,
         owner_instance: Option<InstanceId>,
@@ -5709,6 +5640,7 @@ impl TransactionState {
             .is_none())
     }
 
+    #[cfg(test)]
     pub(crate) fn read_struct_field(
         &mut self,
         object_table: &mut ObjectTable,
@@ -5751,6 +5683,7 @@ impl TransactionState {
             .into_len()
     }
 
+    #[cfg(test)]
     pub(crate) fn read_array_element(
         &mut self,
         object_table: &mut ObjectTable,
@@ -5853,11 +5786,13 @@ impl TransactionState {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn create_i31(&self, value: i32) -> Result<I31Value> {
         self.ensure_active()?;
         Ok(I31Value::new(value))
     }
 
+    #[cfg(test)]
     pub(crate) fn commit_object_payloads(
         &mut self,
         object_table: &mut ObjectTable,
@@ -6399,6 +6334,7 @@ impl TransactionState {
         self.apply_committed_persistent_root_delta(delta)
     }
 
+    #[cfg(test)]
     pub(crate) fn finish_committed_cleanup_after_durable_commit_error(&mut self) -> Result<()> {
         self.ensure_active()?;
         ensure!(
@@ -9367,38 +9303,7 @@ impl TransactionState {
         Ok(())
     }
 
-    pub(crate) fn owns_memory_size_read_owned(
-        &self,
-        owner_instance: Option<InstanceId>,
-        memory_index: u32,
-    ) -> bool {
-        self.owns_granule_read(memory_size_granule_id(owner_instance, memory_index))
-    }
-
-    pub(crate) fn owns_memory_size_write_owned(
-        &self,
-        owner_instance: Option<InstanceId>,
-        memory_index: u32,
-    ) -> bool {
-        self.owns_granule_write(memory_size_granule_id(owner_instance, memory_index))
-    }
-
-    pub(crate) fn owns_global_read_owned(
-        &self,
-        owner_instance: Option<InstanceId>,
-        global_index: u32,
-    ) -> bool {
-        self.owns_granule_read(self.global_granule_id(owner_instance, global_index))
-    }
-
-    pub(crate) fn owns_global_write_owned(
-        &self,
-        owner_instance: Option<InstanceId>,
-        global_index: u32,
-    ) -> bool {
-        self.owns_granule_write(self.global_granule_id(owner_instance, global_index))
-    }
-
+    #[cfg(test)]
     pub(crate) fn owns_object_read(&self, object_id: ObjectId) -> bool {
         self.owns_granule_read(GranuleId::Object { object_id })
     }
@@ -9407,6 +9312,7 @@ impl TransactionState {
         self.owns_granule_write(GranuleId::Object { object_id })
     }
 
+    #[cfg(test)]
     pub(crate) fn acquire_memory_granule_write(
         &mut self,
         memory_index: u32,
@@ -9416,6 +9322,7 @@ impl TransactionState {
         self.acquire_memory_granule_write_owned(None, memory_index, granule_index, bytes)
     }
 
+    #[cfg(test)]
     pub(crate) fn acquire_memory_granule_write_owned(
         &mut self,
         owner_instance: Option<InstanceId>,
@@ -9429,6 +9336,7 @@ impl TransactionState {
         Ok(self.staged_granules.insert(key, bytes).is_none())
     }
 
+    #[cfg(test)]
     pub(super) fn acquire_memory_write_ownership_range_owned(
         &mut self,
         owner_instance: Option<InstanceId>,
@@ -9456,10 +9364,12 @@ impl TransactionState {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn owns_memory_granule_read(&self, memory_index: u32, granule_index: u64) -> bool {
         self.owns_memory_granule_read_owned(None, memory_index, granule_index)
     }
 
+    #[cfg(test)]
     pub(crate) fn owns_memory_granule_read_owned(
         &self,
         owner_instance: Option<InstanceId>,
@@ -9473,10 +9383,12 @@ impl TransactionState {
         ))
     }
 
+    #[cfg(test)]
     pub(crate) fn owns_memory_granule_write(&self, memory_index: u32, granule_index: u64) -> bool {
         self.owns_memory_granule_write_owned(None, memory_index, granule_index)
     }
 
+    #[cfg(test)]
     pub(crate) fn owns_memory_granule_write_owned(
         &self,
         owner_instance: Option<InstanceId>,
@@ -9582,6 +9494,7 @@ impl TransactionState {
         self.acquire_granule_write(key, current_version)
     }
 
+    #[cfg(test)]
     pub(crate) fn owns_table_granule_read_owned(
         &self,
         owner_instance: Option<InstanceId>,
@@ -9595,6 +9508,7 @@ impl TransactionState {
         ))
     }
 
+    #[cfg(test)]
     pub(crate) fn owns_table_granule_write_owned(
         &self,
         owner_instance: Option<InstanceId>,
@@ -9608,6 +9522,7 @@ impl TransactionState {
         ))
     }
 
+    #[cfg(test)]
     pub(crate) fn owns_table_size_read_owned(
         &self,
         owner_instance: Option<InstanceId>,
@@ -9616,6 +9531,7 @@ impl TransactionState {
         self.owns_granule_read(table_size_granule_id(owner_instance, table_index))
     }
 
+    #[cfg(test)]
     pub(crate) fn owns_table_size_write_owned(
         &self,
         owner_instance: Option<InstanceId>,
@@ -9999,69 +9915,6 @@ impl TransactionState {
                 chunk,
             );
         }
-    }
-}
-
-fn persistent_root_object_id_for_global_snapshot(
-    state: &TransactionState,
-    object_table: &ObjectTable,
-    value: GlobalSnapshot,
-) -> Result<Option<ObjectId>> {
-    match value {
-        GlobalSnapshot::RootedExtern { inner, .. } => inner
-            .map(|raw| {
-                state.persistent_object_id_for_transaction_snapshot_after_promotion(
-                    object_table,
-                    raw,
-                )
-            })
-            .transpose()
-            .map(Option::flatten),
-        #[cfg(feature = "transaction-mvcc")]
-        GlobalSnapshot::ExternalizedObjectRoot { inner, .. } => Ok(Some(inner)),
-        GlobalSnapshot::GcRef(gc_ref) => {
-            object_table.persistent_object_id_for_live_bridge_or_promotion_required(gc_ref)
-        }
-        GlobalSnapshot::TxnRef(raw) | GlobalSnapshot::ExternalizedRef { inner: raw, .. } => {
-            state.persistent_object_id_for_transaction_snapshot_after_promotion(object_table, raw)
-        }
-        #[cfg(feature = "transaction-mvcc")]
-        GlobalSnapshot::PersistentObjectRef(object)
-        | GlobalSnapshot::ExternalizedObjectRef { inner: object, .. } => Ok(Some(object)),
-        _ => Ok(None),
-    }
-}
-
-fn persistent_root_object_id_for_table_element_snapshot(
-    state: &TransactionState,
-    object_table: &ObjectTable,
-    value: TableElementSnapshot,
-) -> Result<Option<ObjectId>> {
-    match value {
-        TableElementSnapshot::RootedExtern { inner, .. } => inner
-            .map(|raw| {
-                state.persistent_object_id_for_transaction_snapshot_after_promotion(
-                    object_table,
-                    raw,
-                )
-            })
-            .transpose()
-            .map(Option::flatten),
-        #[cfg(feature = "transaction-mvcc")]
-        TableElementSnapshot::ExternalizedObjectRoot { inner, .. } => Ok(Some(inner)),
-        TableElementSnapshot::GcRef(gc_ref) => {
-            object_table.persistent_object_id_for_live_bridge_or_promotion_required(gc_ref)
-        }
-        TableElementSnapshot::TxnRef(raw) => {
-            state.persistent_object_id_for_transaction_snapshot_after_promotion(object_table, raw)
-        }
-        #[cfg(feature = "transaction-mvcc")]
-        TableElementSnapshot::PersistentObjectRef(object) => Ok(Some(object)),
-        #[cfg(feature = "transaction-mvcc")]
-        TableElementSnapshot::NativeExternRef(_) | TableElementSnapshot::SelectedExternRef(_) => {
-            Ok(None)
-        }
-        TableElementSnapshot::FuncRef(_) => Ok(None),
     }
 }
 
@@ -10651,9 +10504,11 @@ pub(crate) mod commit_phase_timer {
         static TOTALS: core::cell::RefCell<std::collections::BTreeMap<&'static str, (u64, u64)>> =
             Default::default();
     }
+    #[cfg(test)]
     pub(crate) fn start() -> Option<std::time::Instant> {
         crate::runtime::vm::block_region::wait_timer::start()
     }
+    #[cfg(test)]
     pub(crate) fn stop(_phase: &'static str, _started: Option<std::time::Instant>) {
         #[cfg(test)]
         if let Some(started) = _started {

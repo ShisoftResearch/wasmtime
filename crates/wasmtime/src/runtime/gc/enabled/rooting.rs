@@ -1017,7 +1017,7 @@ impl RootSet {
     }
 
     /// Immediate rewrite convenience for callers already owning the safepoint.
-    #[cfg(feature = "transaction")]
+    #[cfg(all(feature = "transaction", test))]
     pub(crate) fn rewrite_transaction_roots(
         &mut self,
         resolve: impl FnMut(TransactionRefBits) -> Result<TransactionRefBits>,

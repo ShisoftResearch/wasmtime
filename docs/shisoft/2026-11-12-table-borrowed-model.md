@@ -230,7 +230,9 @@ in separate evidence directories.
 ## Matched benchmarking
 
 Use `experiments/transaction-components/offset-chain-comparison/compare.py` and
-its native harness/independent `analyze.py` oracle. Its current variants build
+its native harness/independent `analyze.py` oracle. (The harness was removed
+from the tree on 2026-11-24, when it no longer built against the runtime; the
+last tree that has it is `0a68873009`.) Its current variants build
 baseline-offset from reference and object-table from candidate, so a table study
 needs an explicit wrapper/variant mapping: baseline-table at `71e68482eb`,
 candidate-table, and borrowed-offset at that same baseline. Build both visibility

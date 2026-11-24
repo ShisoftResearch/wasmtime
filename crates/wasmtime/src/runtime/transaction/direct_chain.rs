@@ -15,8 +15,10 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 mod counters;
+pub(crate) use counters::DirectChainCounters;
 use counters::{ABORTED_BIRTHS_FORGOTTEN, ORPHAN_BIRTHS_DROPPED};
-pub(crate) use counters::{DirectChainCounters, DirectChainCountersSnapshot, RULE_B};
+#[cfg(test)]
+pub(crate) use counters::{DirectChainCountersSnapshot, RULE_B};
 #[cfg(all(test, feature = "transaction-address-offset"))]
 mod shortening_tests;
 
@@ -213,9 +215,6 @@ impl PreparedDirectChainState {
 /// Keep the displaced registry alive until this and all outer locks are dropped.
 pub(crate) struct DirectChainInstallGuard<'a>(MutexGuard<'a, ChainState>);
 impl DirectChainInstallGuard<'_> {
-    pub(crate) fn timestamp_floor(&self) -> u64 {
-        self.0.timestamp_floor
-    }
     pub(crate) fn validate_checkpoint(&self, prepared: &PreparedDirectChainState) -> Result<()> {
         if let Some(expected) = prepared.expected_live {
             ensure!(
@@ -263,6 +262,7 @@ pub(crate) struct DirectChain {
 }
 impl DirectChain {
     /// Rule B's counters, where rule B applies ([`RULE_B`]).
+    #[cfg(test)]
     pub(crate) fn counters(&self) -> Option<DirectChainCountersSnapshot> {
         RULE_B.then(|| DirectChainCountersSnapshot {
             aborted_births_forgotten: self.counters.load(ABORTED_BIRTHS_FORGOTTEN),

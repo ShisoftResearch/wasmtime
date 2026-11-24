@@ -1,6 +1,8 @@
+#[cfg(test)]
+use super::ObjectPayload;
 use super::{
-    BASELINE_TIMESTAMP, CommitTimestamp, GlobalSnapshot, GranuleId, ObjectId, ObjectPayload,
-    ObjectRead, ObjectReadResult, TableGranuleSnapshot, Visibility, VisibilityState,
+    BASELINE_TIMESTAMP, CommitTimestamp, GlobalSnapshot, GranuleId, ObjectId, ObjectRead,
+    ObjectReadResult, TableGranuleSnapshot, Visibility, VisibilityState,
 };
 use crate::prelude::*;
 
@@ -154,6 +156,7 @@ impl Visibility for SingleVersionVisibility {
         current()
     }
 
+    #[cfg(test)]
     fn read_object<F>(
         &self,
         _snapshot: CommitTimestamp,

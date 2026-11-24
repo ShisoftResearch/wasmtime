@@ -32,6 +32,7 @@ mod arena_heap_tests;
 #[path = "object_heap/cells/heap_tests.rs"]
 mod cell_heap_tests;
 
+#[cfg(test)]
 const OBJECT_RECORD_ALIGN: usize = 8;
 const OBJECT_VALUE_RECORD_LEN: usize = 20;
 const TX_DATA_RECORD_ROLE_OBJECT_PUBLICATION: u16 = 0;
@@ -179,12 +180,14 @@ pub(crate) struct TxArrayHeader {
     pub(crate) length: u32,
 }
 
+#[cfg(test)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum TraceValueKind {
     Scalar,
     ObjectIdRef,
 }
 
+#[cfg(test)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct TraceFieldDescriptor {
     pub(crate) field_index: u32,
@@ -192,23 +195,25 @@ pub(crate) struct TraceFieldDescriptor {
     pub(crate) kind: TraceValueKind,
 }
 
+#[cfg(test)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct TraceArrayDescriptor {
     pub(crate) element_kind: TraceValueKind,
     pub(crate) length: u32,
 }
 
+#[cfg(test)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum TraceDescriptor {
     Struct(Vec<TraceFieldDescriptor>),
     Array(TraceArrayDescriptor),
-    Scalar,
 }
 
 #[derive(Clone, Debug)]
 enum ObjectRecordStorage {
     Volatile {
         offset: usize,
+        #[cfg(test)]
         location: ObjectRecordLocation,
         payload: ObjectPayload,
         allocation: ArenaAllocation,
@@ -278,6 +283,7 @@ impl ObjectHeapLimits {
     }
 }
 
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct ObjectHeapUsage {
     pub(crate) record_cells: usize,
@@ -494,10 +500,12 @@ impl ObjectHeap {
         Ok(true)
     }
 
+    #[cfg(test)]
     pub(crate) fn limits(&self) -> ObjectHeapLimits {
         self.limits
     }
 
+    #[cfg(test)]
     pub(crate) fn usage(&self) -> ObjectHeapUsage {
         let cells = self.records.usage();
         let arena = self.region.usage();
@@ -663,6 +671,7 @@ impl ObjectHeap {
             array_length,
             storage: ObjectRecordStorage::Volatile {
                 offset: location.absolute_offset()?,
+                #[cfg(test)]
                 location,
                 payload,
                 allocation,
@@ -687,6 +696,7 @@ impl ObjectHeap {
             array_length,
             storage: ObjectRecordStorage::Volatile {
                 offset: location.absolute_offset()?,
+                #[cfg(test)]
                 location,
                 payload,
                 allocation,
@@ -931,6 +941,7 @@ impl ObjectHeap {
         Ok(self.record(handle)?.header)
     }
 
+    #[cfg(test)]
     pub(crate) fn array_header(&self, handle: TxRecordHandle) -> Result<TxArrayHeader> {
         let record = self.record(handle)?;
         let length = record
@@ -942,10 +953,12 @@ impl ObjectHeap {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn record_len(&self, handle: TxRecordHandle) -> Result<u64> {
         Ok(self.record(handle)?.header.record_len)
     }
 
+    #[cfg(test)]
     pub(crate) fn record_location(&self, handle: TxRecordHandle) -> Result<ObjectRecordLocation> {
         Ok(self.record_location_from_record(self.record(handle)?))
     }
@@ -1023,6 +1036,7 @@ impl ObjectHeap {
         self.with_record_bytes(handle, |bytes| Ok(bytes.to_vec()))
     }
 
+    #[cfg(test)]
     pub(crate) fn publication_record(
         &self,
         handle: TxRecordHandle,
@@ -1098,6 +1112,7 @@ impl ObjectHeap {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn payload_bytes(&self, handle: TxRecordHandle) -> Result<Vec<u8>> {
         let record = self.record(handle)?;
         let bytes = usize::try_from(record.header.record_len)?
@@ -1107,6 +1122,7 @@ impl ObjectHeap {
         self.with_payload_bytes(handle, |payload| Ok(payload.to_vec()))
     }
 
+    #[cfg(test)]
     pub(crate) fn trace_descriptor(&self, handle: TxRecordHandle) -> Result<TraceDescriptor> {
         let record = self.record(handle)?;
         let elements = record_payload_elements(record)?;
@@ -1206,6 +1222,7 @@ impl ObjectHeap {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn published_records(
         &self,
     ) -> impl Iterator<Item = (TxRecordHandle, TxObjectHeader)> + '_ {
@@ -1407,6 +1424,7 @@ impl ObjectHeap {
         })
     }
 
+    #[cfg(test)]
     fn record_location_from_record(&self, record: &ObjectRecord) -> ObjectRecordLocation {
         match &record.storage {
             ObjectRecordStorage::Volatile { location, .. }
@@ -2240,6 +2258,7 @@ fn decode_object_ref_slot(bytes: &[u8]) -> Result<Option<ObjectId>> {
     }
 }
 
+#[cfg(test)]
 fn trace_value_kind(value: &ObjectValue) -> TraceValueKind {
     match value {
         ObjectValue::Ref(_) => TraceValueKind::ObjectIdRef,
@@ -2254,6 +2273,7 @@ fn trace_value_kind(value: &ObjectValue) -> TraceValueKind {
     }
 }
 
+#[cfg(test)]
 fn trace_array_element_kind(elements: &[ObjectValue]) -> TraceValueKind {
     if elements
         .iter()
@@ -2265,26 +2285,7 @@ fn trace_array_element_kind(elements: &[ObjectValue]) -> TraceValueKind {
     }
 }
 
-fn align_up(value: usize, align: usize) -> Result<usize> {
-    debug_assert!(align.is_power_of_two());
-    let mask = align - 1;
-    value
-        .checked_add(mask)
-        .map(|value| value & !mask)
-        .context("object heap alignment overflow")
-}
-
-fn required_object_chunk_blocks(bytes_len: usize) -> Result<usize> {
-    ensure!(
-        bytes_len > 0,
-        "object heap cannot allocate an empty record chunk"
-    );
-    bytes_len
-        .checked_add(BLOCK_SIZE - 1)
-        .map(|bytes| bytes / BLOCK_SIZE)
-        .context("object heap chunk size overflow")
-}
-
+#[cfg(test)]
 fn object_value_offset(values: &[ObjectValue], field_index: usize) -> Result<u32> {
     let offset = values
         .iter()
@@ -2294,6 +2295,7 @@ fn object_value_offset(values: &[ObjectValue], field_index: usize) -> Result<u32
     u32::try_from(offset).context("field offset does not fit u32")
 }
 
+#[cfg(test)]
 fn logical_object_value_len(_value: &ObjectValue) -> Result<u64> {
     u64::try_from(OBJECT_VALUE_RECORD_LEN).context("object value record length overflow")
 }

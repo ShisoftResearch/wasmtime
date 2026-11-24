@@ -145,8 +145,10 @@ pub(crate) trait OrdinaryGcPromotionAdapter {
     ) -> Result<Option<OrdinaryGcPromotionSource>>;
 }
 
+#[cfg(test)]
 struct NoOrdinaryGcPromotionAdapter;
 
+#[cfg(test)]
 impl OrdinaryGcPromotionAdapter for NoOrdinaryGcPromotionAdapter {
     fn promotion_source_for_gc_ref(
         &mut self,
@@ -477,16 +479,6 @@ impl TransactionState {
         }
     }
 
-    fn rewrite_value_ref_for_promotion(
-        &mut self,
-        object_table: &mut ObjectTable,
-        value: ObjectValue,
-    ) -> Result<ObjectValue> {
-        self.run_promotion_attempt(object_table, |state, object_table, attempt| {
-            state.rewrite_value_ref_for_promotion_in_attempt(object_table, value, attempt)
-        })
-    }
-
     fn rewrite_value_ref_for_promotion_in_attempt(
         &mut self,
         object_table: &mut ObjectTable,
@@ -667,19 +659,6 @@ impl TransactionState {
         }
     }
 
-    fn persistent_object_id_for_live_bridge_after_promotion(
-        &mut self,
-        object_table: &mut ObjectTable,
-        gc_ref: u32,
-    ) -> Result<Option<ObjectId>> {
-        let mut adapter = NoOrdinaryGcPromotionAdapter;
-        self.persistent_object_id_for_live_bridge_after_promotion_with_adapter(
-            object_table,
-            gc_ref,
-            &mut adapter,
-        )
-    }
-
     // This is the allowed bridge from an ordinary live Wasmtime GC object into the
     // persistent object graph. It must copy the source into object storage and
     // return an ObjectId. Persistent records after this point must not depend on
@@ -799,6 +778,7 @@ impl TransactionState {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn promote_extern_ref_for_persistence(
         &mut self,
         _extern_ref: u64,
@@ -808,6 +788,7 @@ impl TransactionState {
         bail!("persistent extern object promotion is not supported")
     }
 
+    #[cfg(test)]
     pub(crate) fn promote_persistent_references_before_commit(
         &mut self,
         object_table: &mut ObjectTable,

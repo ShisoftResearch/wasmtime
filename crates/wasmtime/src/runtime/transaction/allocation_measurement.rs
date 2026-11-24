@@ -67,16 +67,6 @@ pub(crate) enum Phase {
     #[serde(rename = "resident")]
     Resident = 3,
 }
-impl Phase {
-    pub(crate) const fn ledger_label(self) -> &'static str {
-        match self {
-            Self::Application => "unscoped_application_harness_jit",
-            Self::Gc => "gc",
-            Self::Recovery => "recovery",
-            Self::Resident => "resident",
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde_derive::Serialize)]
 pub(crate) enum UsableSize {
