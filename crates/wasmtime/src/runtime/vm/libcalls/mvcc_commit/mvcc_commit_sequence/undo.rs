@@ -7,7 +7,14 @@ use super::MvccCommitSequence;
 use crate::runtime::transaction::MvccInPlaceHomes;
 use crate::runtime::transaction::logging::UndoLogging;
 
+/// Undo overrides both hooks: the homes are written before the commit point,
+/// and publishing prunes the pre-images.
 impl MvccCommitSequence for UndoLogging {
+    /// Writes each in-place entry's home (`write_object_home`, a durable
+    /// overwrite) that is not yet `written`, setting `write_started` before
+    /// and `written` after each write, so a retry skips finished homes and the
+    /// shared rollback restores a started one. Out-of-place entries (no
+    /// `update`) are skipped.
     fn write_homes_before_commit(
         store: &mut dyn VMStore,
         visibility: &Arc<MvccRuntime>,

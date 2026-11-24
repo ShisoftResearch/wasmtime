@@ -12,13 +12,35 @@ pub(crate) enum MvccTerminalDecision {
     ForceCommit,
 }
 
-/// The terminal commit state of the addressing mode selected for this build.
+/// The MVCC terminal commit state of the build's addressing mode:
+/// `MvccTerminalCommitState` of `SelectedAddressing` (`PersistentOffset`
+/// under `transaction-address-offset`, else `ObjectTableAddressing`).
+/// Compiled only with `transaction-mvcc`.
 pub(crate) type SelectedMvccTerminalCommitState = MvccTerminalCommitState<SelectedAddressing>;
 
 /// What only MVCC visibility keeps in the transaction state
-/// (`Visibility::State`): the terminal commit that outlives the call that
-/// began it. The active transaction's is in the state, a suspended one's in
-/// its workspace.
+/// (`Visibility::State`, a `VisibilityState`): the terminal commit that
+/// outlives the call that began it. The active transaction's is in the
+/// state, a suspended one's in its workspace.
+///
+/// **Selected by:** `MvccVisibility::State`, under `transaction-mvcc`, for
+/// addressing mode `A`.
+///
+/// **Compared with siblings:** `SingleVersionState` is zero-sized and never
+/// pending. This one reports a pending commit while `terminal_commit` is
+/// set, so the unwind boundary keeps that workspace, `ensure_active` refuses
+/// operations (`MVCC terminal commit retry is pending`), and the libcalls
+/// finish the commit before a new transaction begins.
+///
+/// **State:** `terminal_commit`, set by the MVCC commit driver when a
+/// commit outlives its call and cleared when it completes; it moves with the
+/// workspace on suspend and resume. Test builds add the benchmark's terminal
+/// commit (moved the same way) and a Store-level counter that stays.
+///
+/// **Hot path:** `terminal_commit_pending` and `ensure_no_terminal_commit`
+/// are one `Option` check each, run by every transaction operation.
+///
+/// Manual: M01 1.5 (Interface: `Visibility`).
 #[derive(Debug)]
 pub(crate) struct MvccState<A: Addressing> {
     /// The terminal commit in flight, retried by the next commit call

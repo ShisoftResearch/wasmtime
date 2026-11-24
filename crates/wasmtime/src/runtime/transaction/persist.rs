@@ -1064,6 +1064,11 @@ pub(crate) trait TxDurableLogBackend:
 {
 }
 
+/// Blanket impl: any `Debug + Send + Sync` type that implements all thirteen
+/// `TxDurableLog*` groups is a `TxDurableLogBackend`. The umbrella adds no
+/// members. Selected by: no setting; it covers `InMemoryTxDurableLog`,
+/// `DurableRegionLog<R>`, `MultiRegionDurableLogBackend<R>` and the recording
+/// test backend. The bound list repeats the trait's group order, last first.
 impl<T> TxDurableLogBackend for T where
     T: core::fmt::Debug
         + Send
@@ -2105,6 +2110,9 @@ pub(crate) trait TxDurableLogTestHooks: TxDurableLogGcRetirement {
 /// empty and every type has it.
 #[cfg(not(test))]
 pub(crate) trait TxDurableLogTestHooks {}
+/// Blanket impl outside test builds (`cfg(not(test))`): every type has the
+/// empty test-hook group, so the `TxDurableLogBackend` bound holds without a
+/// per-backend impl. In test builds each backend implements the real group.
 #[cfg(not(test))]
 impl<T> TxDurableLogTestHooks for T {}
 
@@ -2193,6 +2201,10 @@ pub(super) trait DurableRegionStorage:
 {
 }
 
+/// Blanket impl: any `Debug + Send + Sync` type that implements all thirteen
+/// `DurableRegion*` groups is a `DurableRegionStorage`. Selected by: no
+/// setting; it covers `FileBackedMemoryBlockRegion`, `DaxPmemBlockRegion` and
+/// the test `RecordingRegion`, the types `DurableRegionLog<R>` is built over.
 impl<T> DurableRegionStorage for T where
     T: core::fmt::Debug
         + Send
@@ -2805,14 +2817,59 @@ pub(super) trait DurableRegionTestHooks {
 /// empty and every type has it.
 #[cfg(not(test))]
 pub(super) trait DurableRegionTestHooks {}
+/// Blanket impl outside test builds (`cfg(not(test))`): every type has the
+/// empty region test-hook group, so the `DurableRegionStorage` bound holds
+/// without a per-region impl. In test builds each region implements it.
 #[cfg(not(test))]
 impl<T> DurableRegionTestHooks for T {}
 
+/// The volatile log backend: it keeps every data record and log entry in
+/// process memory and makes nothing durable. Implements every `TxDurableLog*`
+/// group of `TxDurableLogBackend`, most of them by their defaults.
+///
+/// **Selected by:** `TxDurableLog::default()`, which `TransactionState::default()`
+/// installs. It is the log of every Store that has not configured persistent
+/// storage, including `TransactionStorageConfig::Volatile` (for which
+/// `Store::configure_transaction_components` configures no storage). It is
+/// replaced when the Store creates or opens persistent storage. The default.
+///
+/// **Compared with siblings:** `DurableRegionLog<R>` (one file-backed or DAX
+/// region) and `MultiRegionDurableLogBackend<R>` (a region set) write a
+/// block-region image and recover it after a crash. This log has no image:
+/// no recovery snapshot, control records, direct records, in-place homes, GC
+/// copies or GC retirement (those groups keep their refusing or empty
+/// defaults). `publication_is_volatile` is true, so publication binding takes
+/// no leases. Trade-off: no restart recovery, in exchange for no flush, fence,
+/// lock or image bookkeeping.
+///
+/// **State:** per transaction stream, the appended data records and log
+/// entries; a type-layout registry; the append issuer, whose latest receipt per
+/// stream the commit point must match; a storage incarnation unique in the
+/// process. Nothing removes records or entries: the streams grow with every
+/// append for the log's lifetime.
+///
+/// **Hot path:** per append, one `BTreeMap` lookup and one `Vec` push (a data
+/// record is copied into a new `Vec<u8>`). Flushes and fences return `Ok` and do
+/// nothing. This is the commit path of a volatile Store. It is not the
+/// measured Zero path, whose A/B harness runs on file-backed storage (manual
+/// M00 0.1.2).
+///
+/// Manual: M04 4.1 (Layers and key types), 4.4 (Backend comparison).
 #[derive(Debug)]
 struct InMemoryTxDurableLog {
+    /// Issues the volatile append receipts (one actor instance per log; its
+    /// ordinals never restart) and keeps each stream's latest receipt.
+    /// `mark_last_log_entry_committed` accepts only a marker for that receipt.
     append_issuer: VolatileAppendIssuer,
+    /// Per transaction stream id, its data records and log entries in append
+    /// order. A stream is created on its first append and is never removed.
     streams: BTreeMap<u32, TxDurableStreamState>,
+    /// The layouts `ensure_type_layout` registered. `TypeLayoutRegistry::insert`
+    /// refuses a conflicting layout for a known id.
     type_layouts: TypeLayoutRegistry,
+    /// This log's storage incarnation: high word `u64::MAX`, low word from a
+    /// process-wide counter, so it is unique per log. GC page references and
+    /// commit positions carry it, and `read_gc_record_bytes` checks it.
     incarnation: StorageIncarnation,
 }
 
@@ -2831,34 +2888,150 @@ impl Default for InMemoryTxDurableLog {
     }
 }
 
+/// One transaction stream of `InMemoryTxDurableLog`.
 #[derive(Debug, Default)]
 struct TxDurableStreamState {
+    /// Data records in append order, from every `DurableDataStream` of the
+    /// stream in one vector. A record's `data_block` is its index here.
     data_records: Vec<Vec<u8>>,
+    /// Log entries in append order. The commit point sets the commit bit
+    /// (bit 0 of `tx_meta`) on the last one.
     log_entries: Vec<TxLogEntry>,
+    /// The `data_block` the next data record gets. It equals
+    /// `data_records.len()`; overflow is an error.
     next_data_block: u32,
 }
 
+/// The log backend over one native durable region `R`
+/// (`FileBackedMemoryBlockRegion` or `DaxPmemBlockRegion`). It implements every
+/// `TxDurableLog*` group of `TxDurableLogBackend` by forwarding to `R`'s
+/// `DurableRegion*` groups under the matching lock, and keeps this handle's
+/// flush bookkeeping.
+///
+/// **Selected by:** the run-time `TransactionStorageConfig` passed to
+/// `Store::configure_transaction_components`, or `Store::create_transaction_storage`
+/// / `open_transaction_storage`, which pass `FileBacked`. `persistent_parts()`
+/// maps the config to a `PersistentStorageBackend`. Then
+/// `TxDurableLog::create_persistent_for_execution` (create),
+/// `open_persistent_for_execution` (a further participant) and
+/// `open_persistent_transition_for_runtime` (open with recovery) build
+/// `DurableRegionLog<FileBackedMemoryBlockRegion>` for `FileBacked` and
+/// `DurableRegionLog<DaxPmemBlockRegion>` for `OptanePmem` and `CxlPmem`.
+/// Those two need the cargo features `transaction-storage-optane` and
+/// `transaction-storage-cxl`; `validate_available` refuses a missing feature.
+/// Not the default: a Store starts on `InMemoryTxDurableLog`.
+///
+/// **Compared with siblings:** unlike `InMemoryTxDurableLog`, it writes a
+/// recoverable block-region image and has every capability: recovery
+/// snapshot, control records, direct records, in-place homes (Undo, Redo), GC
+/// pages, copies and retirement. Unlike `MultiRegionDurableLogBackend<R>`, it
+/// owns exactly one region (region 0) and is the leaf that a bound
+/// publication's calls reach. It is generic over `R`, so the calls below the
+/// trait object are static. The two media differ only in `R`:
+/// `flush_orders_writes` is true only for the file-backed region.
+///
+/// **State:** the region; the storage incarnation recorded at bind time
+/// (every locked call or commit call refuses once the region's incarnation
+/// differs); the data chunks and log blocks appended to since the last
+/// `flush_data` or `flush_log`; the process-wide operation lock of the
+/// backing; the last GC commit position appended through this handle; the
+/// type layouts this handle saw durable.
+///
+/// **Hot path:** on the Zero commit path with persistent storage. A commit
+/// call (`with_commit_handle`) takes no shared lock. It admits itself through
+/// the region's `CommitGate` (`admit_commit`: one per-thread stripe increment,
+/// a load of the drain flag, an `Arc` clone), compares the incarnation and
+/// checks `policy_refresh_needed`. A rebuild under the storage lock happens
+/// only after a control capture has changed the append policy. It then
+/// appends as a trusted image operation and inserts the touched chunk or
+/// block into a `BTreeSet`. `flush_data` and `flush_log` flush each pending
+/// chunk or block once: a
+/// `msync` on a file, a write-back of dirty lines on DAX. `fence` is an
+/// `fdatasync` on a file and the `PersistEngine` fence on DAX. A type layout
+/// this handle already knows returns without a lock. GC steps, recovery and
+/// type-layout writes take exclusive maintenance (`with_shared_storage_lock`):
+/// the operation lock, then a commit drain, then every arena.
+///
+/// Manual: M04 4.1 (Layers and key types), 4.4 (Backend selection).
 #[derive(Debug)]
 pub(super) struct DurableRegionLog<R> {
+    /// The region this log writes. `pub(super)` for the open and recovery
+    /// paths in this module and for `persist_region_set.rs`, which use its
+    /// inherent methods and views directly.
     pub(super) region: R,
+    /// The region's storage incarnation, read once under the operation lock
+    /// when the log was bound. `ensure_storage_incarnation` compares it on
+    /// every locked call and commit call. `gc_storage_incarnation` returns it
+    /// without a lock.
     storage_incarnation: StorageIncarnation,
+    /// The last cursor `stream_cursor` returned for each stream id. It is
+    /// written before every append and commit-point call; nothing in this
+    /// crate reads it back (each call asks the region again).
     streams: BTreeMap<u32, StreamCursor>,
+    /// Start blocks of the data chunks appended to since the last
+    /// `flush_data`, which drains the set (one `flush_data_chunk` per chunk).
+    /// Per handle, not shared with other handles of the backing.
     pending_data_chunks: BTreeSet<u32>,
+    /// Log blocks appended to, or committed in, since the last `flush_log`,
+    /// which drains the set. `flush_log_for` removes only its receipt's
+    /// block; a retired image log block is removed too.
     pending_log_blocks: BTreeSet<u32>,
-    // Serializes durable image mutations across independent mappings and
-    // storage recreation. Allocation additionally refreshes shared metadata.
+    /// Serializes durable image mutations across independent mappings and
+    /// storage recreation. Allocation additionally refreshes shared metadata.
+    /// It is the backing's operation lock, one per `StorageCoordinationKey`
+    /// in the process (`shared_allocator_lock_for_storage`). Exclusive
+    /// maintenance and publication leases take it; commits do not. Every
+    /// constructor (`new_bound`) sets it to `Some`.
     shared_allocator_lock: Option<Arc<Mutex<()>>>,
+    /// Position of the last committed GC-role entry appended through this
+    /// handle (`append_gc_log_entry`), returned by `gc_last_commit_position`.
+    /// `None` until this handle commits a GC entry.
     last_gc_commit: Option<GcCommittedPosition>,
-    // Layouts an `ensure_type_layout` of this handle returned for, under the
-    // operation lock, in this storage incarnation. The type-layout block is
-    // append-only: a layout is never removed or rewritten, and nothing but
-    // a fresh image moves the block (see `ensure_type_layout`).
+    /// Layouts an `ensure_type_layout` of this handle returned for, under the
+    /// operation lock, in this storage incarnation. The type-layout block is
+    /// append-only: a layout is never removed or rewritten, and nothing but
+    /// a fresh image moves the block (see `ensure_type_layout`).
     durable_type_layouts: BTreeMap<TypeLayoutId, PersistentTypeLayout>,
 }
 
+/// The production `DurableSink`: one stream's view of a `TxDurableLog`. A
+/// commit's `StreamPublisher` uses it to append, flush, fence, set the commit
+/// point and overwrite in-place homes.
+///
+/// **Selected by:** it is the only production `DurableSink`. It comes from
+/// `TxDurableLog::bound_stream_sink`, which every production commit and
+/// maintenance publication uses (`MaintenancePublication::stream_sink`), or
+/// from `TxDurableLog::stream_sink` (unbound; only tests call it). Callers are
+/// generic over `S: DurableSink`, so calls into the sink are static. The
+/// backend calls behind it go through `Box<dyn TxDurableLogBackend>`.
+///
+/// **Compared with siblings:** the test sinks `RecordingDurability` and
+/// `RetirementFailingDurability` record or fail calls and have no log. This
+/// sink owns no storage. It checks the stream and txid against its binding and
+/// routes each call to the leaf backend of the bound region
+/// (`TxDurableLogPublication::publication_backend`).
+///
+/// **State:** the borrowed log, the stream id and an optional binding. Bound:
+/// every routed call first revalidates the binding (`BoundPublication::validate`)
+/// and goes to the leaf of the binding's selected region; data pointers and
+/// receipts are stamped with that region. Unbound: calls go to the top-level
+/// backend (for a region set, its selected region) and are not stamped.
+///
+/// **Hot path:** on the Zero commit path. Each routed call costs one binding
+/// validation (an instance compare, plus one `gc_storage_incarnation` vtable
+/// call per lease), one `publication_backend` vtable call and the call to the
+/// backend member. `append_log_entry` also builds the entry and seals its CRC.
+///
+/// Manual: M02 2.3.2 (Steps and their contracts), M00 0.1.2 (Dispatch).
 pub(crate) struct TxDurableLogSink<'a> {
+    /// The log, borrowed exclusively while the sink lives.
     log: &'a mut TxDurableLog,
+    /// The transaction stream every append goes to. `append_log_entry` and
+    /// `validate_publication` refuse another stream.
     stream_id: u32,
+    /// The bound publication (txid, leases, selected region), validated when
+    /// the sink is created and again on every routed call. `None` for an
+    /// unbound `stream_sink`.
     binding: Option<Arc<BoundPublication>>,
 }
 
@@ -3680,6 +3853,9 @@ impl TxDurableLogPublication for InMemoryTxDurableLog {
 }
 
 impl TxDurableLogAppend for InMemoryTxDurableLog {
+    /// Ignores `data_stream`: every data stream of the transaction stream
+    /// shares one vector. The pointer gives the record's index as both chunk
+    /// start and data block, with offset 0, generation 0 and region 0.
     fn append_data_record(
         &mut self,
         transaction_stream_id: u32,
@@ -3702,6 +3878,9 @@ impl TxDurableLogAppend for InMemoryTxDurableLog {
         })
     }
 
+    /// Checks a committed GC entry's transaction boundary against the
+    /// stream's last entry (`validate_gc_transaction_boundary`, as the native
+    /// GC path does), then issues a volatile receipt and pushes the entry.
     fn append_log_entry(
         &mut self,
         transaction_stream_id: u32,
@@ -3714,6 +3893,9 @@ impl TxDurableLogAppend for InMemoryTxDurableLog {
         Ok(receipt)
     }
 
+    /// Accepts only a marker for the stream's latest receipt
+    /// (`VolatileAppendIssuer::validate`), checks it against the receipt's preimage
+    /// and the last entry's fields, then sets bit 0 of that entry's `tx_meta`.
     fn mark_last_log_entry_committed(
         &mut self,
         transaction_stream_id: u32,
@@ -3756,6 +3938,8 @@ impl TxDurableLogAppend for InMemoryTxDurableLog {
 }
 
 impl TxDurableLogTypeLayouts for InMemoryTxDurableLog {
+    /// Registers the layout in memory (nothing is durable). A layout already
+    /// held is accepted again; a conflicting one for a known id is refused.
     fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
         self.type_layouts.insert(layout.clone())
     }
@@ -3768,6 +3952,10 @@ impl TxDurableLogTypeLayouts for InMemoryTxDurableLog {
 impl TxDurableLogRecovery for InMemoryTxDurableLog {}
 
 impl TxDurableLogGcStream for InMemoryTxDurableLog {
+    /// The stream's last entry, whatever its role or commit bit, as entry index
+    /// in block 0 (generation 0, sequence 0, region 0); `Err` for a missing or
+    /// empty stream. It does not track the last committed GC entry as
+    /// `DurableRegionLog<R>` does: its callers ask right after a GC commit.
     fn gc_last_commit_position(&self, stream: u32) -> Result<GcCommittedPosition> {
         let entries = &self
             .streams
@@ -3789,6 +3977,9 @@ impl TxDurableLogGcStream for InMemoryTxDurableLog {
             entry: u32::try_from(index)?,
         })
     }
+    /// Decodes its own streams, with no snapshot: entries are grouped by txid,
+    /// and each committed transaction's GC-role entries name their data record by
+    /// index (`data_block`). A duplicate (epoch, sequence) pair is refused.
     fn recover_gc_records(&self) -> Result<Vec<RecoveredGcRecord>> {
         let mut records = Vec::new();
         let mut identities = BTreeSet::new();
@@ -3832,6 +4023,9 @@ impl TxDurableLogGcStream for InMemoryTxDurableLog {
 }
 
 impl TxDurableLogGcPages for InMemoryTxDurableLog {
+    /// Looks the entry up by index in `PAGED_GC_STREAM` and checks region 0, the
+    /// stream, CRC, commit bit, GC role and the reference's epoch, txid, block and
+    /// offset, then reads the referenced bytes.
     fn verify_gc_manifest_candidate(&self, candidate: GcManifestCandidate) -> Result<()> {
         let entry = self
             .streams
@@ -3857,6 +4051,9 @@ impl TxDurableLogGcPages for InMemoryTxDurableLog {
         Ok(self.incarnation)
     }
 
+    /// Accepts only region 0, this log's incarnation, generation 0, offset 0 and
+    /// `chunk == block`, then returns a copy of data record `block` of the
+    /// reference's stream after a length check.
     fn read_gc_record_bytes(&self, reference: GcPageRef) -> Result<Vec<u8>> {
         reference.validate()?;
         ensure!(
@@ -3880,6 +4077,9 @@ impl TxDurableLogGcPages for InMemoryTxDurableLog {
         Ok(bytes.clone())
     }
 
+    /// Scans only `PAGED_GC_STREAM`, one work unit per entry, from
+    /// `cursor.entry`. An entry that is not a committed GC entry is an error, not
+    /// skipped. A missing stream finishes the scan at once.
     fn scan_gc_manifests_step(
         &self,
         cursor: &mut GcManifestScanCursor,
@@ -4104,6 +4304,8 @@ where
 }
 
 impl DurableRegionAppend for FileBackedMemoryBlockRegion {
+    /// True: the file-backed `flush` is `msync(MS_SYNC)` over the range, durable
+    /// on return. `DaxPmemBlockRegion` keeps the default (false).
     fn flush_is_synchronous(&self) -> bool {
         // `flush` is `msync(MS_SYNC)` over the range.
         true
@@ -4113,6 +4315,9 @@ impl DurableRegionAppend for FileBackedMemoryBlockRegion {
         FileBackedMemoryBlockRegion::stream_cursor(self, stream_id)
     }
 
+    /// Runs the append as a `trusted_image_op` on the stream (journaled, so the
+    /// next refresh of any handle replays it instead of rebuilding), then reads
+    /// the data block's generation for the pointer; region index 0.
     fn append_data_record(
         &mut self,
         stream: StreamCursor,
@@ -4190,6 +4395,8 @@ impl DurableRegionAppend for FileBackedMemoryBlockRegion {
         FileBackedMemoryBlockRegion::retire_linear_undo_chunks(self, chunk_starts)
     }
 
+    /// Runs `retire_image_chunk_generation_consistently` as a trusted image
+    /// operation; `Ok(false)` when the chunk's generation moved on.
     fn retire_linear_undo_chunk_generation(
         &mut self,
         chunk_start_block: u32,
@@ -4245,6 +4452,8 @@ impl DurableRegionDirectRecords for FileBackedMemoryBlockRegion {
     ) -> Result<crate::runtime::vm::block_region::direct_append::DirectRecordBatch> {
         FileBackedMemoryBlockRegion::prepare_direct_records(self, stream, lengths)
     }
+    /// Returns the pointers the batch reserved (`direct_append::native_pointers`),
+    /// taken before the write; the region's writer itself returns none.
     fn write_direct_records(
         &mut self,
         batch: crate::runtime::vm::block_region::direct_append::DirectRecordBatch,
@@ -4345,6 +4554,9 @@ impl DurableRegionGcStream for FileBackedMemoryBlockRegion {
     fn last_log_entry(&self, stream: StreamCursor) -> Result<Option<TxLogEntry>> {
         FileBackedMemoryBlockRegion::last_log_entry(self, stream)
     }
+    /// Flushes only the header bytes at the block's start (`log_block *
+    /// BLOCK_SIZE`, the header's length) through the region's `flush`; the
+    /// caller fences once afterwards.
     fn flush_gc_log_header(&self, log_block: u32) -> Result<()> {
         self.flush(
             (log_block as usize)
@@ -4356,6 +4568,8 @@ impl DurableRegionGcStream for FileBackedMemoryBlockRegion {
 }
 
 impl DurableRegionGcCopy for FileBackedMemoryBlockRegion {
+    /// Reads the stream id from the chunk's header and compares `block` with
+    /// that stream's current data chunk (`PersistentGcRegion::gc_current_data_chunk`).
     fn gc_chunk_is_writable(&self, block: u32) -> Result<bool> {
         let stream = self.data_chunk_header(block)?.stream_id;
         Ok(
@@ -4432,6 +4646,9 @@ impl DurableRegionAppend for DaxPmemBlockRegion {
         DaxPmemBlockRegion::stream_cursor(self, stream_id)
     }
 
+    /// Runs the append as a `trusted_image_op` on the stream (journaled, so the
+    /// next refresh of any handle replays it instead of rebuilding), then reads
+    /// the data block's generation for the pointer; region index 0.
     fn append_data_record(
         &mut self,
         stream: StreamCursor,
@@ -4506,6 +4723,8 @@ impl DurableRegionAppend for DaxPmemBlockRegion {
         DaxPmemBlockRegion::retire_linear_undo_chunks(self, chunk_starts)
     }
 
+    /// Runs `retire_image_chunk_generation_consistently` as a trusted image
+    /// operation; `Ok(false)` when the chunk's generation moved on.
     fn retire_linear_undo_chunk_generation(
         &mut self,
         chunk_start_block: u32,
@@ -4561,6 +4780,8 @@ impl DurableRegionDirectRecords for DaxPmemBlockRegion {
     ) -> Result<crate::runtime::vm::block_region::direct_append::DirectRecordBatch> {
         DaxPmemBlockRegion::prepare_direct_records(self, stream, lengths)
     }
+    /// Returns the pointers the batch reserved (`direct_append::native_pointers`),
+    /// taken before the write; the region's writer itself returns none.
     fn write_direct_records(
         &mut self,
         batch: crate::runtime::vm::block_region::direct_append::DirectRecordBatch,
@@ -4661,6 +4882,9 @@ impl DurableRegionGcStream for DaxPmemBlockRegion {
     fn last_log_entry(&self, stream: StreamCursor) -> Result<Option<TxLogEntry>> {
         DaxPmemBlockRegion::last_log_entry(self, stream)
     }
+    /// Flushes only the header bytes at the block's start (`log_block *
+    /// BLOCK_SIZE`, the header's length) through the region's `flush`; the
+    /// caller fences once afterwards.
     fn flush_gc_log_header(&self, log_block: u32) -> Result<()> {
         self.flush(
             (log_block as usize)
@@ -4672,6 +4896,8 @@ impl DurableRegionGcStream for DaxPmemBlockRegion {
 }
 
 impl DurableRegionGcCopy for DaxPmemBlockRegion {
+    /// Reads the stream id from the chunk's header and compares `block` with
+    /// that stream's current data chunk (`PersistentGcRegion::gc_current_data_chunk`).
     fn gc_chunk_is_writable(&self, block: u32) -> Result<bool> {
         let stream = self.data_chunk_header(block)?.stream_id;
         Ok(
@@ -4966,6 +5192,8 @@ impl<R> TxDurableLogFlushOrdering for DurableRegionLog<R>
 where
     R: DurableRegionStorage,
 {
+    /// Forwards `R::flush_is_synchronous`: true for `FileBackedMemoryBlockRegion`,
+    /// false for `DaxPmemBlockRegion`.
     fn flush_orders_writes(&self) -> bool {
         self.region.flush_is_synchronous()
     }
@@ -4975,14 +5203,19 @@ impl<R> TxDurableLogObjectHomes for DurableRegionLog<R>
 where
     R: DurableRegionStorage,
 {
+    /// Under the commit handle (no operation lock); the region holds the home
+    /// block's arena while it rewrites the record.
     fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
         self.with_commit_handle(|this| this.region.overwrite_object_home(write))
     }
 
+    /// Always true, on both media; `TxDurableLog::supports_in_place_object_homes`
+    /// is where the non-volatile check is made.
     fn supports_in_place_object_homes(&self) -> bool {
         true
     }
 
+    /// Under exclusive maintenance (`with_shared_storage_lock`).
     fn repair_object_homes(
         &mut self,
         recovered: &crate::runtime::vm::RecoveredRegion,
@@ -4995,6 +5228,7 @@ where
             .unwrap_or(true)
     }
 
+    /// Under the commit handle. A retired block also leaves `pending_log_blocks`.
     fn retire_committed_image_log_block(&mut self, block: u32, stream: u32) -> Result<bool> {
         self.with_commit_handle(|this| {
             let retired = this.region.retire_committed_image_log_block(block, stream)?;
@@ -5100,6 +5334,8 @@ impl<R> TxDurableLogAppend for DurableRegionLog<R>
 where
     R: DurableRegionStorage,
 {
+    /// Maps `data_stream` to its native stream id (`file_backed_stream_id`) and
+    /// appends under the commit handle; the chunk joins `pending_data_chunks`.
     fn append_data_record(
         &mut self,
         transaction_stream_id: u32,
@@ -5115,6 +5351,10 @@ where
         })
     }
 
+    /// A GC-role entry goes to `append_gc_log_entry` under exclusive maintenance:
+    /// it may refresh the allocator view first and records `last_gc_commit`. Any
+    /// other entry appends under the commit handle. Either way its block joins
+    /// `pending_log_blocks`.
     fn append_log_entry(
         &mut self,
         transaction_stream_id: u32,
@@ -5132,6 +5372,8 @@ where
         })
     }
 
+    /// Checks the receipt's stream first, then marks under the commit handle; the
+    /// entry's block joins `pending_log_blocks`.
     fn mark_last_log_entry_committed(
         &mut self,
         transaction_stream_id: u32,
@@ -5146,6 +5388,9 @@ where
         })
     }
 
+    /// Refuses a receipt that is no longer current (`validate_current` against the
+    /// region's view), flushes only its block and drops that block from
+    /// `pending_log_blocks`; other pending blocks wait for `flush_log`.
     fn flush_log_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
         self.with_commit_handle(|this| {
             let native = receipt.native_receipt()?;
@@ -5156,6 +5401,7 @@ where
         })
     }
 
+    /// Refuses a receipt that is no longer current, then fences the whole region.
     fn fence_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
         self.with_commit_handle(|this| {
             receipt
@@ -5165,6 +5411,9 @@ where
         })
     }
 
+    /// One `flush_data_chunk` per chunk in `pending_data_chunks`. The set is
+    /// emptied before the loop, so after an error the chunks not yet flushed are
+    /// no longer pending.
     fn flush_data(&mut self) -> Result<()> {
         self.with_commit_handle(|this| {
             for chunk in core::mem::take(&mut this.pending_data_chunks) {
@@ -5174,6 +5423,8 @@ where
         })
     }
 
+    /// One `flush_log_block` per block in `pending_log_blocks`. The set is emptied
+    /// before the loop, as in `flush_data`.
     fn flush_log(&mut self) -> Result<()> {
         self.with_commit_handle(|this| {
             for block in core::mem::take(&mut this.pending_log_blocks) {
@@ -5225,6 +5476,8 @@ where
         Ok(())
     }
 
+    /// Reads the layout block from the image under exclusive maintenance, not the
+    /// per-handle cache `ensure_type_layout` uses.
     fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool> {
         self.with_shared_storage_lock_ref(|this| {
             Ok(this.region.load_type_layout_metadata()?.contains(id))
@@ -5236,6 +5489,9 @@ impl<R> TxDurableLogRecovery for DurableRegionLog<R>
 where
     R: DurableRegionStorage,
 {
+    /// Recovers through `recovered_region_input` (`recover_region_with_region_index`,
+    /// region 0, default options) under exclusive maintenance and passes the
+    /// region's mapped source. Always true.
     fn with_recovered_region_snapshot(
         &self,
         f: &mut dyn FnMut(
@@ -5248,6 +5504,7 @@ where
         Ok(true)
     }
 
+    /// `R::recover_region_snapshot` under exclusive maintenance; never `None`.
     fn recover_region_snapshot(&self) -> Result<Option<crate::runtime::vm::RecoveredRegion>> {
         self.with_shared_storage_lock_ref(|this| Ok(Some(this.region.recover_region_snapshot()?)))
     }
@@ -5293,12 +5550,17 @@ where
                 .context("GC relocation transaction id exhausted")
         })
     }
+    /// Rebuilds the allocator view under exclusive maintenance, then calls
+    /// `stabilize_gc_log_history`, which takes it again.
     fn refresh_after_gc_failure(&mut self) -> Result<()> {
         // Rebuild only under the storage lock. An abandoned raw-copy claim is
         // released by successful rebuild; an existing live token stays owned.
         self.with_shared_storage_lock(|this| this.region.refresh_from_image())?;
         self.stabilize_gc_log_history()
     }
+    /// Under exclusive maintenance: finds the `PAGED_GC_STREAM` and
+    /// `GC_RELOCATION_STREAM` log blocks from a mapped reader of the image,
+    /// flushes each block's header and fences once (no fence when there are none).
     fn stabilize_gc_log_history(&mut self) -> Result<()> {
         self.with_shared_storage_lock(|this| {
             // A failed final fence may leave a visible count in the mapping.
@@ -5514,6 +5776,8 @@ where
         })
     }
 
+    /// Under exclusive maintenance with an image refresh first
+    /// (`with_shared_allocator_lock`), and refreshes again after retiring.
     fn retire_whole_dead_object_chunks(
         &mut self,
         reachable: &[PersistentRecoveredRecordLocation],
@@ -5740,6 +6004,8 @@ impl DurableSink for TxDurableLogSink<'_> {
         self.publication_backend()?.fence()
     }
 
+    /// Asks the leaf backend the call would go to (bound: the selected region's
+    /// `DurableRegionLog<R>`), so a region set answers for its member.
     fn flush_orders_writes(&mut self) -> Result<bool> {
         Ok(self.publication_backend()?.flush_orders_writes())
     }

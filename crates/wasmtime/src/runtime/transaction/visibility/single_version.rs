@@ -4,12 +4,56 @@ use super::{
 };
 use crate::prelude::*;
 
-/// Single-version visibility passes through to the current transaction state.
+/// Single-version visibility: every transactional read returns the live
+/// value, by calling the `current` closure it is given. Implements
+/// `Visibility` (and, in `vm/libcalls/single_version_commit.rs`,
+/// `CommitDriver`).
+///
+/// **Selected by:** `SelectedVisibility` when the cargo feature
+/// `transaction-mvcc` is off: the default. Run-time name:
+/// `TransactionVisibilityMode::SingleVersion`. Unit-test builds with MVCC
+/// also compile it, for its typed-read tests.
+///
+/// **Compared with siblings:** `MvccVisibility` keeps version chains and
+/// answers reads at a snapshot timestamp; this keeps no history, so
+/// isolation comes from concurrency control alone. Every first read of a
+/// granule enters the policy (`acquire_granule_read`), reads outside the
+/// granule lock carry epoch witnesses (`READ_WITNESSES`, hence the `bool`
+/// back-off), and a commit validates reads and writes under the
+/// certification permit (or strict 2PL's locks). It keeps every
+/// home-version-store and GC hook at its default: no snapshot pin, a full GC
+/// barrier always available, nothing to forget. The trade-off: no snapshot
+/// bookkeeping or version memory, but readers conflict with writers.
+///
+/// **State:** stateless marker; its per-transaction state is the zero-sized
+/// `SingleVersionState` and its `Snapshot` is `()`.
+///
+/// **Hot path:** on the default (Zero) path. Begin and finish are no-ops
+/// that cannot fail; every read is one call of `current`, with no lock, map
+/// lookup or allocation of its own.
+///
+/// Manual: M01 1.5 (Interface: `Visibility`, implementations compared).
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct SingleVersionVisibility;
 
-/// Single-version visibility keeps nothing beyond the shared transaction
-/// state: no commit outlives the call that began it.
+/// The per-transaction state of single-version visibility
+/// (`VisibilityState`): zero-sized, because no single-version commit
+/// outlives the call that began it.
+///
+/// **Selected by:** `SingleVersionVisibility::State`, so the default build
+/// (no `transaction-mvcc`); a const assert in `visibility.rs` checks it is
+/// zero-sized there.
+///
+/// **Compared with siblings:** `MvccState` holds the MVCC terminal commit in
+/// flight and so can refuse operations and keep a workspace through unwind;
+/// this one never reports a pending commit and never refuses.
+///
+/// **State:** stateless marker.
+///
+/// **Hot path:** every hook is an inlined constant; the state field costs no
+/// space.
+///
+/// Manual: M01 1.5 (Interface: `Visibility`).
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct SingleVersionState;
 

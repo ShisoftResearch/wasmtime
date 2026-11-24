@@ -47,7 +47,8 @@ pub(crate) trait GcMovingEpoch: 'static {
     type Control: MovingControlRecords;
     /// The survivor moves a control capture carries, behind the hooks of
     /// [`CaptureMoves`] (aliased [`SelectedCaptureMoves`]). `!` uses
-    /// [`NoCaptureMoves`] (zero-sized, every survivor is copied);
+    /// [`NoCaptureMoves`] (zero-sized, no moves: every survivor has its own
+    /// copy certificate, a copy or an in-place witness);
     /// `OffsetMovingEpoch` uses `state::OffsetCaptureMoves`.
     type CaptureMoves: CaptureMoves;
 }
@@ -58,7 +59,8 @@ pub(crate) trait GcMovingEpoch: 'static {
 ///
 /// Decides which resident survivors a control capture keeps where the moving
 /// epoch already placed them, instead of copying them again. Implementors:
-/// [`NoCaptureMoves`] (no epoch: every survivor is copied) and
+/// [`NoCaptureMoves`] (no epoch: every survivor has its own copy
+/// certificate) and
 /// `OffsetCaptureMoves` (`state/control_capture/moving.rs`); the build's is
 /// [`SelectedCaptureMoves`]. Callers, in cycle order: control
 /// initialization (`persist/control_initialization.rs`, its `Moves` phase:
@@ -170,13 +172,43 @@ pub(crate) trait CaptureMoves: Default + core::fmt::Debug + Send + 'static {
 /// No moving epoch: `!` is the epoch of a mode or build without one. Its
 /// records are [`NoMovingControl`], which has no value, and its capture
 /// [`NoCaptureMoves`], which carries no moves.
+///
+/// Selected always by `ObjectTableAddressing` (`type MovingEpoch = !`), and by
+/// `PersistentOffset` through `SelectedOffsetMovingEpoch` when
+/// `transaction-gc-offset-moving` is off; it is then [`SelectedMovingEpoch`].
+/// Instead of an epoch, the shared control codec accepts no moving wire class
+/// and every control capture certifies each survivor with its own copy
+/// certificate (a copy or an in-place witness).
 impl GcMovingEpoch for ! {
     type Control = NoMovingControl;
     type CaptureMoves = NoCaptureMoves;
 }
 
-/// A capture without moves: every survivor is copied, and the final
-/// inventory check reads the copy certificates in order.
+/// A capture without moves ([`CaptureMoves`]): no survivor is reused from a
+/// moving epoch, so each one has its own copy certificate (a physical copy,
+/// or an in-place witness whose replacement is its own record), and the
+/// final inventory check reads the certificates in order.
+///
+/// **Selected by:** `GcMovingEpoch::CaptureMoves` of `!`, so it is
+/// [`SelectedCaptureMoves`] in every build without
+/// `transaction-gc-offset-moving` (the object table always; offsets without
+/// the moving epoch).
+///
+/// **Compared with siblings:** `OffsetCaptureMoves` (offset moving epoch)
+/// loads the predecessor control's moves and reuses them for survivors the
+/// epoch already placed, recording every survivor's reference by object.
+/// `NoCaptureMoves` has nothing to load or reuse: `load_next_source`
+/// reports done at once, `reuse_validated` always answers `false` (take the
+/// copy or witness path), and `survivor_reference` returns the `ordinal`th
+/// certificate's replacement.
+///
+/// **State:** stateless marker (zero-sized); `Sources`, `Retired` and
+/// `Captured` are `()`.
+///
+/// **Hot path:** GC only (control initialization, capture and
+/// finalization); every hook is a constant or a slice index.
+///
+/// Manual: M03 3.4.7 (Post-mark maintenance); M04 4.10 step 2.
 #[derive(Debug, Default)]
 pub(crate) struct NoCaptureMoves;
 
@@ -229,9 +261,15 @@ impl CaptureMoves for NoCaptureMoves {
     fn take_captured(&mut self) {}
 }
 
-/// The selected addressing's moving epoch.
+/// The selected addressing's moving epoch (`Addressing::MovingEpoch` of
+/// `SelectedAddressing`): `OffsetMovingEpoch` with
+/// `transaction-gc-offset-moving`, otherwise `!` (the object table, and
+/// offsets without the feature).
 pub(crate) type SelectedMovingEpoch = <SelectedAddressing as Addressing>::MovingEpoch;
-/// The survivor moves of the selected moving epoch's control capture.
+/// The survivor moves of the selected moving epoch's control capture:
+/// `OffsetCaptureMoves` with `transaction-gc-offset-moving`, otherwise
+/// [`NoCaptureMoves`]. Used by control initialization, capture and
+/// finalization.
 pub(crate) type SelectedCaptureMoves = <SelectedMovingEpoch as GcMovingEpoch>::CaptureMoves;
 
 // The offsets' moving epoch, selected in one place like the offsets' GC
@@ -240,13 +278,16 @@ pub(crate) type SelectedCaptureMoves = <SelectedMovingEpoch as GcMovingEpoch>::C
 cfg_select! {
     feature = "transaction-gc-offset-moving" => {
         pub(crate) mod offset_moving;
-        /// The offsets' GC moving epoch in this build: the moving one,
-        /// selected by `transaction-gc-offset-moving`.
+        /// The offsets' GC moving epoch in this build: `OffsetMovingEpoch`,
+        /// selected by `transaction-gc-offset-moving`; the other arm is `!`.
+        /// `PersistentOffset` names it as its `Addressing::MovingEpoch`.
         pub(crate) type SelectedOffsetMovingEpoch = offset_moving::OffsetMovingEpoch;
     }
     _ => {
-        /// The offsets' GC moving epoch in this build: none
-        /// (`transaction-gc-offset-moving` is off).
+        /// The offsets' GC moving epoch in this build: none, `!`
+        /// (`transaction-gc-offset-moving` is off); the other arm is
+        /// `OffsetMovingEpoch`. Defined in every build, named only by
+        /// `PersistentOffset`.
         pub(crate) type SelectedOffsetMovingEpoch = !;
     }
 }

@@ -4,10 +4,51 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use super::super::{GranuleId, TransactionId};
 use super::{ConcurrencyControl, TransactionConflictAction};
 
+/// Strict two-phase locking, no-wait variant: shared read locks and
+/// exclusive write locks, all held until the transaction is released, and a
+/// lock that cannot be granted is refused at once. Implements
+/// `ConcurrencyControl`.
+///
+/// **Selected by:** the cargo feature `transaction-cc-strict-2pl`, through
+/// `SelectedConcurrencyControl` (not the default). Run-time name:
+/// `TransactionConcurrencyPolicy::StrictTwoPhaseLocking`.
+///
+/// **Compared with siblings:** the only policy whose readers exclude writers
+/// without waiting: a read is refused while another transaction holds the
+/// write lock, and a write is refused while another transaction holds the
+/// write lock or any read lock (`WriteReadLockedByOther`); a sole reader may
+/// upgrade. The requester always loses: it never returns `AbortOther` or
+/// `WouldWait` (`WAITS = false`), so unlike `WaitDie` / `WoundWait` (same
+/// lock modes) age plays no part and nothing blocks. The only policy with
+/// `CERTIFIES_COMMITS = false`: the held locks already keep other commits
+/// off what it read and wrote, so a single-version commit takes no
+/// certification permit (`SINGLE_VERSION_CERTIFICATION` is false; an MVCC
+/// commit still certifies). `READS_EXCLUDE_COMMITTER = true`. It keeps the
+/// default `conflicting_holders` (the writer only) although it has read
+/// locks; that only lets a write against foreign readers take the shared
+/// runtime's single-shard path, where it is refused all the same.
+///
+/// **State:** `readers` (read-lock holders per granule; a writer is also a
+/// reader), `writers` (at most one write-lock holder per granule) and
+/// `read_versions`. `release_transaction` drops every lock and record of
+/// the transaction and removes empty reader sets.
+///
+/// **Hot path:** per first access of a granule a few `BTreeMap` lookups and
+/// inserts (a write also scans the granule's reader set), no lock of its
+/// own. A commit takes no certification permit, only one validation lookup
+/// per read and written granule. Readers make write conflicts more frequent
+/// than under the owner-only policies.
+///
+/// Manual: M01 1.4 (The seven policies).
 #[derive(Debug, Default)]
 pub(crate) struct StrictTwoPhaseLocking {
+    /// Read-lock holders per granule. `acquire_granule_write` adds the
+    /// writer too; a set is removed when its last holder is released.
     pub(crate) readers: BTreeMap<GranuleId, BTreeSet<TransactionId>>,
+    /// Write-lock holder (exclusive owner) per granule.
     pub(crate) writers: BTreeMap<GranuleId, TransactionId>,
+    /// Version each transaction saw when it first read or write-locked a
+    /// granule, keyed `(transaction, granule)`; compared at commit.
     pub(crate) read_versions: BTreeMap<(TransactionId, GranuleId), u64>,
 }
 
@@ -307,6 +348,9 @@ impl ConcurrencyControl for StrictTwoPhaseLocking {
     const READS_EXCLUDE_COMMITTER: bool = true;
     const CERTIFIES_COMMITS: bool = false;
 
+    /// Refuses while another transaction holds the write lock, records the
+    /// version (refusing one that differs from an earlier read) and takes a
+    /// read lock.
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,
@@ -316,6 +360,9 @@ impl ConcurrencyControl for StrictTwoPhaseLocking {
         self.record_read(transaction, granule, current_version)
     }
 
+    /// Refuses another writer, any other reader, or a changed read version;
+    /// then takes the write lock and a read lock, and records the version if
+    /// none was read before.
     fn acquire_granule_write(
         &mut self,
         transaction: TransactionId,
@@ -334,6 +381,7 @@ impl ConcurrencyControl for StrictTwoPhaseLocking {
         StrictTwoPhaseLocking::validate_read(self, transaction, granule, current_version)
     }
 
+    /// Write-lock ownership only: `current_version` is ignored.
     fn validate_write(
         &self,
         transaction: TransactionId,

@@ -237,12 +237,93 @@ pub(crate) trait VersionStore: 'static {
     }
 }
 
-/// Zero: objects are written out of place, nothing is overwritten.
+/// The absent version store (`VersionStoreKind::None`): Zero writes objects
+/// out of place and overwrites no home, so no reader ever needs a version a
+/// home does not hold. Implements `VersionStore` with every fact false and
+/// every hook the default.
+///
+/// **Selected by:** `ZeroLogging::VersionStore`, so `SelectedVersionStore` is
+/// `NoVersionStore` in the default build (no `transaction-logging-*`
+/// feature).
+///
+/// **Compared with siblings:** `PreImageStore` (Undo) and
+/// `DelayedInstallStore` (Redo) back a per-region `HomeVersionStore` that
+/// keeps chains of home versions; this kind makes
+/// `RegionHomeVersions::for_selected_scheme` return `None`, so the region
+/// keeps no store, no pin set and no `RegionHomeIo` at all. Every derived
+/// fact (`SNAPSHOT_PINS_VERSION_STORE`, `VALIDATED_HOME_READS`,
+/// `HOME_OVERLAY`, `DEFERRED_INSTALLS`) is false, and compatibility rules 1,
+/// 3 and 4 do not apply (they concern in-place homes only).
+///
+/// **State:** stateless marker.
+///
+/// **Hot path:** on the Zero path, at no cost: the derived constants are
+/// false at compile time, so the object heap reads homes directly and the
+/// commit registers nothing. No hook is reached.
+///
+/// Manual: M06 6.1 (The component: `VersionStore`).
 pub(crate) struct NoVersionStore;
-/// Undo: the home holds the newest version; the store keeps pre-images.
+/// The pre-image store (`VersionStoreKind::PreImage`, mode
+/// `HomeVersionMode::PreImage`): the home holds the newest committed version, and the region's
+/// `HomeVersionStore` keeps, per overwritten object, the before-images that
+/// an MVCC snapshot, a GC E view or a reader racing a pending writer may
+/// still need. Implements `VersionStore`.
+///
+/// **Selected by:** `UndoLogging::VersionStore` (cargo feature
+/// `transaction-logging-undo`).
+///
+/// **Compared with siblings:** unlike `DelayedInstallStore` the current
+/// version is always in the home (`CURRENT_IN_STORE` false), so a current
+/// read asks the store only where `HOME_OVERLAY` holds (MVCC, or the
+/// optimistic and timestamp-ordering policies), and releasing versions
+/// needs no durable sink: pre-images are just dropped, so its hooks do the
+/// work right away and a full MVCC rebase drains it at once
+/// (`DRAINED_AT_FULL_REBASE`). The trade-off is memory: a long snapshot or
+/// GC pin keeps a full record copy of every object overwritten meanwhile.
+/// Unlike `NoVersionStore` it serves snapshots and the GC E view.
+///
+/// **State:** stateless marker; the chains live in the region's
+/// `HomeVersionStore` in `PreImage` mode (`RegionHomeVersions`).
+///
+/// **Hot path:** per overwrite, one pre-image registration under a shard
+/// write lock (Undo commit). Per validated current read
+/// (`VALIDATED_HOME_READS`), one shard read lock for the chain lookup, then a
+/// home read outside the lock validated by the shard generation (seqlock,
+/// retried on a change). Not on the Zero path.
+///
+/// Manual: M06 6.1 (The component: `VersionStore`), 6.2 (The data structure).
 pub(crate) struct PreImageStore;
-/// Redo: the home holds an installed base; the store keeps committed
-/// after-images until they are installed.
+/// The delayed-install store (`VersionStoreKind::DelayedInstall`,
+/// `HomeVersionMode::DelayedInstall`): the home holds an installed base, and
+/// the region's `HomeVersionStore` keeps each committed after-image until it
+/// is installed into the home, which waits for the GC pins and, under MVCC,
+/// the snapshot horizon. Implements `VersionStore`.
+///
+/// **Selected by:** `RedoLogging::VersionStore` (cargo feature
+/// `transaction-logging-redo`).
+///
+/// **Compared with siblings:** the only kind whose newest committed version
+/// may be in the store and not the home (`CURRENT_IN_STORE`), so every
+/// current read asks the store first (`HOME_OVERLAY`, `DEFERRED_INSTALLS`)
+/// and a snapshot read takes the home's bytes under the shard lock
+/// (`visible_entry_reading_home`). Releasing versions means installing,
+/// which needs a Store's durable sink, so its hooks only request the install
+/// service and the next Store call with a sink installs. The trade-off
+/// against `PreImageStore`: no home write before the commit point and no
+/// home restore on abort, but reads pay the store probe and the redo chunks
+/// stay in the log until the images install.
+///
+/// **State:** stateless marker; the chains live in the region's
+/// `HomeVersionStore` in `DelayedInstall` mode (`RegionHomeVersions`).
+///
+/// **Hot path:** every current read of a mapped home asks the store: through
+/// `current_uninstalled_image` (one atomic load of `chains_resident` when the
+/// store holds no chain, else a key lookup and a shard read lock), or under
+/// `VALIDATED_HOME_READS` through the seqlock-validated `current_read`. Each
+/// install is one durable home write and a chain flip under the shard write
+/// lock. Not on the Zero path.
+///
+/// Manual: M06 6.1 (The component: `VersionStore`), 6.2 (The data structure).
 pub(crate) struct DelayedInstallStore;
 
 /// Zero has no store: the region keeps none, so no hook is ever reached.
@@ -259,7 +340,10 @@ impl VersionStore for PreImageStore {
     const SERVES_SNAPSHOTS: bool = true;
     const DRAINED_AT_FULL_REBASE: bool = true;
 
-    /// Drop the pre-images no snapshot or GC pin needs.
+    /// Drop the pre-images no snapshot or GC pin needs: with a budget, one
+    /// `advance_all(budget)` pass over up to that many chains (round-robin
+    /// over shards); with `None`, `drain_pre_images`, which repeats such passes
+    /// until one reports no further candidate.
     fn advance<K: HomeKey>(
         store: &HomeVersionStore<K>,
         budget: Option<usize>,
@@ -270,11 +354,17 @@ impl VersionStore for PreImageStore {
         }
     }
 
+    /// `HomeVersionStore::advance_object`: drops the collected object's
+    /// pre-images no pin needs; the error is ignored (entries are only
+    /// memory).
     fn advance_collected_object<K: HomeKey>(store: &HomeVersionStore<K>, object: ObjectId) {
         // Pre-images only: no sink is needed. An error leaves memory.
         let _ = store.advance_object(object);
     }
 
+    /// `drain_pre_images` (rounds of `advance_all(4096)` until no candidate
+    /// is left); true when it succeeded, so the caller may release the
+    /// collapsed chains.
     fn drain_after_gc_unpin<K: HomeKey>(store: &HomeVersionStore<K>) -> bool {
         store.drain_pre_images().is_ok()
     }
@@ -305,6 +395,11 @@ impl VersionStore for DelayedInstallStore {
         false
     }
 
+    /// `HomeVersionStore::current_uninstalled_image`: the newest committed
+    /// `Bytes` entry above the chain's `InHome` entry, or `None` when the
+    /// store has no chain, the chain's home is at another offset (a moved
+    /// copy) or the head is installed. Pending and aborted entries are
+    /// skipped.
     fn current_uninstalled_image<K: HomeKey>(
         store: &HomeVersionStore<K>,
         object: ObjectId,
@@ -362,7 +457,11 @@ impl VersionStoreKind {
     }
 }
 
-/// The version store compiled into this library.
+/// The version store compiled into this library: the selected logging
+/// scheme's `LoggingScheme::VersionStore`, so `NoVersionStore` by default,
+/// `PreImageStore` under `transaction-logging-undo` and
+/// `DelayedInstallStore` under `transaction-logging-redo`. No cfg of its
+/// own; a const assert below pins it to the scheme's identity.
 pub(crate) type SelectedVersionStore = <SelectedLoggingScheme as LoggingScheme>::VersionStore;
 
 const MULTIVERSION: bool =

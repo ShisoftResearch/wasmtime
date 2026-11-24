@@ -568,6 +568,8 @@ mod object_access {
     // codegen units of the whole transaction runtime. Out of line, they stay
     // internal. Only the empty write hook stays inline.
     impl ObjectAccessAddressing for ObjectTableAddressing {
+        /// No-op: writes are staged by identity, so there is no physical
+        /// source to copy into the workspace.
         #[inline(always)]
         fn prepare_write_source(
             _state: &mut TransactionStateG<Self::Components>,
@@ -576,6 +578,10 @@ mod object_access {
         ) -> Result<()> {
             Ok(())
         }
+        /// Resolves the handle to its identity, then
+        /// `read_object_scalar_abi_or_value`: staged, then transaction-local,
+        /// then the record cache (which may answer a numeric slot in the
+        /// builtin's ABI), then the canonical read.
         fn read_field(
             state: &mut TransactionStateG<Self::Components>,
             objects: &mut ObjectTable,
@@ -596,6 +602,8 @@ mod object_access {
             let object = state.object_id_for_transaction_ref_handle(objects, raw.bits())?;
             state.read_array_len(objects, object)
         }
+        /// Ignores the `dst` word (the builtin already resolved it to
+        /// `dst_object`), resolves `src` and copies by identity.
         fn copy_array_range(
             state: &mut TransactionStateG<Self::Components>,
             objects: &mut ObjectTable,
@@ -609,6 +617,12 @@ mod object_access {
             let src_object = state.object_id_for_transaction_ref_handle(objects, src.bits())?;
             state.copy_array_range(objects, dst_object, dst_index, src_object, src_index, len)
         }
+        /// The record cache's answer in value form (`numeric_abi` false). A
+        /// cache miss selects and borrows the visible record itself and
+        /// inserts it (round-robin replacement past 32 entries). `None` for a
+        /// payload request, an ineligible mutator, a terminal commit, a
+        /// missing read permission or a failed read witness (which also backs
+        /// the mutator off).
         fn read_cached_object(
             state: &mut TransactionStateG<Self::Components>,
             objects: &mut ObjectTable,

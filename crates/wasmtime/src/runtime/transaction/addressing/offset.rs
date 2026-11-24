@@ -7,13 +7,86 @@ use super::super::state::PersistentRootDelta;
 use super::*;
 use crate::runtime::vm::RecoveredRegion;
 
-/// Persistent-offset addressing: physical storage offsets with generations.
+/// Persistent-offset addressing: a reference word ([`OffsetRef`]) can name a
+/// persistent record by its physical byte offset in the admitted storage
+/// image and the generation of its chunk, so a read finds the record's bytes
+/// without an object-table lookup. Implements `Addressing`,
+/// `ReferenceAddressing`, `ExternAddressing`, `MutatorAddressing`,
+/// `HomeAddressing` (`Key = DirectHomeKey`), `ObjectAccessAddressing`, and
+/// `MvccExternAddressing` in MVCC builds.
+///
+/// **Selected by:** the cargo feature `transaction-address-offset`
+/// (`SelectedAddressing`, `TransactionAddressingMode::PersistentOffset`);
+/// compiled only into those builds. Not the default.
+///
+/// **Compared with siblings:** `ObjectTableAddressing` names every object
+/// by a handle and resolves it through the object table on every use, and
+/// never rewrites a word. Offsets skip that lookup for a persistent word
+/// (the object table is still kept for identity, permissions, visibility
+/// and layout) and pay for it elsewhere: a word is one alias of an object,
+/// so a commit that publishes objects stages a physical version chain and,
+/// when it rewrites local handles, relocates them at its commit point
+/// (`DirectCommitStaging`), recovery rebuilds the chain index
+/// (`DirectRecoveryStaging`), MVCC history
+/// lives in superseded records (`OUT_OF_PLACE_HISTORY_IN_RECORDS`), and the
+/// GC cannot move a survivor without rewriting every word: it witnesses
+/// survivors in place (`OffsetGcFormat`) and moves only in the exclusive
+/// moving epoch of `transaction-gc-offset-moving` (`OffsetMovingGcFormat`,
+/// `OffsetMovingEpoch`). A durable root slot is 16 bytes (word and cached
+/// identity); exception payload fields hold handles, so payload words are
+/// converted (`EXCEPTION_PAYLOAD_CONVERTS`).
+///
+/// **State:** stateless marker. Per-Store state is `DirectMutatorState`
+/// (the receiver cache: admitted segment, receivers, frames, selections)
+/// behind `TransactionStateG::mutator`, and `DirectStateExt` in
+/// `TransactionStateG::ext` (the commit's chain publication, chain bases and
+/// source pins, a quarantined commit admission, the exception-payload
+/// identity memo).
+///
+/// **Hot path:** on the Zero offset path. A persistent-word field read
+/// decodes the word's low tag bits, then (with `OFFSET_CACHED_READS`: no
+/// in-place homes) tries the borrowed read, a linear scan of the mutator's
+/// receivers for the raw word under the admitted segment, reached through
+/// `&mut` state with no lock; then the managed path (frame and selection
+/// cache lookups, each under the mutator mutex, or a resolution under the
+/// collective scope; read permission and version check; a selection of at
+/// most 32 chain hops); then the leased path, which suspends the segment
+/// and takes a fresh user region permit. Undo
+/// and Redo builds (in-place homes) always take the leased path. A write
+/// first copies the visible source into the workspace. A commit that
+/// publishes objects looks up and pins each written object's directory
+/// source and waits at the region runtime's direct-chain publication gate
+/// (one such commit at a time, under the GC-state mutex and a condvar).
+///
+/// Manual: M04 4.5 (Addressing component, "Persistent offsets").
 #[derive(Debug)]
 pub(crate) struct PersistentOffset;
 
-/// The offsets' reference word: a 64-bit tagged word (`direct_address::DirectRef`)
+/// The offsets' reference word (`RefWord`, `Addressing::Ref` of
+/// [`PersistentOffset`]): a 64-bit tagged word (`direct_address::DirectRef`)
 /// that is null, an i31 immediate, a volatile object handle, a Store extern
 /// bridge handle, or a persistent record's physical location.
+///
+/// **Selected by:** `transaction-address-offset`, as `SelectedRef`.
+///
+/// **Compared with siblings:** `TableRef` (object table) is a 32-bit handle
+/// that never names a record. `OffsetRef` names persistent records
+/// (`NAMES_PERSISTENT`) and tags bridge handles apart from object handles
+/// (`TAGS_EXTERN_BRIDGE`), so it needs the 64-bit reference ABI and a
+/// decode of its tag bits before each use, and every word naming a record
+/// must be rewritten when the record moves (the moving epoch).
+///
+/// **State:** field `0`, the `u64` ABI word. Encoding (`DirectRef::decode`,
+/// low bits first): `0b10` low bits are a persistent reference (bits 63..51
+/// the 13-bit chunk generation, bits 50..2 the 4-byte-aligned byte offset);
+/// low bit 1 an i31; 0 null; otherwise bit 63 tags a volatile and bit 62 an
+/// extern bridge handle, shifted left by 2. Every bit pattern is a word; an
+/// unused pattern fails to decode.
+///
+/// **Hot path:** a zero-cost `#[repr(transparent)]` wrap; on the Zero
+/// offset path.
+///
+/// Manual: M04 4.5 (Addressing component, "Reference words").
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct OffsetRef(u64);
@@ -87,10 +160,41 @@ impl HomeAddressing for PersistentOffset {
     }
 }
 
-/// The offsets' commit staging (`Addressing::Commit`): the direct commit's
-/// classification and chain admission, the relocation of local handles at the
-/// commit point, the physical chain plan of a publication batch, and the
-/// settlement of its outcome in the direct-chain registry.
+/// The offsets' commit staging (`CommitStaging`, `Addressing::Commit` of
+/// [`PersistentOffset`]; `MvccCommitStaging` in MVCC builds): the direct
+/// commit's classification and chain admission, the relocation of local
+/// handles at the commit point, the physical chain plan of a publication
+/// batch, and the settlement of its outcome in the direct-chain registry.
+///
+/// **Selected by:** `transaction-address-offset`, as `SelectedCommitStaging`.
+///
+/// **Compared with siblings:** `NoCommitStaging<A>` (object table) stages
+/// nothing: identities make every reference survive a commit. Offsets must
+/// link each published record to its predecessor in the object's physical
+/// version chain and rewrite the stack, global, table and workspace words
+/// that name a newly published object, which costs a commit admission and,
+/// for a commit that publishes objects, serializes it with the others of the
+/// same region runtime.
+///
+/// **State:** stateless marker. The commit's staged state lives in
+/// `DirectStateExt` (chain bases, source pins, the pending chain
+/// publication, a quarantined admission) and in the associated values:
+/// `PreparedDirectCommit` (mode `Volatile`, `NativeNoMove` or
+/// `NativeGraph`; the log's plan identity; the transaction; whether local
+/// handles are rewritten), `DirectChainPublicationGuard`, the targets map
+/// (object to new record offset) and `DirectPublicationPlan`.
+///
+/// **Hot path:** on every Zero offset commit. A volatile-log or no-graph
+/// commit takes no admission and no plan. A `NativeGraph` commit does one
+/// directory lookup and source pin per written object (`BTreeMap` chain
+/// bases), waits at the direct-chain publication gate (GC-state mutex and
+/// condvar, one native-graph commit at a time per region runtime) with a
+/// user region permit, plans the batch's chain links, and, when it rewrites
+/// local handles, freezes Store attachment and relocates words around the
+/// commit point.
+///
+/// Manual: M04 4.5 (Addressing component, "Persistent offsets"); M02 2.3
+/// (The commit sequence).
 pub(crate) struct DirectCommitStaging;
 
 impl CommitStaging for DirectCommitStaging {
@@ -139,6 +243,9 @@ impl CommitStaging for DirectCommitStaging {
     ) {
         state.retain_quarantined_direct_commit_admission(admission)
     }
+    /// Builds the object-to-record map from the append receipts on every
+    /// call, but returns it only when the prepared commit rewrites local
+    /// handles and the map is non-empty.
     fn relocation_targets(
         prepared: &Self::Prepared,
         state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
@@ -159,6 +266,8 @@ impl CommitStaging for DirectCommitStaging {
     ) -> Result<R> {
         store.publish_direct_reference_relocation_admitted(targets, publish)
     }
+    /// `None` on a volatile log; otherwise the batch's chain plan
+    /// (`prepare_direct_chain_plan`).
     fn prepare_publication_plan(
         state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
         objects: &ObjectTable,
@@ -177,6 +286,8 @@ impl CommitStaging for DirectCommitStaging {
             )?))
         }
     }
+    /// The shared `StreamPublisher`, with the chain plan attached
+    /// (`with_direct_chain`) when there is one.
     fn publish_object_publications<S: DurableSink>(
         sink: &mut S,
         stream_id: u32,
@@ -216,6 +327,10 @@ impl CommitStaging for DirectCommitStaging {
     ) -> Result<()> {
         state.abort_direct_chain_outcome()
     }
+    /// Skips persistent words without resolving them (finalization never
+    /// retains a persistent object); with no transaction-local object it
+    /// walks nothing and only checks the walk's preconditions (stack-root
+    /// capability, no borrowed raw callback buffer).
     fn preserve_commit_stack_roots(store: &mut StoreOpaque) -> Result<()> {
         if !store.transaction_state().has_transaction_local_objects() {
             // The visitor below never rewrites a slot, and with no transaction-
@@ -275,6 +390,8 @@ impl ReferenceAddressing for PersistentOffset {
             .as_raw()
             .map(OffsetRef)
     }
+    /// `None` for an undecodable word and for every class but
+    /// `RefClass::Extern`.
     #[inline]
     fn extern_bridge_handle(raw: OffsetRef) -> Option<u32> {
         match Self::classify_ref(raw).ok()? {
@@ -282,6 +399,9 @@ impl ReferenceAddressing for PersistentOffset {
             _ => None,
         }
     }
+    /// Overrides the provided body: the identity from the mutator's
+    /// receiver cache (`cached_direct_identity`), `None` on a miss or for a
+    /// non-persistent word.
     #[inline]
     fn cached_identity(
         state: &mut TransactionStateG<Self::Components>,
@@ -289,6 +409,9 @@ impl ReferenceAddressing for PersistentOffset {
     ) -> Result<Option<ObjectId>> {
         state.cached_direct_identity(raw.0)
     }
+    /// Overrides the provided body: the word of the object's current record
+    /// (`direct_persistent_reference_for_object`), which caches the
+    /// record's frame for the reads that follow.
     #[inline]
     fn persistent_reference_for_object(
         state: &mut TransactionStateG<Self::Components>,
@@ -307,12 +430,17 @@ impl ReferenceAddressing for PersistentOffset {
     ) -> Result<ObjectId> {
         state.direct_object_id_for_ref(objects, raw.0)
     }
+    /// Accepts only a `RefClass::Volatile` word; a persistent word needs the
+    /// state's source admission, so it fails here.
     fn detached_volatile_handle(raw: OffsetRef) -> Result<u32> {
         match Self::classify_ref(raw)? {
             RefClass::Volatile(handle) => Ok(handle),
             _ => bail!("direct persistent reference requires an attached transaction state"),
         }
     }
+    /// A 16-byte slot (`decode_direct_root_slot`): `Some` only for a
+    /// persistent word with its cached identity; null, i31 and any other
+    /// decoded value give `None`.
     fn decode_root_slot(
         slot: &[u8],
     ) -> Result<
@@ -331,6 +459,10 @@ impl ReferenceAddressing for PersistentOffset {
             _ => None,
         })
     }
+    /// Overrides the provided body and always returns `Some`: a persistent
+    /// word resolves through the attached state (an error without one), a
+    /// volatile word through the state or the shared object table, and a
+    /// bridge word fails.
     fn live_ref_value(
         state: Option<&TransactionStateG<Self::Components>>,
         objects: &mut ObjectTable,
@@ -362,6 +494,8 @@ impl ReferenceAddressing for PersistentOffset {
 impl ExternAddressing for PersistentOffset {
     const EXCEPTION_PAYLOAD_CONVERTS: bool = true;
 
+    /// Resolves the bridge to its native extern (`direct_extern_native_raw`)
+    /// and finds or registers its live identity in the durable registry.
     fn extern_ref_value(store: &mut StoreOpaque, raw: OffsetRef) -> Result<ObjectValue> {
         let native = store.direct_extern_native_raw(raw.0)?;
         let (durable_refs, _, _) = store.transaction_durable_refs_state_and_object_table_mut();
@@ -369,6 +503,9 @@ impl ExternAddressing for PersistentOffset {
             durable_refs.resolve_or_register_live_extern_ref(native)?,
         ))
     }
+    /// Refreshes the bindings, resolves `identity` in the durable registry
+    /// and returns a Store extern bridge word for that native extern
+    /// (`direct_extern_for_durable_identity`); ignores `context`.
     #[inline]
     fn extern_raw_for_identity(
         store: &mut StoreOpaque,
@@ -391,6 +528,9 @@ impl ExternAddressing for PersistentOffset {
     fn extern_native_raw(store: &mut StoreOpaque, raw: OffsetRef) -> Result<u32> {
         store.direct_extern_native_raw(raw.0)
     }
+    /// Registers the binding and keeps an owned root for it for the Store's
+    /// lifetime (`register_direct_durable_extern_ref`), so it survives moving
+    /// native collections.
     fn register_durable_extern(
         store: &mut StoreOpaque,
         raw_gc_ref: u32,
@@ -398,6 +538,9 @@ impl ExternAddressing for PersistentOffset {
     ) -> Result<()> {
         store.register_direct_durable_extern_ref(raw_gc_ref, identity)
     }
+    /// Maps a persistent word to its object's transaction ref handle
+    /// (identities memoized in `DirectStateExt`, at most 1024 entries) and
+    /// passes the other classes through.
     fn exception_payload_word(store: &mut StoreOpaque, raw: OffsetRef) -> Result<u32> {
         let (durable_refs, state, objects) =
             store.transaction_durable_refs_state_and_object_table_mut();
@@ -429,6 +572,8 @@ impl MutatorAddressing for PersistentOffset {
     fn suspend_mutator_segment(state: &TransactionStateG<Self::Components>) -> Result<bool> {
         state.suspend_direct_mutator_segment()
     }
+    /// Overrides the provided `false`: keeps the admitted segment across the
+    /// poll when its collective admission revalidates in place.
     #[inline]
     fn retain_mutator_segment_at_poll(state: &TransactionStateG<Self::Components>) -> bool {
         state.retain_direct_mutator_segment_at_poll()
@@ -464,6 +609,9 @@ impl MutatorAddressing for PersistentOffset {
 // every offset struct/array access, and inlining them into the builtins is
 // worth exporting the state functions they call.
 impl ObjectAccessAddressing for PersistentOffset {
+    /// For a persistent word whose object is not yet staged, resolves it and
+    /// copies the snapshot-visible source into the write workspace; other
+    /// words need nothing.
     #[inline(always)]
     fn prepare_write_source(
         state: &mut TransactionStateG<Self::Components>,
@@ -472,6 +620,10 @@ impl ObjectAccessAddressing for PersistentOffset {
     ) -> Result<()> {
         state.prepare_direct_write_source(objects, raw.0)
     }
+    /// The direct read of the word's visible record first
+    /// (`read_direct_reference_value`: borrowed, managed, then leased path),
+    /// answering in the builtin's ABI when it has one; a non-persistent word
+    /// or a staged object falls back to `read_object_request` by identity.
     #[inline(always)]
     fn read_field(
         state: &mut TransactionStateG<Self::Components>,
@@ -510,6 +662,9 @@ impl ObjectAccessAddressing for PersistentOffset {
             state.read_array_len(objects, object)
         }
     }
+    /// Reads the whole source payload through its word, copies the range
+    /// into a new `Vec`, prepares `dst`'s write source and stages the range
+    /// on `dst_object`.
     #[inline(always)]
     fn copy_array_range(
         state: &mut TransactionStateG<Self::Components>,
@@ -533,6 +688,8 @@ impl ObjectAccessAddressing for PersistentOffset {
         state.prepare_direct_write_source(objects, dst.0)?;
         state.write_array_range(objects, dst_object, dst_index, copied)
     }
+    /// Always `None`: offsets cache inside their direct reads, keyed by
+    /// word, not by identity.
     #[inline(always)]
     fn read_cached_object(
         _state: &mut TransactionStateG<Self::Components>,
@@ -544,9 +701,27 @@ impl ObjectAccessAddressing for PersistentOffset {
     }
 }
 
-/// The offsets' recovery staging (`Addressing::Recovery`): the physical chain
-/// index, rebuilt from the recovered region inside scan recovery and installed
-/// into the region runtime after it.
+/// The offsets' recovery staging (`RecoveryStaging`, `Addressing::Recovery`
+/// of [`PersistentOffset`]): the physical chain index, rebuilt from the
+/// recovered region inside scan recovery and installed into the region
+/// runtime after it.
+///
+/// **Selected by:** `transaction-address-offset`, as
+/// `SelectedRecoveryStaging`.
+///
+/// **Compared with siblings:** `NoRecoveryStaging<A>` (object table) does
+/// nothing beyond the shared recovery. Offsets also need the direct-chain
+/// registry (which records are members of which chain, with their outcomes)
+/// and repaired forward cells before user admission reopens, and drop
+/// aborted births (rule B).
+///
+/// **State:** stateless marker; the staged work is the
+/// `PreparedDirectChainInstall` passed between the two hooks.
+///
+/// **Hot path:** cold: once per open of recovered persistent storage.
+///
+/// Manual: M04 4.5 (Addressing component, "Persistent offsets"); M02 2.4
+/// (Recovery entry points).
 pub(crate) struct DirectRecoveryStaging;
 
 impl RecoveryStaging for DirectRecoveryStaging {
@@ -560,6 +735,9 @@ impl RecoveryStaging for DirectRecoveryStaging {
     ) -> Result<Self::Install> {
         state.prepare_recovered_direct_chain_install(recovered)
     }
+    /// Installs the staged chain registry and forward cells, then counts the
+    /// orphan births it dropped in the live runtime's direct-chain counters
+    /// (rule B).
     #[inline]
     fn install_recovered_staging(
         install: Self::Install,

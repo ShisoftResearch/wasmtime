@@ -125,10 +125,38 @@ impl InPlaceStore {
     }
 }
 
-/// The coordinator's published horizon as the store's snapshot pin.
+/// The MVCC coordinator's published pruning horizon as the home version
+/// store's snapshot pin: the oldest active snapshot, else the visible
+/// timestamp. Implements `SnapshotPinSource`.
+///
+/// **Selected by:** `MvccRuntime::in_place_snapshot_pin`, which the MVCC
+/// visibility returns from `Visibility::home_version_snapshot_pin`;
+/// `RegionHomeVersions::for_selected_scheme` installs it in the region's
+/// `PinSet` only where `SNAPSHOT_PINS_VERSION_STORE` holds (MVCC with Undo
+/// or Redo). Compiled only with `transaction-mvcc`.
+///
+/// **Compared with siblings:** the only production source (tests use their
+/// own). It reads an atomic copy of the horizon instead of calling
+/// `MvccCoordinator::pruning_horizon`, which takes the coordinator mutex:
+/// the store reads the pin under a shard lock, and the coordinator mutex is
+/// ordered before the shard locks. A stale load is never above the true
+/// horizon (it only rises between recoveries), so it keeps more versions,
+/// never fewer.
+///
+/// **State:** field 0 is a shared handle to the coordinator state's
+/// `horizon`, a `CommitTimestamp` that the coordinator republishes
+/// (`Release`) under its mutex after every change of the active snapshots or
+/// the visible timestamp; this type only loads it.
+///
+/// **Hot path:** one `Acquire` load per pin check, no lock. Not on the Zero
+/// path.
+///
+/// Manual: M06 6.2 (The data structure, "Locking", "Pins").
 struct CoordinatorHorizon(Arc<core::sync::atomic::AtomicU64>);
 
 impl SnapshotPinSource for CoordinatorHorizon {
+    /// Always `Some`: the loaded horizon, which equals the visible timestamp
+    /// while no snapshot is open.
     fn oldest_snapshot(&self) -> Option<Stamp> {
         Some(self.0.load(core::sync::atomic::Ordering::Acquire))
     }

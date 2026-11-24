@@ -267,7 +267,20 @@ pub(crate) enum StagedMovingDecode<M: MovingControlRecords> {
     Complete(M),
 }
 
-/// The moving control records of a build without a moving collector: none.
+/// The moving control records of a build without a moving collector: none
+/// (`MovingControlRecords`, with `Class`, `Key` and `StagedDecode` all
+/// `Self`).
+///
+/// **Selected by:** `GcMovingEpoch::Control` of `!`, so it is
+/// [`MovingControl`] in every build without `transaction-gc-offset-moving`
+/// (the object table always; offsets without the moving epoch).
+///
+/// **Compared with siblings:** `gc_control::moving::MovingControl` (offset
+/// moving epoch) encodes four record kinds on wire classes 7..=10. This type
+/// has no value: `class_from_wire` returns `None` for every wire value, so a
+/// carrier with a moving class fails to decode ("unknown control carrier
+/// class"), and every other hook is an empty `match` the compiler proves
+/// unreachable.
 ///
 /// An empty enum, not `!`: its values reach the shared codec's moving arms
 /// (`ControlClass::wire` and `decode`, `ControlPayload::class` and `decode`,
@@ -275,6 +288,12 @@ pub(crate) enum StagedMovingDecode<M: MovingControlRecords> {
 /// expression of type `!` as unreachable code (ten `unreachable_code`
 /// warnings in every non-moving build); an empty enum is as uninhabited but
 /// is not treated as divergent.
+///
+/// **State:** uninhabited (no variants).
+///
+/// **Hot path:** none; the GC control codec's moving arms compile to nothing.
+///
+/// Manual: M03 3.4.7 (Post-mark maintenance); M04 4.10 step 2.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(crate) enum NoMovingControl {}
 
@@ -283,6 +302,7 @@ impl MovingControlRecords for NoMovingControl {
     type Key = Self;
     type StagedDecode = Self;
 
+    /// Always `None`: a non-moving build refuses every moving wire class.
     fn class_from_wire(_: u32) -> Option<Self> {
         None
     }

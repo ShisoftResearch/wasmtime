@@ -7,6 +7,9 @@ use super::MvccCommitSequence;
 use crate::runtime::transaction::MvccInPlaceHomes;
 use crate::runtime::transaction::logging::RedoLogging;
 
+/// Redo keeps the default `write_homes_before_commit` (no home is written
+/// before the commit point) and overrides `publish_homes`, where the
+/// committed after-images are installed.
 impl MvccCommitSequence for RedoLogging {
     /// Install the images the pins allow through this Store's sink (the
     /// committer's own snapshot is still registered, so its own images wait

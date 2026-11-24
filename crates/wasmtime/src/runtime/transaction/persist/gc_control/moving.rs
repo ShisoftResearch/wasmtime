@@ -1,6 +1,7 @@
 //! The control records of the offset moving GC epoch (wire classes 7..=10).
 //! Compiled only into `transaction-gc-offset-moving` builds, where
-//! `PersistentOffset::MovingControl` names [`MovingControl`]; the shared codec
+//! `OffsetMovingEpoch::Control` (the `Addressing::MovingEpoch` of
+//! `PersistentOffset`) names [`MovingControl`]; the shared codec
 //! in `gc_control.rs` and `ranged.rs` reaches them through
 //! [`MovingControlRecords`].
 use super::*;
@@ -9,42 +10,86 @@ use crate::runtime::transaction::persist::direct_move::{
 };
 use crate::runtime::transaction::persist::direct_trace_rebind::DirectTraceRebind;
 
-/// A control record of the moving GC epoch.
+/// A control record of the offset moving GC epoch (`MovingControlRecords`):
+/// a survivor move, a root's physical slots, the epoch record, or the
+/// trace rebind, carried in a control batch as `ControlPayload::Moving`.
+///
+/// **Selected by:** `OffsetMovingEpoch::Control`, so it is the build's
+/// `gc_control::MovingControl` alias with `transaction-gc-offset-moving`.
+///
+/// **Compared with siblings:** `NoMovingControl` (every other build) has no
+/// value and makes the codec refuse wire classes 7..=10. This type gives
+/// them meaning: 7 `Move`, 8 `PhysicalRoot`, 9 `MovingEpoch`,
+/// 10 `TraceRebind`. Only `PhysicalRoot` has a variable size and is decoded
+/// and re-encoded one slot at a time; the others are fixed-size frames.
+///
+/// **State:** one record; its payload type validates it (`validate` or
+/// `encode`). Written by the moving control capture
+/// (`state/control_capture/metadata.rs`) and carried forward by control
+/// forgetting (`persist/control_forget.rs`); read back by recovery.
+///
+/// **Hot path:** GC only. `key`, `encoded_len` and `encode_into` each
+/// encode the record into a fresh `Vec` (so framing one record encodes it
+/// more than once); none of it runs on a transaction's path.
+///
+/// Manual: M03 3.4.7 (Post-mark maintenance).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum MovingControl {
-    /// One survivor move.
+    /// One survivor move (wire class 7): the old record (`expected`), its
+    /// copy (`replacement`), the source authority, roles (`MOVE_CURRENT`,
+    /// `MOVE_RETAINED_E`) and a semantic digest; 288 or 332 bytes by
+    /// authority. Keyed by the replacement's object and version.
     Move(DirectMoveRecord),
-    /// A root rewritten to the survivors' physical slots.
+    /// A persistent global's or table's exact durable root slots after the
+    /// move (wire class 8): the root key, its version and one 16-byte slot
+    /// per element (a global has exactly one). Variable size, framed as
+    /// `GCPR0001`; keyed in the ordinary root key space.
     PhysicalRoot(DirectMoveRoot),
-    /// The epoch record that closes the moves.
+    /// The epoch record that closes the moves (wire class 9): epoch number,
+    /// predecessor control batch, move and root counts, and whether this
+    /// seal installs a new normalized topology. 72 bytes; one per batch.
     MovingEpoch(DirectMoveEpoch),
-    /// The paged-GC trace rebound to the moved survivors.
+    /// The paged-GC exclusive trace rebound to the moved survivors (wire
+    /// class 10): tracing epoch and view, cut and inventory digests, context
+    /// and manifest; at most 528 bytes; one per batch.
     TraceRebind(DirectTraceRebind),
 }
 
 /// The wire class of a [`MovingControl`] record.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum MovingClass {
+    /// Wire class 7: `MovingControl::Move`.
     Move,
+    /// Wire class 8: `MovingControl::PhysicalRoot`.
     PhysicalRoot,
+    /// Wire class 9: `MovingControl::MovingEpoch`.
     MovingEpoch,
+    /// Wire class 10: `MovingControl::TraceRebind`.
     TraceRebind,
 }
 
 /// Normalized duplicate keys; a physical root shares the root key space.
 #[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(crate) enum MovingKey {
+    /// A move, by its replacement's object index and record version.
     Move(u64, u32),
+    /// The batch's single epoch record.
     MovingEpoch,
+    /// The batch's single trace rebind.
     TraceRebind,
 }
 
 /// A physical root decoded one slot at a time.
 #[derive(Debug)]
 pub(crate) struct PhysicalRootDecode {
+    /// The root, from the record header's logical id (never `Recovered`).
     key: PersistentRootKey,
+    /// The root's version, from the header.
     version: u32,
+    /// Slot count from the header; equals the remaining bytes / 16.
     count: usize,
+    /// The slots decoded so far, each checked by `decode_direct_root_slot`;
+    /// reserved for `count` up front.
     slots: Vec<[u8; 16]>,
 }
 
@@ -144,6 +189,9 @@ impl MovingControlRecords for MovingControl {
         })
     }
 
+    /// Frame limits: `Move` its larger authority form (332; `decode` checks
+    /// the exact one), `MovingEpoch` 72, `TraceRebind` 528; `PhysicalRoot` is
+    /// staged and errs.
     fn fixed_payload_limit(class: MovingClass) -> Result<usize> {
         Ok(match class {
             MovingClass::Move => DirectMoveRecord::ENCODED_LEN,
@@ -154,6 +202,9 @@ impl MovingControlRecords for MovingControl {
             }
         })
     }
+    /// `Some` only for `PhysicalRoot`: checks the `GCPR0001` magic, a keyed
+    /// root, the slot count against the remaining bytes (one slot for a
+    /// global), and reserves the slots (a failed reservation is an error).
     fn staged_decode_start(
         class: MovingClass,
         r: &mut Reader<'_>,
@@ -225,6 +276,7 @@ impl MovingControlRecords for MovingControl {
             slots,
         }))
     }
+    /// Only `PhysicalRoot` is re-encoded slot by slot.
     fn encodes_staged(&self) -> bool {
         matches!(self, Self::PhysicalRoot(_))
     }

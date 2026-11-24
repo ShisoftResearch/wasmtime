@@ -84,8 +84,26 @@ pub(crate) trait RecoveryStaging: 'static {
     ) -> Result<()>;
 }
 
-/// The recovery staging of a mode that stages nothing (the object table): no
-/// install, and both hooks succeed without effect. A type, never a value.
+/// The recovery staging of a mode that stages nothing (`RecoveryStaging`):
+/// no install (`Install = ()`), and both hooks succeed without effect. A
+/// type, never a value.
+///
+/// **Selected by:** `ObjectTableAddressing` names `NoRecoveryStaging<Self>`
+/// as its `Addressing::Recovery`, so it is `SelectedRecoveryStaging` in the
+/// default build (no `transaction-address-offset`).
+///
+/// **Compared with siblings:** `DirectRecoveryStaging` (offsets) plans the
+/// physical version chains and forward-cell repairs inside scan recovery and
+/// installs the rebuilt chain registry after it. The object table keeps no
+/// physical chains, so it has nothing to stage beyond the shared recovery.
+///
+/// **State:** stateless; field `0` is a `PhantomData<fn() -> A>` that only
+/// names the mode `A`.
+///
+/// **Hot path:** cold (once per open of recovered storage); both hooks are
+/// `#[inline(always)]` no-ops.
+///
+/// Manual: M04 4.5 (Addressing component); M02 2.4 (Recovery entry points).
 pub(crate) struct NoRecoveryStaging<A>(PhantomData<fn() -> A>);
 
 impl<A: Addressing> RecoveryStaging for NoRecoveryStaging<A> {

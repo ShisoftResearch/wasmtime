@@ -14,11 +14,25 @@ use alloc::sync::Arc;
 
 mod mvcc_commit_sequence;
 
+/// The MVCC commit driver: `CommitDriver` for `MvccVisibility`, compiled
+/// only with `transaction-mvcc`. Unlike the single-version driver
+/// (`single_version_commit.rs`), a commit can outlive the call that began
+/// it: its `MvccTerminalCommitState` stays in `MvccState` and the next
+/// commit call, or `finish_terminal_commit` at the next begin or entry,
+/// drives it on.
 impl CommitDriver for SelectedVisibility {
+    /// Drives a pending terminal commit if there is one. Otherwise: promote,
+    /// prepare with admission, revalidate the unversioned reads and every
+    /// write with the policy, then take the MVCC certification permit
+    /// (first-committer-wins on reads and writes against the snapshot) and
+    /// drive the new terminal commit. A read-only commit returns before
+    /// certification and publication.
     fn commit(store: &mut dyn VMStore, instance: InstanceId) -> Result<()> {
         transaction_commit_mvcc_impl(store, instance)
     }
 
+    /// Whether the transaction state holds an MVCC terminal commit
+    /// (`has_mvcc_terminal_commit`).
     fn terminal_commit_pending(store: &mut dyn VMStore) -> bool {
         store
             .store_opaque_mut()

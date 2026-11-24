@@ -408,18 +408,141 @@ pub(crate) trait PersistentCollector: 'static {
     }
 }
 
-/// Synchronous single-threaded full tracing with an in-memory worklist.
+/// The reference persistent collector: a synchronous, single-threaded full
+/// trace of the cycle's captured E graph with an in-memory worklist.
+/// Implements `PersistentCollector` (below) and `state::CollectorTrace`
+/// (`advance_reference_trace`, `state/reference.rs`).
+///
+/// **Selected by:** compiled in by `transaction-gc-reference` (implied by
+/// `transaction-logging-undo` and `-redo`). Chosen per store at run time by
+/// `TransactionComponentConfig::persistent_collector` =
+/// `TransactionPersistentCollector::Reference`, bound into the manifest's
+/// recovery-format byte when storage is created (6 object table, 7 offsets)
+/// and required to match on reopen; every use goes through
+/// `dispatch_collector!` on the bound kind. The default under Undo/Redo
+/// (`compatibility::default_collector`); under Zero only when neither
+/// `transaction-gc-retained` nor `-parallel` is compiled.
+///
+/// **Compared with siblings:** `RetainedGraph` marks in bounded durable
+/// slices and `ParallelSnapshot` on worker threads; `Reference` runs
+/// `durable_gc::reference::trace` (a `Vec` stack, a `BTreeSet` live set and
+/// an unbounded read budget) to completion inside one trace step, then
+/// imports every live id into the paged mark store (`import_completed_mark`,
+/// flushing when the store asks). Trade-off: the simplest marker to check,
+/// but the whole live set sits in RAM, no mark progress is durable before the
+/// trace ends (recovery restarts it: `RECOVERS_RETAINED_CURSOR` is false),
+/// the call cannot yield (`SYNCHRONOUS`: `max_slices` must be `None`) and it
+/// never interleaves application calls. It never relocates offsets
+/// (`OFFSET_RELOCATION` is false), so it never runs the moving epoch and is
+/// the only collector that admits `NonMoving` reclamation in
+/// `transaction-gc-offset-moving` builds (matrix rule 5).
+///
+/// **State:** stateless marker. The cycle's state (the captured
+/// `RetainedGraphView`, the paged mark store) lives in `RuntimePagedGc`.
+/// Durable codes: context marker 2, recovery format 6 or 7.
+///
+/// **Hot path:** not on the transaction path. Per GC cycle: one `BTreeSet`
+/// insert per live object, each object's validated source frame released
+/// after its edges are read, then one durable mark import per live id.
+///
+/// Manual: M03 3.4.8 (What each collector does differently).
 pub(crate) struct Reference;
-/// Durable retained-graph tracing, checkpointing and authorized reclamation.
+/// The retained-graph persistent collector: incremental tracing of the
+/// cycle's captured E graph (the `RetainedGraphView` the cycle keeps until it
+/// ends) with all mark state, the root cursor and the pending worklist, in
+/// the durable paged mark store. Implements `PersistentCollector` (below) and
+/// `state::CollectorTrace` (`advance_retained_trace`,
+/// `state/retained_graph.rs`).
+///
+/// **Selected by:** compiled in by `transaction-gc-retained`, which is in the
+/// crate's default feature set (also implied by
+/// `transaction-gc-offset-moving`). Chosen per store at run time by
+/// `TransactionComponentConfig::persistent_collector` =
+/// `TransactionPersistentCollector::RetainedGraph`, bound by recovery-format
+/// byte 1 (object table), 2 (offsets) or 3 (offsets with the moving epoch).
+/// The default under Zero logging whenever its feature is compiled, and the
+/// fallback default when no collector feature is compiled (which then fails
+/// `validate`).
+///
+/// **Compared with siblings:** the only collector whose marking is itself
+/// incremental and durable. Each trace step either validates one pending
+/// object's source (`prepare_object`, `TraceStep::PreparedSource`) or runs one
+/// `PagedDurableGc::slice` over the durable root cursor and worklist, bounded
+/// by `slice_work` and `slice_bytes`; progress reaches the log at every
+/// flush, and recovery resumes the cursor (`RECOVERS_RETAINED_CURSOR`), where
+/// `Reference` and `ParallelSnapshot` restart an unfinished trace. Trade-off:
+/// mark state in RAM is the dirty mark pages (capped by
+/// `metadata_cache_bytes`), not a live set (the view's validated source
+/// frames are a separate cost, below), and a call may stop after any slice,
+/// but marking is
+/// single-threaded, runs only inside GC calls on the Store thread, and pays
+/// mark-page writes at each flush. Supports interleaving and offset
+/// relocation (the moving epoch in `-offset-moving` builds).
+///
+/// **State:** stateless marker. The cycle's state lives in `RuntimePagedGc`
+/// and the paged mark store. Durable codes: context marker 0, recovery format
+/// 1, 2 or 3.
+///
+/// **Hot path:** not on the transaction path. Per slice: one root-page read,
+/// up to `slice_work` edges, and the view's validated source frames, which
+/// this collector keeps in the view's `prepared` map for the whole cycle (the
+/// other two release each one after its edges are read).
+///
+/// Manual: M03 3.4.8 (What each collector does differently).
 pub(crate) struct RetainedGraph;
-/// Concurrent parallel tracing of an immutable snapshot.
+/// The parallel-snapshot persistent collector: concurrent tracing of the
+/// immutable captured E graph by worker threads off the Store thread; the
+/// Store thread then imports the completed mark set into the paged mark
+/// store. Implements `PersistentCollector` (below) and `state::CollectorTrace`
+/// (`advance_parallel_trace`, `state/parallel_snapshot.rs`).
+///
+/// **Selected by:** compiled in by `transaction-gc-parallel` (also implied by
+/// `transaction-gc-batching-experiment`). Chosen per store at run time by
+/// `TransactionComponentConfig::persistent_collector` =
+/// `TransactionPersistentCollector::ParallelSnapshot`, bound by
+/// recovery-format byte 4 (object table), 5 (offsets) or 8 (offsets with the
+/// moving epoch). The default under Zero only when `transaction-gc-retained`
+/// is not compiled.
+///
+/// **Compared with siblings:** the only collector that marks on several
+/// threads and outside GC calls. The first trace step spawns a coordinator
+/// thread (`wasmtime-persistent-gc`) that reads the roots and runs 2 to 4
+/// scoped markers (`wasmtime-persistent-marker`, `available_parallelism`
+/// clamped to 2..=4) over clones of the view. They share one queue
+/// (`MarkQueue`: a `Mutex` over a `VecDeque` worklist and a `BTreeSet` seen
+/// set, with a `Condvar`) and publish discoveries in sorted, locally deduped
+/// batches of up to 64 ids (`SelectedMarkMeter` may select unbatched). With
+/// `max_slices` set the call returns `TraceStep::Waiting` while the workers
+/// run (application calls run in between when `interleave_transactions` is
+/// set); with `max_slices = None` it waits for the join. After the join the
+/// marks are imported, `slice_work` ids per step. Trade-off: marking uses
+/// several cores and leaves the Store thread free, but, as with `Reference`,
+/// the whole live set is in RAM and no mark progress is durable before the
+/// join (recovery restarts the trace). Worker views read E between GC calls,
+/// so offset relocation joins them first (`quiesce_for_relocation`).
+///
+/// **State:** stateless marker. The per-cycle `ParallelTrace` (the
+/// coordinator's join handle, the joined marks, the import cursor
+/// `imported_through`) lives in `RuntimePagedGc::parallel_trace`; dropping it
+/// cancels and joins the workers. Durable codes: context marker 1, recovery
+/// format 4, 5 or 8.
+///
+/// **Hot path:** not on the transaction path. While the workers run, a
+/// bounded GC call is a poll (`parallel_trace_waiting_report` skips root
+/// collection, admission and the MVCC rebase). Inside the marker each batch
+/// costs one queue-lock acquisition and one `BTreeSet` insert per id.
+///
+/// Manual: M03 3.4.8 (What each collector does differently).
 pub(crate) struct ParallelSnapshot;
 
 impl PersistentCollector for Reference {
     const KIND: TransactionPersistentCollector = TransactionPersistentCollector::Reference;
     const AVAILABLE: bool = cfg!(feature = "transaction-gc-reference");
+    /// The whole trace and its mark import run inside one trace step.
     const SYNCHRONOUS: bool = true;
     const RECOVERS_RETAINED_CURSOR: bool = false;
+    /// Reference never runs the offset moving epoch or rebinds an unfinished
+    /// trace, so its offset recovery format stays 7 with or without the epoch.
     const OFFSET_RELOCATION: bool = false;
     const CONTEXT_MARKER: u8 = 2;
     const RECOVERY_FORMAT: u8 = manifest_code(Self::KIND, SELECTED_KIND, SELECTED_GC_MOVING_EPOCH);
@@ -429,6 +552,8 @@ impl PersistentCollector for RetainedGraph {
     const KIND: TransactionPersistentCollector = TransactionPersistentCollector::RetainedGraph;
     const AVAILABLE: bool = cfg!(feature = "transaction-gc-retained");
     const SYNCHRONOUS: bool = false;
+    /// Its root cursor and worklist are durable mark state, so recovery
+    /// resumes an unfinished trace instead of restarting it.
     const RECOVERS_RETAINED_CURSOR: bool = true;
     const OFFSET_RELOCATION: bool = true;
     const CONTEXT_MARKER: u8 = 0;
@@ -439,7 +564,10 @@ impl PersistentCollector for ParallelSnapshot {
     const KIND: TransactionPersistentCollector = TransactionPersistentCollector::ParallelSnapshot;
     const AVAILABLE: bool = cfg!(feature = "transaction-gc-parallel");
     const SYNCHRONOUS: bool = false;
+    /// Marks stay volatile until the workers join and are then imported as
+    /// a completed mark, so an unfinished recovered trace restarts.
     const RECOVERS_RETAINED_CURSOR: bool = false;
+    /// Supported once its workers are joined (`quiesce_for_relocation`).
     const OFFSET_RELOCATION: bool = true;
     const CONTEXT_MARKER: u8 = 1;
     const RECOVERY_FORMAT: u8 = manifest_code(Self::KIND, SELECTED_KIND, SELECTED_GC_MOVING_EPOCH);

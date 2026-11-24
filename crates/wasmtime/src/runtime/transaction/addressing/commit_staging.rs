@@ -266,11 +266,32 @@ pub(crate) trait CommitStaging: 'static {
     fn preserve_commit_stack_roots(store: &mut StoreOpaque) -> Result<()>;
 }
 
-/// The commit staging of a mode that stages nothing (the object table): no
-/// plan, admission, relocation or publication plan (every associated type is
-/// `()`), the stream publisher's ordinary publication, and `publish_relocated`
-/// runs the publication on the Store's state of mode `A`. A type, never a
-/// value.
+/// The commit staging of a mode that stages nothing (`CommitStaging`, and
+/// `MvccCommitStaging` in MVCC builds): no plan, admission, relocation or
+/// publication plan (every associated type is `()`), the stream publisher's
+/// ordinary publication, and `publish_relocated` runs the publication on the
+/// Store's state of mode `A`. A type, never a value.
+///
+/// **Selected by:** `ObjectTableAddressing` names `NoCommitStaging<Self>` as
+/// its `Addressing::Commit`, so it is `SelectedCommitStaging` in the default
+/// build (no `transaction-address-offset`).
+///
+/// **Compared with siblings:** `DirectCommitStaging` (offsets) classifies
+/// the commit, takes the direct-chain publication gate, plans each batch's
+/// version-chain links, relocates local handles at the commit point and
+/// settles the outcome in the direct-chain registry. The object table
+/// needs none of this: a reference names an identity, which a commit never
+/// moves, so every hook here is a no-op apart from the ordinary publication.
+///
+/// **State:** stateless; field `0` is a `PhantomData<fn() -> A>` that only
+/// names the mode `A` (no ownership, `Send` and `Sync` for every `A`).
+///
+/// **Hot path:** on every default-build (Zero, object table) commit; every
+/// hook but `publish_object_publications` (and the unreached
+/// `publish_relocated`) is an `#[inline(always)]` no-op, so the commit pays
+/// no admission, lock or allocation for addressing.
+///
+/// Manual: M04 4.5 (Addressing component); M02 2.3 (The commit sequence).
 pub(crate) struct NoCommitStaging<A>(PhantomData<fn() -> A>);
 
 impl<A: Addressing> CommitStaging for NoCommitStaging<A> {
@@ -287,6 +308,7 @@ impl<A: Addressing> CommitStaging for NoCommitStaging<A> {
     ) -> Result<()> {
         Ok(())
     }
+    /// Always `Ok(None)`: no commit needs an admission.
     #[inline(always)]
     fn acquire_commit_admission(
         _prepared: &(),
@@ -318,6 +340,8 @@ impl<A: Addressing> CommitStaging for NoCommitStaging<A> {
         _admission: Option<()>,
     ) {
     }
+    /// Always `Ok(None)`: the commit point never relocates, so
+    /// `publish_relocated` below is not reached through the commit pipeline.
     #[inline(always)]
     fn relocation_targets(
         _prepared: &(),
@@ -327,6 +351,10 @@ impl<A: Addressing> CommitStaging for NoCommitStaging<A> {
     ) -> Result<Option<()>> {
         Ok(None)
     }
+    /// Runs `publish` on the Store's state, reached by a `dyn Any` downcast
+    /// to mode `A`'s state (`transaction_state_for_mode_and_object_table_mut`);
+    /// fails if `A` is not the build's mode. Not called in practice:
+    /// `relocation_targets` never returns targets.
     #[inline]
     fn publish_relocated<R>(
         store: &mut StoreOpaque,
@@ -348,6 +376,7 @@ impl<A: Addressing> CommitStaging for NoCommitStaging<A> {
     ) -> Result<Option<()>> {
         Ok(None)
     }
+    /// The plain `StreamPublisher` publication, with no chain plan.
     #[inline]
     fn publish_object_publications<S: DurableSink>(
         sink: &mut S,

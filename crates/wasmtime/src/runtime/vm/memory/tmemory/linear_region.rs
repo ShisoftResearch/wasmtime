@@ -465,10 +465,45 @@ impl TMemoryRegion {
     }
 }
 
+/// A linear-memory backend over a raw `FileBackedMapping`: the file holds the
+/// guest bytes and nothing else (no `RegionHeader`, no block table, no line
+/// marks). Implements `BlockRegionBackend` for `MappedLinearRegion`.
+///
+/// **Selected by:** `TMemoryBackend::FileBackedMemory`, which
+/// `TransactionStorageConfig::FileBacked` selects for its `memory_path`
+/// (`TransactionConfig::with_file_backed_tmemory_path`/`_existing_path`).
+/// A single file (`TMemoryFileBacking::Temp`, `Path`, `ExistingPath`) is used
+/// directly; a region set (`Regions`, `ExistingRegions`) becomes one child per
+/// fixed address window of a `CompositeLinearRegion`, as does the capture
+/// rollback view (`TMemoryRegion::open_for_capture`).
+///
+/// **Compared with siblings:** the other linear-memory backends are
+/// `VMemoryBlockRegion` (volatile), `DaxPmemBlockRegion` (DAX, with the full
+/// region image and a crash-safe payload chunk) and `CompositeLinearRegion`
+/// (a set of children). This one keeps no durable metadata: allocation bumps
+/// a RAM cursor, growth is a file remap, and a reopen takes the file length
+/// as the whole payload. The price is file-backed persistence (`msync`,
+/// `fdatasync`) and no self-describing image.
+///
+/// **State:** the mapping, the block count it exposes and the bump cursor.
+/// `next_free_block <= block_count`; growth requires the cursor at the end
+/// (no unallocated gap). A single-file mapping is `byte_capacity` bytes, so
+/// its last block may be partial.
+///
+/// **Hot path:** each guest write is `FileBackedMapping::write` (mutation
+/// guard, remap lock in write mode, dirty-line record). A persist is one
+/// `msync(MS_SYNC)` per flushed range and one `fdatasync` per fence.
+///
+/// Manual: M04 4.1 (Layers and key types), 4.4 (Backend comparison).
 #[derive(Debug)]
 struct FileBackedLinearRegion {
+    /// The linear-memory file, mapped with this memory's execution owner.
     mapping: FileBackedMapping,
+    /// Blocks exposed: `ceil(byte_capacity / BLOCK_SIZE)` on creation, the
+    /// file length in blocks on reopen; raised by `grow_to_blocks`.
     block_count: usize,
+    /// Bump cursor for `alloc_chunk`, in blocks; 0 on construction (a reopen
+    /// takes the whole file as one chunk without allocating).
     next_free_block: usize,
 }
 
@@ -554,6 +589,7 @@ impl FileBackedLinearRegion {
 }
 
 impl BlockRegionBackend for FileBackedLinearRegion {
+    /// The mapping's own lifetime pin: this backend exposes no mapped source.
     fn storage_backing_pins(&self) -> Result<Vec<Arc<super::block_region::StorageBackingPin>>> {
         Ok(vec![self.mapping.backing_lifetime_pin()?])
     }
@@ -569,10 +605,12 @@ impl BlockRegionBackend for FileBackedLinearRegion {
         self.mapping.len()
     }
 
+    /// Computed from the block count; no line-mark table exists.
     fn line_mark_count(&self) -> usize {
         self.block_count * (BLOCK_SIZE / IMMIX_LINE_SIZE)
     }
 
+    /// Bumps `next_free_block`; no metadata is written.
     fn alloc_chunk(&mut self, block_count: usize) -> Result<RegionChunk> {
         ensure!(
             block_count > 0,
@@ -602,10 +640,13 @@ impl BlockRegionBackend for FileBackedLinearRegion {
         self.mapping.flush(offset, len)
     }
 
+    /// `fdatasync` (`FileBackedMapping::fence_data`).
     fn fence(&self) -> Result<()> {
         self.mapping.fence_data()
     }
 
+    /// Remaps the file to `new_len` (`remap_len`); shrinking is refused, an
+    /// equal length is a no-op.
     fn resize_bytes(&mut self, new_len: usize) -> Result<()> {
         ensure!(
             new_len >= self.mapping.len(),
@@ -617,6 +658,8 @@ impl BlockRegionBackend for FileBackedLinearRegion {
         self.mapping.remap_len(new_len)
     }
 
+    /// Raises the block count and the cursor together, after `resize_bytes`
+    /// grew the file; refused when allocated blocks leave a gap.
     fn grow_to_blocks(&mut self, new_block_count: usize) -> Result<Option<RegionChunk>> {
         let old_block_count = self.block_count;
         ensure!(
@@ -673,13 +716,56 @@ impl CompositeLinearRegionChild {
     }
 }
 
+/// A linear-memory backend over several child backends laid end to end in
+/// one byte space: the multi-region (NUMA, fixed address window) form of
+/// transactional linear memory. Implements `BlockRegionBackend` by routing
+/// each byte range to the child that holds it.
+///
+/// **Selected by:** a region-set backing of the internal `TransactionConfig`:
+/// `TMemoryFileBacking::Regions`/`ExistingRegions` (children are
+/// `FileBackedLinearRegion`s) or `TMemoryDaxPmemBacking::FsDaxRegions`/
+/// `ExistingFsDaxRegions` (children are `DaxPmemBlockRegion`s), through
+/// `TMemoryRegion::new_multi_region`. The capture rollback view
+/// (`TMemoryRegion::open_for_capture`) also uses it, even for one file. No
+/// public `TransactionStorageConfig` selects region sets.
+///
+/// **Compared with siblings:** the single-backing linear backends
+/// (`FileBackedLinearRegion`, `DaxPmemBlockRegion`, `VMemoryBlockRegion`)
+/// own their bytes; this one owns none. Its capacity is fixed at
+/// construction: it cannot allocate (`alloc_chunk` refuses) and growth only
+/// exposes more of the children's preallocated payload chunks. It keeps a
+/// dirty set so a fence reaches only the children flushed since the last
+/// fence.
+///
+/// **State:** the children with their byte bases, the total length, the
+/// summed line-mark count, the payload chunks (in composite block numbers)
+/// and how many payload blocks are exposed. `exposed_payload_blocks` never
+/// shrinks and never exceeds the payload capacity.
+///
+/// **Hot path:** each read, write or flush finds its child by a linear scan of
+/// the children per segment; a flush also takes the `dirty_children` mutex.
+/// A fence takes that mutex once and then fences each dirty child (per child:
+/// `fdatasync` for a file, SFENCE for DAX).
+///
+/// Manual: M04 4.1 (Layers and key types), 4.3 (Growth).
 #[derive(Debug)]
 struct CompositeLinearRegion {
+    /// The child backends in byte order; each knows its base (`start`) and
+    /// span in the composite byte space.
     children: Vec<CompositeLinearRegionChild>,
+    /// Per child, whether it was flushed since its last successful fence;
+    /// set by `flush`, cleared by `fence` (and set again for children whose
+    /// fence failed or was not reached).
     dirty_children: Mutex<Vec<bool>>,
+    /// Sum of the children's spans: the composite `bytes_len`.
     bytes_len: usize,
+    /// Sum of the children's `line_mark_count` at construction.
     line_mark_count: usize,
+    /// Every child's payload chunk, rebased to composite block numbers: the
+    /// configured payload capacity.
     payload_chunks: ChunkList,
+    /// Payload blocks currently exposed to the guest, a prefix of
+    /// `payload_chunks`; raised by `grow_linear_payload_to_blocks`.
     exposed_payload_blocks: usize,
 }
 
@@ -724,6 +810,7 @@ impl CompositeLinearRegion {
 }
 
 impl BlockRegionBackend for CompositeLinearRegion {
+    /// The concatenated pins of every child, in child order.
     fn storage_backing_pins(&self) -> Result<Vec<Arc<super::block_region::StorageBackingPin>>> {
         let mut pins = Vec::new();
         for child in &self.children {
@@ -747,6 +834,8 @@ impl BlockRegionBackend for CompositeLinearRegion {
         self.line_mark_count
     }
 
+    /// Always refuses: the children's payload chunks were taken at
+    /// construction.
     fn alloc_chunk(&mut self, _block_count: usize) -> Result<RegionChunk> {
         bail!("transactional linear multi-region backend does not support chunk allocation")
     }
@@ -798,6 +887,8 @@ impl BlockRegionBackend for CompositeLinearRegion {
         Ok(())
     }
 
+    /// Splits the range across children, flushes each part, and marks those
+    /// children dirty (under `dirty_children`) for the next `fence`.
     fn flush(&self, offset: usize, len: usize) -> Result<()> {
         let end = offset
             .checked_add(len)
@@ -823,6 +914,9 @@ impl BlockRegionBackend for CompositeLinearRegion {
         Ok(())
     }
 
+    /// Fences only the dirty children, clearing their marks first; when one
+    /// fails it and every later dirty child are marked again before the error
+    /// returns.
     fn fence(&self) -> Result<()> {
         let dirty_indices = {
             let mut dirty = self.dirty_children.lock().map_err(|_| {
@@ -853,6 +947,8 @@ impl BlockRegionBackend for CompositeLinearRegion {
         Ok(())
     }
 
+    /// Only checks `new_len` against the fixed composite length; nothing is
+    /// remapped.
     fn resize_bytes(&mut self, new_len: usize) -> Result<()> {
         ensure!(
             new_len <= self.bytes_len,
@@ -861,6 +957,9 @@ impl BlockRegionBackend for CompositeLinearRegion {
         Ok(())
     }
 
+    /// Exposes more of the preallocated payload, at most the rest of one
+    /// child's chunk per call (`MappedLinearRegion` loops); refuses to shrink
+    /// or to exceed the payload capacity. No child is written.
     fn grow_linear_payload_to_blocks(
         &mut self,
         new_payload_block_count: usize,

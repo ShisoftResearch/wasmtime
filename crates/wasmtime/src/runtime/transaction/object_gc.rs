@@ -224,6 +224,33 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
     ) -> Result<PersistentObjectCompactionReport>;
 }
 
+/// The production `TransactionPersistentGc` policy: runs every exclusive
+/// object-table collection over the current object state only and refuses
+/// an MVCC metadata view.
+///
+/// **Selected by:** every build, with no feature or setting: installed as
+/// `Arc<dyn TransactionPersistentGc>` by `TransactionState::default`
+/// (`state.rs`) and by the region runtime's `Default` (`region_runtime.rs`).
+/// Tests replace it through `set_persistent_gc_policy_for_test`.
+///
+/// **Compared with siblings:** the only production implementation. The
+/// test-only `RecordingPersistentGc` (`transaction/tests.rs`) records calls
+/// and can declare `GcMvccMode::MvccCompliant` to receive the rebased view;
+/// this policy returns `CurrentStateOnly`, so the MVCC admission never hands
+/// it a view, and each persistent method fails if one arrives anyway
+/// (`ensure_current_state_view`), then delegates to the state's
+/// `*_uncoordinated` method of the same name. `collect_volatile_objects` is
+/// the trait default (`ObjectTable::collect_volatile_objects`).
+///
+/// **State:** stateless marker. Incremental mark state lives in the
+/// transaction state's `persistent_gc_state`.
+///
+/// **Hot path:** no. Production reaches only `collect_volatile_objects` (the
+/// trait default, from `Store::transaction_gc`), a quiescent sweep; the four
+/// persistent-mark and compaction methods are reached only from tests and
+/// the test-only benchmark.
+///
+/// Manual: M00 0.1.2 (Dispatch).
 #[derive(Debug, Default)]
 pub(super) struct CurrentStatePersistentGc;
 
@@ -238,6 +265,7 @@ impl CurrentStatePersistentGc {
 }
 
 impl TransactionPersistentGc for CurrentStatePersistentGc {
+    /// Always `CurrentStateOnly`: the admission passes `None` for the view.
     fn mvcc_mode(&self) -> GcMvccMode {
         GcMvccMode::CurrentStateOnly
     }

@@ -4,12 +4,45 @@
 //! responsibility, not a per-transaction software mailbox command.
 use super::*;
 
+/// The CXL persistent-memory policy: implements `PmemPolicy` by qualifying a
+/// CXL NVDIMM region whose persistence domain is the memory controller, and
+/// by binding the namespace and each device's dirty-shutdown count as the
+/// store's recovery identity.
+///
+/// **Selected by:** compiled in by `transaction-storage-cxl` as `SelectedCxl`;
+/// chosen per store at run time by `TransactionStorageConfig::CxlPmem`
+/// (`PersistentStorageBackend::CxlPmem`, manifest backend tag 2,
+/// `PersistenceMode::RequireCxlPmem`). Linux only. Not a default.
+///
+/// **Compared with siblings:** stricter than `OptanePmem`. The bus provider
+/// must be `CXL`, the domain exactly `memory_controller`, and every mapped
+/// DIMM's provider driven by `cxl_nvdimm` (`cxl_topology::validate_cxl_fsdax`).
+/// It is the only policy with a recovery identity (`encode_identity`: the
+/// namespace UUID, then each device's nonzero serial and dirty-shutdown count,
+/// sorted by serial). The identity is written into the module manifest at
+/// creation and compared byte for byte on reopen, so a dirty shutdown or a
+/// device change since creation refuses recovery. The cost: a platform that
+/// exposes no namespace UUID, serial or counter is refused, and every check
+/// encodes the identity. `!` refuses every check.
+///
+/// **State:** stateless marker.
+///
+/// **Hot path:** no. The checks read sysfs at storage creation and open;
+/// persistence cost belongs to the shared `DaxPmemMapping`.
+///
+/// Manual: M04 4.1 (Media qualification (Optane, CXL)).
 pub(super) struct CxlPmem;
 impl PmemPolicy for CxlPmem {
     const AVAILABLE: bool = true;
+    /// Resolves `path` (walking up to its nearest existing ancestor) to its
+    /// device's CXL topology and encodes the identity; any missing or
+    /// untrustworthy field is an error, never an empty identity.
     fn recovery_identity(path: &Path) -> Result<Vec<u8>> {
         encode_identity(super::cxl_topology::validate_cxl_path(path)?)
     }
+    /// Opens `path`, or its immediate parent (`.` for a bare name) when `path`
+    /// does not exist, checks that device's CXL topology and requires an
+    /// encodable identity; a missing parent is an error.
     fn preflight_path(path: &Path) -> Result<()> {
         let existing = if path.exists() {
             path
@@ -22,6 +55,8 @@ impl PmemPolicy for CxlPmem {
         encode_identity(identity)?;
         Ok(())
     }
+    /// The same topology and identity checks on the opened file's device; the
+    /// identity is not compared with the manifest here (reopen does that).
     fn validate_mapping(file: &File, path: &Path) -> Result<()> {
         let identity = super::cxl_topology::validate_cxl_fsdax(file, path)?;
         encode_identity(identity)?;

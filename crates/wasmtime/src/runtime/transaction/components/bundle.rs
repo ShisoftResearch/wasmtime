@@ -87,7 +87,27 @@ pub(crate) trait TransactionComponents:
 }
 
 /// The bundle of addressing mode `A` and the build's selection of every other
-/// component.
+/// component: the one implementation of `TransactionComponents`.
+///
+/// **Selected by:** `SelectedComponents` (`A = SelectedAddressing`) is the
+/// bundle of the build's `TransactionState`. Each compiled addressing mode
+/// names its own `BuildComponents` as `Addressing::Components` (offset builds
+/// compile both modes); only the selected mode's is a Store's state.
+///
+/// **Compared with siblings:** it has none. A new variant of a component is
+/// reached through that component's `Selected*` alias, not a new bundle:
+/// `Visibility` is `SelectedVisibility`, `ConcurrencyControl` is
+/// `SelectedConcurrencyControl`, `LoggingScheme` is `SelectedLoggingScheme`;
+/// only `Addressing` is the parameter `A`, bounded by
+/// `Addressing<Components = Self> + MutatorAddressing`.
+///
+/// **State:** stateless marker. Its field is a `PhantomData` of `fn() -> A`,
+/// so the bundle is `Send + Sync`, `Default` and `Debug` whatever `A` is.
+///
+/// **Hot path:** none: dispatch through the bundle is resolved at compile
+/// time and the type is never a value on any path.
+///
+/// Manual: M00 0.1.1 (The component bundle of the transaction state).
 pub(crate) struct BuildComponents<A>(core::marker::PhantomData<fn() -> A>);
 
 impl<A> Default for BuildComponents<A> {
@@ -111,6 +131,10 @@ impl<A: Addressing<Components = Self> + MutatorAddressing> TransactionComponents
     type LoggingScheme = SelectedLoggingScheme;
 }
 
-/// The component bundle of this build, from the `Selected*` aliases.
+/// The component bundle of this build: `BuildComponents` of
+/// `SelectedAddressing` (`PersistentOffset` under
+/// `transaction-address-offset`, else `ObjectTableAddressing`), with the
+/// other components from their `Selected*` aliases. It has no cfg arms of
+/// its own; `TransactionState` is `TransactionStateG<SelectedComponents>`.
 pub(crate) type SelectedComponents = BuildComponents<SelectedAddressing>;
 

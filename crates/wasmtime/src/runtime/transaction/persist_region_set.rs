@@ -145,17 +145,87 @@ fn scoped_thread_owned_region_owner_for_test(
     ScopedThreadOwnedRegionOwner { previous }
 }
 
+/// The log backend over a set of native regions, each a `DurableRegionLog<R>`.
+/// It implements every `TxDurableLog*` group of `TxDurableLogBackend` by
+/// routing each call to one member region or fanning it out to all of them.
+///
+/// **Selected by:** no configuration value. In production only
+/// `TxDurableLog::from_pending_native_regions` (`persist/pending_recovery.rs`)
+/// builds it, through `from_bound_regions`. That happens when
+/// `StoreOpaque::transaction_open_persistent_storage` finds a pending
+/// control-capture cohort for the log (`lookup_pending_control_cohort`) and
+/// adopts its retained regions: file-backed or DAX (never mixed), one region
+/// or more. The Store then keeps this backend as its log. Control capture
+/// happens only in builds without Undo/Redo, so only those reach this path.
+/// The region-set constructors that take `TMemoryRegionConfig` lists
+/// (`create_fsdax_regions_for_test`, `open_file_backed_regions_for_test` and
+/// the like) and `new_for_test` are `#[cfg(test)]`.
+///
+/// **Compared with siblings:** `DurableRegionLog<R>` owns one region and is
+/// the leaf; this type owns no storage and only routes:
+/// - appends, and flushes and fences without a receipt, go to the selected
+///   region;
+/// - calls addressed by a receipt, chunk or reference go to the region they
+///   name;
+/// - type layouts, control writers, GC stabilization, refresh and dependency
+///   flushes go to every region;
+/// - recovery merges the regions into one snapshot with a composite mapped
+///   source and virtual block numbers (the regions concatenated in order).
+///
+/// It refuses direct records and moving-GC reservations unless the set has
+/// exactly one region. It takes the defaults of `TxDurableLogObjectHomes` (no
+/// in-place homes) and `TxDurableLogFlushOrdering` (false). Unlike
+/// `InMemoryTxDurableLog`, it is durable and recoverable.
+///
+/// **State:**
+/// - a process-unique backend id;
+/// - the member logs in region order (at least one, no backing twice, total
+///   blocks within `u32`);
+/// - the region selection;
+/// - one NUMA placement per region;
+/// - test-only recovery measurements.
+///
+/// **Hot path:** a bound commit publication reaches the selected member
+/// directly (`publication_backend` returns the leaf `DurableRegionLog<R>`), so
+/// this type adds no cost per append, flush or fence. Per publication, it
+/// acquires one lease per region (`prepare_publication_regions`), and
+/// `ensure_type_layout` makes one member call per region (lock-free once a
+/// member knows the layout). Routing by virtual block scans the regions in
+/// order; only GC and recovery do that. In production the selection is
+/// `Pinned(0)` and the placements are empty. A Store reopened after a pending
+/// capture commits through this backend.
+///
+/// Manual: M04 4.1 (Layers and key types), 4.4 (Backend selection).
 #[derive(Debug)]
 pub(super) struct MultiRegionDurableLogBackend<R>
 where
     R: DurableRegionStorage,
 {
+    /// Process-unique id (`next_multi_region_backend_id`). A thread's
+    /// thread-local `ThreadOwnedRegionOwner` applies to this backend only when
+    /// its id matches.
     backend_id: usize,
+    /// The member logs in region order. The index is the region number that
+    /// receipts, record pointers, GC references and control scopes carry.
+    /// Virtual block numbers concatenate the members' mapped block counts in
+    /// this order. Non-empty, and no two members share a coordination key.
     regions: Vec<DurableRegionLog<R>>,
+    /// Which member gets appends and receipt-less flushes and fences.
+    /// `Pinned(i)` names one; `ThreadOwned` picks the region on the current
+    /// CPU's NUMA node and pins the thread. Every production constructor sets
+    /// `Pinned(0)`; only tests build `ThreadOwned`.
     selection: RegionSelection,
+    /// Per region, the NUMA node and CPU set (from `TMemoryRegionConfig::numa_node`).
+    /// `ThreadOwned` selection uses them, and so does the pinning of
+    /// per-region recovery threads. All default (no node) from
+    /// `from_bound_regions`.
     placements: Vec<RegionPlacement>,
+    /// Test hook: the recovery worker count planned per region by the last
+    /// merged recovery.
     #[cfg(test)]
     last_planned_recovery_worker_counts: Mutex<Vec<usize>>,
+    /// Test hook: the per-region, merge and total times of the last merged
+    /// recovery.
     #[cfg(test)]
     last_recovery_timing: Mutex<Option<MultiRegionRecoveryTimingForTest>>,
 }
@@ -548,8 +618,13 @@ where
     }
 }
 
+/// Takes the default (false): a bound sink asks the selected member instead, so
+/// this answer reaches only an unbound sink (test callers only).
 impl<R> TxDurableLogFlushOrdering for MultiRegionDurableLogBackend<R> where R: DurableRegionStorage {}
 
+/// Takes every default: no in-place homes, and `repair_object_homes` returns 0
+/// without asking the members. Undo/Redo builds never reach this backend
+/// (`recover_owned_transition_for_runtime`).
 impl<R> TxDurableLogObjectHomes for MultiRegionDurableLogBackend<R> where R: DurableRegionStorage {}
 
 impl<R> TxDurableLogDirectRecords for MultiRegionDurableLogBackend<R>
@@ -727,6 +802,8 @@ where
             .collect::<Result<Vec<_>>>()?;
         Ok(super::persist::publication_binding::PreparedRegions { selected, leases })
     }
+    /// Returns the member `DurableRegionLog<R>` itself, a leaf, so a bound sink's
+    /// appends, flushes and fences go to it directly and skip this router.
     fn publication_backend(&mut self, region: u32) -> Result<&mut dyn TxDurableLogBackend> {
         Ok(self
             .regions
@@ -827,6 +904,8 @@ impl<R> TxDurableLogTypeLayouts for MultiRegionDurableLogBackend<R>
 where
     R: DurableRegionStorage,
 {
+    /// Writes to every member in region order. An error leaves the earlier
+    /// members holding the layout, which is harmless: the write is idempotent.
     fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
         for region in &mut self.regions {
             region.ensure_type_layout(layout)?;
@@ -848,6 +927,8 @@ impl<R> TxDurableLogRecovery for MultiRegionDurableLogBackend<R>
 where
     R: DurableRegionStorage,
 {
+    /// Runs `f` on the merged snapshot (see `recover_region_snapshot`) with its
+    /// composite mapped source; `Err` when the merge has no composite source.
     fn with_recovered_region_snapshot(
         &self,
         f: &mut dyn FnMut(
@@ -865,6 +946,14 @@ where
         Ok(true)
     }
 
+    /// The merged snapshot (`merged_recovered_region_snapshot`). With mapped
+    /// members it takes every member's operation lock (in backing-key order) and
+    /// recovers the selected control seal across them (`recover_selected`).
+    /// Without mapped members or a selected seal, it recovers each region on
+    /// its own scoped thread (8 workers each, pinned to the region's placement
+    /// if it has one) and merges the results
+    /// (`RecoveredRegion::merge_region_set`). Never `None` here: the set is
+    /// not empty.
     fn recover_region_snapshot(&self) -> Result<Option<crate::runtime::vm::RecoveredRegion>> {
         self.merged_recovered_region_snapshot()
     }
@@ -884,6 +973,8 @@ where
         )?))
     }
 
+    /// The selected member's source only, not the composite one recovery passes;
+    /// `None` when the selection fails.
     fn cloned_mapped_region_source(
         &self,
     ) -> Option<alloc::sync::Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>> {
@@ -1099,6 +1190,9 @@ where
         copy.remap_region(index);
         Ok(copy)
     }
+    /// Refuses a copy whose source and destination regions differ, remaps the
+    /// copy to region 0 for the member, and restores its region stamps even when
+    /// the member returns an error.
     fn gc_copy_object_step(&mut self, copy: &mut GcObjectCopy, bytes: usize) -> Result<bool> {
         ensure!(
             copy.source.region == copy.destination.region,

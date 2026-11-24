@@ -107,9 +107,42 @@ pub(crate) struct RecoveredRegionInput {
     pub(crate) mapped_len: usize,
 }
 
+/// The mapped source of a recovered region set: each region's source placed
+/// at its byte base in one concatenated offset space, so the merged
+/// `RecoveredRegion`'s winner offsets resolve to the right region. Implements
+/// `MappedRegionSource`.
+///
+/// **Selected by:** recovery, not configuration. `RecoveredRegion::merge_region_set`
+/// builds one when a region set is recovered (`MultiRegionDurableLogBackend`
+/// recovery, control-cohort activation), and the retained snapshot builds one
+/// when a retained view spans more than one region (a single region keeps its
+/// own source).
+///
+/// **Compared with siblings:** `FileBackedMapping` is one physical backing
+/// with a native identity; this adapter has no backing of its own. It
+/// translates `with_mapped_slice`, `pin_immutable_range` and
+/// `storage_coordination_key_for_range` to the one segment that holds the
+/// range and refuses a range spanning two. It does not override
+/// `storage_coordination_key`, `backing_lifetime_pin` or the forwarding-cell
+/// members, so they take the trait defaults (refuse, or `None`/`false`) and
+/// whole-backing callers fall back; `RecordBytesSource` serves one record
+/// from memory instead.
+///
+/// **State:** immutable after construction: the segments in byte order and
+/// the total length. Segments are contiguous: each starts where the previous
+/// ends.
+///
+/// **Hot path:** each call scans the segments linearly, then pays the
+/// segment source's cost (for a file or DAX segment, its mapped borrow).
+/// Recovery and retained-view reads, not per transaction.
+///
+/// Manual: M04 4.4 (Backend selection: dispatch).
 #[derive(Debug)]
 pub(crate) struct CompositeMappedRegionSource {
+    /// One segment per region, in region order: byte base, mapped length,
+    /// and the region's own source.
     segments: Vec<CompositeMappedRegionSegment>,
+    /// Sum of the segments' lengths: the bound of every request.
     total_len: usize,
 }
 
@@ -280,6 +313,8 @@ impl CompositeMappedRegionSegment {
 }
 
 impl MappedRegionSource for CompositeMappedRegionSource {
+    /// Delegates to the one segment holding the range, at the local offset;
+    /// a range crossing a segment end is an error.
     fn pin_immutable_range(
         &self,
         offset: usize,
@@ -311,6 +346,8 @@ impl MappedRegionSource for CompositeMappedRegionSource {
         bail!("composite immutable range out of bounds")
     }
 
+    /// The holding segment's key and its local offset; a range crossing a
+    /// segment end is an error, not `None`.
     fn storage_coordination_key_for_range(
         &self,
         offset: usize,
@@ -339,6 +376,8 @@ impl MappedRegionSource for CompositeMappedRegionSource {
         bail!("composite mapped region backing range out of bounds");
     }
 
+    /// Routes to the one segment holding the range; a zero-length request
+    /// calls `f` with an empty slice without touching a segment.
     fn with_mapped_slice(
         &self,
         offset: usize,
