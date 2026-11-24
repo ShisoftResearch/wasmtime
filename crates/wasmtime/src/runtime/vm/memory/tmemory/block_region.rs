@@ -144,6 +144,7 @@ use core::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{File, OpenOptions};
+#[cfg(test)]
 use std::io::Read;
 #[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -191,10 +192,15 @@ impl Drop for FileBackedMmapFailureGuard {
     }
 }
 
+#[cfg(test)]
 pub(crate) const PW_REGION_HEADER_SIZE: usize = size_of::<PWRegionHeader>();
+#[cfg(test)]
 pub(crate) const META_DATA_DESC_SIZE: usize = size_of::<MetaDataDesc>();
+#[cfg(test)]
 pub(crate) const BLOCK_ENTRY_SIZE: usize = size_of::<BlockEntry>();
+#[cfg(test)]
 pub(crate) const CHUNK_HEADER_SIZE: usize = size_of::<ChunkHeader>();
+#[cfg(test)]
 pub(crate) const LINE_MARK_SIZE: usize = size_of::<LineMark>();
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -230,6 +236,7 @@ pub(crate) enum StorageCoordinationKey {
         generation: Option<u64>,
     },
     Locator(PathBuf),
+    #[cfg(test)]
     Incarnation(StorageIncarnation),
 }
 
@@ -525,6 +532,7 @@ impl ImageStoreStamp {
 
 /// Streams with allocator state. `stream_cursor` inserts empty entries that a
 /// rebuild does not recreate; they carry no state.
+#[cfg(test)]
 fn live_streams(streams: &BTreeMap<u32, StreamState>) -> Vec<(u32, StreamState)> {
     streams
         .iter()
@@ -649,6 +657,7 @@ pub(crate) mod wait_timer {
 /// Test-only per-thread record of DAX writes, flushed ranges and fences, to
 /// replay the exact persistence pattern outside the runtime.
 pub(crate) mod io_trace {
+    #[cfg(test)]
     static ENABLED: super::PaddedFlag =
         super::PaddedFlag(core::sync::atomic::AtomicBool::new(false));
     #[cfg(test)]
@@ -685,9 +694,11 @@ pub(crate) mod image_refresh_counter {
         static REBUILD_NANOS: Cell<u64> = const { Cell::new(0) };
         static UNSEALED_SCANS: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
     }
+    #[cfg(test)]
     pub(super) fn rebuild_took(nanos: u64) {
         REBUILD_NANOS.with(|c| c.set(c.get() + nanos));
     }
+    #[cfg(test)]
     pub(crate) fn unsealed_scan_took(nanos: u64) {
         UNSEALED_SCANS.with(|c| {
             let (n, t) = c.get();
@@ -695,42 +706,46 @@ pub(crate) mod image_refresh_counter {
         });
     }
     /// (total rebuild ns, unsealed full scans, their total ns) since last call.
+    #[cfg(test)]
     pub(crate) fn take_costs() -> (u64, u64, u64) {
         let rebuild = REBUILD_NANOS.with(|c| c.replace(0));
         let (scans, nanos) = UNSEALED_SCANS.with(|c| c.replace((0, 0)));
         (rebuild, scans, nanos)
     }
+    #[cfg(test)]
     static MEASURING: super::PaddedFlag =
         super::PaddedFlag(core::sync::atomic::AtomicBool::new(false));
-    /// Whether a skipped refresh is cross-checked by rebuilding (default),
-    /// for this thread. A test of the skip itself turns it off.
-    pub(crate) fn set_check_skips(check: bool) {
-        CHECK.with(|c| c.set(check));
-    }
     /// Turn the cross-checks off for the whole process: the benchmark driver
     /// and timing tests run in test builds but measure the real skip, and
     /// their workers run on threads of their own.
+    #[cfg(test)]
     pub(crate) fn measure_without_checks() {
         MEASURING.0.store(true, core::sync::atomic::Ordering::Relaxed);
     }
     /// Whether appends refresh a stream another handle changed (default).
     /// Tests of the terminal-tail guard behind it turn it off.
+    #[cfg(test)]
     pub(crate) fn set_stream_refresh(refresh: bool) {
         STREAM_REFRESH.with(|c| c.set(refresh));
     }
+    #[cfg(test)]
     pub(crate) fn stream_refresh() -> bool {
         STREAM_REFRESH.with(|c| c.get())
     }
+    #[cfg(test)]
     pub(crate) fn check_skips() -> bool {
         !MEASURING.0.load(core::sync::atomic::Ordering::Relaxed) && CHECK.with(|c| c.get())
     }
+    #[cfg(test)]
     pub(super) fn skipped() {
         SKIPPED.with(|c| c.set(c.get() + 1));
     }
+    #[cfg(test)]
     pub(super) fn rebuilt() {
         REBUILT.with(|c| c.set(c.get() + 1));
     }
     /// (skipped, rebuilt) refreshes on this thread since the last call.
+    #[cfg(test)]
     pub(crate) fn take() -> (u64, u64) {
         (SKIPPED.with(|c| c.replace(0)), REBUILT.with(|c| c.replace(0)))
     }
@@ -1717,6 +1732,7 @@ impl FileBackedMapping {
             .as_ref()
             .is_some_and(|current| Arc::ptr_eq(current, owner)))
     }
+    #[cfg(test)]
     pub(crate) fn requested_execution_owner(&self) -> Result<Option<Arc<StorageExecutionOwner>>> {
         Ok(self
             .requested_owner
@@ -1897,6 +1913,7 @@ impl FileBackedMapping {
         Self::new_path_with_unlink(path, len, false)
     }
 
+    #[cfg(test)]
     #[cfg(target_os = "linux")]
     pub(crate) fn new_path_in_window(
         path: PathBuf,
@@ -1932,6 +1949,7 @@ impl FileBackedMapping {
         new_file_backed_mapping(path, len, unlink_on_drop)
     }
 
+    #[cfg(test)]
     #[cfg(target_os = "linux")]
     fn new_path_with_unlink_in_window(
         path: PathBuf,
@@ -2423,19 +2441,6 @@ pub(crate) trait DurableMappedBytes: core::fmt::Debug {
     /// against. Changes only through `remap_len`; readers holding a
     /// `with_mapped_slice` borrow see it fixed.
     fn len(&self) -> usize;
-    /// Run `f` on the mapped bytes `[offset, offset + len)`, borrowed in
-    /// place where the mapping allows it; the borrow pins the mapping
-    /// against remaps for the duration of `f`. The default copies through
-    /// `read`. `f` must not call back into the mapping.
-    fn with_mapped_slice(
-        &self,
-        offset: usize,
-        len: usize,
-        f: &mut dyn FnMut(&[u8]) -> Result<()>,
-    ) -> Result<()> {
-        let bytes = self.read(offset, len)?;
-        f(&bytes)
-    }
     /// Copy `[offset, offset + len)` out of the mapping: the bytes as last
     /// written, durable or not. A pure read needs no execution ownership.
     fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>>;
@@ -2473,15 +2478,6 @@ pub(crate) trait DurableMappedBytes: core::fmt::Debug {
 impl DurableMappedBytes for FileBackedMapping {
     fn len(&self) -> usize {
         FileBackedMapping::len(self)
-    }
-
-    fn with_mapped_slice(
-        &self,
-        offset: usize,
-        len: usize,
-        f: &mut dyn FnMut(&[u8]) -> Result<()>,
-    ) -> Result<()> {
-        FileBackedMapping::with_mapped_slice(self, offset, len, f)
     }
 
     fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>> {
@@ -2692,6 +2688,7 @@ impl MappedRegionSource for FileBackedMapping {
 
     /// A `Release` atomic store under this handle's own mutation guard; the
     /// store is recorded (dirty line, store count). Test-only caller.
+    #[cfg(test)]
     fn store_rebuildable_forward_cell(&self, offset: usize, value: u64) -> Result<()> {
         let _mutation = self.native_mutation_guard()?;
         self.store_rebuildable_forward_cell_bytes(offset, value)
@@ -2994,6 +2991,7 @@ impl DaxPmemMapping {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn new_research_temp(len: usize) -> Result<Self> {
         let mapping = FileBackedMapping::new_temp(len)?;
         #[cfg(test)]
@@ -3005,28 +3003,9 @@ impl DaxPmemMapping {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn new_fsdax_path(path: PathBuf, len: usize) -> Result<Self> {
         let mapping = create_fsdax_file_backed_mapping(path.clone(), len)?;
-        #[cfg(test)]
-        mapping.inner.measurement.exclude_dax();
-        mapping.fence_all()?;
-        sync_parent_dir(&path)?;
-        let persist = PersistEngine::for_mode(PersistenceMode::RequireDaxPmem)?;
-        mapping.set_unlink_on_drop(false);
-        Ok(Self {
-            mapping,
-            persist,
-            require_fsdax: true,
-        })
-    }
-
-    #[cfg(target_os = "linux")]
-    pub(crate) fn new_fsdax_path_in_window(
-        path: PathBuf,
-        len: usize,
-        window: MappedAddressWindow,
-    ) -> Result<Self> {
-        let mapping = create_fsdax_file_backed_mapping_in_window(path.clone(), len, window)?;
         #[cfg(test)]
         mapping.inner.measurement.exclude_dax();
         mapping.fence_all()?;
@@ -3113,15 +3092,6 @@ impl DaxPmemMapping {
 impl DurableMappedBytes for DaxPmemMapping {
     fn len(&self) -> usize {
         self.mapping.len()
-    }
-
-    fn with_mapped_slice(
-        &self,
-        offset: usize,
-        len: usize,
-        f: &mut dyn FnMut(&[u8]) -> Result<()>,
-    ) -> Result<()> {
-        self.mapping.with_mapped_slice(offset, len, f)
     }
 
     fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>> {
@@ -3278,6 +3248,7 @@ fn take_file_backed_mmap_failure_for_test() -> bool {
     })
 }
 
+#[cfg(test)]
 #[cfg(unix)]
 fn create_fsdax_file_backed_mapping(path: PathBuf, len: usize) -> Result<FileBackedMapping> {
     let file = create_file_read_write_no_follow(&path)?;
@@ -3288,20 +3259,7 @@ fn create_fsdax_file_backed_mapping(path: PathBuf, len: usize) -> Result<FileBac
     finish_file_backed_mapping(file, path, len, true, FileMappingPolicy::SyncDax)
 }
 
-#[cfg(target_os = "linux")]
-fn create_fsdax_file_backed_mapping_in_window(
-    path: PathBuf,
-    len: usize,
-    window: MappedAddressWindow,
-) -> Result<FileBackedMapping> {
-    let file = create_file_read_write_no_follow(&path)?;
-    if let Err(error) = ensure_fsdax_file(&file, &path) {
-        cleanup_created_file_path(&file, &path);
-        return Err(error);
-    }
-    finish_file_backed_mapping_in_window(file, path, len, true, window, FileMappingPolicy::SyncDax)
-}
-
+#[cfg(test)]
 #[cfg(not(unix))]
 fn create_fsdax_file_backed_mapping(_path: PathBuf, _len: usize) -> Result<FileBackedMapping> {
     bail!("DAX PMEM fsdax mappings are unsupported on this target")
@@ -3403,6 +3361,7 @@ fn new_file_backed_mapping_with_execution_owner(
     )
 }
 
+#[cfg(test)]
 #[cfg(target_os = "linux")]
 fn new_file_backed_mapping_in_window(
     path: PathBuf,
@@ -3617,6 +3576,7 @@ fn finish_existing_file_backed_mapping_in_window(
     })
 }
 
+#[cfg(test)]
 #[cfg(unix)]
 fn finish_file_backed_mapping(
     file: File,
@@ -3725,6 +3685,7 @@ fn finish_file_backed_mapping_with_execution_owner(
     })
 }
 
+#[cfg(test)]
 #[cfg(target_os = "linux")]
 fn finish_file_backed_mapping_in_window(
     file: File,
@@ -4433,6 +4394,7 @@ unsafe fn sfence() -> Result<()> {
     bail!("DAX PMEM SFENCE is unsupported on this target")
 }
 
+#[cfg(test)]
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct PWRegionHeader {
@@ -4503,6 +4465,7 @@ pub(crate) struct BlockEntry {
     pub list_next: i64,
 }
 
+#[cfg(test)]
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct ChunkHeader {
@@ -4516,16 +4479,10 @@ pub(crate) struct ChunkHeader {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ListKind {
     Metadata = -1,
-    None = -2,
     Used = -3,
+    #[cfg(test)]
     SmallFree = 0,
     LargeFree = 1,
-}
-
-pub(crate) struct BlockLists;
-
-impl BlockLists {
-    pub(crate) const MAX_LISTS: usize = 8;
 }
 
 #[repr(C)]
@@ -4534,9 +4491,10 @@ pub(crate) struct LineMark {
     pub mark: u8,
 }
 
-pub(crate) const IMMIX_LINE_MARK_META_KIND: u64 = 0x0000_0001_0000_0000;
 pub(crate) const IMMIX_LINE_MARK_RESET_VALUE: u8 = 0;
+#[cfg(test)]
 pub(crate) const LINE_FREE: u8 = 0;
+#[cfg(test)]
 pub(crate) const LINE_MARKED: u8 = 1;
 
 /// The byte seam shared by recovery, the persistent collector and the object
@@ -4654,9 +4612,8 @@ pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
     /// Call only after releasing mapped-slice callbacks: their byte
     /// borrows hold exclusive exclusion and cannot overlap any cell write.
     /// Called only by tests (production stores go through
-    /// `store_rebuildable_forward_cell_with_owner`). Not `#[cfg(test)]`: see
-    /// `ConcurrencyControl::write_granules_for_transaction`, with which it was
-    /// gated and measured (Zero code layout).
+    /// `store_rebuildable_forward_cell_with_owner`).
+    #[cfg(test)]
     fn store_rebuildable_forward_cell(&self, _offset: usize, _value: u64) -> Result<()> {
         bail!("mapped source does not support rebuildable forward cell stores")
     }
@@ -5238,8 +5195,8 @@ impl BlockRegionBackend for MappedGcReadBackend {
 /// over a native region (`FileBackedMemoryBlockRegion`, `DaxPmemBlockRegion`;
 /// tests add fault-injecting wrappers). Statically dispatched; no `Selected*`
 /// alias (the region type follows the storage configuration). The durable
-/// log reaches it through the native regions' `DurableRegionControl` and
-/// `DurableRegionGcRetirement` impls (`transaction/persist.rs`), which forward
+/// log reaches it through the native regions' `DurableRegionStorage` impl
+/// (control records and GC retirement, `transaction/persist.rs`), which forward
 /// to the provided retirement members, and through their inherent
 /// `retire_*` wrappers; the allocator-image rebuild
 /// (`apply_allocation_repair`) uses the primitives directly. Retirement is
@@ -5309,7 +5266,7 @@ pub(crate) trait PersistentGcRegion {
     fn gc_current_log_block(&self, stream: u32) -> Option<u32>;
     /// The writable data chunk of `stream`, if any, from the region's RAM
     /// stream state. As for `gc_current_log_block`, a retirement never
-    /// retires it. The native regions' `DurableRegionGcCopy::gc_chunk_is_writable`
+    /// retires it. The native regions' `DurableRegionStorage::gc_chunk_is_writable`
     /// also reads it, so GC copy treats a stream's live tail as writable.
     fn gc_current_data_chunk(&self, stream: u32) -> Option<u32>;
 
@@ -5324,7 +5281,7 @@ pub(crate) trait PersistentGcRegion {
     /// flushes, fences, then frees the blocks in RAM and returns `true`
     /// (idempotent on an already retired extent). Caller holds the scoped
     /// source-retirement token and selected authority; reached through
-    /// `DurableRegionControl::retire_control_extent` (control retirement, M03
+    /// `DurableRegionStorage::retire_control_extent` (control retirement, M03
     /// 3.4.7).
     fn retire_control_extent(
         &mut self,
@@ -5343,7 +5300,7 @@ pub(crate) trait PersistentGcRegion {
     /// start and not its stream's writable tail; returns `false` otherwise,
     /// writing nothing. On `true` the retirement is fenced. Called by GC
     /// page/log retirement (`persist/gc_retirement.rs`) and GC copy
-    /// (`persist/gc_copy.rs`) through `DurableRegionGcRetirement`.
+    /// (`persist/gc_copy.rs`) through `DurableRegionStorage::gc_retire_generation`.
     fn gc_retire_generation(&mut self, block: u32, generation: u32, log: bool) -> Result<bool> {
         let _mutation = self.gc_mutation_guard()?;
         let kind = if log {
@@ -5462,8 +5419,7 @@ pub(crate) trait PersistentGcRegion {
     /// `retire_linear_undo_chunk_generation`, a `RedoLog` chunk is not
     /// retired here). One fence covers the batch. Called through the native
     /// regions' inherent wrappers by `retire_completed_linear_undo_chunks`
-    /// (committed chunks not needed for loose-end rollback) and the durable
-    /// log's `DurableRegionAppend::retire_linear_undo_chunks`.
+    /// (committed chunks not needed for loose-end rollback).
     fn retire_linear_undo_chunks<I>(&mut self, chunk_starts: I) -> Result<Vec<u32>>
     where
         I: IntoIterator<Item = u32>,
@@ -5531,7 +5487,7 @@ pub(crate) trait PersistentGcRegion {
     /// `chunk_contains_retained_records`). Records must lie inside region
     /// and chunk bounds, or the call errors. One fence covers the batch. The
     /// collector's whole-dead step (M03 3.4.7), through
-    /// `DurableRegionGcRetirement`.
+    /// `DurableRegionStorage::retire_whole_dead_object_chunks`.
     fn retire_whole_dead_object_chunks(
         &mut self,
         reachable: &[PersistentRecoveredRecordLocation],
@@ -6215,8 +6171,8 @@ impl ChunkList {
 
 /// A volatile block region: the region image in a heap `Vec<u8>`, with the
 /// block table, line marks and stream state in RAM. Implements
-/// `BlockRegionBackend` only (no `PersistentGcRegion`, no `DurableRegion*`
-/// groups, no mapped source).
+/// `BlockRegionBackend` only (no `PersistentGcRegion`, no
+/// `DurableRegionStorage`, no mapped source).
 ///
 /// **Selected by:** `TMemoryBackend::VMemory`, the `TransactionConfig`
 /// default, which every `TransactionStorageConfig::Volatile` store keeps:
@@ -6358,6 +6314,7 @@ impl VMemoryBlockRegion {
         Self::new(num_blocks)
     }
 
+    #[cfg(test)]
     pub(crate) fn view(&self) -> BlockRegionBackendView<'_> {
         BlockRegionBackendView::new(self)
     }
@@ -6374,6 +6331,7 @@ impl VMemoryBlockRegion {
         self.data.len()
     }
 
+    #[cfg(test)]
     pub(crate) fn lines_per_block(&self) -> usize {
         BLOCK_SIZE / IMMIX_LINE_SIZE
     }
@@ -6382,6 +6340,7 @@ impl VMemoryBlockRegion {
         self.line_marks.len()
     }
 
+    #[cfg(test)]
     pub(crate) fn alloc_log_block(&mut self, stream_id: u32, block_seq: u32) -> Result<u32> {
         let chunk = self.alloc_chunk_for_kind(1, BlockKind::Log, stream_id)?;
         let start_block = u32::try_from(chunk.start_block())
@@ -6397,6 +6356,7 @@ impl VMemoryBlockRegion {
         Ok(start_block)
     }
 
+    #[cfg(test)]
     pub(crate) fn alloc_data_chunk(
         &mut self,
         stream_id: u32,
@@ -6406,6 +6366,7 @@ impl VMemoryBlockRegion {
         self.alloc_data_chunk_for_kind(stream_id, chunk_seq, BlockKind::ObjectData, total_bytes)
     }
 
+    #[cfg(test)]
     fn alloc_data_chunk_for_kind(
         &mut self,
         stream_id: u32,
@@ -6423,6 +6384,7 @@ impl VMemoryBlockRegion {
         self.alloc_data_chunk_for_class(stream_id, chunk_seq, class, kind, total_bytes)
     }
 
+    #[cfg(test)]
     pub(crate) fn alloc_stream(&mut self, stream_id: u32) -> Result<StreamCursor> {
         ensure!(
             !self.streams.contains_key(&stream_id),
@@ -6432,11 +6394,13 @@ impl VMemoryBlockRegion {
         Ok(StreamCursor { stream_id })
     }
 
+    #[cfg(test)]
     pub(crate) fn stream_cursor(&mut self, stream_id: u32) -> StreamCursor {
         self.streams.entry(stream_id).or_default();
         StreamCursor { stream_id }
     }
 
+    #[cfg(test)]
     pub(crate) fn append_data_record_requires_allocation(
         &self,
         stream: StreamCursor,
@@ -6464,6 +6428,7 @@ impl VMemoryBlockRegion {
         Ok(self.chunk_remaining_capacity(header)? < bytes.len())
     }
 
+    #[cfg(test)]
     pub(crate) fn append_log_entry_requires_allocation(
         &self,
         stream: StreamCursor,
@@ -6492,6 +6457,7 @@ impl VMemoryBlockRegion {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn append_data_record(
         &mut self,
         stream: StreamCursor,
@@ -6591,6 +6557,7 @@ impl VMemoryBlockRegion {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn append_log_entry(
         &mut self,
         stream: StreamCursor,
@@ -6665,6 +6632,7 @@ impl VMemoryBlockRegion {
     }
 
     /// Capture the actual LP allocation before releasing the append guard.
+    #[cfg(test)]
     pub(crate) fn append_log_entry_with_receipt(
         &mut self,
         stream: StreamCursor,
@@ -6674,6 +6642,7 @@ impl VMemoryBlockRegion {
         NativeLogAppendReceipt::capture(&self.view(), stream.stream_id, block, entry)
     }
 
+    #[cfg(test)]
     pub(crate) fn mark_last_log_entry_committed(
         &mut self,
         stream: StreamCursor,
@@ -6730,32 +6699,21 @@ impl VMemoryBlockRegion {
         Ok(log_block)
     }
 
-    pub(crate) fn flush_data_chunk(&self, chunk_start_block: u32) -> Result<()> {
-        let header = self.data_chunk_header(chunk_start_block)?;
-        let chunk_blocks = usize::try_from(header.chunk_blocks)
-            .context("transactional data chunk block count overflow")?;
-        let flush_len = chunk_blocks
-            .checked_mul(BLOCK_SIZE)
-            .context("transactional data chunk flush length overflow")?;
-        self.flush(self.block_offset(chunk_start_block)?, flush_len)
-    }
-
-    pub(crate) fn flush_log_block(&self, log_block: u32) -> Result<()> {
-        self.flush(self.block_offset(log_block)?, BLOCK_SIZE)
-    }
-
+    #[cfg(test)]
     pub(crate) fn log_block_header(&self, start_block: u32) -> Result<LogBlockHeader> {
         LogBlockHeader::from_bytes(
             self.read_header_bytes(start_block, size_of::<LogBlockHeader>())?,
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn data_chunk_header(&self, start_block: u32) -> Result<DataChunkHeader> {
         DataChunkHeader::from_bytes(
             self.read_header_bytes(start_block, size_of::<DataChunkHeader>())?,
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn load_type_layout_metadata(&self) -> Result<TypeLayoutRegistry> {
         if !self.metadata_initialized {
             return Ok(TypeLayoutRegistry::default());
@@ -6770,6 +6728,7 @@ impl VMemoryBlockRegion {
         load_type_layout_registry_from_block(&self.read(offset, len)?)
     }
 
+    #[cfg(test)]
     pub(crate) fn append_type_layout_metadata(
         &mut self,
         layout: &PersistentTypeLayout,
@@ -6844,6 +6803,7 @@ impl VMemoryBlockRegion {
         bail!("transactional block region is out of contiguous chunks")
     }
 
+    #[cfg(test)]
     pub(crate) fn line_mark(&self, line_index: usize) -> Result<u8> {
         self.line_marks
             .get(line_index)
@@ -6851,6 +6811,7 @@ impl VMemoryBlockRegion {
             .context("transactional line mark index out of bounds")
     }
 
+    #[cfg(test)]
     pub(crate) fn mark_line(&mut self, line_index: usize) -> Result<()> {
         let line = self
             .line_marks
@@ -6860,6 +6821,7 @@ impl VMemoryBlockRegion {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn reset_line_marks(&mut self, chunk: RegionChunk) -> Result<()> {
         let start = chunk
             .start_block
@@ -6957,6 +6919,7 @@ impl VMemoryBlockRegion {
         }))
     }
 
+    #[cfg(test)]
     fn alloc_data_chunk_for_class(
         &mut self,
         stream_id: u32,
@@ -6987,10 +6950,12 @@ impl VMemoryBlockRegion {
         Ok(start_block)
     }
 
+    #[cfg(test)]
     fn block_payload_capacity(&self) -> usize {
         BLOCK_SIZE - size_of::<DataChunkHeader>()
     }
 
+    #[cfg(test)]
     fn required_data_chunk_blocks(&self, total_bytes: usize) -> Result<usize> {
         let first_block_capacity = self.block_payload_capacity();
         if total_bytes <= first_block_capacity {
@@ -7002,6 +6967,7 @@ impl VMemoryBlockRegion {
             .context("transactional data chunk block count overflow")
     }
 
+    #[cfg(test)]
     fn chunk_tail_offset(&self, header: DataChunkHeader) -> Result<usize> {
         let block_delta = usize::try_from(header.tail_block_delta)
             .context("transactional data chunk tail block delta conversion overflow")?;
@@ -7013,6 +6979,7 @@ impl VMemoryBlockRegion {
             .context("transactional data chunk tail overflow")
     }
 
+    #[cfg(test)]
     fn chunk_capacity_bytes(&self, header: DataChunkHeader) -> Result<usize> {
         usize::try_from(header.chunk_blocks)
             .context("transactional data chunk block count conversion overflow")?
@@ -7020,6 +6987,7 @@ impl VMemoryBlockRegion {
             .context("transactional data chunk capacity overflow")
     }
 
+    #[cfg(test)]
     fn chunk_remaining_capacity(&self, header: DataChunkHeader) -> Result<usize> {
         let capacity = self.chunk_capacity_bytes(header)?;
         let tail = self.chunk_tail_offset(header)?;
@@ -7030,10 +6998,12 @@ impl VMemoryBlockRegion {
         Ok(capacity - tail)
     }
 
+    #[cfg(test)]
     fn log_entry_capacity(&self) -> usize {
         (BLOCK_SIZE - size_of::<LogBlockHeader>()) / size_of::<TxLogEntry>()
     }
 
+    #[cfg(test)]
     fn initialize_metadata_blocks(&mut self) -> Result<()> {
         if self.metadata_initialized {
             return Ok(());
@@ -7050,6 +7020,7 @@ impl VMemoryBlockRegion {
         Ok(())
     }
 
+    #[cfg(test)]
     fn mark_blocks_used(&mut self, start: usize, block_count: usize) -> Result<()> {
         let end = start
             .checked_add(block_count)
@@ -7071,6 +7042,7 @@ impl VMemoryBlockRegion {
         Ok(())
     }
 
+    #[cfg(test)]
     fn type_layout_metadata_desc(&self) -> Result<MetaDataDesc> {
         let block = usize::try_from(metadata_desc_start_block(self.num_blocks())?)
             .context("transactional metadata descriptor start block overflow")?;
@@ -7080,12 +7052,14 @@ impl VMemoryBlockRegion {
         MetaDataDesc::from_bytes(&self.read(offset, MetaDataDesc::BYTE_LEN)?)
     }
 
+    #[cfg(test)]
     fn validated_type_layout_metadata_desc(&self) -> Result<MetaDataDesc> {
         let desc = self.type_layout_metadata_desc()?;
         validate_type_layout_metadata_desc(desc, self.num_blocks())?;
         Ok(desc)
     }
 
+    #[cfg(test)]
     fn write_metadata_desc_table(&mut self) -> Result<()> {
         let block = usize::try_from(metadata_desc_start_block(self.num_blocks())?)
             .context("transactional metadata descriptor start block overflow")?;
@@ -7098,6 +7072,7 @@ impl VMemoryBlockRegion {
         )
     }
 
+    #[cfg(test)]
     fn write_type_layout_metadata_block(&mut self, bytes: &[u8]) -> Result<()> {
         let block = usize::try_from(type_layout_metadata_start_block(self.num_blocks())?)
             .context("transactional metadata block start overflow")?;
@@ -7107,6 +7082,7 @@ impl VMemoryBlockRegion {
         self.write(offset, bytes)
     }
 
+    #[cfg(test)]
     fn block_offset(&self, block: u32) -> Result<usize> {
         let block = usize::try_from(block).context("transactional block index overflow")?;
         ensure!(
@@ -7118,6 +7094,7 @@ impl VMemoryBlockRegion {
             .context("transactional block offset overflow")
     }
 
+    #[cfg(test)]
     fn read_header_bytes(&self, start_block: u32, len: usize) -> Result<Vec<u8>> {
         self.read(self.block_offset(start_block)?, len)
     }
@@ -7130,6 +7107,7 @@ impl VMemoryBlockRegion {
             .context("transactional block metadata index out of bounds")
     }
 
+    #[cfg(test)]
     fn current_block_meta(&self, block: u32) -> Result<BlockMeta> {
         self.block_meta(block)
     }
@@ -7167,10 +7145,12 @@ impl VMemoryBlockRegion {
         Ok(())
     }
 
+    #[cfg(test)]
     fn write_log_block_header(&mut self, start_block: u32, header: LogBlockHeader) -> Result<()> {
         self.write(self.block_offset(start_block)?, &header.as_bytes())
     }
 
+    #[cfg(test)]
     fn write_data_chunk_header(&mut self, start_block: u32, header: DataChunkHeader) -> Result<()> {
         self.write(self.block_offset(start_block)?, &header.as_bytes())
     }
@@ -7251,8 +7231,8 @@ impl BlockRegionBackend for VMemoryBlockRegion {
 /// A durable block region in persistent memory: the region image of M04 4.2
 /// (`RegionHeader`, block table, metadata blocks, log blocks, data chunks)
 /// over a `DaxPmemMapping`. Implements `BlockRegionBackend`,
-/// `PersistentGcRegion` and every `DurableRegion*` group of
-/// `transaction/persist.rs` (so `DurableRegionStorage`), which makes
+/// `PersistentGcRegion` and `DurableRegionStorage` (`transaction/persist.rs`,
+/// `native_region_storage!`), which makes
 /// `DurableRegionLog<DaxPmemBlockRegion>` the log of native PMEM storage; it
 /// also backs DAX linear memory.
 ///
@@ -7578,6 +7558,7 @@ impl DaxPmemBlockRegion {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn new_research(payload_blocks: usize) -> Result<Self> {
         if payload_blocks == 0 {
             return Self::with_mapping(DaxPmemMapping::new_research_temp(0)?, 0);
@@ -7592,6 +7573,7 @@ impl DaxPmemBlockRegion {
         Ok(region)
     }
 
+    #[cfg(test)]
     pub(crate) fn create_fsdax_path(path: PathBuf, payload_blocks: usize) -> Result<Self> {
         let num_blocks = dax_pmem_region_blocks_for_payload(payload_blocks)?;
         let bytes_len = num_blocks
@@ -7603,42 +7585,9 @@ impl DaxPmemBlockRegion {
         Ok(region)
     }
 
-    #[cfg(target_os = "linux")]
-    pub(crate) fn create_fsdax_path_in_window(
-        path: PathBuf,
-        payload_blocks: usize,
-        window: MappedAddressWindow,
-    ) -> Result<Self> {
-        let num_blocks = dax_pmem_region_blocks_for_payload(payload_blocks)?;
-        let bytes_len = num_blocks
-            .checked_mul(BLOCK_SIZE)
-            .context("transactional DAX PMEM block region size overflow")?;
-        let mut region = Self::with_mapping(
-            DaxPmemMapping::new_fsdax_path_in_window(path, bytes_len, window)?,
-            num_blocks,
-        )?;
-        region.initialize_region_image()?;
-        Ok(region)
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    pub(crate) fn create_fsdax_path_in_window(
-        _path: PathBuf,
-        _payload_blocks: usize,
-        _window: MappedAddressWindow,
-    ) -> Result<Self> {
-        bail!("{FIXED_WINDOW_TMEMORY_UNSUPPORTED_MESSAGE}")
-    }
-
+    #[cfg(test)]
     pub(crate) fn open_fsdax_path(path: PathBuf, payload_blocks: usize) -> Result<Self> {
         Self::open_fsdax_path_with_role(path, payload_blocks, false)
-    }
-
-    pub(crate) fn open_fsdax_linear_memory_path(
-        path: PathBuf,
-        payload_blocks: usize,
-    ) -> Result<Self> {
-        Self::open_fsdax_path_with_role(path, payload_blocks, true)
     }
 
     pub(crate) fn bind_execution_owner(
@@ -7738,6 +7687,7 @@ impl DaxPmemBlockRegion {
         Ok(region)
     }
 
+    #[cfg(test)]
     fn open_fsdax_path_with_role(
         path: PathBuf,
         payload_blocks: usize,
@@ -7759,6 +7709,7 @@ impl DaxPmemBlockRegion {
         Ok(region)
     }
 
+    #[cfg(test)]
     #[cfg(target_os = "linux")]
     pub(crate) fn open_fsdax_path_in_window(
         path: PathBuf,
@@ -7768,15 +7719,7 @@ impl DaxPmemBlockRegion {
         Self::open_fsdax_path_in_window_with_role(path, payload_blocks, window, false)
     }
 
-    #[cfg(target_os = "linux")]
-    pub(crate) fn open_fsdax_linear_memory_path_in_window(
-        path: PathBuf,
-        payload_blocks: usize,
-        window: MappedAddressWindow,
-    ) -> Result<Self> {
-        Self::open_fsdax_path_in_window_with_role(path, payload_blocks, window, true)
-    }
-
+    #[cfg(test)]
     #[cfg(target_os = "linux")]
     fn open_fsdax_path_in_window_with_role(
         path: PathBuf,
@@ -7800,17 +7743,9 @@ impl DaxPmemBlockRegion {
         Ok(region)
     }
 
+    #[cfg(test)]
     #[cfg(not(target_os = "linux"))]
     pub(crate) fn open_fsdax_path_in_window(
-        _path: PathBuf,
-        _payload_blocks: usize,
-        _window: MappedAddressWindow,
-    ) -> Result<Self> {
-        bail!("{FIXED_WINDOW_TMEMORY_UNSUPPORTED_MESSAGE}")
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    pub(crate) fn open_fsdax_linear_memory_path_in_window(
         _path: PathBuf,
         _payload_blocks: usize,
         _window: MappedAddressWindow,
@@ -7996,6 +7931,7 @@ impl DaxPmemBlockRegion {
         self.mapping.mapping.own_store_count()
     }
 
+    #[cfg(test)]
     fn image_snapshot_for_check(&self) -> impl PartialEq + core::fmt::Debug + use<> {
         (
             self.block_entries.clone(),
@@ -8012,6 +7948,7 @@ impl DaxPmemBlockRegion {
         StreamCursor { stream_id }
     }
 
+    #[cfg(test)]
     pub(crate) fn append_data_record_requires_allocation(
         &self,
         stream: StreamCursor,
@@ -8483,25 +8420,6 @@ impl DaxPmemBlockRegion {
     pub(crate) fn data_chunk_header(&self, start_block: u32) -> Result<DataChunkHeader> {
         DataChunkHeader::from_bytes(
             self.read_header_bytes(start_block, size_of::<DataChunkHeader>())?,
-        )
-    }
-
-    pub(crate) fn retire_linear_undo_chunks<I>(&mut self, chunk_starts: I) -> Result<Vec<u32>>
-    where
-        I: IntoIterator<Item = u32>,
-    {
-        <Self as PersistentGcRegion>::retire_linear_undo_chunks(self, chunk_starts)
-    }
-
-    pub(crate) fn retire_linear_undo_chunk_generation(
-        &mut self,
-        chunk_start_block: u32,
-        expected_generation: u32,
-    ) -> Result<bool> {
-        <Self as PersistentGcRegion>::retire_linear_undo_chunk_generation(
-            self,
-            chunk_start_block,
-            expected_generation,
         )
     }
 
@@ -9527,6 +9445,7 @@ impl DaxPmemBlockRegion {
         Ok(Some(chunk))
     }
 
+    #[cfg(test)]
     pub(crate) fn payload_chunk_from_image(
         &mut self,
         payload_blocks: usize,
@@ -9800,8 +9719,8 @@ impl BlockRegionBackend for DaxPmemBlockRegion {
 /// A durable block region in a regular file: the region image of M04 4.2
 /// (`RegionHeader`, block table, metadata blocks, log blocks, data chunks)
 /// over a `FileBackedMapping`. Implements `BlockRegionBackend`,
-/// `PersistentGcRegion` and every `DurableRegion*` group of
-/// `transaction/persist.rs` (so `DurableRegionStorage`), which makes
+/// `PersistentGcRegion` and `DurableRegionStorage` (`transaction/persist.rs`,
+/// `native_region_storage!`), which makes
 /// `DurableRegionLog<FileBackedMemoryBlockRegion>` the file-backed log.
 ///
 /// **Selected by:** the run-time storage choice
@@ -10029,30 +9948,6 @@ impl FileBackedMemoryBlockRegion {
         region.initialize_region_image()?;
         Ok(region)
     }
-    #[cfg(target_os = "linux")]
-    pub(crate) fn create_in_window_for_execution_owner(
-        path: &Path,
-        num_blocks: u32,
-        window: MappedAddressWindow,
-        owner: Arc<StorageExecutionOwner>,
-    ) -> Result<Self> {
-        let count = usize::try_from(num_blocks)?;
-        ensure!(
-            count >= reserved_metadata_blocks(count)?,
-            "file-backed region lacks reserved metadata blocks"
-        );
-        let mapping = FileBackedMapping::new_path_in_window_with_execution_owner(
-            path.to_path_buf(),
-            count
-                .checked_mul(BLOCK_SIZE)
-                .context("owned region length overflow")?,
-            window,
-            Some(owner),
-        )?;
-        let mut region = Self::with_mapping(mapping, count)?;
-        region.initialize_region_image()?;
-        Ok(region)
-    }
     pub(crate) fn create_for_test(path: &Path, num_blocks: u32) -> Result<Self> {
         let num_blocks = usize::try_from(num_blocks)
             .context("transactional file-backed region size overflow")?;
@@ -10066,6 +9961,7 @@ impl FileBackedMemoryBlockRegion {
         Ok(region)
     }
 
+    #[cfg(test)]
     #[cfg(target_os = "linux")]
     pub(crate) fn create_in_window(
         path: &Path,
@@ -10090,6 +9986,7 @@ impl FileBackedMemoryBlockRegion {
         Ok(region)
     }
 
+    #[cfg(test)]
     #[cfg(not(target_os = "linux"))]
     pub(crate) fn create_in_window(
         _path: &Path,
@@ -10109,6 +10006,7 @@ impl FileBackedMemoryBlockRegion {
         )?;
         Self::open_from_mapping(mapping)
     }
+    #[cfg(test)]
     #[cfg(target_os = "linux")]
     pub(crate) fn open_in_window_with_execution_owner(
         path: &Path,
@@ -10122,6 +10020,7 @@ impl FileBackedMemoryBlockRegion {
         )?;
         Self::open_from_mapping(mapping)
     }
+    #[cfg(test)]
     #[cfg(not(target_os = "linux"))]
     pub(crate) fn open_in_window_with_execution_owner(
         _path: &Path,
@@ -10154,12 +10053,14 @@ impl FileBackedMemoryBlockRegion {
         Self::open_from_mapping(mapping)
     }
 
+    #[cfg(test)]
     #[cfg(target_os = "linux")]
     pub(crate) fn open_in_window(path: &Path, window: MappedAddressWindow) -> Result<Self> {
         let mapping = FileBackedMapping::open_existing_path_in_window(path.to_path_buf(), window)?;
         Self::open_from_mapping(mapping)
     }
 
+    #[cfg(test)]
     #[cfg(not(target_os = "linux"))]
     pub(crate) fn open_in_window(_path: &Path, _window: MappedAddressWindow) -> Result<Self> {
         bail!("{FIXED_WINDOW_TMEMORY_UNSUPPORTED_MESSAGE}")
@@ -10206,6 +10107,7 @@ impl FileBackedMemoryBlockRegion {
         self.mapping.own_store_count()
     }
 
+    #[cfg(test)]
     fn image_snapshot_for_check(&self) -> impl PartialEq + core::fmt::Debug + use<> {
         (
             self.block_entries.clone(),
@@ -10370,6 +10272,7 @@ impl FileBackedMemoryBlockRegion {
         u32::try_from(chunk.start_block()).context("transactional log block start block overflow")
     }
 
+    #[cfg(test)]
     pub(crate) fn alloc_data_chunk(
         &mut self,
         stream_id: u32,
@@ -10410,6 +10313,7 @@ impl FileBackedMemoryBlockRegion {
         StreamCursor { stream_id }
     }
 
+    #[cfg(test)]
     pub(crate) fn append_data_record_requires_allocation(
         &self,
         stream: StreamCursor,
@@ -10765,6 +10669,7 @@ impl FileBackedMemoryBlockRegion {
         <Self as PersistentGcRegion>::retire_linear_undo_chunks(self, chunk_starts)
     }
 
+    #[cfg(test)]
     pub(crate) fn retire_linear_undo_chunk_generation(
         &mut self,
         chunk_start_block: u32,
@@ -11662,6 +11567,7 @@ fn region_header_for_num_blocks(
     })
 }
 
+#[cfg(test)]
 pub(crate) fn file_backed_region_storage_incarnation(path: &Path) -> Result<StorageIncarnation> {
     let mut file = File::open(path).with_context(|| {
         format!(

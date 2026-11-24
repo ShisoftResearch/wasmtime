@@ -879,9 +879,6 @@ impl<'gc> CaptureBarrier<'gc> {
             .filter(|p| p.scope.region == region)
             .context("capture region missing")
     }
-    pub(crate) fn operation_lock(&self, region: u32) -> Result<Arc<Mutex<()>>> {
-        Ok(self.participant(region)?.operation.clone())
-    }
     pub(crate) fn revision(&self, region: u32) -> Result<AppendPolicyRevision> {
         Ok(self.participant(region)?.revision)
     }
@@ -1055,9 +1052,6 @@ pub(crate) struct CaptureAccess<'a, 'gc> {
     region: u32,
 }
 impl CaptureAccess<'_, '_> {
-    pub(in super::super) fn scope(&self) -> ControlScope {
-        self.barrier.participants[self.region as usize].scope
-    }
     pub(in super::super) fn validate_view(&self, view: &BlockRegionBackendView<'_>) -> Result<()> {
         self.barrier.validate_view(self.region, view)
     }

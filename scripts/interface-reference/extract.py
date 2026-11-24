@@ -341,8 +341,11 @@ def impl_facts(path, s, pos, head, ty, cfg):
         if enc:
             name = enc[-1].group(1)
             f["macro"] = name
-            f["expanded"] = [" ".join(a.split()) for a in
-                             re.findall(r"\b" + name + r"!\s*\(\s*([^()]*?)\s*\)\s*;", s)]
+            # The implementing type of each invocation: its first argument (`name!(Type, ...);`).
+            # A macro's internal rules (`name!(@rule ...)`) are not invocations.
+            f["expanded"] = [" ".join(split_top_level(a)[0].split()) for a in
+                             re.findall(r"\b" + name + r"!\s*\(\s*([^()]*?)\s*\)\s*;", s)
+                             if not a.lstrip().startswith("@")]
     return f
 
 

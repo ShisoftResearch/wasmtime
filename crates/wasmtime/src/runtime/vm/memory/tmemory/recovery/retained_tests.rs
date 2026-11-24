@@ -493,7 +493,6 @@ fn retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream
             0,
             &[super::control_activation::ControlRegionRecoveryInput {
                 type_layouts: region.load_type_layout_metadata().unwrap(),
-                options: RecoveryOptions::default(),
             }],
         )
         .unwrap()

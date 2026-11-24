@@ -36,20 +36,6 @@ impl ValidatedNonobjectFacts {
         );
         Ok(&self.physical_roots)
     }
-    #[cfg(not(feature = "transaction-gc-offset-moving"))]
-    pub(crate) fn into_facts(self) -> NonobjectFacts {
-        self.facts
-    }
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    pub(crate) fn into_parts(
-        self,
-    ) -> Result<(
-        NonobjectFacts,
-        Vec<crate::runtime::transaction::persist::direct_move::DirectMoveRoot>,
-    )> {
-        self.physical_roots()?;
-        Ok((self.facts, self.physical_roots))
-    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

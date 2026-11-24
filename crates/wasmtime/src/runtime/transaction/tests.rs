@@ -5610,19 +5610,6 @@ fn multi_region_config_rejects_lexically_equivalent_region_paths() {
     assert!(error.contains("duplicate region path"));
 }
 
-#[test]
-fn multi_region_config_rejects_negative_numa_node() {
-    let error = TransactionConfig::with_file_backed_tmemory_regions(vec![TMemoryRegionConfig {
-        path: std::path::PathBuf::from("/tmp/wasmtime-numa"),
-        address_base: 0x6000_0000_0000,
-        reserved_len: 1 << 30,
-        numa_node: Some(-1),
-    }])
-    .unwrap_err()
-    .to_string();
-    assert!(error.contains("NUMA node"));
-}
-
 #[cfg(unix)]
 #[test]
 fn dax_pmem_multi_region_backing_uses_backend_validation_instead_of_not_implemented() {

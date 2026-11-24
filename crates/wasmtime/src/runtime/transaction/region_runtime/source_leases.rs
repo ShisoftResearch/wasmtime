@@ -14,6 +14,7 @@
 //! surviving process-local registry, governs after a process crash.
 
 use crate::prelude::*;
+#[cfg(test)]
 use crate::runtime::transaction::persist::ObjectSourceRef;
 use crate::runtime::vm::block_region::StorageExecutionOwner;
 use alloc::sync::Arc;
@@ -49,6 +50,7 @@ impl SourceKey {
     /// descriptor. `record_len` excludes the 24-byte outer publication header.
     /// This performs no I/O and certifies neither backend generation nor extent
     /// ownership/framing: the caller must still validate those after pinning.
+    #[cfg(test)]
     pub(crate) fn from_object_source(source: ObjectSourceRef, block_size: usize) -> Result<Self> {
         source.validate()?;
         ensure!(block_size > 0, "source lease block size is zero");
@@ -305,6 +307,7 @@ impl SourceLeaseRegistry {
     /// retiring/quarantined spans block this transition regardless of generation.
     /// Parent checks all non-lease dependency authority under gc_state as well.
     /// At most lease_capacity + intent_capacity cell probes; no allocation.
+    #[cfg(test)]
     pub(crate) fn begin_retirement(&self, key: SourceKey) -> Result<RetirementToken> {
         self.try_begin_retirement(key)?
             .context("source retirement blocked by leases, intents, or capacity")
@@ -386,6 +389,7 @@ impl SourceLeaseRegistry {
     /// reconciliation under the parent's physical-transition admission interlock.
     /// This cannot resolve a still-owned pending token, another registry's ID,
     /// or a newer attempt reusing the same intent cell. Constant cell work.
+    #[cfg(test)]
     pub(crate) fn resolve_quarantined(
         &self,
         id: RetirementId,
@@ -397,6 +401,7 @@ impl SourceLeaseRegistry {
     /// Inspect one bounded intent cell for recovery; no vector of pending work
     /// is constructed. Discovery grants no authority to resolve an uncertain
     /// backend outcome. Parent rediscovery/proof is still required.
+    #[cfg(test)]
     pub(crate) fn quarantined_at(&self, slot: usize) -> Result<Option<(RetirementId, SourceKey)>> {
         let state = self.lock()?;
         let cell = state
@@ -450,6 +455,7 @@ impl SourceLease {
     /// Like initial acquire, call under the parent's admission interlock if the
     /// new guard also hands out a new user/permission view. No backend validation
     /// is inferred or performed by cloning this physical exclusion guard.
+    #[cfg(test)]
     pub(crate) fn try_clone(&self) -> Result<Self> {
         self.registry.acquire(self.key)
     }
@@ -491,6 +497,7 @@ impl RetirementToken {
     pub(crate) fn id(&self) -> RetirementId {
         self.id.expect("live retirement token")
     }
+    #[cfg(test)]
     pub(crate) fn key(&self) -> SourceKey {
         self.key
     }

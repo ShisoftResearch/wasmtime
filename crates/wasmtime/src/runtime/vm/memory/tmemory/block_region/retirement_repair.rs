@@ -188,12 +188,14 @@ pub(super) fn plan(metas: &[BlockMeta], reserved: usize) -> Result<Vec<BlockMeta
 /// The complete plan must already have passed global preflight. On any error,
 /// opening fails before allocator rebuild/admission. Another open repeats the
 /// same protocol; writes only turn matching old spans into Retired markers.
+#[cfg(test)]
 pub(super) fn apply(region: &mut impl PersistentGcRegion, plan: &[BlockMeta]) -> Result<()> {
     apply_with(region, plan, |_, _| Ok(()))
 }
 
 // A callback permits deterministic persisted-image cuts in tests without a
 // global fault switch. Production instantiates this with a no-op callback.
+#[cfg(test)]
 pub(super) fn apply_with<R: PersistentGcRegion>(
     region: &mut R,
     plan: &[BlockMeta],

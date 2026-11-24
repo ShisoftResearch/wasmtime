@@ -75,10 +75,7 @@ fn retained_snapshot_matches_genesis_inventory_cut_frontier_and_cohort_layouts()
                         kind: PersistentTypeKind::Extern,
                     })
                     .unwrap();
-                ControlRegionRecoveryInput {
-                    type_layouts,
-                    options: RecoveryOptions::default(),
-                }
+                ControlRegionRecoveryInput { type_layouts }
             })
             .collect::<Vec<_>>();
         let recovered = RecoveredRegion::merge_region_set(
@@ -158,7 +155,6 @@ fn retained_snapshot_selection_yields_when_bytes_finish_before_work() {
     let reader = GcPageReader::from_region_view(&region.view()).unwrap();
     let inputs = vec![ControlRegionRecoveryInput {
         type_layouts: region.load_type_layout_metadata().unwrap(),
-        options: RecoveryOptions::default(),
     }];
     let mut cursor = RetainedSnapshotCursor::begin(reader, inputs).unwrap();
     for _ in 0..3 {
@@ -190,7 +186,6 @@ fn retained_snapshot_rejects_conflicting_old_origin_across_cohort() {
         .into_iter()
         .map(|region| ControlRegionRecoveryInput {
             type_layouts: region.load_type_layout_metadata().unwrap(),
-            options: RecoveryOptions::default(),
         })
         .collect();
     let mut cursor = RetainedSnapshotCursor::begin(reader, inputs).unwrap();
@@ -251,7 +246,6 @@ fn expect_snapshot_error(regions: &[&FileBackedMemoryBlockRegion]) {
             .iter()
             .map(|r| ControlRegionRecoveryInput {
                 type_layouts: r.load_type_layout_metadata().unwrap(),
-                options: RecoveryOptions::default(),
             })
             .collect();
         let mut cursor = RetainedSnapshotCursor::begin(reader, inputs).unwrap();
@@ -364,7 +358,6 @@ fn retained_snapshot_reserved_object_replay_needs_exact_regional_app_entry() {
                     reader,
                     vec![ControlRegionRecoveryInput {
                         type_layouts: layouts.clone(),
-                        options: RecoveryOptions::default(),
                     }],
                 )
                 .unwrap();

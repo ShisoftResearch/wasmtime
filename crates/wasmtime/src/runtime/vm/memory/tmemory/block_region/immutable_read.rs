@@ -136,6 +136,7 @@ impl ImmutableMappedRange {
     ///
     /// # Safety
     /// The requirements of `StableReadRange::with_range` apply unchanged.
+    #[cfg(test)]
     pub(crate) unsafe fn with_mapped_slice(
         &self,
         relative_offset: usize,

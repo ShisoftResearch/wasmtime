@@ -36,6 +36,7 @@ pub(crate) struct CapturedNonobjects {
     payloads: Vec<ControlPayload>,
 }
 impl CapturedNonobjects {
+    #[cfg(test)]
     pub(crate) fn read(
         barrier: &CaptureBarrier<'_>,
         reader: &GcPageReader,
@@ -126,6 +127,7 @@ impl CapturedNonobjects {
     pub(crate) fn selected_batch(&self) -> Option<ControlBatchId> {
         self.selected_batch
     }
+    #[cfg(test)]
     pub(crate) fn payloads(&self) -> &[ControlPayload] {
         &self.payloads
     }
@@ -136,6 +138,7 @@ impl CapturedNonobjects {
 
 /// Private implementation only, not an alternate production capture API.
 /// Tests may exercise reduction on isolated files without claiming admission.
+#[cfg(test)]
 fn read_projection(reader: &GcPageReader, publisher_region: u32) -> Result<CapturedNonobjects> {
     read_projection_with_reconciliation(reader, publisher_region, None)
 }

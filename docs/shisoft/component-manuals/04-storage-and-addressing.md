@@ -42,8 +42,8 @@ The backend is not one trait. It is a stack of four layers.
 | Persist engine | `PersistEngine`, `PersistenceMode` | `br.rs`, `br.rs` | CLWB/SFENCE, or no-op in research mode. |
 | Block region | `BlockRegionBackend` (trait) | `br.rs` | Chunk allocation and block metadata over a region image. |
 | GC view | `PersistentGcRegion` (trait) | `br.rs` | Block-metadata access and retirement for the persistent collector. |
-| Log storage | `DurableRegionStorage` (trait, 13 groups below) | `transaction/persist.rs` | Streams, appends, commit marking, recovery snapshot. |
-| Log backend | `TxDurableLogBackend` (trait, 13 groups below) | `transaction/persist.rs` | What `TxDurableLog` calls, through a trait object (4.4); implemented by `DurableRegionLog<R>` for any `R: DurableRegionStorage` and by `MultiRegionDurableLogBackend<R>` for region sets. |
+| Log storage | `DurableRegionStorage` (trait, 13 sections below) | `transaction/persist.rs` | Streams, appends, commit marking, recovery snapshot. |
+| Log backend | `TxDurableLogBackend` (trait, 13 sections below) | `transaction/persist.rs` | What `TxDurableLog` calls, through a trait object (4.4); implemented by `DurableRegionLog<R>` for any `R: DurableRegionStorage` and by `MultiRegionDurableLogBackend<R>` for region sets. |
 | Linear memory | `TMemoryBackendStorage` (trait) | `vm/memory/tmemory.rs` | Byte view for transactional linear memory (`tmemory`). |
 
 Concrete implementations:
@@ -59,47 +59,42 @@ Concrete implementations:
 | `MultiRegionDurableLogBackend<R>` | `transaction/persist_region_set.rs` | `TxDurableLogBackend`; routes a bound publication to one `DurableRegionLog<R>` of the set |
 | `VMemory`, `DaxPmemMemory`, `FileBackedMemory` | `vm/memory/tmemory.rs` | `TMemoryBackendStorage` |
 
-**Groups of the log traits.** The two log traits are split into
-supertraits, one per capability, and each is their union with a blanket
-impl (`persist.rs`): `TxDurableLogBackend` stays the one object-safe type
-the log holds (4.4), `DurableRegionStorage` the one bound
-`DurableRegionLog<R>` and the GC helpers take. Paired groups share a
-suffix, and `DurableRegionLog<R>` implements a log group over the region
-group of the same suffix. Log groups in their chain order:
+**Sections of the log traits.** Each log trait is one trait whose members
+are grouped by capability into `// ----` sections, each with its contract
+as a comment (`persist.rs`): `TxDurableLogBackend` is the one object-safe
+type the log holds (4.4), so its trait object has one vtable;
+`DurableRegionStorage` is the one bound `DurableRegionLog<R>` and the GC
+helpers take. `DurableRegionLog<R>` implements a log section over the
+region section of the same name. Sections in their order (members; a
+`#[cfg(test)]` member is in test builds only):
 
-| Capability | `TxDurableLogBackend` group (members) | `DurableRegionStorage` group (members) |
+| Capability | `TxDurableLogBackend` section (members) | `DurableRegionStorage` section (members) |
 |---|---|---|
-| Whether flushes are synchronous | `TxDurableLogFlushOrdering` (1) | in `DurableRegionAppend` (`flush_is_synchronous`) |
-| In-place object homes and image logs (Undo, Redo) | `TxDurableLogObjectHomes` (5) | `DurableRegionObjectHomes` (4) |
-| Direct records (persistent offsets, moving GC) | `TxDurableLogDirectRecords` (3) | `DurableRegionDirectRecords` (2) |
-| Control records of a control publication | `TxDurableLogControl` (6) | `DurableRegionControl` (4) |
-| Publication binding, execution ownership | `TxDurableLogPublication` (6) | `DurableRegionPublication` (4, append-policy slots) |
-| Appends, the commit point, flushes, fence; linear-undo retirement | `TxDurableLogAppend` (9) | `DurableRegionAppend` (12, with stream cursors) |
-| Type-layout metadata | `TxDurableLogTypeLayouts` (2) | `DurableRegionTypeLayouts` (2) |
-| Recovery snapshot | `TxDurableLogRecovery` (4) | `DurableRegionRecovery` (3) |
-| GC record stream | `TxDurableLogGcStream` (8) | `DurableRegionGcStream` (2) |
-| GC pages and manifests (`gc_pages.rs`) | `TxDurableLogGcPages` (5) | – (read through `DurableRegionImage::view`) |
-| GC object scans, validation and copies | `TxDurableLogGcCopy` (10) | `DurableRegionGcCopy` (4, raw copies) |
-| GC retirement | `TxDurableLogGcRetirement` (4) | `DurableRegionGcRetirement` (2) |
-| Test hooks (`#[cfg(test)]` groups; outside test builds an empty stand-in every type implements) | `TxDurableLogTestHooks` (9) | `DurableRegionTestHooks` (1) |
-| Arenas and commit admission | – | `DurableRegionArenas` (4) |
-| Storage identity and the mapped image | – | `DurableRegionImage` (4) |
+| Whether flushes are synchronous | Flush ordering (1) | in Append (`flush_is_synchronous`) |
+| In-place object homes and image logs (Undo, Redo) | Object homes (5, one `#[cfg(test)]`) | Object homes (4, one `#[cfg(test)]`) |
+| Direct records (persistent offsets, moving GC) | Direct records (3) | Direct records (2) |
+| Control records of a control publication | Control records (6) | Control records (4) |
+| Publication binding, execution ownership | Publication (6) | Publication (4, append-policy slots) |
+| Appends, the commit point, flushes, fence; linear-undo retirement | Append (9) | Append (10, with stream cursors) |
+| Type-layout metadata | Type layouts (2, one `#[cfg(test)]`) | Type layouts (2) |
+| Recovery snapshot | Recovery (4) | Recovery (2) |
+| GC record stream | GC stream (8, one `#[cfg(test)]`) | GC stream (2) |
+| GC pages and manifests (`gc_pages.rs`) | GC pages (5, one `#[cfg(test)]`) | – (read through `DurableRegionStorage::view`) |
+| GC object scans, validation and copies | GC copy (10, one `#[cfg(test)]`) | GC copy (4, raw copies) |
+| GC retirement | GC retirement (4) | GC retirement (2) |
+| Test hooks | Test hooks (10, all `#[cfg(test)]`) | Test hooks (1, `#[cfg(test)]`) |
+| Arenas and commit admission | – | Arenas (4) |
+| Storage identity and the mapped image | – | Image (4) |
 
-Each log group names the previous one as its only supertrait (the first
-names `core::fmt::Debug + Send + Sync`), and `TxDurableLogBackend` names
-them all, last first. The chain claims no dependency (only
-`TxDurableLogGcStream` and `TxDurableLogTestHooks` call earlier groups'
-members): it keeps the trait object's vtable one prefix chain, as long as
-the flat trait's, with the members of the first four groups in the slots
-the flat trait gave them (the ones a call reaches with an 8-bit
-displacement). Groups named side by side on the umbrella instead add an
-upcasting pointer per group and a vtable per group and implementation,
-which moved the Zero code layout by 18 KB and slowed Zero warm reads by
-up to 5.5% (Selene A/B, 2026-11-22; `experiment/durable-groups-flat-2026-11-22`).
-Reorder neither the groups nor the members within one. The region groups
-are bounds only (`DurableRegionLog<R>` is generic), so they are plain
-supertraits of `DurableRegionStorage`. An implementation implements every
-group, and an empty `impl` takes a group's defaults.
+Each implementer has one `impl` block of a log trait, laid out in the same
+sections. The two native regions share theirs: `native_region_storage!`
+(`persist.rs`) forwards every `DurableRegionStorage` member to the region's
+inherent method, and differs per region only in its arguments (the
+`ControlReservationRegion`/`ControlRegionWriter` variant, the preparation
+binder, the recovery function, and `flush_is_synchronous` for the
+file-backed region). The log traits were split into 13 chained supertraits
+each until 2026-11-24; the flat traits have the same members, defaults and
+overrides.
 
 The Optane and CXL backends are **not** separate region types. Both use
 `DaxPmemBlockRegion` with a `DaxPmemMapping`. Only the media policy, the
@@ -112,8 +107,6 @@ The Optane and CXL backends are **not** separate region types. Both use
 // br.rs
 pub(crate) trait DurableMappedBytes: core::fmt::Debug {
     fn len(&self) -> usize;
-    fn with_mapped_slice(&self, offset: usize, len: usize,
-                         f: &mut dyn FnMut(&[u8]) -> Result<()>) -> Result<()>;
     fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>>;
     fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()>;
     fn store_atomic_word(&mut self, offset: usize, bytes: [u8; 8]) -> Result<()>;
@@ -451,8 +444,7 @@ sections of this manual.
   registry. `append_type_layout_to_block` appends one layout, is a
   no-op if an equal layout exists, and fails when the block is full ("type
   layout metadata block is full").
-- `IMMIX_LINE_MARK_META_KIND` (`br.rs`) exists but no such descriptor is
-  written to the image in this commit.
+- There is no line-mark descriptor kind: the image has no line-mark table.
 
 ---
 
@@ -537,10 +529,11 @@ region, `CompositeMappedRegionSource` for a region set, `RecordBytesSource`
 for a retained view), so it stays a trait object: removing the vtable from
 the per-read identity check (`ObjectHeap::record_matches_mapped_source`)
 saves at most 0.2% of a table read's instructions and none of an offset
-read's. `TxDurableLog` caches its offset direct reader in a
-`Box<dyn ErasedReaderCache>` slot, downcast once per direct-mutator
-segment; a typed slot kept the layout but slowed offset warm reads (2026-11-23,
-`docs/shisoft/2026-11-23-dispatch-leftovers.md`).
+read's. `TxDurableLog` caches its offset direct reader in a typed slot,
+`Mutex<Option<DirectUserAddressSpace>>` (the type is compiled in every
+build). It replaced a `Box<dyn ErasedReaderCache>` slot downcast once per
+direct-mutator segment (2026-11-24; the 2026-11-23 measurement of a typed
+slot is in `docs/shisoft/2026-11-23-dispatch-leftovers.md`).
 
 ### Internal `TransactionConfig` constructors (`transaction/config.rs`)
 
@@ -561,9 +554,11 @@ These are `pub(crate)`. They configure transactional linear memory, not the log.
 research mode; every path-backed DAX backing is `RequireDaxPmem`.
 `DaxPmemMemory::new_with_execution_owner` (`vm/memory/tmemory.rs`)
 rejects any other mode/backing pair. Multi-region configurations take a
-`TMemoryRegionConfig` (`config.rs`: path, address base, reserved length,
-optional NUMA node) and are validated through `RegionSetDescriptor`
-(`tm/region.rs`).
+`TMemoryRegionConfig` (`config.rs`: path, address base, reserved length)
+and are validated through `RegionSetDescriptor` (`tm/region.rs`). A region
+set takes appends in its selected region, region 0 in every production
+constructor (tests move it with `select_region_for_test`); there is no
+per-thread or NUMA placement.
 
 ### Backend comparison
 
@@ -1330,9 +1325,11 @@ This is how CXL was added (`docs/shisoft/2026-11-13-cxl-native-backend.md`).
    durable; a failed flush must leave the range dirty.
 2. Build a region on it that keeps the TRG5 image and rules (§4.2). The safest
    route is to reuse `DaxPmemBlockRegion` by wrapping the new mapping.
-3. Otherwise implement `BlockRegionBackend`, `PersistentGcRegion` and the
-   13 groups of `DurableRegionStorage` (4.1; an empty `impl` takes a group's
-   defaults, and the blanket impl then provides `DurableRegionStorage`).
+3. Otherwise implement `BlockRegionBackend`, `PersistentGcRegion` and
+   `DurableRegionStorage` in one `impl` (4.1; provide the required members,
+   and the defaults cover the sections the region does not have). A region
+   whose members all forward to its inherent methods can use
+   `native_region_storage!` (`persist.rs`).
    `DurableRegionLog<R>` then provides
    `TxDurableLogBackend` for free (`persist.rs`), and `TxDurableLog::with_backend`
    accepts it without a change to the log.
@@ -1450,14 +1447,13 @@ WASMTIME_TEST_REAL_PMEM=1".
     end of `initialize_region_image` (`br.rs`). A crash before that fence can
     leave a partial image; such a store is recreated, not recovered
     (creation is not atomic, item 8).
-19. `IMMIX_LINE_MARK_META_KIND` is declared (`br.rs`) but nothing writes or
-    reads it: the image has one metadata descriptor (the type layout) and no
+19. The image has one metadata descriptor (the type layout) and no
     line-mark table.
 
 Questions an earlier revision left open, checked against the code on
 2026-11-22: the image starts with `RegionHeader`, and `PWRegionHeader` and
-`ChunkHeader` (`br.rs`) are never written or read (only their sizes are
-pinned, by a test in `vm/memory/tmemory.rs`), while `BlockEntry`, `ListKind`
+`ChunkHeader` (`br.rs`) are never written or read (both are `#[cfg(test)]`;
+a test in `vm/memory/tmemory.rs` pins their sizes), while `BlockEntry`, `ListKind`
 and `LineMark` are the in-RAM allocator's; interleaved marking
 does not depend on the addressing (`PersistentCollector::INTERLEAVED_MARKING`
 is `INCREMENTAL`, `collector.rs`), so the 2026-11-10 note that it is off in

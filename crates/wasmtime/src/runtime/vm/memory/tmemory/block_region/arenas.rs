@@ -593,10 +593,6 @@ impl ArenaGuard {
             arenas,
         })
     }
-
-    pub(crate) fn arenas(&self) -> core::ops::Range<usize> {
-        self.arenas.clone()
-    }
 }
 
 impl Drop for ArenaGuard {

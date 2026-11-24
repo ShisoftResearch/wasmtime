@@ -13,14 +13,13 @@ pub(crate) use retirement_dependencies::ProtectedUncoveredLps;
 
 use super::control::{ControlSealCursor, semantic::ValidatedControlBundle};
 use super::*;
-use crate::runtime::transaction::persist::{GcPageReader, gc_control::ControlFloors};
+use crate::runtime::transaction::persist::GcPageReader;
 
 /// Positional inputs: index is the actual mapped global region, including empty
 /// slots. Layouts are immutable metadata, not object-body recovery results.
 #[derive(Clone, Debug)]
 pub(crate) struct ControlRegionRecoveryInput {
     pub(crate) type_layouts: TypeLayoutRegistry,
-    pub(crate) options: RecoveryOptions,
 }
 
 /// All-version canonical joins and selected nonobject materialization must
@@ -33,10 +32,6 @@ pub(crate) struct ActivatedRecovery {
 }
 
 impl ActivatedRecovery {
-    pub(crate) fn floors(&self) -> impl Iterator<Item = &ControlFloors> {
-        self.selected.floors()
-    }
-
     pub(crate) fn into_parts(self) -> (RecoveredRegion, Arc<ValidatedControlBundle>) {
         (self.recovered, self.selected)
     }
@@ -440,8 +435,6 @@ pub(crate) fn recover_selected(
                 next_stream_id,
                 control_object_allocation_floor: floor.next_object_id,
                 mapped_region_source: Some(mapped_source.clone()),
-                #[cfg(test)]
-                recovery_worker_nodes_for_test: Vec::new(),
             };
             Ok(RecoveredRegionInput {
                 recovered,

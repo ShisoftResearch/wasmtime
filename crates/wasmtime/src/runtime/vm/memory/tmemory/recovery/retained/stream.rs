@@ -10,6 +10,7 @@ use crate::runtime::transaction::persist::GcCopyCertificate;
 
 /// Old no-C replay inspects this reserved stream although application birth
 /// allocation and retained cuts exclude it. Do not drop its validation gates.
+#[cfg(test)]
 pub(super) const GENESIS_RESERVED_STREAM: u32 = 0x1fff_fffe;
 
 /// Exact ordinary replay skip list from recovery::replay_stream. In

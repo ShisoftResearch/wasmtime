@@ -39,7 +39,6 @@ pub(crate) struct TMemoryRegionConfig {
     pub(crate) path: PathBuf,
     pub(crate) address_base: usize,
     pub(crate) reserved_len: usize,
-    pub(crate) numa_node: Option<i32>,
 }
 
 impl TMemoryRegionConfig {
@@ -53,7 +52,6 @@ impl TMemoryRegionConfig {
             path: path.into(),
             address_base,
             reserved_len,
-            numa_node: None,
         }
     }
 }
@@ -102,8 +100,6 @@ fn validate_tmemory_regions(
                     reserved_len: region.reserved_len,
                     mapped_len: region.reserved_len,
                 },
-                numa_node: region.numa_node,
-                cpu_set: None,
             })
         })
         .collect::<Result<Vec<_>>>()?;
@@ -224,6 +220,7 @@ pub(crate) enum ConflictPolicy {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ObjectIndexPersistencePolicy {
     RebuildOnRecovery,
+    #[cfg(test)]
     PersistentIndex,
 }
 
@@ -255,6 +252,7 @@ impl Default for TransactionConfig {
 }
 
 impl TransactionConfig {
+    #[cfg(test)]
     pub(crate) fn with_tmemory_backend(tmemory_backend: TMemoryBackend) -> Result<Self> {
         let mut config = Self::default();
         config.set_tmemory_backend(tmemory_backend)?;
@@ -307,6 +305,7 @@ impl TransactionConfig {
         Ok(config)
     }
 
+    #[cfg(test)]
     pub(crate) fn with_dax_pmem_fsdax_regions(regions: Vec<TMemoryRegionConfig>) -> Result<Self> {
         validate_tmemory_regions(
             &regions,
@@ -318,6 +317,7 @@ impl TransactionConfig {
         Ok(config)
     }
 
+    #[cfg(test)]
     pub(crate) fn with_dax_pmem_existing_fsdax_regions(
         regions: Vec<TMemoryRegionConfig>,
     ) -> Result<Self> {
@@ -357,6 +357,7 @@ impl TransactionConfig {
         Ok(config)
     }
 
+    #[cfg(test)]
     pub(crate) fn with_object_index_persistence_policy(
         object_index_persistence_policy: ObjectIndexPersistencePolicy,
     ) -> Result<Self> {
@@ -365,6 +366,7 @@ impl TransactionConfig {
         Ok(config)
     }
 
+    #[cfg(test)]
     pub(crate) fn with_concurrency_control(
         concurrency_control: TransactionConcurrencyPolicy,
     ) -> Result<Self> {
@@ -416,18 +418,22 @@ impl TransactionConfig {
         self.tmemory_dax_pmem_backing.clone()
     }
 
+    #[cfg(test)]
     pub(crate) fn concurrency_control(&self) -> TransactionConcurrencyPolicy {
         self.concurrency_control
     }
 
+    #[cfg(test)]
     pub(crate) fn durability_policy(&self) -> DurabilityPolicy {
         self.durability_policy
     }
 
+    #[cfg(test)]
     pub(crate) fn conflict_policy(&self) -> ConflictPolicy {
         self.conflict_policy
     }
 
+    #[cfg(test)]
     pub(crate) fn object_index_persistence_policy(&self) -> ObjectIndexPersistencePolicy {
         self.object_index_persistence_policy
     }
@@ -468,6 +474,7 @@ impl TransactionConfig {
         }
     }
 
+    #[cfg(test)]
     fn set_tmemory_backend(&mut self, tmemory_backend: TMemoryBackend) -> Result<()> {
         match tmemory_backend {
             TMemoryBackend::VMemory => {
@@ -509,6 +516,7 @@ impl TransactionConfig {
         Ok(())
     }
 
+    #[cfg(test)]
     fn set_concurrency_control(
         &mut self,
         concurrency_control: TransactionConcurrencyPolicy,
@@ -518,6 +526,7 @@ impl TransactionConfig {
         Ok(())
     }
 
+    #[cfg(test)]
     fn set_object_index_persistence_policy(
         &mut self,
         object_index_persistence_policy: ObjectIndexPersistencePolicy,

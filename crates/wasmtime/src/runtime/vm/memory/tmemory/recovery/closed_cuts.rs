@@ -1,9 +1,10 @@
 //! Exact, exclusive transaction boundaries. Append positions and commit counts
 //! cannot be converted to these positions without checking the final LP.
 use super::super::durable_log::StorageIncarnation;
+use super::committed_scan::ReplayPosition;
+#[cfg(test)]
 use super::committed_scan::{
-    CommittedScanEvent, CommittedStreamCursor, RecoveryLogIndex, ReplayPosition, ScanProgress,
-    ScanStatus,
+    CommittedScanEvent, CommittedStreamCursor, RecoveryLogIndex, ScanProgress, ScanStatus,
 };
 use super::*;
 
@@ -81,6 +82,7 @@ impl ClosedLogPosition {
     }
 
     /// Check only retained log metadata and the closing LP, never its payload.
+    #[cfg(test)]
     pub(crate) fn validate(self, view: &BlockRegionBackendView<'_>, region: u32) -> Result<()> {
         ensure!(
             self.region == region
@@ -138,6 +140,7 @@ impl ClosedLogPosition {
 /// Capture under one immutable admission view. An unresolved tail may expose a
 /// previous boundary for diagnostics, but `closed_position` refuses to certify
 /// a snapshot until the scanner reaches an exhausted, resolved stream.
+#[cfg(test)]
 pub(crate) struct ClosedCutCaptureCursor {
     incarnation: StorageIncarnation,
     scan: CommittedStreamCursor,
@@ -147,6 +150,7 @@ pub(crate) struct ClosedCutCaptureCursor {
     poisoned: bool,
 }
 
+#[cfg(test)]
 impl ClosedCutCaptureCursor {
     pub(crate) fn new(incarnation: StorageIncarnation, region: u32, stream: u32) -> Self {
         Self {
@@ -157,22 +161,6 @@ impl ClosedCutCaptureCursor {
             ready: false,
             poisoned: false,
         }
-    }
-
-    pub(crate) fn from_boundary(cut: ClosedLogPosition, ordinal: usize) -> Result<Self> {
-        Ok(Self {
-            incarnation: cut.replay_position().incarnation,
-            scan: CommittedStreamCursor::from_boundary(
-                cut.replay_position().incarnation,
-                cut.stream,
-                ordinal,
-                cut.replay_position(),
-            )?,
-            region: cut.region,
-            cut: Some(cut),
-            ready: false,
-            poisoned: false,
-        })
     }
 
     pub(crate) fn step(

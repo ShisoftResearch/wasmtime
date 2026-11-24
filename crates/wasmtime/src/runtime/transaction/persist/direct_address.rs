@@ -99,9 +99,7 @@ impl super::TxDurableLog {
             .direct_user_reader
             .lock()
             .map_err(|_| crate::format_err!("direct reader cache poisoned"))?
-            .as_ref()
-            .and_then(|cached| cached.as_any().downcast_ref::<user_read::DirectUserAddressSpace>())
-            .cloned();
+            .clone();
         if let Some(cached) = cached {
             if cached.matches_runtime(&runtime) {
                 return Ok(cached);
@@ -112,8 +110,7 @@ impl super::TxDurableLog {
         *self
             .direct_user_reader
             .lock()
-            .map_err(|_| crate::format_err!("direct reader cache poisoned"))? =
-            Some(Box::new(reader.clone()));
+            .map_err(|_| crate::format_err!("direct reader cache poisoned"))? = Some(reader.clone());
         Ok(reader)
     }
 
@@ -207,6 +204,7 @@ impl DirectAddressSpace {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn select_version(
         &self,
         reference: PersistentDirectRef,
@@ -666,6 +664,7 @@ impl PinnedPersistentRecord {
             object_index: self.header().object_id,
         }
     }
+    #[cfg(test)]
     pub(crate) fn kind(&self) -> ObjectKind {
         if self.array_length.is_some() {
             ObjectKind::Array
@@ -673,9 +672,11 @@ impl PinnedPersistentRecord {
             ObjectKind::Struct
         }
     }
+    #[cfg(test)]
     pub(crate) fn record_version(&self) -> u32 {
         self.header().version
     }
+    #[cfg(test)]
     pub(crate) fn type_layout_id(&self) -> TypeLayoutId {
         TypeLayoutId::new(self.header().type_layout_id).unwrap()
     }
@@ -793,6 +794,7 @@ impl PinnedPersistentRecord {
 
     /// Read a checked inner-record range. No caller can access a neighbouring
     /// record merely because it shares this pin's physical chunk.
+    #[cfg(test)]
     pub(crate) fn read_range(&self, offset: usize, len: usize) -> Result<Vec<u8>> {
         let end = offset
             .checked_add(len)
@@ -808,6 +810,7 @@ impl PinnedPersistentRecord {
         self.read_absolute(absolute, len)
     }
 
+    #[cfg(test)]
     pub(crate) fn read(&self, request: ObjectRead) -> Result<DirectObjectReadResult> {
         match project_object_record(self.header(), self.array_length, request)? {
             ObjectRecordProjection::Value { offset } => {

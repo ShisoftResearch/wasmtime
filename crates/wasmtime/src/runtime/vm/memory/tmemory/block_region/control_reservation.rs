@@ -56,20 +56,17 @@ pub(crate) struct ControlExtentClaim {
     sequence: u32,
 }
 impl ControlExtentClaim {
+    #[cfg(test)]
     pub(crate) fn start(&self) -> u32 {
         self.start
     }
+    #[cfg(test)]
     pub(crate) fn blocks(&self) -> u32 {
         self.blocks
     }
+    #[cfg(test)]
     pub(crate) fn generation(&self) -> u32 {
         self.generation
-    }
-    pub(crate) fn stream(&self) -> u32 {
-        self.stream
-    }
-    pub(crate) fn sequence(&self) -> u32 {
-        self.sequence
     }
 }
 
@@ -163,23 +160,21 @@ impl ControlCohortPlan {
             regions,
         })
     }
-    pub(crate) fn publication(&self) -> &ControlPublicationPlan {
-        &self.publication
-    }
-    pub(crate) fn regions(&self) -> impl Iterator<Item = &ControlRegionPlan> {
-        self.regions.values()
-    }
 }
 impl ControlRegionPlan {
+    #[cfg(test)]
     pub(crate) fn scope(&self) -> ControlScope {
         self.scope
     }
+    #[cfg(test)]
     pub(crate) fn claims(&self) -> &[ControlExtentClaim] {
         &self.claims
     }
+    #[cfg(test)]
     pub(crate) fn record_count(&self) -> usize {
         self.records.len()
     }
+    #[cfg(test)]
     pub(crate) fn claimed_blocks(&self) -> u64 {
         self.claims.iter().map(|c| u64::from(c.blocks)).sum()
     }
@@ -895,11 +890,6 @@ impl<'gc> ControlReservation<'gc> {
         self.failed = false;
         self.note_pending_cursor(false);
         Ok(receipt)
-    }
-    /// Kept under exclusion for the caller's selected-head/closure readback.
-    /// There is deliberately no public `complete(bool)` or unverified release.
-    pub(crate) fn reader(&self) -> &crate::runtime::transaction::persist::GcPageReader {
-        &self.reader
     }
 }
 

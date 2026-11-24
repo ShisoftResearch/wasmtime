@@ -41,12 +41,17 @@ the visibility's home-store hooks (`-F9-`), the medium name of
 `UnavailablePmem` (`-F14-`; the type is now `!`), deleting four uncalled storage-tier members
 (`-12-`) and gating three test-only members (`-14-`); all branches are
 `experiment/review-pass-<step>-2026-11-22`, and the full set is
-`experiment/review-pass-full-2026-11-22`.
+`experiment/review-pass-full-2026-11-22`. The storage simplification
+(`refactor/simplify-storage-2026-11-24`, code-layout shifts accepted) applies
+the storage parts of `-12-` and `-14-`, with the storage entries of the
+2026-11-24 dead-code inventory.
 
 The dispatch-leftovers round (`refactor/dispatch-leftovers-2026-11-23`, no
 code change) re-measured the last two avoidable trait objects of 0.1.2,
 `MappedRegionSource` and `ErasedReaderCache`, and kept both; their rows say
 why, and `docs/shisoft/2026-11-23-dispatch-leftovers.md` has the numbers.
+The storage simplification (2026-11-24) then typed the reader slot, since
+code-layout shifts are now accepted.
 
 The manuals cite files and item names rather than line numbers. Paths are
 relative to `crates/wasmtime/src/runtime/` unless they start with a crate
@@ -149,11 +154,11 @@ measurement notes below the table.
 | Log backend `TxDurableLogBackend` (`TxDurableLog::storage: Box<dyn …>`; the sink's `publication_backend` returns `&mut dyn`) | **dynamic** | `TransactionStorageConfig` per Store (run time): `InMemoryTxDurableLog`, `DurableRegionLog<FileBackedMemoryBlockRegion>`, `DurableRegionLog<DaxPmemBlockRegion>` (Optane, CXL), `MultiRegionDurableLogBackend<_>` (retained cohorts, region sets); recording backends in tests | the medium is a playground option, and a type parameter would make `TransactionState` and `Store` generic over it; a closed enum was measured and rejected (below) | backend method entries (gdb; an upper bound on its vtable calls): 66 per offset write commit, 43 per table write commit, 3 per offset read-only transaction, 0 per table read-only transaction; none per read |
 | Mapped region reads `MappedRegionSource` (`Arc<dyn>`, `&dyn`; slice callbacks `&mut dyn FnMut`) | dynamic | `FileBackedMapping` (file and DAX), `CompositeMappedRegionSource` (region sets), `RecordBytesSource` (retained views); 26 test sources | the byte seam shared by recovery, GC and the object heap. The source is chosen per record at run time (one mapping, a region set's composite, a retained view), so a static form is a closed enum over the sources, the shape measured and rejected for the log backend (below); a generic or a `Selected*` alias has no build choice to name. Not done: devirtualizing the per-read identity check (probe, 2026-11-23) saves at most 14 instructions per table read (0.2%) and none on offset (`docs/shisoft/2026-11-23-dispatch-leftovers.md`) | per warm read: 2 calls (offset: two coordination-key checks), 7 plus one callback (table: six key checks and `with_mapped_slice`); 8 per read-only transaction |
 | Callbacks passed as `&mut dyn FnMut`: `HomeAddressing::validate_home_frame`'s `read` (called from `overwrite_object_home_in_region`, `persist.rs`); the log backend's retain callbacks (`retire_mixed_object_chunk_step`, `retire_gc_history_step`, `retire_dead_object_chunks_step`) and `with_recovered_region_snapshot`'s `f` | dynamic (the callee calls the closure through its vtable) | the caller's closure | one signature per hook, object-safe on the `TxDurableLogBackend` trait object | none on a Zero transaction: `validate_home_frame` runs once per in-place home overwrite, so Undo/Redo only (the object table's default ignores `read`; offsets read the frame); the retain callbacks run in GC post-mark maintenance and the mixed-chunk cleaner, the snapshot callback in recovery and GC setup (cold) |
-| Offset reader cache `ErasedReaderCache` (`dyn Any`) | dynamic | one type, `DirectUserAddressSpace` | type-erased slot in `TxDurableLog`. A typed slot (`Mutex<Option<DirectUserAddressSpace>>` plus one padding word) keeps `TxDurableLog`'s and the state's layout (`-Zprint-type-sizes`) but changes inlining on the offset read path: +1.5% instructions per warm offset read, Selene offset `array_scalar` +4.3% (A/A within 1.8%); not adopted (2026-11-23, `experiment/dispatch-reader-slot-2026-11-23`) | 2 calls (`as_any`, `type_id`) per direct-mutator segment, about one per offset transaction: below the A/B noise |
+| Offset reader cache `TxDurableLog::direct_user_reader` | static: `Mutex<Option<DirectUserAddressSpace>>` | one type, `DirectUserAddressSpace` (compiled in every build) | typed since 2026-11-24; it was a `dyn Any` slot (`ErasedReaderCache`) downcast per direct-mutator segment. The 2026-11-23 measurement of a typed slot (with a padding word that kept the layout) found +1.5% instructions per warm offset read and Selene offset `array_scalar` +4.3% (A/A within 1.8%; `experiment/dispatch-reader-slot-2026-11-23`); code-layout shifts are now accepted, and this slot has no padding word | none |
 | Transactional linear memory `TMemoryBackendStorage` (`Box<dyn>` in `TMemory`), `LinearRegionBackend` (region sets) | dynamic | `TransactionConfig::tmemory_backend` (run time): volatile, file-backed, DAX | per tmemory access, only in modules with transactional linear memory (native PMEM rejects it); the A/B harness has no tmemory case, so a change could not be measured | none for object, global and table workloads |
 | Persistent GC policy `TransactionPersistentGc`, `TransactionMvccGcView` | dynamic | one production policy (`CurrentStatePersistentGc`); tests install a recording policy | test seam | per GC call |
 | `HomeVersionStore` parts `HomeIo`, `SnapshotPinSource` (the store's pins are the concrete `Arc<PinSet>`, called statically; the snapshot source sits inside it) | dynamic | one production implementation each; tests inject fakes | test seam | none: Zero has no version store (`RegionHomeVersions::for_selected_scheme` is `None`); per home access under Undo/Redo |
-| Recovery indexes `RecoveryLogIndex`, `RecoveryWinnerIndex`; block-metadata view `BlockRegionBackendView` | dynamic | recovery, validation, control initialization | cold paths | none |
+| Recovery indexes `RecoveryLogIndex`, `RecoveryWinnerIndex` (`#[cfg(test)]`); block-metadata view `BlockRegionBackendView` | dynamic | recovery, validation, control initialization | cold paths | none |
 | Test hooks (MVCC commit fault observer, protection observation), benchmark worker closures | dynamic | tests, `benchmark/runner.rs` | – | none in a non-test build |
 | Upstream: `&mut dyn VMStore` (every libcall; `store_opaque_mut()` is a vtable call), `dyn GcHeap`, the builtin libcall table (Wasm to host), `ResourceLimiter`, error vtables | dynamic | upstream Wasmtime | not the component layer's | the largest share of the hot path's indirect calls (below) |
 
@@ -314,10 +319,11 @@ group's feature prefix in the pattern (for example
 
 Variant-only hooks are traits of their own in a module gated once
 (`addressing/mvcc.rs`, `logging/mvcc.rs`). One trait member is still gated
-on a component feature: `TxDurableLogDirectRecords::prepare_gc_direct_records`
+on a component feature: `TxDurableLogBackend::prepare_gc_direct_records`
 (`transaction-gc-offset-moving`, `persist.rs`), a member of the log
-backend's direct-records group and so of its trait object (0.1.2); moving it would need a second trait object
-or a provided no-op, and was left out of the review pass.
+backend's direct-records section and so of its trait object (0.1.2); moving
+it would need a second trait object or a provided no-op, and ungating it
+would add the member to the vtable of every build without the moving GC.
 
 ## 0.3 Combination rules: the compatibility matrix
 

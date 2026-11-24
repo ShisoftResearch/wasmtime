@@ -173,9 +173,11 @@ pub(crate) use config::{
     TMemoryBackend, TMemoryDaxPmemBacking, TMemoryFileBacking, TMemoryPersistenceMode,
     TMemoryRegionConfig, TransactionConfig,
 };
+#[cfg(test)]
+pub(crate) use granule::TMEMORY_GRANULE_SHIFT;
 pub(crate) use granule::{
-    GranuleId, TMEMORY_GRANULE_SHIFT, TMEMORY_GRANULE_SIZE, TMemoryAccessSnapshot,
-    TMemoryGranuleSnapshot, TableGranuleSnapshot,
+    GranuleId, TMEMORY_GRANULE_SIZE, TMemoryAccessSnapshot, TMemoryGranuleSnapshot,
+    TableGranuleSnapshot,
 };
 use granule::{PendingMemoryStore, TTABLE_GRANULE_SHIFT, TableElementKey};
 pub(crate) use ids::{ObjectId, TransactionId};
@@ -185,9 +187,10 @@ use ids::{
     current_thread_transaction_for_test,
 };
 use ids::{current_thread_transaction, replace_current_thread_transaction};
+#[cfg(test)]
+pub(crate) use object_directory::PersistentObjectMetadata;
 pub(crate) use object_directory::{
-    PersistentObjectDirectoryEntry, PersistentObjectMetadata, PersistentObjectRecordLocation,
-    PersistentObjectRecordSource,
+    PersistentObjectDirectoryEntry, PersistentObjectRecordLocation, PersistentObjectRecordSource,
 };
 #[cfg(any(test, feature = "transaction-mvcc"))]
 use object_gc::GcMvccMode;

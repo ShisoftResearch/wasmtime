@@ -42,9 +42,6 @@ impl PublicationBootstrapRegion {
     pub(crate) fn operation_lock(&self) -> Arc<Mutex<()>> {
         self.operation.clone()
     }
-    pub(super) fn mapped(&self) -> &MappedGcReadBackend {
-        &self.mapped
-    }
 }
 
 /// Raw positional descriptors and the continuously closed read-only capture.
@@ -498,6 +495,7 @@ impl BoundPublication {
     pub(crate) fn txid(&self) -> u32 {
         self.txid
     }
+    #[cfg(test)]
     pub(crate) fn scope(&self) -> Option<ControlScope> {
         self.regions
             .leases
@@ -741,9 +739,6 @@ impl MaintenancePublication<'_> {
         layout: &PersistentTypeLayout,
     ) -> Result<()> {
         log.ensure_type_layout_for(&self.binding, layout)
-    }
-    pub(crate) fn mark_recovery_required(&self) -> Result<()> {
-        self.binding.mark_recovery_required()
     }
 }
 impl Drop for MaintenancePublication<'_> {

@@ -55,6 +55,7 @@ pub(crate) struct GcObjectRecordRef {
 }
 
 impl GcObjectRecordRef {
+    #[cfg(test)]
     pub(crate) const ENCODED_LEN: usize = 64;
     pub(crate) fn encode(self) -> [u8; 64] {
         let mut out = [0; 64];
@@ -972,6 +973,7 @@ pub(crate) fn read_gc_object_ref_in_view(
     view.read(geometry.absolute, reference.len as usize)
 }
 
+#[cfg(test)]
 pub(crate) fn read_gc_object_record_in_view(
     view: &BlockRegionBackendView<'_>,
     incarnation: StorageIncarnation,

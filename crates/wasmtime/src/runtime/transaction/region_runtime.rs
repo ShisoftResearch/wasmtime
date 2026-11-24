@@ -24,9 +24,12 @@ mod recovered_install;
 pub(crate) use recovered_install::PreparedRecoveredRuntimeInstall;
 use source_leases::SourceLeaseRegistry;
 pub(crate) use source_leases::{
-    RegistryUsage as SourceLeaseUsage, RetirementId as SourceRetirementId,
-    RetirementOutcome as SourceRetirementOutcome, RetirementToken as SourceRetirementToken,
-    SourceKey, SourceLease,
+    RegistryUsage as SourceLeaseUsage, RetirementToken as SourceRetirementToken, SourceKey,
+    SourceLease,
+};
+#[cfg(test)]
+pub(crate) use source_leases::{
+    RetirementId as SourceRetirementId, RetirementOutcome as SourceRetirementOutcome,
 };
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -712,6 +715,7 @@ impl PersistentObjectDirectoryState {
         Ok(self.entries.get(&object).cloned())
     }
 
+    #[cfg(test)]
     fn remove(&mut self, object: ObjectId) {
         self.entries.remove(&object);
         self.reservations.remove(&object);
@@ -1012,14 +1016,6 @@ impl TransactionRegionRuntime {
             self.lock_all_deferred_cleanup()?
                 .iter()
                 .all(|shard| shard.values().all(|cleanup| &cleanup.durable_log == durable_log)),
-            "cannot replace shared durable storage while cleanup for another backend is pending"
-        );
-        Ok(())
-    }
-
-    pub(crate) fn ensure_no_deferred_cleanup_before_storage_creation(&self) -> Result<()> {
-        ensure!(
-            self.lock_all_deferred_cleanup()?.iter().all(|shard| shard.is_empty()),
             "cannot replace shared durable storage while cleanup for another backend is pending"
         );
         Ok(())
@@ -1411,6 +1407,7 @@ impl TransactionRegionRuntime {
 
     /// Metadata-only authority selection. Errors remain distinct from a valid
     /// negative lookup; this neither installs a Store slot nor reads a record.
+    #[cfg(test)]
     pub(crate) fn persistent_object_directory_metadata(
         &self,
         object: ObjectId,
@@ -1441,21 +1438,6 @@ impl TransactionRegionRuntime {
             .range((bound, Bound::Unbounded))
             .next()
             .map(|(&id, entry)| (id, Some(entry.clone()))))
-    }
-
-    pub(crate) fn persistent_directory_frontier(&self) -> Result<u64> {
-        Ok(self.lock_object_directory()?.next_directory_version)
-    }
-
-    pub(super) fn remove_collected_persistent_objects(
-        &self,
-        dead: &BTreeSet<ObjectId>,
-    ) -> Result<()> {
-        let mut directory = self.lock_object_directory()?;
-        for object in dead {
-            directory.remove(*object);
-        }
-        Ok(())
     }
 
     pub(crate) fn persistent_object_directory_version(&self, object_id: ObjectId) -> Result<u64> {
@@ -1726,6 +1708,7 @@ impl TransactionRegionRuntime {
     /// An intent excludes new overlapping guards before backend retirement or
     /// reuse begins. Uncertain completion quarantines the range, including when
     /// this token is dropped on an error path.
+    #[cfg(test)]
     pub(crate) fn begin_source_retirement(
         &self,
         key: SourceKey,
@@ -1768,6 +1751,7 @@ impl TransactionRegionRuntime {
     }
 
     /// One bounded recovery probe. This does not certify a backend outcome.
+    #[cfg(test)]
     pub(crate) fn quarantined_source_retirement_at(
         &self,
         slot: usize,
@@ -1783,6 +1767,7 @@ impl TransactionRegionRuntime {
     /// The caller must rediscover the exact returned source's backend outcome
     /// before resolving its attempt. Unknown outcomes keep the quarantine. No
     /// backend I/O occurs while either admission or registry mutex is held.
+    #[cfg(test)]
     pub(crate) fn resolve_source_retirement(
         &self,
         id: SourceRetirementId,
@@ -2336,6 +2321,7 @@ impl TransactionRegionRuntime {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn record_opened_file_backed_storage(
         &self,
         tmemory_path: &Path,
@@ -2383,6 +2369,7 @@ impl TransactionRegionRuntime {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn transition_to_opened_file_backed_storage<T>(
         &self,
         tmemory_path: &Path,
@@ -2399,6 +2386,7 @@ impl TransactionRegionRuntime {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn transition_to_opened_persistent_storage<T>(
         &self,
         storage_backend: PersistentStorageBackend,
@@ -2447,27 +2435,6 @@ impl TransactionRegionRuntime {
                 .store(true, Ordering::Release);
             Ok(output)
         })
-    }
-
-    /// Recovery prepares its complete local/runtime state inside the callback.
-    /// The returned linear size is staged in this same configuration guard, so
-    /// no fallible second configuration update follows authority installation.
-    pub(crate) fn transition_to_recovered_file_backed_storage<T>(
-        &self,
-        permit: &PersistentGcRegionPermit,
-        tmemory_path: &Path,
-        tx_log_path: &Path,
-        tx_log_blocks: u32,
-        transition: impl FnOnce(&SharedFileBackedStorageConfig) -> Result<(T, Option<u64>)>,
-    ) -> Result<T> {
-        self.transition_to_recovered_persistent_storage(
-            PersistentStorageBackend::FileBacked,
-            permit,
-            tmemory_path,
-            tx_log_path,
-            tx_log_blocks,
-            transition,
-        )
     }
 
     pub(crate) fn transition_to_recovered_persistent_storage<T>(
@@ -2829,6 +2796,7 @@ impl TransactionRegionRuntime {
     /// ordinary names from ALL authenticated region inventories, before admission.
     /// Scalars only advance allocation; they grant no captured/replay authority.
     /// No seal is represented by None. Validate the entire iterator before mutation.
+    #[cfg(test)]
     pub(crate) fn restore_durable_stream_allocator(
         &self,
         selected_birth_floor: Option<u32>,
@@ -3119,6 +3087,7 @@ impl TransactionRegionRuntime {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn defer_linear_undo_cleanup(
         &self,
         stream_id: u32,
@@ -3194,13 +3163,6 @@ impl TransactionRegionRuntime {
             .get(stream_id)
             .filter(|cleanup| &cleanup.durable_log == durable_log)
             .map(|cleanup| cleanup.chunks.clone()))
-    }
-
-    pub(crate) fn has_deferred_linear_undo_cleanup(&self, stream_id: u32) -> Result<bool> {
-        Ok(self
-            .lock_deferred_cleanup_stream(stream_id)?
-            .get(stream_id)
-            .is_some())
     }
 
     pub(crate) fn deferred_linear_undo_cleanup_streams(
@@ -3756,6 +3718,7 @@ impl TransactionRegionRuntime {
 
     /// Convenience ordered cursor; empty keys may require unbounded filtering.
     /// Budgeted callers must use `next_persistent_root_step` instead.
+    #[cfg(test)]
     pub(crate) fn next_persistent_root(
         &self,
         after: Option<(PersistentRootKey, ObjectId)>,
@@ -3801,6 +3764,7 @@ impl TransactionRegionRuntime {
     }
 
     /// One directory deletion for budgeted cleanup; does not prove liveness.
+    #[cfg(test)]
     pub(crate) fn remove_collected_persistent_object(&self, object: ObjectId) -> Result<()> {
         let mut directory = self.lock_object_directory()?;
         directory.remove(object);
@@ -3847,6 +3811,7 @@ impl TransactionRegionRuntime {
     /// draft. Reserved version keys are not roots: a failed reservation must
     /// never manufacture an empty/null publication. Explicit empty entries and
     /// incoming transaction tombstones are preserved by the caller's overlay.
+    #[cfg(test)]
     #[cfg(feature = "transaction-address-offset")]
     pub(super) fn persistent_root_publication_snapshot(
         &self,
@@ -3865,6 +3830,7 @@ impl TransactionRegionRuntime {
             .cloned())
     }
 
+    #[cfg(test)]
     pub(super) fn persistent_root_version(&self, key: PersistentRootKey) -> Result<Option<u32>> {
         Ok(self
             .lock_persistent_metadata()?
@@ -3873,6 +3839,7 @@ impl TransactionRegionRuntime {
             .copied())
     }
 
+    #[cfg(test)]
     pub(super) fn persistent_object_version(&self, object: ObjectId) -> Result<Option<u32>> {
         let metadata = self.lock_persistent_metadata()?;
         let local = metadata.object_versions.get(&object).copied();
@@ -3937,21 +3904,6 @@ impl TransactionRegionRuntime {
                 .entry(key)
                 .and_modify(|current| *current = (*current).max(version))
                 .or_insert(version);
-        }
-        Ok(())
-    }
-
-    pub(crate) fn observe_recovered_object_ids<I>(&self, object_ids: I) -> Result<()>
-    where
-        I: IntoIterator<Item = ObjectId>,
-    {
-        let mut runtime = self.lock_persistent_metadata()?;
-        for object_id in object_ids {
-            let next = object_id
-                .object_index
-                .checked_add(1)
-                .context("persistent object id overflow")?;
-            runtime.next_object_index = runtime.next_object_index.max(next);
         }
         Ok(())
     }
@@ -4279,11 +4231,6 @@ impl TransactionRegionRuntime {
     }
 
     #[cfg(test)]
-    pub(crate) fn end_terminal_commit_for_test(&self, transaction: TransactionId) -> Result<()> {
-        self.end_terminal_commit(transaction)
-    }
-
-    #[cfg(test)]
     pub(crate) fn take_conflict_aborted_transaction_for_test(
         &self,
         transaction: TransactionId,
@@ -4442,27 +4389,11 @@ impl TransactionRegionRuntime {
     }
 
     #[cfg(test)]
-    pub(super) fn persistent_root_set_for_test(
-        &self,
-        key: PersistentRootKey,
-    ) -> Result<Option<BTreeSet<ObjectId>>> {
-        self.persistent_root_set(key)
-    }
-
-    #[cfg(test)]
     pub(super) fn persistent_root_version_for_test(
         &self,
         key: PersistentRootKey,
     ) -> Result<Option<u32>> {
         self.persistent_root_version(key)
-    }
-
-    #[cfg(test)]
-    pub(super) fn persistent_object_version_for_test(
-        &self,
-        object: ObjectId,
-    ) -> Result<Option<u32>> {
-        self.persistent_object_version(object)
     }
 
     #[cfg(test)]

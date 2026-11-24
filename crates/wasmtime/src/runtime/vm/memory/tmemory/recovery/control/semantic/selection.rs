@@ -143,14 +143,6 @@ impl ControlSelection {
     pub(crate) fn inventories(&self) -> &[Arc<PhysicalInventory>] {
         &self.inventories
     }
-    pub(crate) fn into_parts(
-        self,
-    ) -> (
-        Option<Arc<ValidatedControlBundle>>,
-        Vec<Arc<PhysicalInventory>>,
-    ) {
-        (self.selected, self.inventories)
-    }
 }
 
 #[derive(Debug)]

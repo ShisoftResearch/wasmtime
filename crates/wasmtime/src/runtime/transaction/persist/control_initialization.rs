@@ -34,9 +34,6 @@ pub(crate) struct CompleteControlInitializationFacts {
     selected_birth_floor: Option<u32>,
 }
 impl CompleteControlInitializationFacts {
-    pub(crate) fn observation(&self) -> &InitializationReadObservation {
-        &self.observation
-    }
     pub(crate) fn selection(&self) -> &ControlSelection {
         &self.selection
     }

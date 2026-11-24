@@ -120,6 +120,7 @@ impl SelectedStreamReplay {
     pub(crate) fn stream(&self) -> u32 {
         self.stream
     }
+    #[cfg(test)]
     pub(crate) fn batch(&self) -> ControlBatchId {
         self.batch
     }
