@@ -626,18 +626,6 @@ pub(crate) trait ConcurrencyControl {
     /// timestamps of timestamp ordering) may stay.
     fn release_transaction(&mut self, transaction: TransactionId);
 
-    /// `release_transaction`, for callers that propagate a failure: the local
-    /// (unshared) lock domain at the end of a transaction
-    /// (`TransactionState`'s release of its local domain, `state.rs`). The
-    /// default releases and returns `Ok`; a policy whose release can fail
-    /// reports it here, after it has released whatever it could. No policy's
-    /// release fails today: the six overrides (all but timestamp ordering)
-    /// forward to an inherent method with the default's body.
-    fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        self.release_transaction(transaction);
-        Ok(())
-    }
-
     /// The exclusive owner (writer) of `granule`, if any.
     ///
     /// The shared runtime uses it to refuse (or, for waiting policies, wait
@@ -923,10 +911,6 @@ impl ConcurrencyControlState {
         self.policy.release_transaction(transaction);
     }
 
-    pub(crate) fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        self.policy.release_transaction_result(transaction)
-    }
-
     pub(crate) fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
         self.policy.owner_for_granule(granule)
     }
@@ -1072,10 +1056,6 @@ impl ConcurrencyControl for ConcurrencyControlState {
 
     fn release_transaction(&mut self, transaction: TransactionId) {
         self.policy.release_transaction(transaction);
-    }
-
-    fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        self.policy.release_transaction_result(transaction)
     }
 
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {

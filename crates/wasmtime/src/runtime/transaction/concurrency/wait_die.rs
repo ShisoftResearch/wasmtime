@@ -179,11 +179,6 @@ impl WaitDie {
         }
     }
 
-    pub(crate) fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        self.release_transaction(transaction);
-        Ok(())
-    }
-
     pub(crate) fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
         self.locks.owners.get(&granule).copied()
     }
@@ -513,10 +508,6 @@ impl ConcurrencyControl for WaitDie {
 
     fn release_transaction(&mut self, transaction: TransactionId) {
         WaitDie::release_transaction(self, transaction);
-    }
-
-    fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        WaitDie::release_transaction_result(self, transaction)
     }
 
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {

@@ -129,11 +129,6 @@ impl OptimisticValidation {
             .retain(|(writer, _), _| *writer != transaction);
     }
 
-    pub(crate) fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        self.release_transaction(transaction);
-        Ok(())
-    }
-
     pub(crate) fn owner_for_granule(&self, _granule: GranuleId) -> Option<TransactionId> {
         None
     }
@@ -326,10 +321,6 @@ impl ConcurrencyControl for OptimisticValidation {
 
     fn release_transaction(&mut self, transaction: TransactionId) {
         OptimisticValidation::release_transaction(self, transaction);
-    }
-
-    fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        OptimisticValidation::release_transaction_result(self, transaction)
     }
 
     /// Always `None`: the policy has no owners.

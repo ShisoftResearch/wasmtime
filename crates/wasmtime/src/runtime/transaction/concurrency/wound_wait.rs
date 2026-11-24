@@ -183,11 +183,6 @@ impl WoundWait {
         }
     }
 
-    pub(crate) fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        self.release_transaction(transaction);
-        Ok(())
-    }
-
     pub(crate) fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
         self.locks.owners.get(&granule).copied()
     }
@@ -534,10 +529,6 @@ impl ConcurrencyControl for WoundWait {
 
     fn release_transaction(&mut self, transaction: TransactionId) {
         WoundWait::release_transaction(self, transaction);
-    }
-
-    fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        WoundWait::release_transaction_result(self, transaction)
     }
 
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {

@@ -144,11 +144,6 @@ impl StrictTwoPhaseLocking {
             .retain(|(reader, _), _| *reader != transaction);
     }
 
-    pub(crate) fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        self.release_transaction(transaction);
-        Ok(())
-    }
-
     pub(crate) fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
         self.writers.get(&granule).copied()
     }
@@ -402,10 +397,6 @@ impl ConcurrencyControl for StrictTwoPhaseLocking {
 
     fn release_transaction(&mut self, transaction: TransactionId) {
         StrictTwoPhaseLocking::release_transaction(self, transaction);
-    }
-
-    fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        StrictTwoPhaseLocking::release_transaction_result(self, transaction)
     }
 
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {

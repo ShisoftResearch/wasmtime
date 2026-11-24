@@ -21423,9 +21423,7 @@ fn transaction_concurrency_control_trait_covers_runtime_policy_contract() {
             .commit_transaction_result(result_release_transaction)
             .unwrap();
 
-        policy
-            .release_transaction_result(result_release_transaction)
-            .unwrap();
+        policy.release_transaction(result_release_transaction);
 
         assert!(
             policy

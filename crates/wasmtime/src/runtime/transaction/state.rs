@@ -3542,7 +3542,8 @@ impl TransactionState {
             if concurrency::SELECTED_POLICY_WAITS {
                 self.concurrency.timestamps().unregister(transaction);
             }
-            self.concurrency.release_transaction_result(transaction)
+            self.concurrency.release_transaction(transaction);
+            Ok(())
         }
     }
 
