@@ -170,6 +170,7 @@ impl TMemoryRegion {
         })
     }
 
+    #[cfg(test)]
     pub(super) fn new_dax_pmem(
         byte_capacity: usize,
         backing: TMemoryDaxPmemBacking,
@@ -299,6 +300,7 @@ impl TMemoryRegion {
         Self::new_multi_region(byte_capacity, children, chunks, "DAX PMEM", existing)
     }
 
+    #[cfg(test)]
     pub(super) fn new_file_backed(
         byte_capacity: usize,
         mode: FileBackedRegionMode,
@@ -436,6 +438,7 @@ impl TMemoryRegion {
         self.linear.logical_len()
     }
 
+    #[cfg(test)]
     pub(super) fn fill(&mut self, range: core::ops::Range<usize>, byte: u8) -> Result<()> {
         ensure!(
             range.start <= range.end,
@@ -452,14 +455,17 @@ impl TMemoryRegion {
         self.linear.reserve_capacity(byte_capacity)
     }
 
+    #[cfg(test)]
     pub(super) fn block_size_for_test(&self) -> usize {
         BLOCK_SIZE
     }
 
+    #[cfg(test)]
     pub(super) fn immix_line_size_for_test(&self) -> usize {
         IMMIX_LINE_SIZE
     }
 
+    #[cfg(test)]
     pub(super) fn line_mark_count_for_test(&self) -> usize {
         self.linear.line_mark_count_for_test()
     }
@@ -1014,6 +1020,7 @@ impl MappedLinearRegion {
         self.chunks.logical_len()
     }
 
+    #[cfg(test)]
     pub(super) fn line_mark_count_for_test(&self) -> usize {
         self.backend.line_mark_count()
     }

@@ -202,7 +202,6 @@ impl RetainedLayoutInputsCursor {
             let complete = core::mem::take(&mut self.current);
             self.inputs.push(ControlRegionRecoveryInput {
                 type_layouts: complete.layouts,
-                options: RecoveryOptions::default(),
             });
             self.region += 1;
         }

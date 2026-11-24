@@ -9,6 +9,7 @@ pub(crate) struct RegionId(pub(crate) u32);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum RegionBackendKind {
+    #[cfg(test)]
     DaxPmem,
     FileBacked,
 }
@@ -27,6 +28,7 @@ impl RegionAddressWindow {
             .context("region address window end overflow")
     }
 
+    #[cfg(test)]
     pub(crate) fn contains(self, addr: usize) -> Result<bool> {
         Ok(self.base <= addr && addr < self.end()?)
     }
@@ -132,14 +134,17 @@ impl RegionSetDescriptor {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn regions(&self) -> &[RegionDescriptor] {
         &self.regions
     }
 
+    #[cfg(test)]
     pub(crate) fn backend_kind(&self) -> RegionBackendKind {
         self.backend_kind
     }
 
+    #[cfg(test)]
     pub(crate) fn region_for_management_addr(&self, addr: usize) -> Option<&RegionDescriptor> {
         self.regions
             .iter()

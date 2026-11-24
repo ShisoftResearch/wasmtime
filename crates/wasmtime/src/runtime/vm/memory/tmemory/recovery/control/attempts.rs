@@ -85,6 +85,7 @@ impl ControlAttemptMetadata {
     pub(crate) fn scope(&self) -> ControlScope {
         self.scope
     }
+    #[cfg(test)]
     pub(crate) fn observed(&self) -> ObservedAttempts {
         self.observed
     }

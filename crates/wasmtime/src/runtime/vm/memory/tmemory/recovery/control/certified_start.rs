@@ -239,9 +239,6 @@ impl CertifiedPrefixStart {
     pub(crate) fn stream(&self) -> u32 {
         self.stream
     }
-    pub(crate) fn batch(&self) -> crate::runtime::transaction::persist::gc_control::ControlBatchId {
-        self.batch
-    }
     pub(crate) fn endpoint(
         &self,
     ) -> &crate::runtime::transaction::persist::gc_control::CapturedEndpoint {

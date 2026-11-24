@@ -12,8 +12,6 @@ use super::{
     unpack_tmemory_size_logical_id,
 };
 use crate::prelude::*;
-#[cfg(test)]
-use crate::runtime::transaction::PersistentObjectRefRaw;
 use crate::runtime::transaction::addressing::{
     Addressing, ReferenceAddressing, SELECTED_IS_OFFSET, SelectedAddressing,
 };
@@ -53,6 +51,7 @@ mod scan_oracle_tests;
 #[cfg(test)]
 mod selection_tests;
 pub(crate) mod undo_recovery;
+#[cfg(test)]
 pub(crate) mod winner_index;
 use undo_recovery::UndoMetadata;
 
@@ -172,6 +171,7 @@ struct RecoveredClassifiedWinners {
     root_object_ids: Vec<u64>,
 }
 
+#[cfg(test)]
 #[derive(Debug)]
 enum RecoveredWinnerClassification {
     TMemorySize(RecoveredTMemorySizeWinner),
@@ -444,6 +444,7 @@ fn recovery_partitions(item_count: usize, worker_count: usize) -> Vec<core::ops:
     partitions
 }
 
+#[cfg(test)]
 pub(crate) fn recover_region(
     region: &BlockRegionBackendView<'_>,
     type_layouts: TypeLayoutRegistry,
@@ -494,7 +495,6 @@ fn recover_region_inner(
             0,
             &[control_activation::ControlRegionRecoveryInput {
                 type_layouts: type_layouts.clone(),
-                options,
             }],
         )? {
             return Ok(activated.into_parts().0);
@@ -718,6 +718,7 @@ fn merge_type_layout_registries(
     Ok(())
 }
 
+#[cfg(test)]
 fn data_record_offset_for_location(data_block: u32, data_offset: u32) -> Result<usize> {
     let block = usize::try_from(data_block).context("recovered data block overflow")?;
     let offset = usize::try_from(data_offset).context("recovered data offset overflow")?;
@@ -792,38 +793,6 @@ fn classify_nonobject_facts(
         root_object_ids,
         tmemory_size_winners: facts.sizes,
     }
-}
-
-fn classify_recovered_winners_from_source(
-    source: &dyn MappedRegionSource,
-    winners: &[RecoveryWinner],
-) -> Result<RecoveredClassifiedWinners> {
-    let mut classified = RecoveredClassifiedWinners::default();
-    for winner in winners {
-        let Ok(domain) = packed_granule_domain(winner.logical_id) else {
-            continue;
-        };
-        match domain {
-            PackedGranuleDomain::TMemorySize => {
-                classified
-                    .tmemory_size_winners
-                    .push(classify_tmemory_size_winner_from_source(source, winner)?);
-            }
-            PackedGranuleDomain::TGlobal | PackedGranuleDomain::TTable => {
-                let roots = classify_root_object_ids_from_source(source, winner, domain)?;
-                classified.root_object_ids.extend_from_slice(&roots);
-                classified.root_winners.push(RecoveredRootWinner {
-                    logical_id: winner.logical_id,
-                    version: winner.version,
-                    roots,
-                });
-            }
-            _ => {}
-        }
-    }
-    classified.root_object_ids.sort_unstable();
-    classified.root_object_ids.dedup();
-    Ok(classified)
 }
 
 fn replay_streams(
@@ -1131,6 +1100,7 @@ impl RecoveredRegion {
         &self.recovery_worker_nodes_for_test
     }
 
+    #[cfg(test)]
     pub(crate) fn committed_object_winners(&self) -> Result<Vec<RecoveredObjectWinner>> {
         self.materialize_reachable_objects()
     }
@@ -1212,12 +1182,6 @@ impl RecoveredRegion {
         self.selected_control.as_deref()
     }
 
-    pub(crate) fn cloned_selected_control(
-        &self,
-    ) -> Option<Arc<control::semantic::ValidatedControlBundle>> {
-        self.selected_control.clone()
-    }
-
     pub(crate) fn mapped_region_source(&self) -> Option<&dyn MappedRegionSource> {
         self.mapped_region_source.as_deref()
     }
@@ -1274,6 +1238,7 @@ impl RecoveredObjectWinner {
         source.with_mapped_slice(payload_offset, record_len, f)
     }
 
+    #[cfg(test)]
     pub(crate) fn with_view_record_bytes(
         &self,
         region: &BlockRegionBackendView<'_>,
@@ -1295,6 +1260,7 @@ impl RecoveredObjectWinner {
     }
 }
 
+#[cfg(test)]
 fn classify_recovered_winners(
     region: &BlockRegionBackendView<'_>,
     data_chunk_index: &DataChunkIndex,
@@ -1321,6 +1287,7 @@ fn classify_recovered_winners(
     })
 }
 
+#[cfg(test)]
 fn classify_recovered_winner(
     region: &BlockRegionBackendView<'_>,
     data_chunk_index: &DataChunkIndex,
@@ -1345,6 +1312,7 @@ fn classify_recovered_winner(
     }
 }
 
+#[cfg(test)]
 fn classify_recovered_winners_parallel(
     region: &BlockRegionBackendView<'_>,
     data_chunk_index: &DataChunkIndex,
@@ -1417,6 +1385,7 @@ fn classify_recovered_winners_parallel(
     })
 }
 
+#[cfg(test)]
 fn merge_classified_winners(
     classifications: Vec<RecoveredWinnerClassification>,
 ) -> Result<RecoveredClassifiedWinners> {
@@ -1815,6 +1784,7 @@ fn with_validated_publication_payload(
     )
 }
 
+#[cfg(test)]
 fn with_publication_payload_from_source(
     source: &dyn MappedRegionSource,
     data_block: u32,
@@ -1840,93 +1810,6 @@ fn with_publication_payload_from_source(
     source.with_mapped_slice(payload_offset, payload_len, &mut |payload| {
         f(header, record_offset, payload)
     })
-}
-
-fn classify_tmemory_size_winner_from_source(
-    source: &dyn MappedRegionSource,
-    winner: &RecoveryWinner,
-) -> Result<RecoveredTMemorySizeWinner> {
-    let mut classified = None;
-    with_publication_payload_from_source(
-        source,
-        winner.data_block,
-        winner.data_offset,
-        &mut |data_header, _, payload| {
-            ensure!(
-                data_header.logical_id == winner.logical_id,
-                "recovered tmemory size logical id does not match log winner"
-            );
-            ensure!(
-                data_header.version == winner.version,
-                "recovered tmemory size version does not match log winner"
-            );
-            ensure!(
-                data_header.role()? == TxDataRecordRole::TObjectPub,
-                "recovered tmemory size data record has non-publication role"
-            );
-            ensure!(
-                data_header.kind == PackedGranuleDomain::TMemorySize as u16,
-                "recovered tmemory size kind does not match log winner"
-            );
-            ensure!(
-                payload.len() == size_of::<u64>(),
-                "recovered tmemory size payload must be exactly 8 bytes"
-            );
-            let (owner_instance, memory_index) = unpack_tmemory_size_logical_id(winner.logical_id)?;
-            classified = Some(RecoveredTMemorySizeWinner {
-                owner_instance,
-                memory_index,
-                version: winner.version,
-                new_pages: u64::from_le_bytes(payload.try_into().unwrap()),
-            });
-            Ok(())
-        },
-    )?;
-    classified.context("recovered tmemory size classification did not produce a candidate")
-}
-
-fn classify_root_object_ids_from_source(
-    source: &dyn MappedRegionSource,
-    winner: &RecoveryWinner,
-    expected_domain: PackedGranuleDomain,
-) -> Result<Vec<u64>> {
-    if SELECTED_IS_OFFSET {
-        let _ = (source, winner, expected_domain);
-        bail!("direct root recovery requires a native region metadata view");
-    }
-    let mut decoded_roots = None;
-    with_publication_payload_from_source(
-        source,
-        winner.data_block,
-        winner.data_offset,
-        &mut |data_header, _, payload| {
-            ensure!(
-                data_header.logical_id == winner.logical_id,
-                "recovered root publication logical id does not match log winner"
-            );
-            ensure!(
-                data_header.version == winner.version,
-                "recovered root publication version does not match log winner"
-            );
-            ensure!(
-                data_header.role()? == TxDataRecordRole::TObjectPub,
-                "recovered root publication data record has non-publication role"
-            );
-            ensure!(
-                data_header.kind == expected_domain as u16,
-                "recovered root publication kind does not match granule domain"
-            );
-            if expected_domain == PackedGranuleDomain::TGlobal {
-                ensure!(
-                    payload.len() == ROOT_OBJECT_REF_BYTES,
-                    "global root payload must contain exactly one nullable reference"
-                );
-            }
-            decoded_roots = Some(decode_root_object_refs(payload)?);
-            Ok(())
-        },
-    )?;
-    decoded_roots.context("recovered root publication classification did not produce roots")
 }
 
 fn validated_chunk_blocks(
@@ -5397,17 +5280,6 @@ mod tests {
         (log_block, location)
     }
 
-    fn encode_root_object_refs(object_ids: &[Option<u64>]) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        for object_id in object_ids {
-            let raw = PersistentObjectRefRaw::from_optional_object_index(*object_id)
-                .unwrap()
-                .as_raw();
-            bytes.extend_from_slice(&raw.to_le_bytes());
-        }
-        bytes
-    }
-
     fn pack_test_granule_id(domain: PackedGranuleDomain, payload: u64) -> u64 {
         ((domain as u64) << 60) | payload
     }
@@ -5818,30 +5690,6 @@ mod tests {
             recovered,
             mapped_source: region.view().mapped_region_source().unwrap(),
             mapped_len: region.view().bytes_len(),
-        }
-    }
-
-    fn synthetic_publication_winner(
-        source: &crate::runtime::vm::block_region::SyntheticRecoveredWinnerSourceHandle,
-        logical_id: u64,
-        version: u32,
-        kind: u16,
-        type_info: u32,
-        payload: &[u8],
-    ) -> RecoveryWinner {
-        let data_record =
-            TMemory::encode_publication_data_record(logical_id, version, kind, type_info, payload)
-                .unwrap();
-        let offset =
-            crate::runtime::vm::block_region::register_synthetic_recovered_winner_data_record_for_test(
-                source,
-                &data_record,
-            );
-        RecoveryWinner {
-            logical_id,
-            version,
-            data_block: u32::try_from(offset / BLOCK_SIZE).unwrap(),
-            data_offset: u32::try_from(offset % BLOCK_SIZE).unwrap(),
         }
     }
 }

@@ -539,12 +539,10 @@ where
             let inputs = self
                 .regions
                 .iter()
-                .enumerate()
-                .map(|(region, log)| {
+                .map(|log| {
                     Ok(
                         crate::runtime::vm::block_region::ControlRegionRecoveryInput {
                             type_layouts: log.region.load_type_layout_metadata()?,
-                            options: self.region_recovery_options(region),
                         },
                     )
                 })

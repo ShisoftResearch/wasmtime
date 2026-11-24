@@ -307,9 +307,6 @@ impl RegionAppendPolicy {
     pub(crate) fn selected(&self) -> &ValidatedControlBundle {
         &self.selected
     }
-    pub(crate) fn scope(&self) -> ControlScope {
-        self.scope
-    }
     fn derive(
         backing: StorageCoordinationKey,
         view: &BlockRegionBackendView<'_>,
@@ -779,9 +776,6 @@ impl OwnedAppendLease {
     }
     pub(crate) fn selected(&self) -> Option<&ValidatedControlBundle> {
         self.policy.as_deref().map(RegionAppendPolicy::selected)
-    }
-    pub(crate) fn policy(&self) -> Option<&Arc<RegionAppendPolicy>> {
-        self.policy.as_ref()
     }
     pub(crate) fn validate(&self) -> Result<()> {
         // A plain snapshot has no recovery pending, and its revision only

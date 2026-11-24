@@ -227,6 +227,7 @@ impl CommittedStreamCursor {
     /// manifest, or a previously returned `safe_position`. Never pass a raw
     /// append offset here. The caller validates the storage incarnation against
     /// the backend before constructing the cursor. Ordinals refer to this index.
+    #[cfg(test)]
     pub(crate) fn from_boundary(
         incarnation: StorageIncarnation,
         stream: u32,
@@ -262,6 +263,7 @@ impl CommittedStreamCursor {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn safe_position(&self) -> Option<ReplayPosition> {
         self.safe_position
     }

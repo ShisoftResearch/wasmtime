@@ -14,6 +14,7 @@ impl CpuSet {
         Ok(Self { cpus })
     }
 
+    #[cfg(test)]
     pub(crate) fn parse(spec: &str) -> Result<Self> {
         Self::new(parse_cpu_list(spec)?)
     }
@@ -140,6 +141,7 @@ pub(crate) fn node_for_cpu(_cpu: usize) -> Result<Option<i32>> {
     bail!("node_for_cpu is unsupported on this platform")
 }
 
+#[cfg(test)]
 #[cfg(target_os = "linux")]
 pub(crate) fn cpus_for_node(node: NumaNode) -> Result<Option<CpuSet>> {
     let cpulist_path = format!("/sys/devices/system/node/node{}/cpulist", node.id());
@@ -155,6 +157,7 @@ pub(crate) fn cpus_for_node(node: NumaNode) -> Result<Option<CpuSet>> {
         .with_context(|| format!("failed to parse {cpulist_path}"))
 }
 
+#[cfg(test)]
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn cpus_for_node(_node: NumaNode) -> Result<Option<CpuSet>> {
     bail!("cpus_for_node is unsupported on this platform")

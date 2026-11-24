@@ -385,11 +385,9 @@ fn selected_cohort_global_floor_and_required_suffix_match_full_selected_recovery
     let inputs = [
         ControlRegionRecoveryInput {
             type_layouts: TypeLayoutRegistry::default(),
-            options: RecoveryOptions::default(),
         },
         ControlRegionRecoveryInput {
             type_layouts: TypeLayoutRegistry::default(),
-            options: RecoveryOptions::default(),
         },
     ];
     let (legacy, bundle) = recover_selected(&ordinary_reader, 0, &inputs)

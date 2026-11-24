@@ -5,8 +5,10 @@
 //! The caller holds admission closed and keeps the view stable through capture.
 //! This is a synchronous O(region metadata) scan with growing RAM structures.
 
+#[cfg(test)]
+use super::super::committed_scan::CommittedScanEvent;
 use super::super::committed_scan::{
-    CommittedScanEvent, CommittedStreamCursor, IndexedLogBlock, RecoveryLogIndex, ScanStatus,
+    CommittedStreamCursor, IndexedLogBlock, RecoveryLogIndex, ScanStatus,
 };
 use super::super::*;
 use crate::runtime::transaction::persist::gc_control::ControlScope;
@@ -52,6 +54,7 @@ impl PhysicalInventory {
     /// the previous validated contract for streams whose prefix is gone; this
     /// method refuses to infer a genesis state from a nonzero first sequence.
     /// A final provisional transaction is an error, never a closed boundary.
+    #[cfg(test)]
     pub(crate) fn untrimmed_boundary(
         &self,
         view: &BlockRegionBackendView<'_>,
@@ -66,6 +69,7 @@ impl PhysicalInventory {
     /// no new final LP, the previous boundary remains unchanged. An absent
     /// physical stream requires a certified empty frontier; it is never genesis
     /// inferred from the disappearance of history.
+    #[cfg(test)]
     pub(crate) fn boundary_after(
         &self,
         view: &BlockRegionBackendView<'_>,

@@ -114,8 +114,6 @@ The Optane and CXL backends are **not** separate region types. Both use
 // br.rs
 pub(crate) trait DurableMappedBytes: core::fmt::Debug {
     fn len(&self) -> usize;
-    fn with_mapped_slice(&self, offset: usize, len: usize,
-                         f: &mut dyn FnMut(&[u8]) -> Result<()>) -> Result<()>;
     fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>>;
     fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()>;
     fn store_atomic_word(&mut self, offset: usize, bytes: [u8; 8]) -> Result<()>;
@@ -453,8 +451,7 @@ sections of this manual.
   registry. `append_type_layout_to_block` appends one layout, is a
   no-op if an equal layout exists, and fails when the block is full ("type
   layout metadata block is full").
-- `IMMIX_LINE_MARK_META_KIND` (`br.rs`) exists but no such descriptor is
-  written to the image in this commit.
+- There is no line-mark descriptor kind: the image has no line-mark table.
 
 ---
 
@@ -1450,14 +1447,13 @@ WASMTIME_TEST_REAL_PMEM=1".
     end of `initialize_region_image` (`br.rs`). A crash before that fence can
     leave a partial image; such a store is recreated, not recovered
     (creation is not atomic, item 8).
-19. `IMMIX_LINE_MARK_META_KIND` is declared (`br.rs`) but nothing writes or
-    reads it: the image has one metadata descriptor (the type layout) and no
+19. The image has one metadata descriptor (the type layout) and no
     line-mark table.
 
 Questions an earlier revision left open, checked against the code on
 2026-11-22: the image starts with `RegionHeader`, and `PWRegionHeader` and
-`ChunkHeader` (`br.rs`) are never written or read (only their sizes are
-pinned, by a test in `vm/memory/tmemory.rs`), while `BlockEntry`, `ListKind`
+`ChunkHeader` (`br.rs`) are never written or read (both are `#[cfg(test)]`;
+a test in `vm/memory/tmemory.rs` pins their sizes), while `BlockEntry`, `ListKind`
 and `LineMark` are the in-RAM allocator's; interleaved marking
 does not depend on the addressing (`PersistentCollector::INTERLEAVED_MARKING`
 is `INCREMENTAL`, `collector.rs`), so the 2026-11-10 note that it is off in

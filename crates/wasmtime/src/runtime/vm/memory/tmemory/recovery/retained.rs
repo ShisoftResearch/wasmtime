@@ -47,6 +47,7 @@ pub(crate) struct RetainedObjectCut {
 }
 
 impl RetainedObjectCut {
+    #[cfg(test)]
     pub(crate) fn capture(recovered: &RecoveredRegion, reader: &GcPageReader) -> Result<Self> {
         scan_cut(recovered, reader, None, false).map(|(cut, _)| cut)
     }
@@ -516,6 +517,7 @@ impl RetainedObjectInventory {
     pub(crate) fn contains(&self, id: u64) -> bool {
         self.entries.contains_key(&id)
     }
+    #[cfg(test)]
     pub(crate) fn mapped_source(&self) -> Result<Arc<dyn MappedRegionSource>> {
         self.source
             .clone()

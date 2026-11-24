@@ -80,9 +80,6 @@ impl NativeLogAppendReceipt {
     pub(crate) fn stream(self) -> u32 {
         self.stream
     }
-    pub(crate) fn txid(self) -> u32 {
-        self.preimage.tx_meta >> 1
-    }
     pub(crate) fn preimage(self) -> TxLogEntry {
         self.preimage
     }

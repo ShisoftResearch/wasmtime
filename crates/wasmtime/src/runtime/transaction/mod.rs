@@ -173,9 +173,11 @@ pub(crate) use config::{
     TMemoryBackend, TMemoryDaxPmemBacking, TMemoryFileBacking, TMemoryPersistenceMode,
     TMemoryRegionConfig, TransactionConfig,
 };
+#[cfg(test)]
+pub(crate) use granule::TMEMORY_GRANULE_SHIFT;
 pub(crate) use granule::{
-    GranuleId, TMEMORY_GRANULE_SHIFT, TMEMORY_GRANULE_SIZE, TMemoryAccessSnapshot,
-    TMemoryGranuleSnapshot, TableGranuleSnapshot,
+    GranuleId, TMEMORY_GRANULE_SIZE, TMemoryAccessSnapshot, TMemoryGranuleSnapshot,
+    TableGranuleSnapshot,
 };
 use granule::{PendingMemoryStore, TTABLE_GRANULE_SHIFT, TableElementKey};
 pub(crate) use ids::{ObjectId, TransactionId};

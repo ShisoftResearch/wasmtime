@@ -120,9 +120,6 @@ impl PendingRecoveryAdoption {
     pub(crate) fn session(&self) -> &PersistentGcCaptureSession {
         &self.session
     }
-    pub(crate) fn reader(&self) -> &GcPageReader {
-        &self.registration.reader
-    }
 
     pub(crate) fn resume(
         &self,
@@ -415,6 +412,7 @@ impl PendingControlRecovery {
         );
         Ok(std::mem::take(&mut self.regions))
     }
+    #[cfg(test)]
     pub(crate) fn installed_selected(&self) -> Option<&Arc<ValidatedControlBundle>> {
         self.installed.as_ref()
     }

@@ -148,20 +148,6 @@ impl Controller {
     pub(crate) fn pending_words(&self) -> usize {
         registry().lock().unwrap()[&self.key].pending.len()
     }
-    pub(crate) fn pending_debug(&self, index: usize) -> String {
-        let registry = registry().lock().unwrap();
-        let s = &registry[&self.key];
-        let w = &s.pending[index];
-        let start = w.offset / 32 * 32;
-        format!(
-            "offset={} stamp={} new={:02x?} durable32@{}={:02x?}",
-            w.offset,
-            w.stamp,
-            w.bytes,
-            start,
-            &s.durable[start..start + 32]
-        )
-    }
     pub(crate) fn drain_word(&self, index: usize) -> Result<()> {
         let mut registry = registry().lock().unwrap();
         let s = registry.get_mut(&self.key).unwrap();

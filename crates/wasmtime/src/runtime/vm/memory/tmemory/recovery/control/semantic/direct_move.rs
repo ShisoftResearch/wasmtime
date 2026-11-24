@@ -220,16 +220,12 @@ impl ValidatedControlBundle {
 #[derive(Clone, Debug)]
 pub(crate) struct CarriedTraceRebind {
     payload: crate::runtime::transaction::persist::direct_trace_rebind::DirectTraceRebind,
-    batch: ControlBatchId,
 }
 impl CarriedTraceRebind {
     pub(crate) fn payload(
         &self,
     ) -> &crate::runtime::transaction::persist::direct_trace_rebind::DirectTraceRebind {
         &self.payload
-    }
-    pub(crate) fn batch(&self) -> ControlBatchId {
-        self.batch
     }
 }
 impl ValidatedControlBundle {
@@ -314,10 +310,7 @@ impl ValidatedControlBundle {
                 == payload.inventory_digest,
             "trace E inventory/semantic digest mismatch"
         );
-        self.trace_rebind = Some(CarriedTraceRebind {
-            payload,
-            batch: self.id(),
-        });
+        self.trace_rebind = Some(CarriedTraceRebind { payload });
         Ok(())
     }
 }

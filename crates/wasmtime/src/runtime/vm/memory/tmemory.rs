@@ -7,10 +7,12 @@
 
 use self::block_region::StorageExecutionOwner;
 use crate::prelude::*;
+#[cfg(test)]
+use crate::runtime::transaction::TMEMORY_GRANULE_SHIFT;
 use crate::runtime::transaction::{PendingGranuleRedo, PendingGranuleUndo};
 use crate::runtime::transaction::{
-    TMEMORY_GRANULE_SHIFT, TMEMORY_GRANULE_SIZE, TMemoryBackend, TMemoryDaxPmemBacking,
-    TMemoryFileBacking, TMemoryPersistenceMode, TransactionConfig,
+    TMEMORY_GRANULE_SIZE, TMemoryBackend, TMemoryDaxPmemBacking, TMemoryFileBacking,
+    TMemoryPersistenceMode, TransactionConfig,
 };
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
@@ -59,6 +61,7 @@ pub(crate) trait TMemoryBackendStorage: core::fmt::Debug + Send + Sync {
     fn backend_kind(&self) -> TMemoryBackend;
     fn byte_len(&self) -> usize;
     fn byte_capacity(&self) -> usize;
+    #[cfg(test)]
     fn granule_count(&self) -> usize;
     fn read_committed(&self, range: core::ops::Range<usize>) -> Result<Vec<u8>>;
     fn commit_range(&mut self, addr: usize, bytes: &[u8]) -> Result<()>;
@@ -121,6 +124,7 @@ impl TMemorySidecar {
         self.memories.get_mut(memory.as_u32())
     }
 
+    #[cfg(test)]
     pub(crate) fn contains(&self, memory: TMemoryIndex) -> bool {
         self.memories.contains_key(memory.as_u32())
     }
@@ -187,9 +191,6 @@ impl TMemory {
         }
         Ok((pins, written))
     }
-    pub(crate) fn storage_backing_pins(&self) -> Result<Vec<Arc<block_region::StorageBackingPin>>> {
-        self.storage.storage_backing_pins()
-    }
     pub(crate) fn new(
         config: TransactionConfig,
         min_pages: u64,
@@ -222,10 +223,12 @@ impl TMemory {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn new_with_backend(backend: TMemoryBackend, min_pages: u64) -> Result<Self> {
         Self::new_with_backend_limits(backend, min_pages, Some(min_pages))
     }
 
+    #[cfg(test)]
     pub(crate) fn new_with_backend_limits(
         backend: TMemoryBackend,
         min_pages: u64,
@@ -242,10 +245,12 @@ impl TMemory {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn new_vmemory(min_pages: u64) -> Result<Self> {
         Self::new_with_backend(TMemoryBackend::VMemory, min_pages)
     }
 
+    #[cfg(test)]
     pub(crate) fn new_vmemory_with_limits(min_pages: u64, max_pages: Option<u64>) -> Result<Self> {
         Self::new_with_backend_limits(TMemoryBackend::VMemory, min_pages, max_pages)
     }
@@ -401,10 +406,12 @@ impl TMemory {
         self.storage.byte_capacity()
     }
 
+    #[cfg(test)]
     pub(crate) fn granule_len(&self) -> usize {
         self.granule_count()
     }
 
+    #[cfg(test)]
     pub(crate) fn granule_count(&self) -> usize {
         self.storage.granule_count()
     }
@@ -708,10 +715,6 @@ impl TMemory {
         self.apply_granule_version_floor()
     }
 
-    pub(crate) fn granule_version_floor(&self) -> u64 {
-        self.granule_version_floor
-    }
-
     fn apply_granule_version_floor(&mut self) -> Result<()> {
         let floor = self.granule_version_floor;
         if floor == 0 {
@@ -731,6 +734,7 @@ impl TMemory {
         self.storage.can_grow_to_pages(new_pages)
     }
 
+    #[cfg(test)]
     pub(crate) fn granule_info(&self, granule: usize) -> Result<TMemoryGranuleInfo> {
         self.storage.granule_info(granule)
     }
@@ -739,6 +743,7 @@ impl TMemory {
         Ok(self.storage.granule_info(granule)?.version)
     }
 
+    #[cfg(test)]
     pub(crate) fn set_granule_info(
         &mut self,
         granule: usize,
@@ -843,10 +848,12 @@ impl VMemory {
         granules_for_bytes(self.byte_len)
     }
 
+    #[cfg(test)]
     pub(crate) fn granule_capacity(&self) -> usize {
         self.granules.len()
     }
 
+    #[cfg(test)]
     pub(crate) fn granule_index(addr: u64) -> Result<usize> {
         let index = addr >> TMEMORY_GRANULE_SHIFT;
         usize::try_from(index).context("tmemory address does not fit host usize")
@@ -907,6 +914,7 @@ impl VMemory {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn shrink_to_pages(&mut self, pages: u64) -> Result<()> {
         let new_byte_len = pages_to_bytes(pages)?;
         ensure!(new_byte_len <= self.byte_len, "tmemory shrink cannot grow");
@@ -936,6 +944,7 @@ impl VMemory {
         Ok(self.granules[granule])
     }
 
+    #[cfg(test)]
     pub(crate) fn copy_granule(&self, granule: usize) -> Result<Vec<u8>> {
         ensure!(
             granule < self.granule_len(),
@@ -945,6 +954,7 @@ impl VMemory {
         self.region.read(range.start, range.end - range.start)
     }
 
+    #[cfg(test)]
     pub(crate) fn write_granule(&mut self, granule: usize, bytes: &[u8]) -> Result<()> {
         ensure!(
             granule < self.granule_len(),
@@ -967,6 +977,7 @@ impl VMemory {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn fill(&mut self, range: core::ops::Range<usize>, byte: u8) -> Result<()> {
         ensure!(range.start <= range.end, "tmemory write invalid range");
         ensure!(range.end <= self.byte_len, "out of bounds tmemory access");
@@ -979,6 +990,7 @@ impl VMemory {
         self.region.read(range.start, range.end - range.start)
     }
 
+    #[cfg(test)]
     fn granule_range(&self, granule: usize) -> Result<core::ops::Range<usize>> {
         let start = granule
             .checked_mul(TMEMORY_GRANULE_SIZE)
@@ -1019,6 +1031,7 @@ impl TMemoryBackendStorage for VMemory {
         self.byte_capacity
     }
 
+    #[cfg(test)]
     fn granule_count(&self) -> usize {
         self.granule_len()
     }
@@ -1126,7 +1139,6 @@ impl TMemoryBackendStorage for VMemory {
 #[derive(Debug)]
 pub(crate) struct DaxPmemMemory {
     region: TMemoryRegion,
-    backing: TMemoryDaxPmemBacking,
     granules: Vec<TMemoryGranuleInfo>,
     byte_len: usize,
     byte_capacity: usize,
@@ -1134,30 +1146,6 @@ pub(crate) struct DaxPmemMemory {
 }
 
 impl DaxPmemMemory {
-    pub(crate) fn new(min_pages: u64, max_pages: Option<u64>) -> Result<Self> {
-        Self::new_with_backing(
-            min_pages,
-            max_pages,
-            TMemoryPersistenceMode::ResearchPretendDaxPmem,
-            TMemoryDaxPmemBacking::ResearchTemp,
-        )
-    }
-
-    pub(crate) fn new_with_backing(
-        min_pages: u64,
-        max_pages: Option<u64>,
-        persistence_mode: TMemoryPersistenceMode,
-        backing: TMemoryDaxPmemBacking,
-    ) -> Result<Self> {
-        Self::new_with_execution_owner(
-            min_pages,
-            max_pages,
-            persistence_mode,
-            backing,
-            Arc::new(StorageExecutionOwner::new()),
-        )
-    }
-
     fn new_with_execution_owner(
         min_pages: u64,
         max_pages: Option<u64>,
@@ -1232,7 +1220,6 @@ impl DaxPmemMemory {
 
         Ok(Self {
             region,
-            backing,
             granules: vec![TMemoryGranuleInfo::default(); granule_capacity],
             byte_len,
             byte_capacity,
@@ -1353,6 +1340,7 @@ impl TMemoryBackendStorage for DaxPmemMemory {
         self.byte_capacity
     }
 
+    #[cfg(test)]
     fn granule_count(&self) -> usize {
         self.granule_len()
     }
@@ -1464,7 +1452,6 @@ impl TMemoryBackendStorage for DaxPmemMemory {
 #[derive(Debug)]
 pub(crate) struct FileBackedMemory {
     region: TMemoryRegion,
-    file_backing: TMemoryFileBacking,
     granules: Vec<TMemoryGranuleInfo>,
     byte_len: usize,
     byte_capacity: usize,
@@ -1472,19 +1459,6 @@ pub(crate) struct FileBackedMemory {
 }
 
 impl FileBackedMemory {
-    pub(crate) fn new(
-        min_pages: u64,
-        max_pages: Option<u64>,
-        file_backing: TMemoryFileBacking,
-    ) -> Result<Self> {
-        Self::new_with_execution_owner(
-            min_pages,
-            max_pages,
-            file_backing,
-            Arc::new(StorageExecutionOwner::new()),
-        )
-    }
-
     fn new_with_execution_owner(
         min_pages: u64,
         max_pages: Option<u64>,
@@ -1537,7 +1511,6 @@ impl FileBackedMemory {
 
         Ok(Self {
             region,
-            file_backing,
             granules: vec![TMemoryGranuleInfo::default(); granule_capacity],
             byte_len,
             byte_capacity,
@@ -1690,6 +1663,7 @@ impl TMemoryBackendStorage for FileBackedMemory {
         self.byte_capacity
     }
 
+    #[cfg(test)]
     fn granule_count(&self) -> usize {
         self.granule_len()
     }
@@ -1812,14 +1786,6 @@ fn pages_to_bytes(pages: u64) -> Result<usize> {
 
 fn granules_for_bytes(bytes: usize) -> usize {
     bytes.div_ceil(TMEMORY_GRANULE_SIZE)
-}
-
-fn tmemory_granule_addr(granule_index: u64) -> Result<usize> {
-    let granule_index =
-        usize::try_from(granule_index).context("tmemory granule index does not fit host usize")?;
-    granule_index
-        .checked_mul(TMEMORY_GRANULE_SIZE)
-        .context("tmemory granule byte offset overflow")
 }
 
 fn tmemory_granule_range(granule_index: usize, byte_len: usize) -> Result<core::ops::Range<usize>> {
