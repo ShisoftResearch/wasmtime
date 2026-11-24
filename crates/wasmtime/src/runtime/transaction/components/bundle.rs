@@ -1,12 +1,14 @@
 //! The component bundle a transaction state is built from.
 //!
 //! [`TransactionComponents`] names one implementation of each component the
-//! per-Store transaction state holds: its addressing mode, visibility,
-//! concurrency-control policy and logging scheme. The state is generic over
-//! the bundle (`TransactionStateG<K>`), so code that is generic over the state
-//! reads `K::Addressing`, `K::Visibility`, ... instead of the `Selected*`
-//! aliases. [`SelectedComponents`] is the bundle of this build:
-//! `TransactionState = TransactionStateG<SelectedComponents>`.
+//! per-Store transaction state holds: its addressing mode, visibility and
+//! concurrency-control policy. The state is generic over the bundle
+//! (`TransactionStateG<K>`), so code that is generic over the state reads
+//! `K::Addressing`, `K::Visibility`, ... instead of the `Selected*` aliases.
+//! The logging scheme is not in the bundle: no code generic over the state
+//! reads it, and the state, the commit drivers and recovery name
+//! `SelectedLoggingScheme` directly. [`SelectedComponents`] is the bundle of
+//! this build: `TransactionState = TransactionStateG<SelectedComponents>`.
 //!
 //! Each addressing mode names the bundle its hooks run in
 //! (`Addressing::Components`), and the bundle names that mode back
@@ -24,7 +26,6 @@
 //! Store's state.
 
 use super::super::concurrency::{ConcurrencyControl, SelectedConcurrencyControl};
-use super::super::logging::{LoggingScheme, SelectedLoggingScheme};
 use super::super::visibility::{SelectedVisibility, Visibility};
 use super::super::{Addressing, MutatorAddressing, SelectedAddressing};
 
@@ -78,12 +79,6 @@ pub(crate) trait TransactionComponents:
     /// `ConcurrencyControlState`, the `SelectedConcurrencyControl` domain.
     /// `BuildComponents` names `SelectedConcurrencyControl`.
     type ConcurrencyControl: ConcurrencyControl + Default + core::fmt::Debug;
-    /// The durability logging scheme the state's commits follow.
-    /// `BuildComponents` names `SelectedLoggingScheme` (`ZeroLogging`,
-    /// `UndoLogging` or `RedoLogging`). No code reads it through the bundle
-    /// today: the state, the commit drivers and recovery name
-    /// `SelectedLoggingScheme` directly, so the two always agree.
-    type LoggingScheme: LoggingScheme;
 }
 
 /// The bundle of addressing mode `A` and the build's selection of every other
@@ -97,9 +92,8 @@ pub(crate) trait TransactionComponents:
 /// **Compared with siblings:** it has none. A new variant of a component is
 /// reached through that component's `Selected*` alias, not a new bundle:
 /// `Visibility` is `SelectedVisibility`, `ConcurrencyControl` is
-/// `SelectedConcurrencyControl`, `LoggingScheme` is `SelectedLoggingScheme`;
-/// only `Addressing` is the parameter `A`, bounded by
-/// `Addressing<Components = Self> + MutatorAddressing`.
+/// `SelectedConcurrencyControl`; only `Addressing` is the parameter `A`,
+/// bounded by `Addressing<Components = Self> + MutatorAddressing`.
 ///
 /// **State:** stateless marker. Its field is a `PhantomData` of `fn() -> A`,
 /// so the bundle is `Send + Sync`, `Default` and `Debug` whatever `A` is.
@@ -128,7 +122,6 @@ impl<A: Addressing<Components = Self> + MutatorAddressing> TransactionComponents
     type Addressing = A;
     type Visibility = SelectedVisibility;
     type ConcurrencyControl = SelectedConcurrencyControl;
-    type LoggingScheme = SelectedLoggingScheme;
 }
 
 /// The component bundle of this build: `BuildComponents` of

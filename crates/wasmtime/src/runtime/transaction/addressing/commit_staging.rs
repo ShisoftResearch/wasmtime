@@ -174,9 +174,9 @@ pub(crate) trait CommitStaging: 'static {
     /// rewrite of every stack, global, table and workspace word that names a
     /// published object, run `publish`, and install the rewrites only after
     /// it succeeded (`publish_direct_reference_relocation_admitted`,
-    /// `store/transaction_stack_roots.rs`). The object table runs `publish`
-    /// on the Store's state as is; it fails only if `A` is not the build's
-    /// mode.
+    /// `store/transaction_stack_roots.rs`). The object table never has
+    /// targets (`relocation_targets` returns `None`), so its implementation is
+    /// unreachable and refuses.
     fn publish_relocated<R>(
         store: &mut StoreOpaque,
         targets: &Self::Targets,
@@ -268,9 +268,9 @@ pub(crate) trait CommitStaging: 'static {
 
 /// The commit staging of a mode that stages nothing (`CommitStaging`, and
 /// `MvccCommitStaging` in MVCC builds): no plan, admission, relocation or
-/// publication plan (every associated type is `()`), the stream publisher's
-/// ordinary publication, and `publish_relocated` runs the publication on the
-/// Store's state of mode `A`. A type, never a value.
+/// publication plan (every associated type is `()`), and the stream
+/// publisher's ordinary publication. It has no relocation targets, so its
+/// `publish_relocated` is unreachable and refuses. A type, never a value.
 ///
 /// **Selected by:** `ObjectTableAddressing` names `NoCommitStaging<Self>` as
 /// its `Addressing::Commit`, so it is `SelectedCommitStaging` in the default
@@ -351,20 +351,16 @@ impl<A: Addressing> CommitStaging for NoCommitStaging<A> {
     ) -> Result<Option<()>> {
         Ok(None)
     }
-    /// Runs `publish` on the Store's state, reached by a `dyn Any` downcast
-    /// to mode `A`'s state (`transaction_state_for_mode_and_object_table_mut`);
-    /// fails if `A` is not the build's mode. Not called in practice:
-    /// `relocation_targets` never returns targets.
+    /// Unreachable: `relocation_targets` always returns `Ok(None)`, and the
+    /// commit point calls this only with `Some` targets (`vm/libcalls.rs`).
+    /// Refuses (`bail!`) rather than running `publish`.
     #[inline]
     fn publish_relocated<R>(
-        store: &mut StoreOpaque,
+        _store: &mut StoreOpaque,
         _targets: &(),
-        publish: impl FnOnce(&mut TransactionStateG<A::Components>, &mut ObjectTable) -> Result<R>,
+        _publish: impl FnOnce(&mut TransactionStateG<A::Components>, &mut ObjectTable) -> Result<R>,
     ) -> Result<R> {
-        let (state, objects) = store
-            .transaction_state_for_mode_and_object_table_mut::<A>()
-            .context("object-table addressing is not this build's addressing mode")?;
-        publish(state, objects)
+        bail!("a mode without commit staging has no relocation targets")
     }
     #[inline(always)]
     fn prepare_publication_plan(

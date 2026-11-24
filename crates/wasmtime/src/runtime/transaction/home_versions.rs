@@ -25,9 +25,9 @@
 //! object identity; a location-keyed store maps it to its chain's key through
 //! an identity index that only lists objects with a chain.
 //!
-//! Locking: one `RwLock` per shard (`HomeKey::shard`, 64 shards). The pin source is
+//! Locking: one `RwLock` per shard (`HomeKey::shard`, 64 shards). The pin set is
 //! consulted while a shard lock is held, so the order is
-//! `gc_state -> MVCC coordinator -> MVCC domains -> store shard -> pin source`.
+//! `gc_state -> MVCC coordinator -> MVCC domains -> store shard -> pin set`.
 //! The MVCC snapshot pin is the coordinator's published horizon, an atomic:
 //! a shard lock never waits for the coordinator mutex, and no path holding
 //! that mutex takes a shard lock. The GC pin registry's mutex is a leaf. MVCC
@@ -384,51 +384,6 @@ pub(crate) trait SnapshotPinSource: Send + Sync {
     fn oldest_snapshot(&self) -> Option<Stamp>;
 }
 
-/// Supplies the stamps readers still need. `min_pin()` is what the retention
-/// rule compares against.
-///
-/// Held as `Arc<dyn PinSource>` by the home version store (a test seam,
-/// manual M00 0.1.2); the production implementation is [`PinSet`] (the
-/// optional MVCC snapshot pin plus the [`GcPinRegistry`]), owned by
-/// `RegionHomeVersions`; tests use `PinSet` over a test snapshot source
-/// (`TestSnapshots`). The store reads it under a shard lock, so that a pin
-/// check and the install or prune it allows are one step; an implementation
-/// must therefore be a leaf in the lock order (M06 6.2).
-///
-/// # Implementing
-///
-/// Provide `min_snapshot_pin` and `min_gc_pin`; keep `min_pin` the minimum
-/// of the two. The store's retention rule: component manual M06 6.2.
-pub(crate) trait PinSource: Send + Sync {
-    /// The oldest stamp an open MVCC snapshot reads, if any (`PinSet`: its
-    /// [`SnapshotPinSource`], `None` without one). Read through `min_pin` by
-    /// retention, and alone by the Redo install to count installs a snapshot
-    /// held back (`installs_blocked_by_snapshot`).
-    fn min_snapshot_pin(&self) -> Option<Stamp>;
-    /// The oldest stamp a GC E view pins, if any (`PinSet`: the smallest E
-    /// in its `GcPinRegistry`, pinned from capture until the replacement
-    /// authority is durable). Read through `min_pin` by retention, and alone
-    /// by the Redo install to count installs a GC pin held back.
-    fn min_gc_pin(&self) -> Option<Stamp>;
-    /// Drop every GC pin and return how many were held. Called only by
-    /// `HomeVersionStore::reset`, the recovery admission's reset, when no
-    /// reader exists. The default (no GC pins to drop) returns 0; `PinSet`
-    /// clears its registry.
-    fn clear_gc_pins(&self) -> usize {
-        0
-    }
-    /// The oldest stamp any reader needs: the retention bound, read under the
-    /// shard lock by every advance and publish. `None` means no pin: every
-    /// committed entry but the newest may go (Undo) or be installed (Redo).
-    /// Provided as the minimum of the two pins; an override must keep that.
-    fn min_pin(&self) -> Option<Stamp> {
-        match (self.min_snapshot_pin(), self.min_gc_pin()) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        }
-    }
-}
-
 /// GC E pins: `epoch -> E stamp`, held from capture until the replacement
 /// authority is durable.
 #[derive(Default)]
@@ -466,23 +421,24 @@ impl GcPinRegistry {
     }
 }
 
-/// The production pin source of a region's home version store: the optional
-/// MVCC snapshot pin plus the GC E pin registry. Implements `PinSource`.
+/// The pins of a region's home version store: the optional MVCC snapshot pin
+/// plus the GC E pin registry. `min_pin()` is what the retention rule
+/// compares against.
 ///
 /// **Selected by:** always, wherever a region keeps a store:
 /// `RegionHomeVersions::for_selected_scheme` builds one per region (none for
 /// Zero), with a snapshot source only where `SNAPSHOT_PINS_VERSION_STORE`
-/// holds (MVCC over Undo or Redo).
-///
-/// **Compared with siblings:** the only implementation; tests use `PinSet`
-/// too, over a test `SnapshotPinSource`. It keeps the provided `min_pin`
-/// (the minimum of the two pins).
+/// holds (MVCC over Undo or Redo). The store holds it as `Arc<PinSet>`, a
+/// concrete type (static calls); tests use `PinSet` too, over a test
+/// `SnapshotPinSource` (`TestSnapshots`).
 ///
 /// **State:** see the fields. The GC registry holds at most one pin in
 /// production (`pin_gc_e_view` releases a stale one first).
 ///
 /// **Hot path:** read under a store shard lock by every advance, publish and
-/// install: one virtual call and one atomic load for the snapshot pin, and
+/// install, so that a pin check and the install or prune it allows are one
+/// step; the set is therefore a leaf in the lock order (M06 6.2). One virtual
+/// call (the snapshot source) and one atomic load for the snapshot pin, and
 /// one lock of the registry's leaf mutex with a scan of its (at most one)
 /// entries for the GC pin. Not on the Zero path.
 ///
@@ -510,25 +466,42 @@ impl PinSet {
     pub(crate) fn gc(&self) -> &GcPinRegistry {
         &self.gc
     }
-}
 
-impl PinSource for PinSet {
-    /// The snapshot source's `oldest_snapshot` (production: an atomic load,
-    /// always `Some`), or `None` without a source.
-    fn min_snapshot_pin(&self) -> Option<Stamp> {
+    /// The oldest stamp an open MVCC snapshot reads, if any: the snapshot
+    /// source's `oldest_snapshot` (production: an atomic load, always
+    /// `Some`), or `None` without a source. Read through `min_pin` by
+    /// retention, and alone by the Redo install to count installs a snapshot
+    /// held back (`installs_blocked_by_snapshot`).
+    pub(crate) fn min_snapshot_pin(&self) -> Option<Stamp> {
         self.snapshots.as_ref().and_then(|s| s.oldest_snapshot())
     }
 
-    /// The smallest E in the registry, taken under its mutex; `None` when no
-    /// GC cycle holds a pin.
-    fn min_gc_pin(&self) -> Option<Stamp> {
+    /// The oldest stamp a GC E view pins, if any: the smallest E in the
+    /// registry (pinned from capture until the replacement authority is
+    /// durable), taken under its mutex; `None` when no GC cycle holds a pin.
+    /// Read through `min_pin` by retention, and alone by the Redo install to
+    /// count installs a GC pin held back.
+    pub(crate) fn min_gc_pin(&self) -> Option<Stamp> {
         self.gc.min_stamp()
     }
 
-    /// Overrides the default: clears the registry and returns how many pins
-    /// it held. The snapshot pin is not affected.
-    fn clear_gc_pins(&self) -> usize {
+    /// Drop every GC pin and return how many were held. Called only by
+    /// `HomeVersionStore::reset`, the recovery admission's reset, when no
+    /// reader exists. The snapshot pin is not affected.
+    pub(crate) fn clear_gc_pins(&self) -> usize {
         self.gc.clear()
+    }
+
+    /// The oldest stamp any reader needs, the minimum of the two pins: the
+    /// retention bound, read under the shard lock by every advance and
+    /// publish. `None` means no pin: every committed entry but the newest may
+    /// go (Undo) or be installed (Redo). The store's retention rule:
+    /// component manual M06 6.2.
+    pub(crate) fn min_pin(&self) -> Option<Stamp> {
+        match (self.min_snapshot_pin(), self.min_gc_pin()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
     }
 }
 
@@ -857,7 +830,7 @@ pub(crate) struct HomeVersionStore<K: HomeKey = ObjectId> {
     /// so an identity-only reader validates a home read even while the
     /// object's chain (and so its shard) is being created.
     any_generation: AtomicU64,
-    pins: Arc<dyn PinSource>,
+    pins: Arc<PinSet>,
     io: Arc<dyn HomeIo>,
     counters: HomeStoreCounters,
     baseline: Arc<CommitRecord>,
@@ -901,11 +874,7 @@ fn stamps_strictly_decrease(chain: &VersionChain<HomeBody>) -> bool {
 
 impl HomeVersionStore {
     /// An identity-keyed store (object-table addressing, and unit tests).
-    pub(crate) fn new(
-        config: HomeStoreConfig,
-        pins: Arc<dyn PinSource>,
-        io: Arc<dyn HomeIo>,
-    ) -> Self {
+    pub(crate) fn new(config: HomeStoreConfig, pins: Arc<PinSet>, io: Arc<dyn HomeIo>) -> Self {
         Self::new_keyed(config, pins, io)
     }
 }
@@ -913,7 +882,7 @@ impl HomeVersionStore {
 impl<K: HomeKey> HomeVersionStore<K> {
     pub(crate) fn new_keyed(
         config: HomeStoreConfig,
-        pins: Arc<dyn PinSource>,
+        pins: Arc<PinSet>,
         io: Arc<dyn HomeIo>,
     ) -> Self {
         Self {

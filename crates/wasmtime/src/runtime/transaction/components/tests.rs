@@ -113,8 +113,7 @@ fn file_storage_requires_a_compiled_compatible_collector() {
         });
         profile.persistent_collector = collector;
         let supported_by_logging =
-            compatibility::validate(TransactionBuildComponents::compiled(), Some(collector))
-                .is_ok();
+            compatibility::validate(TransactionBuildComponents::compiled()).is_ok();
         assert_eq!(
             profile.validate().is_ok(),
             collector.is_available() && supported_by_logging

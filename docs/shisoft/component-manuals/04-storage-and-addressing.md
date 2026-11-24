@@ -723,7 +723,9 @@ pub(crate) trait CommitStaging: 'static {   // T/addressing/commit_staging.rs
     // TransactionStateG<<Self::Addressing as Addressing>::Components>
 }
 pub(crate) struct NoCommitStaging<A>(PhantomData<fn() -> A>); // () types, no-op hooks,
-                                       // the ordinary stream publication
+                                       // the ordinary stream publication; no relocation
+                                       // targets, so its publish_relocated is unreachable
+                                       // and refuses (bail!)
 pub(crate) trait RecoveryStaging: 'static { // T/addressing/recovery_staging.rs
     type Addressing: Addressing;
     type Install: Send;

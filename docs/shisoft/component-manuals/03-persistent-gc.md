@@ -103,7 +103,7 @@ Several collector features may be compiled at once. Each Store binds exactly one
 
 - `Store::create_transaction_storage` (`crates/wasmtime/src/runtime/store.rs`) and `open_transaction_storage` (`store.rs`) use `TransactionPersistentCollector::default()`.
 - `Store::configure_transaction_components(module, &TransactionComponentConfig)` (`store.rs`) uses `config.persistent_collector` (`T/components.rs`). `TransactionComponentConfig::new` fills in the default (`T/components.rs`).
-- `TransactionComponentConfig::validate` (`T/components.rs`) calls `persistent_collector.validate()` and `compatibility::validate(build, Some(collector))`. It also validates `automatic_gc` against the collector.
+- `TransactionComponentConfig::validate` (`T/components.rs`) calls `persistent_collector.validate()` and `compatibility::validate(build)` (rules 1–3; it takes no collector, since no rule of it combines one). It also validates `automatic_gc` against the collector.
 - `CheckedModule::with_storage_backend` (`T/reopen.rs`) repeats `collector.validate()` and `compatibility::validate`.
 - The checked manifest stores one recovery-format byte (`T/reopen.rs`): collector format in bits 0–3, logging scheme in bits 4–5. Reopen compares both (`T/reopen.rs`). A mismatch fails before backend recovery: "persistent GC recovery format mismatch".
 - At run time the Store reads the bound collector with `selected_persistent_collector()` (`store.rs`). Without checked storage it falls back to the default.

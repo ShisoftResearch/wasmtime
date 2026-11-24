@@ -9,14 +9,7 @@ fn zero_accepts_every_component_combination() {
         logging: TransactionLoggingScheme::Zero,
         ..TransactionBuildComponents::compiled()
     };
-    for collector in [
-        None,
-        Some(TransactionPersistentCollector::Reference),
-        Some(TransactionPersistentCollector::RetainedGraph),
-        Some(TransactionPersistentCollector::ParallelSnapshot),
-    ] {
-        validate(build, collector).unwrap();
-    }
+    validate(build).unwrap();
 }
 
 #[test]
@@ -32,9 +25,7 @@ fn in_place_schemes_reject_unsupported_components() {
             logging: scheme,
             ..supported
         };
-        let reference = Some(TransactionPersistentCollector::Reference);
-        validate(supported, reference).unwrap();
-        validate(supported, None).unwrap();
+        validate(supported).unwrap();
 
         // MVCC needs a version store that serves snapshots: Undo's
         // pre-images (step 6a) and Redo's delayed installs gated by the
@@ -44,13 +35,7 @@ fn in_place_schemes_reject_unsupported_components() {
             ..supported
         };
         assert!(scheme.version_store().serves_snapshots());
-        validate(mvcc, reference).unwrap();
-        for collector in [
-            TransactionPersistentCollector::RetainedGraph,
-            TransactionPersistentCollector::ParallelSnapshot,
-        ] {
-            validate(mvcc, Some(collector)).unwrap();
-        }
+        validate(mvcc).unwrap();
         // Rule 3 under MVCC: every policy holds its write set through
         // publish (write locks or the certification permit), so R10 holds
         // for the optimistic and timestamp policies too (item C).
@@ -63,8 +48,7 @@ fn in_place_schemes_reject_unsupported_components() {
                 concurrency_control: policy,
                 ..mvcc
             };
-            validate(build, reference)
-                .unwrap_or_else(|error| panic!("{scheme:?} {policy:?} MVCC: {error}"));
+            validate(build).unwrap_or_else(|error| panic!("{scheme:?} {policy:?} MVCC: {error}"));
         }
         // Rule 2 admits offsets (singleton-chain homes, design D1) under
         // every visibility and policy (rule 7 retired with phase 3, rule 6
@@ -84,7 +68,7 @@ fn in_place_schemes_reject_unsupported_components() {
                     concurrency_control: policy,
                     ..supported
                 };
-                validate(build, reference).unwrap_or_else(|error| {
+                validate(build).unwrap_or_else(|error| {
                     panic!("{scheme:?} {visibility:?} {policy:?} on offsets: {error}")
                 });
             }
@@ -102,8 +86,7 @@ fn in_place_schemes_reject_unsupported_components() {
                 concurrency_control: policy,
                 ..supported
             };
-            validate(build, reference)
-                .unwrap_or_else(|error| panic!("{scheme:?} {policy:?}: {error}"));
+            validate(build).unwrap_or_else(|error| panic!("{scheme:?} {policy:?}: {error}"));
         }
         for policy in [
             TransactionConcurrencyPolicy::NoWaitAbort,
@@ -115,17 +98,7 @@ fn in_place_schemes_reject_unsupported_components() {
                 concurrency_control: policy,
                 ..supported
             };
-            validate(build, reference).unwrap();
-        }
-
-        // Undo and Redo admit the concurrent collectors: their markers read E
-        // through the home version store.
-        for collector in [
-            TransactionPersistentCollector::RetainedGraph,
-            TransactionPersistentCollector::ParallelSnapshot,
-        ] {
-            validate(supported, Some(collector))
-                .unwrap_or_else(|error| panic!("{scheme:?} {collector:?}: {error}"));
+            validate(build).unwrap();
         }
     }
 }
@@ -155,7 +128,9 @@ fn collector_defaults_are_unchanged_and_defaults_only() {
         Some(TransactionPersistentCollector::Reference)
     );
     assert_eq!(default_collector(with(TransactionLoggingScheme::Zero)), None);
-    // Only a default: every collector is admitted.
+    // Only a default: `validate` takes no collector, so no rule of it
+    // refuses one; each collector's own contract is checked apart
+    // (`TransactionPersistentCollector::validate`, `validate_gc`).
     let supported = TransactionBuildComponents {
         concurrency_control: TransactionConcurrencyPolicy::LockBased,
         visibility: TransactionVisibilityMode::SingleVersion,
@@ -163,10 +138,11 @@ fn collector_defaults_are_unchanged_and_defaults_only() {
         logging: TransactionLoggingScheme::Undo,
     };
     for logging in [TransactionLoggingScheme::Undo, TransactionLoggingScheme::Redo] {
-        for collector in TransactionPersistentCollector::ALL {
-            validate(TransactionBuildComponents { logging, ..supported }, Some(collector))
-                .unwrap();
-        }
+        validate(TransactionBuildComponents {
+            logging,
+            ..supported
+        })
+        .unwrap();
     }
 }
 

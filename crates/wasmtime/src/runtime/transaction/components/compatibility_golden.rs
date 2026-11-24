@@ -12,10 +12,14 @@
 //!
 //! * `logging|...` lines are enumerated at run time in every build. They cover
 //!   7 concurrency-control policies x 2 visibilities x 2 addressings x 3
-//!   logging schemes x (no collector + 3 collectors) x 2 interleave settings
-//!   = 672 tuples through `compatibility::validate` and
-//!   `compatibility::validate_interleaving`. These functions take the
-//!   components as values, so no feature selection is involved.
+//!   logging schemes x 2 interleave settings = 168 tuples through
+//!   `compatibility::validate` and `compatibility::validate_interleaving`.
+//!   These functions take the components as values, so no feature selection
+//!   is involved. Until `compatibility::validate` dropped its unused collector
+//!   parameter (2026-11-24), each tuple was also crossed with no collector and
+//!   the 3 collectors (672 lines); the four lines of a tuple always agreed, and
+//!   each of the 168 lines is their common answer with the collector field
+//!   removed.
 //! * `[build ...]` sections are per build. `TransactionBuildComponents::validate`,
 //!   `compatibility::validate_gc` (through the automatic-GC schedule),
 //!   `TransactionPersistentCollector::validate` and the cross-checks of
@@ -38,7 +42,7 @@
 //! phase 1 of in-place homes on offsets (2026-11-20): Undo, single-version,
 //! is admitted there; the others record the phase gates of rule 7. Phase 2
 //! admits Redo, single-version, and added its `transaction-gc-parallel`
-//! section. Phase 3 retired rule 7: the 144 `logging|` lines of offsets with
+//! section. Phase 3 retired rule 7: the 144 (of 672) `logging|` lines of offsets with
 //! Undo or Redo under MVCC, optimistic validation or timestamp ordering, and
 //! the 28 rule-7 answers of the two offset MVCC sections, now record what the
 //! other rules answer. Phase 4 retired rule 6 (the moving epoch over in-place
@@ -92,7 +96,7 @@ fn outcome(result: Result<()>) -> String {
     }
 }
 
-/// The 672 run-time enumerated tuples.
+/// The 168 run-time enumerated tuples.
 fn logging_lines() -> Vec<String> {
     let mut lines = Vec::new();
     for cc in POLICIES {
@@ -105,18 +109,14 @@ fn logging_lines() -> Vec<String> {
                         addressing,
                         logging: scheme,
                     };
-                    for collector in
-                        core::iter::once(None).chain(COLLECTORS.into_iter().map(Some))
-                    {
-                        for interleave in [false, true] {
-                            let result = compatibility::validate(build, collector).and_then(
-                                |()| compatibility::validate_interleaving(scheme, interleave),
-                            );
-                            lines.push(format!(
-                                "logging|{cc:?}|{visibility:?}|{addressing:?}|{scheme:?}|{collector:?}|interleave={interleave} => {}",
-                                outcome(result)
-                            ));
-                        }
+                    for interleave in [false, true] {
+                        let result = compatibility::validate(build).and_then(|()| {
+                            compatibility::validate_interleaving(scheme, interleave)
+                        });
+                        lines.push(format!(
+                            "logging|{cc:?}|{visibility:?}|{addressing:?}|{scheme:?}|interleave={interleave} => {}",
+                            outcome(result)
+                        ));
                     }
                 }
             }
@@ -266,7 +266,7 @@ fn logging_rules_match_the_recorded_table() {
         .filter(|line| line.starts_with("logging|"))
         .collect();
     let current = logging_lines();
-    assert_eq!(recorded.len(), 672);
+    assert_eq!(recorded.len(), 168);
     assert_eq!(current.len(), recorded.len());
     for (current, recorded) in current.iter().zip(&recorded) {
         assert_eq!(current, recorded);

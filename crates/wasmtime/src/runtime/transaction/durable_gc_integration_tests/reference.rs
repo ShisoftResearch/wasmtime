@@ -382,13 +382,6 @@ fn reference_gc_rejects_other_collector_tags_and_swapped_sidecars() -> Result<()
     for other in [Collector::RetainedGraph, Collector::ParallelSnapshot]
         .into_iter()
         .filter(|c| c.is_available())
-        .filter(|c| {
-            crate::runtime::transaction::compatibility::validate(
-                crate::runtime::transaction::TransactionBuildComponents::compiled(),
-                Some(*c),
-            )
-            .is_ok()
-        })
     {
         // The reverse selection must fail as well, before reading storage.
         let other_directory = tempfile::tempdir()?;

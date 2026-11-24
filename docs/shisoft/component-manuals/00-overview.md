@@ -36,7 +36,7 @@ and not kept; each is on its own branch: removing
 `ConcurrencyControl::release_transaction_result`
 (`experiment/review-pass-F5b-2026-11-22`), tightening the concurrency
 facade's trait impl (`-F4-`, `-F4-gated-`), the dead `dyn Any` path of
-`NoCommitStaging::publish_relocated` (`-F8-`), `HomeStoreVisibility<K>` for
+`NoCommitStaging::publish_relocated` (`-F8-`; re-applied 2026-11-24), `HomeStoreVisibility<K>` for
 the visibility's home-store hooks (`-F9-`), the medium name of
 `UnavailablePmem` (`-F14-`; the type is now `!`), deleting four uncalled storage-tier members
 (`-12-`) and gating three test-only members (`-14-`); all branches are
@@ -90,7 +90,6 @@ pub(crate) trait TransactionComponents: 'static + Sized + Send + Sync + Default 
     type Addressing: Addressing<Components = Self> + MutatorAddressing;
     type Visibility: Visibility;
     type ConcurrencyControl: ConcurrencyControl + Default + Debug;
-    type LoggingScheme: LoggingScheme;
 }
 pub(crate) struct BuildComponents<A>(PhantomData<fn() -> A>); // A + the build's other Selected*
 pub(crate) type SelectedComponents = BuildComponents<SelectedAddressing>;
@@ -127,8 +126,9 @@ methods (`impl TransactionState`), the logging-scheme and version-store
 hooks, the libcall entry points (`vm/libcalls.rs`) and `Store` use the
 concrete `TransactionState` and the `Selected*` aliases: each runs one build's
 paths, and making them generic would move their code generation without
-making any choice selectable. The logging scheme is in the bundle for the
-state's type; its hooks still take `TransactionState`.
+making any choice selectable. The logging scheme is not in the bundle: no
+code generic over the state reads it; the state, the commit drivers and
+recovery name `SelectedLoggingScheme`, and its hooks take `TransactionState`.
 
 ### 0.1.2 Dispatch
 
@@ -152,7 +152,7 @@ measurement notes below the table.
 | Offset reader cache `ErasedReaderCache` (`dyn Any`) | dynamic | one type, `DirectUserAddressSpace` | type-erased slot in `TxDurableLog`. A typed slot (`Mutex<Option<DirectUserAddressSpace>>` plus one padding word) keeps `TxDurableLog`'s and the state's layout (`-Zprint-type-sizes`) but changes inlining on the offset read path: +1.5% instructions per warm offset read, Selene offset `array_scalar` +4.3% (A/A within 1.8%); not adopted (2026-11-23, `experiment/dispatch-reader-slot-2026-11-23`) | 2 calls (`as_any`, `type_id`) per direct-mutator segment, about one per offset transaction: below the A/B noise |
 | Transactional linear memory `TMemoryBackendStorage` (`Box<dyn>` in `TMemory`), `LinearRegionBackend` (region sets) | dynamic | `TransactionConfig::tmemory_backend` (run time): volatile, file-backed, DAX | per tmemory access, only in modules with transactional linear memory (native PMEM rejects it); the A/B harness has no tmemory case, so a change could not be measured | none for object, global and table workloads |
 | Persistent GC policy `TransactionPersistentGc`, `TransactionMvccGcView` | dynamic | one production policy (`CurrentStatePersistentGc`); tests install a recording policy | test seam | per GC call |
-| `HomeVersionStore` parts `PinSource`, `HomeIo`, `SnapshotPinSource` | dynamic | one production implementation each; tests inject fakes | test seam | none: Zero has no version store (`RegionHomeVersions::for_selected_scheme` is `None`); per home access under Undo/Redo |
+| `HomeVersionStore` parts `HomeIo`, `SnapshotPinSource` (the store's pins are the concrete `Arc<PinSet>`, called statically; the snapshot source sits inside it) | dynamic | one production implementation each; tests inject fakes | test seam | none: Zero has no version store (`RegionHomeVersions::for_selected_scheme` is `None`); per home access under Undo/Redo |
 | Recovery indexes `RecoveryLogIndex`, `RecoveryWinnerIndex`; block-metadata view `BlockRegionBackendView` | dynamic | recovery, validation, control initialization | cold paths | none |
 | Test hooks (MVCC commit fault observer, protection observation), benchmark worker closures | dynamic | tests, `benchmark/runner.rs` | – | none in a non-test build |
 | Upstream: `&mut dyn VMStore` (every libcall; `store_opaque_mut()` is a vtable call), `dyn GcHeap`, the builtin libcall table (Wasm to host), `ResourceLimiter`, error vtables | dynamic | upstream Wasmtime | not the component layer's | the largest share of the hot path's indirect calls (below) |
@@ -327,7 +327,10 @@ itself; the matrix combines them; no trait names another component's
 variants. Each fact is a trait constant mirrored by a `const fn` on the public
 enum, so combinations not compiled into the library are validated too (and
 the golden file `components/compatibility_golden.txt` records the decisions of
-every recorded build).
+every recorded build). `validate` (rules 1–3) takes the build's components
+only: no rule there combines a collector, so it takes none; the collector's
+own contract is `TransactionPersistentCollector::validate`, and rule 5, the
+one rule that combines a collector, runs per GC call with rule 4.
 
 | # | Rule | Facts combined | Checked |
 | --- | --- | --- | --- |

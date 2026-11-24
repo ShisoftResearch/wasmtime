@@ -8,7 +8,7 @@
 //!
 //! | # | Rule | Facts combined | Error |
 //! |---|---|---|---|
-//! | 1 | in-place homes under MVCC need a version store that serves snapshots | logging `IN_PLACE_OBJECTS`; version store `SERVES_SNAPSHOTS`; visibility `MULTIVERSION` | "… requires single-version visibility …" |
+//! | 1 | in-place homes under MVCC need a version store that serves snapshots | logging `IN_PLACE_OBJECTS`; version store `SERVES_SNAPSHOTS`; visibility `MULTIVERSION` | "… logging under MVCC needs a version store that serves snapshots …" |
 //! | 2 | in-place homes need an addressing whose records may be overwritten in place | logging `IN_PLACE_OBJECTS`; addressing `MUTABLE_HOMES` | "… requires an addressing whose homes may be overwritten in place" |
 //! | 3 | in-place homes need a home's readers and writers ordered: a single-version read must exclude a committer or be validated by the version store; MVCC commits must hold their write set through publish (R10) | logging `IN_PLACE_OBJECTS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH`; version store `VALIDATES_CURRENT_READS` | "… requires reads that exclude a committer or a version store that validates them …", "… requires a commit that holds its writes through publish …" |
 //! | 4 | interleaved marking over in-place homes needs a version store that reproduces E for the marker | logging `IN_PLACE_OBJECTS`; version store `SERVES_GC_E_VIEW` | "… has no home version store that reproduces E …" |
@@ -49,14 +49,10 @@ use crate::runtime::transaction::{
 /// Rules 1–3: the components a checked persistent store binds when it is
 /// created or opened.
 ///
-/// `collector` is the store's collector. No rule rejects a collector for a
-/// build today (the concurrent markers read E through the version store, which
-/// rule 4 requires), so it only completes the tuple the matrix is defined over.
-pub(crate) fn validate(
-    build: TransactionBuildComponents,
-    collector: Option<TransactionPersistentCollector>,
-) -> Result<()> {
-    let _ = collector;
+/// It takes no collector: no rule of these three combines one (collector ×
+/// logging admits every pair, and the concurrent markers' need is rule 4's,
+/// checked per GC call by [`validate_gc`]).
+pub(crate) fn validate(build: TransactionBuildComponents) -> Result<()> {
     let scheme = build.logging;
     // Out-of-place versions (Zero) support every combination they supported
     // before the logging schemes existed.
@@ -66,10 +62,13 @@ pub(crate) fn validate(
     let multiversion = build.visibility.multiversion();
     // Rule 1. An MVCC snapshot reads the versions of an in-place object that
     // the home does not hold from the version store: older ones (Undo
-    // pre-images) or committed images not installed yet (Redo).
+    // pre-images) or committed images not installed yet (Redo). Both shipped
+    // stores serve snapshots, so every in-place scheme is admitted under MVCC;
+    // the rule is the condition a new version store must meet.
+    let store = scheme.version_store();
     ensure!(
-        !multiversion || scheme.version_store().serves_snapshots(),
-        "{scheme:?} logging requires single-version visibility; MVCC with in-place object homes needs a version store that serves snapshots"
+        !multiversion || store.serves_snapshots(),
+        "{scheme:?} logging under MVCC needs a version store that serves snapshots; its {store:?} store does not"
     );
     // Rule 2. The addressing must let a record be one object's home that
     // commits overwrite in place (offsets: a singleton chain whose frame and

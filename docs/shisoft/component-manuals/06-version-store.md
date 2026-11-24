@@ -104,7 +104,7 @@ seqlock token of an identity-only reader is a store-wide counter bumped with
 every shard generation.
 
 **Locking.** One `RwLock` per shard (`HomeKey::shard`, 64 shards); order
-`gc_state → MVCC coordinator → MVCC domains → store shard → pin source`. The
+`gc_state → MVCC coordinator → MVCC domains → store shard → pin set`. The
 snapshot pin is the coordinator's published horizon (an atomic), so a shard
 lock never waits for the coordinator mutex. A reader that finds no chain or
 `InHome` reads the home outside the lock and validates the shard generation

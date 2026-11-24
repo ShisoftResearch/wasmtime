@@ -273,7 +273,7 @@ impl TransactionComponentConfig {
                 ensure!(log_blocks > 0, "transaction log capacity must be nonzero");
             }
             self.persistent_collector.validate()?;
-            compatibility::validate(self.build, Some(self.persistent_collector))?;
+            compatibility::validate(self.build)?;
         } else {
             ensure!(
                 self.automatic_gc.is_none(),
