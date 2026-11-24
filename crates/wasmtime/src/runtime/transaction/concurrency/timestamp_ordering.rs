@@ -202,6 +202,19 @@ impl TimestampOrdering {
             return Err(TimestampOrderingConflictKind::ReadWriteTimestampTooNew);
         }
 
+        // Check the version before anything is recorded, so a refused read
+        // leaves no trace (the trait's rule for `Err`).
+        match self.read_versions.entry((transaction, granule)) {
+            alloc::collections::btree_map::Entry::Vacant(entry) => {
+                entry.insert(version);
+            }
+            alloc::collections::btree_map::Entry::Occupied(entry) => {
+                if *entry.get() != version {
+                    return Err(TimestampOrderingConflictKind::ReadVersionMismatch);
+                }
+            }
+        }
+
         let transaction_timestamp = timestamp_for_transaction(transaction);
         match self.read_timestamps.entry(granule) {
             alloc::collections::btree_map::Entry::Vacant(entry) => {
@@ -210,17 +223,6 @@ impl TimestampOrdering {
             alloc::collections::btree_map::Entry::Occupied(mut entry) => {
                 if *entry.get() < transaction_timestamp {
                     entry.insert(transaction_timestamp);
-                }
-            }
-        }
-
-        match self.read_versions.entry((transaction, granule)) {
-            alloc::collections::btree_map::Entry::Vacant(entry) => {
-                entry.insert(version);
-            }
-            alloc::collections::btree_map::Entry::Occupied(entry) => {
-                if *entry.get() != version {
-                    return Err(TimestampOrderingConflictKind::ReadVersionMismatch);
                 }
             }
         }
@@ -357,10 +359,10 @@ impl ConcurrencyControl for TimestampOrdering {
     /// `acquire_write` refuses a writer older than it (no aging).
     const READS_REFUSE_OLDER_WRITERS: bool = true;
 
-    /// Refuses if a younger transaction committed a write of the granule;
-    /// otherwise raises the read timestamp, then records the version. A
-    /// version that differs from an earlier read is refused after the read
-    /// timestamp was raised, so this `Err` leaves that one change behind.
+    /// Refuses if a younger transaction committed a write of the granule, or
+    /// if the version differs from this transaction's earlier read; otherwise
+    /// records the version and raises the read timestamp. Both refusals come
+    /// before anything is recorded, so an `Err` leaves no trace.
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,
