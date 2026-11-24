@@ -194,8 +194,7 @@ use object_gc::GcMvccMode;
 #[cfg(test)]
 use object_gc::PersistentObjectEdge;
 use object_gc::{
-    CurrentStatePersistentGc, PersistentObjectMarker, TransactionMvccGcView,
-    TransactionPersistentGc,
+    CurrentStatePersistentGc, MvccGcMetadata, PersistentObjectMarker, TransactionPersistentGc,
 };
 pub(crate) use object_gc::{
     DanglingObjectRef, DanglingObjectRefKind, PersistentGcBudget, PersistentGcCommitDelta,

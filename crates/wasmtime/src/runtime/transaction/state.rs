@@ -8472,7 +8472,7 @@ impl TransactionState {
         objects: &mut ObjectTable,
         operation: impl FnOnce(
             &dyn TransactionPersistentGc,
-            Option<&dyn TransactionMvccGcView>,
+            Option<&MvccGcMetadata>,
             &mut Self,
             &mut ObjectTable,
         ) -> Result<T>,

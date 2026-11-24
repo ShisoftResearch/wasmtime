@@ -1,9 +1,8 @@
 use super::super::ObjectTable;
+use super::super::object_gc::MvccGcMetadata;
 use super::super::visibility::CommitTimestamp;
 use super::coordinator::MvccGcBarrierEpoch;
-use super::{
-    MvccGcBarrierPermit, MvccGcMetadata, MvccRuntime, ObjectId, ObjectPayload, VersionChain,
-};
+use super::{MvccGcBarrierPermit, MvccRuntime, ObjectId, ObjectPayload, VersionChain};
 use crate::prelude::*;
 use alloc::collections::BTreeMap;
 use core::ops::Bound::{Excluded, Unbounded};

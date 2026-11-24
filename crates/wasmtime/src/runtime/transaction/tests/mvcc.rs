@@ -127,10 +127,10 @@ fn mvcc_gc_policy_modes_receive_only_the_contractual_metadata_view() {
             Arc::new(move |_call, mvcc, _state, _objects| {
                 hook_observations.lock().unwrap().push(mvcc.map(|view| {
                     (
-                        view.oldest_active_snapshot(),
-                        view.visible_timestamp(),
-                        view.baseline_timestamp(),
-                        view.is_quiescent(),
+                        view.oldest_active_snapshot,
+                        view.visible_timestamp,
+                        view.baseline_timestamp,
+                        view.quiescent,
                     )
                 }));
                 Ok(())
@@ -199,7 +199,7 @@ fn mvcc_gc_policy_callback_runs_while_both_admission_permits_are_live() {
         GcMvccMode::MvccCompliant,
         Arc::new(move |_call, mvcc, _state, _objects| {
             let view = mvcc.expect("MVCC-compliant policy must receive metadata");
-            assert!(view.is_quiescent());
+            assert!(view.quiescent);
             assert_eq!(
                 hook_runtime
                     .visibility_for_test()
@@ -292,10 +292,10 @@ fn mvcc_gc_policy_rebases_before_callback_and_sees_only_current_object_slots() {
         Arc::new(move |_call, mvcc, _state, objects| {
             hook_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let view = mvcc.expect("MVCC-compliant policy must receive metadata");
-            assert!(view.is_quiescent());
-            assert_eq!(view.oldest_active_snapshot(), None);
-            assert_eq!(view.visible_timestamp(), timestamp);
-            assert_eq!(view.baseline_timestamp(), timestamp);
+            assert!(view.quiescent);
+            assert_eq!(view.oldest_active_snapshot, None);
+            assert_eq!(view.visible_timestamp, timestamp);
+            assert_eq!(view.baseline_timestamp, timestamp);
             assert_eq!(runtime.total_version_chain_count_for_test().unwrap(), 0);
             assert_eq!(
                 runtime

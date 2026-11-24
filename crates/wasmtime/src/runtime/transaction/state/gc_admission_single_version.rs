@@ -9,7 +9,7 @@ impl TransactionState {
         mode: GcAdmissionMode,
         operation: impl FnOnce(
             &dyn TransactionPersistentGc,
-            Option<&dyn TransactionMvccGcView>,
+            Option<&MvccGcMetadata>,
             Option<&region_runtime::PersistentGcRegionPermit>,
             &mut Self,
             &mut ObjectTable,

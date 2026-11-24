@@ -32,56 +32,64 @@ pub(super) enum GcMvccMode {
     MvccCompliant,
 }
 
-/// Metadata made available to an MVCC-aware persistent collector after every
-/// historical version has been rebased into the current object state.
+/// The MVCC metadata an MVCC-aware [`TransactionPersistentGc`] policy
+/// receives: a plain copy of the MVCC coordinator's GC-relevant state, taken
+/// under the coordinator mutex by `gc_metadata` (`mvcc/coordinator.rs`).
 ///
-/// This deliberately exposes no object payloads, version chains, or roots:
-/// only the MVCC coordinator's timestamps and whether it is quiescent, read
-/// once under the GC barrier, after the rebase moved the baseline to the
-/// visible timestamp (`MvccCoordinator::complete_gc_rebase`).
+/// It deliberately carries no object payloads, version chains or roots: only
+/// the coordinator's timestamps and whether it is quiescent. Compiled in
+/// every build, so the policy signatures name one concrete type; only the
+/// MVCC coordinator (`transaction-mvcc`) creates one.
 ///
-/// Implemented only by `mvcc::MvccGcMetadata` (MVCC builds; a plain copy of
-/// the coordinator state, `gc_metadata`). No `Selected*` alias: it is passed
-/// as `Option<&dyn TransactionMvccGcView>` to every [`TransactionPersistentGc`]
-/// method by `TransactionState::with_persistent_gc_admission`. The MVCC
-/// admission (`state/gc_admission_mvcc.rs`) passes `Some` only when the
-/// policy's `mvcc_mode` is `GcMvccMode::MvccCompliant` and the call took the
-/// full barrier and rebased (not a retained trace or preparation step, and
-/// no GC E pin held at admission); the single-version admission always
-/// passes `None`. The production policy, `CurrentStatePersistentGc`, is
-/// `CurrentStateOnly` and refuses a view, so today only test policies
-/// (`transaction/tests/mvcc.rs`) receive one. Contract: the values stay
-/// valid for the whole call, since the barrier permit is held until the
-/// policy returns. Manual M01 1.7, M03 3.4.2.
+/// **Selected by:** no feature or setting of its own. Taken by
+/// `MvccCoordinator::with_gc_barrier` (before the rebase),
+/// `complete_gc_rebase` (after it, which raises the baseline to the visible
+/// timestamp: the copy a policy receives) and `metadata` (tests).
 ///
-/// # Implementing
+/// **Passed:** as `Option<&MvccGcMetadata>` to every
+/// [`TransactionPersistentGc`] method by
+/// `TransactionState::with_persistent_gc_admission`. The MVCC admission
+/// (`state/gc_admission_mvcc.rs`) passes `Some` only when the policy's
+/// `mvcc_mode` is `GcMvccMode::MvccCompliant` and the call took the full
+/// barrier and rebased (not a retained trace or preparation step, and no GC
+/// E pin held at admission); the single-version admission always passes
+/// `None`. The production policy, `CurrentStatePersistentGc`, is
+/// `CurrentStateOnly` and refuses one, so today only test policies
+/// (`transaction/tests/mvcc.rs`) receive it. The values stay valid for the
+/// whole call, since the barrier permit is held until the policy returns.
 ///
-/// Return values captured under the GC barrier after the full rebase, never
-/// live coordinator reads; a new visibility with history implements it for
-/// its own metadata snapshot and passes it from its admission.
-pub(super) trait TransactionMvccGcView {
-    /// The begin timestamp of the oldest registered open snapshot (the first
-    /// key of the coordinator's `active_snapshots`), or `None` when no
-    /// snapshot is open. Read only by test policies today; a collector would
-    /// use it to keep versions an open snapshot still reads.
-    fn oldest_active_snapshot(&self) -> Option<CommitTimestamp>;
-    /// The coordinator's visible timestamp: the commit timestamp of the
-    /// newest commit readers can see when the view was taken. Equal to
-    /// [`Self::baseline_timestamp`] in every view, since the rebase that
-    /// precedes it moves the baseline here. Read only by test policies today.
-    fn visible_timestamp(&self) -> CommitTimestamp;
-    /// The MVCC baseline: the timestamp up to which history is folded into
-    /// the current object state. After the full rebase it equals
-    /// [`Self::visible_timestamp`], so no version chain older than the
+/// **State:** a `Copy` value, never updated after it is taken.
+/// `complete_gc_rebase` compares the copy taken by `with_gc_barrier` with a
+/// fresh one (`Eq`) and refuses a rebase plan whose coordinator state
+/// changed. Under the full barrier (`lock_gc_barrier`) no snapshot is open
+/// and no commit is pending, so there `oldest_active_snapshot` is `None` and
+/// `quiescent` reduces to `check_admission`.
+///
+/// **Hot path:** no; taken a few times per MVCC GC admission.
+///
+/// Manual: M01 1.7 (GC admission per visibility), M03 3.4.2.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct MvccGcMetadata {
+    /// Begin timestamp of the oldest open snapshot (the first key of the
+    /// coordinator's `active_snapshots`), or `None` when none is open. Read
+    /// only by test policies today; a collector would use it to keep
+    /// versions an open snapshot still reads.
+    pub(crate) oldest_active_snapshot: Option<CommitTimestamp>,
+    /// The coordinator's `visible_timestamp`: the commit timestamp of the
+    /// latest commit made visible to new snapshots. Read only by test
+    /// policies today.
+    pub(crate) visible_timestamp: CommitTimestamp,
+    /// The coordinator's `baseline_timestamp`: the timestamp of values
+    /// without a version chain. Equals `visible_timestamp` in the copy that
+    /// `complete_gc_rebase` returns, so no version chain older than the
     /// current state remains. Read only by test policies today.
-    fn baseline_timestamp(&self) -> CommitTimestamp;
-    /// True when no snapshot is open, no commit is registered with the
-    /// coordinator and still unpublished (`pending_commits == 0`), and the
-    /// coordinator admits work (offset builds: no publication recovery is
+    pub(crate) baseline_timestamp: CommitTimestamp,
+    /// No snapshot open, `pending_commits == 0`, and the coordinator admits
+    /// work (`check_admission`: in offset builds, no publication recovery is
     /// required). The default
-    /// [`TransactionPersistentGc::collect_volatile_objects`] refuses a view
+    /// [`TransactionPersistentGc::collect_volatile_objects`] refuses metadata
     /// that is not quiescent; tests also assert it.
-    fn is_quiescent(&self) -> bool;
+    pub(crate) quiescent: bool,
 }
 
 /// The policy behind the exclusive (uncoordinated) object-table collections
@@ -97,29 +105,34 @@ pub(super) trait TransactionMvccGcView {
 /// `with_persistent_gc_admission(.., GcAdmissionMode::Exclusive, ..)`: no
 /// transaction is active or suspended, the shared GC admission is held, and
 /// under MVCC the full barrier is held and history has been rebased (unless
-/// a GC E pin is held, when no view is passed).
+/// a GC E pin is held, when no metadata is passed).
 ///
 /// The policy is selected per state (the region runtime's copy when the
 /// state shares one, else the state's own); there is no `Selected*` alias.
 /// Production reaches only `collect_volatile_objects`, from
 /// `Store::transaction_gc`. The four persistent-mark and compaction methods
 /// are reached today only from tests (the `*_for_test` wrappers) and the
-/// test-only benchmark (`benchmark/storage.rs`, the maintenance step). A
-/// test seam, manual M00 0.1.2.
+/// test-only benchmark (`benchmark/storage.rs`, the maintenance step). The
+/// durable paged cycle (`Store::transaction_persistent_gc` and the automatic
+/// schedule) takes the same admission but its operation ignores the policy
+/// and the metadata; the admission still selects the policy (an `Arc` clone
+/// without a shared runtime) and, under MVCC, calls `mvcc_mode` once. So
+/// this trait's per-call cost (a virtual call per method) is paid by
+/// `Store::transaction_gc` only. A test seam, manual M00 0.1.2.
 ///
 /// # Implementing
 ///
 /// Return the policy's `GcMvccMode` from `mvcc_mode`. A `CurrentStateOnly`
-/// policy always receives `mvcc == None` and must refuse a view; an
-/// `MvccCompliant` one receives the rebased `TransactionMvccGcView` under a
-/// full MVCC admission. Delegate the work to the state's `*_uncoordinated`
+/// policy always receives `mvcc == None` and must refuse metadata; an
+/// `MvccCompliant` one receives the rebased `MvccGcMetadata` under a full
+/// MVCC admission. Delegate the work to the state's `*_uncoordinated`
 /// methods (or do equivalent work): the admission is already taken, so a
 /// method must not take it again, and it must leave the state's
 /// `persistent_gc_state` consistent for the next incremental step.
 pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
-    /// Whether the policy accepts an MVCC metadata view. Read at admission
+    /// Whether the policy accepts `MvccGcMetadata`. Read at admission
     /// (`state/gc_admission_mvcc.rs`): only an `MvccCompliant` policy is
-    /// handed the rebased view; a `CurrentStateOnly` policy gets `None` and
+    /// handed the rebased metadata; a `CurrentStateOnly` policy gets `None` and
     /// sees current state only. Must be constant for the policy's lifetime.
     /// `CurrentStatePersistentGc` returns `CurrentStateOnly`; the recording
     /// test policy returns the mode it was built with.
@@ -127,7 +140,7 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
 
     /// Collect unreachable volatile (non-persistent) objects of `objects`
     /// from `roots` (the persistent roots and the host's live handles). The
-    /// default refuses a non-quiescent MVCC view and runs
+    /// default refuses non-quiescent MVCC metadata and runs
     /// `ObjectTable::collect_volatile_objects`.
     ///
     /// Called by `TransactionState::collect_volatile_objects`, from
@@ -139,13 +152,13 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
     /// before the error stay cleared). No impl overrides the default.
     fn collect_volatile_objects(
         &self,
-        mvcc: Option<&dyn TransactionMvccGcView>,
+        mvcc: Option<&MvccGcMetadata>,
         objects: &mut ObjectTable,
         roots: BTreeSet<ObjectId>,
     ) -> Result<TransactionGcReport> {
-        if let Some(view) = mvcc {
+        if let Some(metadata) = mvcc {
             ensure!(
-                view.is_quiescent(),
+                metadata.quiescent,
                 "transactional collector requires quiescent MVCC state"
             );
         }
@@ -158,11 +171,11 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
     ///
     /// Called by `TransactionState::persistent_mark_sweep_collect`, which
     /// first requires that no transaction is active or suspended; reached
-    /// only from tests today. `CurrentStatePersistentGc` refuses a view and
+    /// only from tests today. `CurrentStatePersistentGc` refuses metadata and
     /// runs `persistent_mark_sweep_collect_uncoordinated`.
     fn persistent_mark_sweep_collect(
         &self,
-        mvcc: Option<&dyn TransactionMvccGcView>,
+        mvcc: Option<&MvccGcMetadata>,
         state: &mut TransactionState,
         objects: &mut ObjectTable,
     ) -> Result<PersistentMarkSweepReport>;
@@ -181,7 +194,7 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
     /// `persistent_gc_maintenance_step_uncoordinated`.
     fn persistent_gc_maintenance_step(
         &self,
-        mvcc: Option<&dyn TransactionMvccGcView>,
+        mvcc: Option<&MvccGcMetadata>,
         state: &mut TransactionState,
         objects: &mut ObjectTable,
         budget: PersistentGcBudget,
@@ -198,7 +211,7 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
     /// or invalid roots (`ensure_sweepable`), and consumes the mark state.
     fn finish_persistent_gc_cycle_and_sweep(
         &self,
-        mvcc: Option<&dyn TransactionMvccGcView>,
+        mvcc: Option<&MvccGcMetadata>,
         state: &mut TransactionState,
         objects: &mut ObjectTable,
     ) -> Result<Option<PersistentMarkSweepReport>>;
@@ -216,7 +229,7 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
     /// copied objects and the retired and skipped chunks.
     fn compact_persistent_object_chunks(
         &self,
-        mvcc: Option<&dyn TransactionMvccGcView>,
+        mvcc: Option<&MvccGcMetadata>,
         state: &mut TransactionState,
         objects: &mut ObjectTable,
         recovery_report: &PersistentRecoveryGcReport,
@@ -226,7 +239,7 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
 
 /// The production `TransactionPersistentGc` policy: runs every exclusive
 /// object-table collection over the current object state only and refuses
-/// an MVCC metadata view.
+/// `MvccGcMetadata`.
 ///
 /// **Selected by:** every build, with no feature or setting: installed as
 /// `Arc<dyn TransactionPersistentGc>` by `TransactionState::default`
@@ -235,9 +248,10 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
 ///
 /// **Compared with siblings:** the only production implementation. The
 /// test-only `RecordingPersistentGc` (`transaction/tests.rs`) records calls
-/// and can declare `GcMvccMode::MvccCompliant` to receive the rebased view;
-/// this policy returns `CurrentStateOnly`, so the MVCC admission never hands
-/// it a view, and each persistent method fails if one arrives anyway
+/// and can declare `GcMvccMode::MvccCompliant` to receive the rebased
+/// `MvccGcMetadata`; this policy returns `CurrentStateOnly`, so the MVCC
+/// admission never hands it metadata, and each persistent method fails if
+/// some arrives anyway
 /// (`ensure_current_state_view`), then delegates to the state's
 /// `*_uncoordinated` method of the same name. `collect_volatile_objects` is
 /// the trait default (`ObjectTable::collect_volatile_objects`).
@@ -255,7 +269,7 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
 pub(super) struct CurrentStatePersistentGc;
 
 impl CurrentStatePersistentGc {
-    fn ensure_current_state_view(mvcc: Option<&dyn TransactionMvccGcView>) -> Result<()> {
+    fn ensure_current_state_view(mvcc: Option<&MvccGcMetadata>) -> Result<()> {
         ensure!(
             mvcc.is_none(),
             "current-state persistent GC cannot receive an MVCC metadata view"
@@ -265,14 +279,14 @@ impl CurrentStatePersistentGc {
 }
 
 impl TransactionPersistentGc for CurrentStatePersistentGc {
-    /// Always `CurrentStateOnly`: the admission passes `None` for the view.
+    /// Always `CurrentStateOnly`: the admission passes `None` for the metadata.
     fn mvcc_mode(&self) -> GcMvccMode {
         GcMvccMode::CurrentStateOnly
     }
 
     fn persistent_mark_sweep_collect(
         &self,
-        mvcc: Option<&dyn TransactionMvccGcView>,
+        mvcc: Option<&MvccGcMetadata>,
         state: &mut TransactionState,
         objects: &mut ObjectTable,
     ) -> Result<PersistentMarkSweepReport> {
@@ -282,7 +296,7 @@ impl TransactionPersistentGc for CurrentStatePersistentGc {
 
     fn persistent_gc_maintenance_step(
         &self,
-        mvcc: Option<&dyn TransactionMvccGcView>,
+        mvcc: Option<&MvccGcMetadata>,
         state: &mut TransactionState,
         objects: &mut ObjectTable,
         budget: PersistentGcBudget,
@@ -293,7 +307,7 @@ impl TransactionPersistentGc for CurrentStatePersistentGc {
 
     fn finish_persistent_gc_cycle_and_sweep(
         &self,
-        mvcc: Option<&dyn TransactionMvccGcView>,
+        mvcc: Option<&MvccGcMetadata>,
         state: &mut TransactionState,
         objects: &mut ObjectTable,
     ) -> Result<Option<PersistentMarkSweepReport>> {
@@ -303,7 +317,7 @@ impl TransactionPersistentGc for CurrentStatePersistentGc {
 
     fn compact_persistent_object_chunks(
         &self,
-        mvcc: Option<&dyn TransactionMvccGcView>,
+        mvcc: Option<&MvccGcMetadata>,
         state: &mut TransactionState,
         objects: &mut ObjectTable,
         recovery_report: &PersistentRecoveryGcReport,
@@ -311,25 +325,6 @@ impl TransactionPersistentGc for CurrentStatePersistentGc {
     ) -> Result<PersistentObjectCompactionReport> {
         Self::ensure_current_state_view(mvcc)?;
         state.compact_persistent_object_chunks_uncoordinated(objects, recovery_report, permit)
-    }
-}
-
-#[cfg(feature = "transaction-mvcc")]
-impl TransactionMvccGcView for super::mvcc::MvccGcMetadata {
-    fn oldest_active_snapshot(&self) -> Option<CommitTimestamp> {
-        self.oldest_active_snapshot
-    }
-
-    fn visible_timestamp(&self) -> CommitTimestamp {
-        self.visible_timestamp
-    }
-
-    fn baseline_timestamp(&self) -> CommitTimestamp {
-        self.baseline_timestamp
-    }
-
-    fn is_quiescent(&self) -> bool {
-        self.quiescent
     }
 }
 
