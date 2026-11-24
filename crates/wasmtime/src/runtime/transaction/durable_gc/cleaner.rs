@@ -174,6 +174,7 @@ pub(crate) struct MixedChunkCleaner {
 
 impl MixedChunkCleaner {
     /// A cleaner for a compacting cycle.
+    #[cfg(test)]
     pub(crate) fn new(epoch: u64) -> Self {
         Self::for_reclamation(
             epoch,

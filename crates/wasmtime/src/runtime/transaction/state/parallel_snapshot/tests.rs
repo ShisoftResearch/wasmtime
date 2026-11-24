@@ -40,7 +40,7 @@ fn batch_final_publication_keeps_children_owned_and_wakes_sleepers() {
 fn empty_final_batch_and_cancellation_wake_waiting_workers() {
     for cancel in [false, true] {
         let queue = MarkQueue::default();
-        queue.discover(1);
+        queue.publish_batch(&mut vec![1], false);
         assert_eq!(queue.claim(), Some(1));
         let (send, receive) = std::sync::mpsc::channel();
         thread::scope(|scope| {

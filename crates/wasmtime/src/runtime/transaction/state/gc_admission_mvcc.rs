@@ -9,7 +9,7 @@ impl TransactionState {
         mode: GcAdmissionMode,
         operation: impl FnOnce(
             &dyn TransactionPersistentGc,
-            Option<&dyn TransactionMvccGcView>,
+            Option<&MvccGcMetadata>,
             Option<&region_runtime::PersistentGcRegionPermit>,
             &mut Self,
             &mut ObjectTable,
@@ -96,8 +96,7 @@ impl TransactionState {
             }
             _ => None,
         };
-        let mvcc: Option<&dyn TransactionMvccGcView> = match (policy.mvcc_mode(), metadata.as_ref())
-        {
+        let mvcc: Option<&MvccGcMetadata> = match (policy.mvcc_mode(), metadata.as_ref()) {
             (GcMvccMode::MvccCompliant, Some(metadata)) => Some(metadata),
             _ => None,
         };
@@ -128,7 +127,7 @@ impl TransactionState {
         visibility: &SelectedVisibility,
         mvcc_permit: &mvcc::MvccGcBarrierPermit,
         objects: &mut ObjectTable,
-    ) -> Result<mvcc::MvccGcMetadata> {
+    ) -> Result<MvccGcMetadata> {
         let rebase = visibility.runtime().prepare_full_rebase(mvcc_permit)?;
         let validated = rebase.validate_current_objects(objects)?;
         let metadata = visibility

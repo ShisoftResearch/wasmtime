@@ -6,7 +6,6 @@ use crate::runtime::transaction::persist::GcPageReader;
 use crate::runtime::vm::retained::{
     CapturedRetainedSnapshot, RetainedLayoutInputsCursor, RetainedSnapshotCursor,
 };
-use core::mem::size_of;
 
 #[derive(Debug, Default)]
 pub(super) struct EMarks {
@@ -178,7 +177,9 @@ impl ClosingPreparation {
         Ok(self.phase == Phase::Ready)
     }
 
+    #[cfg(test)]
     pub(super) fn metadata_usage(&self) -> (usize, usize, usize) {
+        use core::mem::size_of;
         let inventory = self.captured.as_ref().map(|c| c.inventory.metadata_usage());
         let delta_count = self.delta.as_ref().map_or_else(
             || self.delta_set.as_ref().map_or(0, BTreeSet::len),

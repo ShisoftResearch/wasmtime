@@ -15,9 +15,11 @@ const CHECKSUM: usize = 8;
 const FRAME: usize = 44;
 const MAX_PAGE: usize = HEADER + FANOUT * GcPageRef::ENCODED_LEN + CHECKSUM;
 /// One write (at most one leaf) or finish fits this encoded append-byte bound.
+#[cfg(test)]
 pub const MAX_STEP_BYTES: usize = 64 * 1024;
 /// Conservative builder-owned buffers including an ancestor-encoding cascade.
 /// Capture releases these before the paged collector is constructed.
+#[cfg(test)]
 pub const MAX_BUILDER_BYTES: usize = 128 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -352,6 +354,7 @@ impl ContextBuilder {
         self.levels = Vec::new();
         Ok(())
     }
+    #[cfg(test)]
     pub fn buffered_bytes(&self) -> usize {
         self.leaf.capacity()
             + self.levels.capacity() * core::mem::size_of::<Vec<Child>>()

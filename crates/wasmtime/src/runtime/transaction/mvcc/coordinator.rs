@@ -1,4 +1,5 @@
 use super::super::gc_step::GcVisibilityNeed;
+use super::super::object_gc::MvccGcMetadata;
 use super::super::visibility::CommitTimestamp;
 use super::{CommitRecord, CommitState};
 use crate::prelude::*;
@@ -149,47 +150,6 @@ pub(crate) enum MvccGcAdmission {
     Full(MvccGcBarrierPermit),
     /// Snapshots open or a commit pending: steps check their own needs.
     Trace(MvccGcTracePermit),
-}
-
-/// A plain copy of the MVCC coordinator's GC-relevant state, taken under the
-/// coordinator mutex by `gc_metadata`; the only implementation of
-/// `TransactionMvccGcView` (`object_gc.rs`).
-///
-/// **Selected by:** `transaction-mvcc` (the MVCC module exists only then); no
-/// run-time choice. Taken by `MvccCoordinator::with_gc_barrier` (before the
-/// rebase), `complete_gc_rebase` (after it: the copy an `MvccCompliant`
-/// policy receives) and `metadata` (tests).
-///
-/// **Compared with siblings:** none; single-version admission passes no view.
-/// It carries timestamps and a quiescence flag only, never payloads, version
-/// chains or roots.
-///
-/// **State:** a `Copy` value, never updated after it is taken.
-/// `complete_gc_rebase` compares the copy taken by `with_gc_barrier` with a
-/// fresh one (`Eq`) and refuses a rebase plan whose coordinator state
-/// changed. Under the full barrier (`lock_gc_barrier`) no snapshot is open
-/// and no commit is pending, so there `oldest_active_snapshot` is `None` and
-/// `quiescent` reduces to `check_admission`.
-///
-/// **Hot path:** no; taken a few times per MVCC GC admission.
-///
-/// Manual: M01 1.7 (GC admission per visibility).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct MvccGcMetadata {
-    /// Begin timestamp of the oldest open snapshot (the first key of the
-    /// coordinator's `active_snapshots`), or `None` when none is open.
-    pub(crate) oldest_active_snapshot: Option<CommitTimestamp>,
-    /// The coordinator's `visible_timestamp`: the commit timestamp of the
-    /// latest commit made visible to new snapshots.
-    pub(crate) visible_timestamp: CommitTimestamp,
-    /// The coordinator's `baseline_timestamp`: the timestamp of values
-    /// without a version chain. Equals `visible_timestamp` in the copy that
-    /// `complete_gc_rebase` returns, which raises the baseline to it.
-    pub(crate) baseline_timestamp: CommitTimestamp,
-    /// No snapshot open, `pending_commits == 0`, and the coordinator admits
-    /// work (`check_admission`: in offset builds, no publication recovery is
-    /// required).
-    pub(crate) quiescent: bool,
 }
 
 #[derive(Debug)]
@@ -400,6 +360,7 @@ impl MvccCoordinator {
     pub(crate) fn gc_need_met(&self, need: GcVisibilityNeed) -> Result<bool> {
         let mut state = self.lock()?;
         let met = match need {
+            #[cfg(test)]
             GcVisibilityNeed::Nothing => true,
             GcVisibilityNeed::NoPendingCommit => {
                 state.pending_commits == 0 && state.check_admission().is_ok()

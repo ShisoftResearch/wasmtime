@@ -7,11 +7,14 @@
 //! snapshots and commits are refused for the call, the history is rebased),
 //! and every step may run. Otherwise an MVCC call takes a *trace admission*:
 //! snapshots may begin and end during the call, a commit registered before it
-//! may be published, and each step asks for what it needs:
+//! may be published, and each step asks for what it needs. The trace steps
+//! (marking slices, closing preparation, the F seal and handoff) need
+//! nothing and ask nothing: the marker reads the retained E view (out-of-place
+//! records of E, the version store pinned at E) and reclaims nothing, so they
+//! have no `GcStep`. The others:
 //!
 //! | Step | Runs while | Why |
 //! |---|---|---|
-//! | [`GcStep::Trace`]: marking slices, closing preparation, the F seal and handoff | always | the marker reads the retained E view (out-of-place records of E, the version store pinned at E); nothing is reclaimed |
 //! | [`GcStep::Capture`]: the E cut, or a cycle recovered from its manifest | no commit is pending | E is the visible stamp; a commit past its durable commit point but not stamped would be in E's inventory but not at E: snapshots at E (which pass the reclamation rule) still reach what it unlinked, and in-place E reads miss it (model `bad_capture_pending_*`) |
 //! | [`GcStep::Reclaim`]: forgetting dead objects, whole-dead retirement, copying, control retirement | no snapshot older than E | a snapshot older than E can reach objects that are garbage at E; a snapshot at or after E cannot (serializable certification, `bad_no_read_validation`); reclaimed objects take their MVCC history with them (`bad_keep_collected_history`); under delayed install their images are installed first (`bad_reclaim_uninstalled_redo`) |
 //! | [`GcStep::Quiescent`]: in-place compaction that moves a home, maintenance replay | the call holds the full barrier | compaction moves homes the version store names and needs it drained, which needs the full rebase; replay is a rare error path |
@@ -24,9 +27,6 @@ use super::visibility::{CommitTimestamp, SelectedVisibility, Visibility};
 /// One step of a persistent GC call, by its effect on what a snapshot reads.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum GcStep {
-    /// Marking over the retained E view, closing preparation, F seal and
-    /// handoff. Reads E; reclaims nothing.
-    Trace,
     /// The E cut: capture, or recovering a cycle's E from its manifest.
     Capture,
     /// Makes dead objects unreadable: forgetting, retirement, copying.
@@ -38,6 +38,8 @@ pub(crate) enum GcStep {
 /// What a GC step needs from the visibility under a trace admission.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum GcVisibilityNeed {
+    /// Always met (tests of `gc_need_met`; no `GcStep` asks for it).
+    #[cfg(test)]
     Nothing,
     /// No commit between its registration and its stamp.
     NoPendingCommit,
@@ -72,7 +74,6 @@ impl GcStep {
     /// What this step needs, for a cycle whose E cut is `e`.
     pub(crate) const fn need(self, e: CommitTimestamp) -> GcVisibilityNeed {
         match self {
-            Self::Trace => GcVisibilityNeed::Nothing,
             Self::Capture => GcVisibilityNeed::NoPendingCommit,
             Self::Reclaim if RECLAIM_NEEDS_QUIESCENCE => GcVisibilityNeed::Quiescent,
             Self::Reclaim => GcVisibilityNeed::NoSnapshotBefore(e),

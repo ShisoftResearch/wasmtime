@@ -320,7 +320,7 @@ struct RecordingPersistentGc {
 
 type PersistentGcPolicyTestHook = dyn Fn(
         MvccGcPolicyCall,
-        Option<&dyn TransactionMvccGcView>,
+        Option<&MvccGcMetadata>,
         &mut TransactionState,
         &mut ObjectTable,
     ) -> Result<()>
@@ -377,7 +377,7 @@ impl RecordingPersistentGc {
     fn record(
         &self,
         call: MvccGcPolicyCall,
-        mvcc: Option<&dyn TransactionMvccGcView>,
+        mvcc: Option<&MvccGcMetadata>,
         state: &mut TransactionState,
         objects: &mut ObjectTable,
     ) -> Result<()> {
@@ -400,7 +400,7 @@ impl TransactionPersistentGc for RecordingPersistentGc {
 
     fn persistent_mark_sweep_collect(
         &self,
-        _mvcc: Option<&dyn TransactionMvccGcView>,
+        _mvcc: Option<&MvccGcMetadata>,
         _state: &mut TransactionState,
         _objects: &mut ObjectTable,
     ) -> Result<PersistentMarkSweepReport> {
@@ -410,7 +410,7 @@ impl TransactionPersistentGc for RecordingPersistentGc {
 
     fn persistent_gc_maintenance_step(
         &self,
-        _mvcc: Option<&dyn TransactionMvccGcView>,
+        _mvcc: Option<&MvccGcMetadata>,
         _state: &mut TransactionState,
         _objects: &mut ObjectTable,
         _budget: PersistentGcBudget,
@@ -421,7 +421,7 @@ impl TransactionPersistentGc for RecordingPersistentGc {
 
     fn finish_persistent_gc_cycle_and_sweep(
         &self,
-        _mvcc: Option<&dyn TransactionMvccGcView>,
+        _mvcc: Option<&MvccGcMetadata>,
         _state: &mut TransactionState,
         _objects: &mut ObjectTable,
     ) -> Result<Option<PersistentMarkSweepReport>> {
@@ -431,7 +431,7 @@ impl TransactionPersistentGc for RecordingPersistentGc {
 
     fn compact_persistent_object_chunks(
         &self,
-        _mvcc: Option<&dyn TransactionMvccGcView>,
+        _mvcc: Option<&MvccGcMetadata>,
         _state: &mut TransactionState,
         _objects: &mut ObjectTable,
         _recovery_report: &PersistentRecoveryGcReport,

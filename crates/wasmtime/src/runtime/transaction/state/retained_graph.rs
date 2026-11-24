@@ -59,7 +59,7 @@ impl durable_gc::GcGraph for PagedRuntimeGraph<'_> {
 
 impl TransactionState {
     // Source preparation consumes a host slice without advancing the mark tree.
-    pub(super) fn advance_retained_trace(
+    pub(crate) fn advance_retained_trace(
         &mut self,
         cycle: &mut RuntimePagedGc,
         config: TransactionPersistentGcConfig,

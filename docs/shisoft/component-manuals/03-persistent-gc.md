@@ -80,7 +80,6 @@ Declared in `crates/wasmtime/Cargo.toml`. The CLI crate forwards them (`Cargo.to
 |---|---|
 | `transaction-gc-retained` | Compiles `RetainedGraph`. **In the default feature set** of both `wasmtime` and the CLI. |
 | `transaction-gc-parallel` | Compiles `ParallelSnapshot`. |
-| `transaction-gc-batching-experiment` | Implies `-parallel`. Adds A/B mark batching via `WASMTIME_GC_MARK_BATCHING=baseline|batched` and four extra report fields. Research only. |
 | `transaction-gc-reference` | Compiles `Reference`. |
 | `transaction-gc-offset-moving` | Implies `transaction-address-offset` and `-retained`. Adds an exclusive moving compaction after `RetainedGraph` marking, and `Store::transaction_persistent_gc_relocate`. |
 | `transaction-logging-undo`, `transaction-logging-redo` | Each implies `transaction-gc-reference`, the default collector of in-place homes. All three collectors are accepted with Undo/Redo. |
@@ -168,15 +167,9 @@ pub(crate) trait PersistentCollector: 'static {
     const CONTEXT_MARKER: u8;              // durable context byte: 0 RG, 1 PS, 2 Ref
     const RECOVERY_FORMAT: u8;             // manifest code 1-8, addressing-dependent
     fn validate_gc(config) -> Result<()>;  // provided: this collector's own contract only
-}
-pub(crate) struct Reference; pub(crate) struct RetainedGraph; pub(crate) struct ParallelSnapshot;
-```
-
-The marking step is a second trait in `T/state.rs`, which owns the cycle
-machinery (`RuntimePagedGc`, `TraceStep`):
-
-```rust
-trait CollectorTrace: PersistentCollector {
+    // The marking step, over the cycle machinery of `T/state.rs`
+    // (`RuntimePagedGc`, `TraceStep`). Provided: "persistent collector … is
+    // unavailable in this build"; each impl overrides it under its feature.
     fn advance_trace(state: &mut TransactionState, cycle: &mut RuntimePagedGc,
                      config: TransactionPersistentGcConfig,
                      report: &mut TransactionPersistentGcReport) -> Result<TraceStep>;
@@ -184,9 +177,19 @@ trait CollectorTrace: PersistentCollector {
     // moving admission; afterwards no marker state reads E's physical backing.
     fn quiesce_for_relocation(cycle: &mut RuntimePagedGc) -> Result<()> { Ok(()) }
 }
+pub(crate) struct Reference; pub(crate) struct RetainedGraph; pub(crate) struct ParallelSnapshot;
 ```
 
-`ParallelSnapshot` overrides `quiesce_for_relocation`. Its workers read E
+Each `advance_trace` override delegates to the algorithm's module:
+`advance_reference_trace` (`T/state/reference.rs`), `advance_retained_trace`
+(`T/state/retained_graph.rs`) or `advance_parallel_trace`
+(`T/state/parallel_snapshot.rs`). The paged cycle loop and
+`quiesce_trace_for_relocation` reach them through `dispatch_collector!`.
+`TraceStep` and the cycle loop's call are compiled in every build; only the
+`Waiting` and `PreparedSource` variants carry their collector's feature.
+
+`ParallelSnapshot` overrides `quiesce_for_relocation` (under
+`transaction-gc-parallel`, through `RuntimePagedGc::join_parallel_trace_for_relocation`). Its workers read E
 between GC calls through cloned views of the physical inventory, so the hook
 joins them and keeps the completed mark set. Marks are logical identities and
 survive a move, so no re-marking pass follows. The retained marker runs only
@@ -197,7 +200,8 @@ A build compiles in a set of collectors and each store binds one, so the enum
 stays the stored and configured identity. `dispatch_collector!(kind, C => …)`
 is the one `match` that maps it to `C`; every use after it is static (usable in
 `const fn`). A collector compiled out of the build keeps its impl: `AVAILABLE`
-is false and `advance_trace` returns "… collector is unavailable". Shared
+is false and the provided `advance_trace` returns "persistent collector … is
+unavailable in this build" (`validate_gc` refuses it first). Shared
 machinery (admission, capture, `PagedDurableGc`, retirement, cleaner, control
 capture, schedule, `GcGraph`, `GcPageStore`) is outside the trait.
 `TransactionState` has no collector type parameter.
@@ -296,8 +300,6 @@ Phase wall times: `retained_close_nanos`, `closing_retries`, `resident_cleanup_n
 
 Diagnostic timers: about twenty `measurement_*_nanos` fields (`T/state.rs`). They are wall time for nested parts of one call (Store adapter, state operation, root authentication, entry probe, capture, control initialization, cycle take/restore). None is an admission-wait measurement. `measurement_cycle_size_bytes` is a compile-time size, not traffic.
 
-With `transaction-gc-batching-experiment` only: `parallel_mark_wall_nanos`, `parallel_publication_locks`, `parallel_discovery_input_ids`, `parallel_published_ids`.
-
 ### 3.3.4 Volatile report
 
 `TransactionGcReport` (`T/object_gc.rs`): `deferred`, `live_objects`, `reclaimed_objects`, `retained_records`, `reclaimed_records`, `volatile_record_bytes`, `volatile_capacity_bytes`, `retired_handle_ranges`. It describes RAM only.
@@ -387,7 +389,8 @@ Contracts:
 Wrapper: `TransactionState::with_persistent_gc_admission` has two builds.
 
 - Single-version (`T/state/gc_admission_single_version.rs`): take the runtime admission, retry post-commit linear undo retirement, then run the operation with the policy and the permit.
-- MVCC (`T/state/gc_admission_mvcc.rs`): take the MVCC admission first (`begin_gc_admission`), then the runtime admission. With no snapshot and no pending commit it is the full barrier: `Durable` and `Exclusive` calls run a full MVCC rebase (not while a GC E pin is held) and pass a `TransactionMvccGcView`. Otherwise a non-`Exclusive` call gets a trace admission beside the open snapshots: no rebase, no view, and each step of the cycle checks its need (`gc_step_admits`; step 7, M06 6.6). `Exclusive` calls need the full barrier.
+- The durable cycle's operation (`Durable`, `RetainedTrace`, `RetainedPreparation`) ignores the policy and the metadata: the `TransactionPersistentGc` methods run only for `Exclusive` calls (`Store::transaction_gc`'s volatile collection, and the test-only mark-sweep, maintenance and compaction entries). Every admission still selects the policy, and the MVCC one calls its `mvcc_mode` once.
+- MVCC (`T/state/gc_admission_mvcc.rs`): take the MVCC admission first (`begin_gc_admission`), then the runtime admission. With no snapshot and no pending commit it is the full barrier: `Durable` and `Exclusive` calls run a full MVCC rebase (not while a GC E pin is held) and pass the rebased `MvccGcMetadata` (`T/object_gc.rs`, a plain copy of the coordinator's timestamps and quiescence) to an `MvccCompliant` policy. Otherwise a non-`Exclusive` call gets a trace admission beside the open snapshots: no rebase, no metadata, and each step of the cycle checks its need (`gc_step_admits`; step 7, M06 6.6). `Exclusive` calls need the full barrier.
 
 Mode choice (`T/state.rs`): `RetainedTrace` when `max_slices` is set and the Store owns an unfinished retained trace; `RetainedPreparation` for a one-slice private closing step; otherwise `Durable`.
 
@@ -419,6 +422,8 @@ pub enum GcPhase { Roots, Marking, Marked, Complete }
 
 `GcGraph` contract: cursors strictly increase; every non-yield result consumes nonzero work; reads stay within budget even on error; the graph is never mutated.
 
+The older DGC1 tracer (`DurableGc`, its replay `GcRecovery`, `GcConfig` and the DGC1 record format) is test-only: `T/durable_gc/oracle.rs`, declared `#[cfg(test)]`, is the oracle the `T/durable_gc/tests.rs` cases trace and replay. No runtime path uses it; the runtime mark store is `PagedDurableGc`.
+
 `PagedDurableGc` (`T/durable_gc/paged.rs`) is the durable mark store. A leaf covers 256 identities; 14 levels of 16-way index cover the rest. `flush_step` copies dirty leaves and their ancestor paths, then commits one PGC1 manifest on stream `PAGED_GC_STREAM = 0x1fff_fffd` (`T/persist/gc_pages.rs`). Any append error poisons the writer. Liveness after completion is `id >= birth_frontier || marked(id)`.
 
 `TransactionState::advance_paged_gc_cycle` (`T/state.rs`) loops until `max_slices`. It flushes when the collector asks or after `slices_per_batch` slices, then dispatches to one trace step:
@@ -429,7 +434,7 @@ pub enum GcPhase { Roots, Marking, Marked, Complete }
 | `RetainedGraph` | `advance_retained_trace` (`T/state/retained_graph.rs`) | One bounded slice per step: either prepares (validates) one source object, or runs `PagedDurableGc::slice` over root/edge cursors. Progress is durable at each flush. |
 | `ParallelSnapshot` | `advance_parallel_trace` (`T/state/parallel_snapshot.rs`) | First call starts a coordinator thread (`wasmtime-persistent-gc`) with 2–4 workers over a read-only copy of E. Returns `Waiting` while it runs. When joined, the Store thread imports marks in `slice_work` chunks. |
 
-The mark-batching experiment's counters and its `WASMTIME_GC_MARK_BATCHING` switch live in `T/state/parallel_snapshot/batching_experiment.rs`, behind the private `MarkMeter` hooks; other builds select `()`, whose hooks are empty and whose counters are zero-sized.
+`ParallelSnapshot` workers always batch discoveries: each sorts and dedups locally and publishes to the shared queue every 64 ids (`DISCOVERY_CAPACITY`) or 256 edge items (`DISCOVERY_EDGE_LIMIT`), and once more, with its active-count release, when its object is done. The mark-batching A/B experiment that chose this (`transaction-gc-batching-experiment`, `docs/shisoft/2026-11-14-parallel-mark-batching-results.md`) was removed on 2026-11-24; it is in git history at `0a68873009`.
 
 `parallel_trace_waiting_report` (`T/state/parallel_snapshot.rs`) returns early, with no admission, while workers run and `max_slices` is set. `ParallelTrace::drop` cancels and joins workers before the Store releases source admission.
 
@@ -568,7 +573,7 @@ keeps the tree compiling. Several collectors can be compiled at once, so a
 collector has a feature of its own but no `Selected*` alias and no
 build-script check: each store binds one (3.2.4). Steps marked *optional*
 are needed only for the reason given. The contract of each item is in its
-`///` docs (`PersistentCollector`, `CollectorTrace`).
+`///` docs (`PersistentCollector`).
 
 1. **Public identity.** `T/collector.rs`: a `TransactionPersistentCollector`
    variant (with a doc line), an arm in `dispatch_collector!`, an entry in
@@ -587,18 +592,21 @@ are needed only for the reason given. The contract of each item is in its
    `T/collector.rs` (`manifest_codes_are_the_durable_table`,
    `collector_constants_match_the_build_golden_values`,
    `moving_epoch_follows_offset_relocation_and_addressing`).
-3. **Marking step.** `T/state.rs`: `impl CollectorTrace` beside the other
-   three, under the same `cfg(any(feature = …))` list (add the feature to
-   it and to the `TraceStep` gate), with the algorithm in its own
+3. **Marking step.** `T/collector.rs`: in the type's
+   `impl PersistentCollector`, override `advance_trace` under
+   `#[cfg(feature = "transaction-gc-<name>")]`, delegating to a
+   `TransactionState` method with the algorithm in its own
    `T/state/<name>.rs` declared under the feature (as `state/reference.rs`,
    `state/retained_graph.rs`, `state/parallel_snapshot.rs`). Reuse `GcGraph`
    (`T/durable_gc.rs`) over `RetainedGraphView`. Publish marks only through
    `PagedDurableGc`: `slice` (`T/durable_gc/paged/retained.rs`) or
    `import_completed_mark` + `finish_completed_import`
-   (`T/durable_gc/paged/completed_import.rs`). If compiled out,
-   `advance_trace` returns "… collector is unavailable". With
-   `OFFSET_RELOCATION`, override `quiesce_for_relocation` if the marker reads
-   E outside GC calls.
+   (`T/durable_gc/paged/completed_import.rs`). If compiled out, the
+   provided `advance_trace` reports the collector unavailable. A new
+   `TraceStep` outcome is a variant under the feature and an arm in the
+   cycle loop (`advance_paged_gc_cycle`). With `OFFSET_RELOCATION`, override
+   `quiesce_for_relocation` (also under the feature) if the marker reads E
+   outside GC calls.
 4. **Per-cycle state.** *Optional, for a marker with state between GC
    calls* (as ParallelSnapshot's worker threads): a field of
    `RuntimePagedGc` (`T/state.rs`) under the feature, and, if a call may

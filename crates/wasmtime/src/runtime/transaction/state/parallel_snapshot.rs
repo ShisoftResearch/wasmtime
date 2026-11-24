@@ -21,131 +21,12 @@ const DISCOVERY_EDGE_LIMIT: usize = 256;
 #[derive(Debug, Default)]
 struct MarkedSnapshot {
     marks: BTreeSet<u64>,
-    measurements: SelectedMarkMeter,
-}
-
-/// The counters of the mark-batching experiment
-/// (`transaction-gc-batching-experiment`, `parallel_snapshot/batching_experiment.rs`).
-/// Other builds count nothing: `()`, whose hooks are empty, and batch
-/// discovery.
-///
-/// # Implementing
-///
-/// Two implementations, selected by `SelectedMarkMeter`'s `cfg_select!`: `()`
-/// (every hook empty, discovery batched) and the experiment's
-/// `MarkMeasurements`. A new measurement implements every member and keeps
-/// `start` cheap; it is an experiment switch, not a component (manual M03
-/// 3.4.4).
-///
-/// Decides whether the parallel snapshot marker batches its discoveries and
-/// what it counts. The meter value lives in the mark queue's state and is
-/// updated under the queue lock; the build's meter is `SelectedMarkMeter`.
-/// Callers are all in this file: `ParallelTrace::start` (`batched`), the
-/// coordinator (`start`, `finish`), the queue (`publication_lock`),
-/// `ParallelTrace::collect_result` (`collect`) and the parallel trace step
-/// (`report`). A meter must not change what is marked, only count it.
-trait MarkMeter: Default + core::fmt::Debug + Send + 'static {
-    /// The start of a mark (the wall clock, when measured): `()` for `()`,
-    /// `std::time::Instant` for `MarkMeasurements`. Produced by
-    /// [`Self::start`] and consumed by [`Self::finish`].
-    type Started;
-    /// A joined trace's counters, until a GC report takes them: stored in
-    /// `ParallelTrace`. `()` for `()`; `Option<MarkMeasurements>` for the
-    /// experiment, which `report` empties so the counters reach one report.
-    type Collected: Default + core::fmt::Debug + Send;
-    /// Whether workers batch their discoveries (the experiment can select the
-    /// unbatched baseline). Called once per trace by `ParallelTrace::start`
-    /// on the Store thread, before the coordinator is spawned; it picks
-    /// `mark_snapshot::<true>` or `::<false>`. `()` returns `true`; the
-    /// experiment reads `WASMTIME_GC_MARK_BATCHING` (`baseline` or
-    /// `batched`, default batched) and an invalid value is an `Err` that
-    /// fails the GC step.
-    fn batched() -> Result<bool>;
-    /// Mark the start of one snapshot trace, on the trace thread before the
-    /// roots are read. Must be cheap: `()` when nothing is measured.
-    /// Called once by `mark_snapshot` on the coordinator thread
-    /// (`wasmtime-persistent-gc`).
-    fn start() -> Self::Started;
-    /// Record the end of the trace begun at `started`, once every worker has
-    /// joined and no work is outstanding (under the queue lock); the
-    /// experiment stores the wall time. Not called when the trace fails or
-    /// is cancelled (the coordinator returns the error first).
-    fn finish(&mut self, started: Self::Started);
-    /// One acquisition of the queue lock that publishes `published` of
-    /// `input` discovered ids.
-    ///
-    /// Called under the queue lock by `MarkQueue::discover` (`1, 1`: one
-    /// unbatched discovery), `publish_batch` (`input` ids before local
-    /// sort and dedup, `published` after it, whether or not they were new)
-    /// and `finish` (`0, 0`: an unbatched worker releasing the object it
-    /// claimed; a batched worker releases through `publish_batch`). The
-    /// experiment sums
-    /// the locks and both id counts.
-    fn publication_lock(&mut self, input: u64, published: u64);
-    /// Hand the finished trace's counters to the parallel trace, which keeps
-    /// them until `report` moves them into a GC report. Called once per
-    /// joined trace.
-    fn collect(self) -> Self::Collected;
-    /// Move collected counters into the GC report, once.
-    ///
-    /// Called by `advance_parallel_trace` on every step after the trace has
-    /// joined, while its marks are imported over one or more steps, so it
-    /// may run more than once per trace: an impl must move the counters on
-    /// the first call and leave later reports unchanged (the experiment
-    /// takes its `Option`). The experiment writes the four `parallel_*`
-    /// report fields (M03 3.3.3).
-    fn report(collected: &mut Self::Collected, report: &mut TransactionPersistentGcReport);
-}
-
-/// The mark meter of builds without `transaction-gc-batching-experiment`
-/// (`SelectedMarkMeter = ()`): counts nothing and always batches
-/// discoveries. Every hook is an empty `#[inline]` body and `Started` and
-/// `Collected` are `()`, so the marker carries no counters and reads no
-/// clock, and the four `parallel_*` report fields stay 0. The measuring
-/// sibling is `MarkMeasurements`.
-impl MarkMeter for () {
-    type Started = ();
-    type Collected = ();
-    #[inline]
-    fn batched() -> Result<bool> {
-        Ok(true)
-    }
-    #[inline]
-    fn start() {}
-    #[inline]
-    fn finish(&mut self, _: ()) {}
-    #[inline]
-    fn publication_lock(&mut self, _: u64, _: u64) {}
-    #[inline]
-    fn collect(self) {}
-    #[inline]
-    fn report(_: &mut (), _: &mut TransactionPersistentGcReport) {}
-}
-
-// The mark meter: the batching experiment's measurements with its feature,
-// nothing otherwise.
-cfg_select! {
-    feature = "transaction-gc-batching-experiment" => {
-        mod batching_experiment;
-        /// The mark meter under `transaction-gc-batching-experiment`:
-        /// `MarkMeasurements`, which counts queue publications, times the mark
-        /// and lets `WASMTIME_GC_MARK_BATCHING` select unbatched discovery.
-        /// Without the feature the `_` arm selects `()`.
-        type SelectedMarkMeter = batching_experiment::MarkMeasurements;
-    }
-    _ => {
-        /// The mark meter without `transaction-gc-batching-experiment`: `()`,
-        /// which counts nothing and always batches. The feature arm selects
-        /// `MarkMeasurements`.
-        type SelectedMarkMeter = ();
-    }
 }
 
 #[derive(Debug)]
 pub(super) struct ParallelTrace {
     job: Option<(Arc<MarkQueue>, JoinHandle<Result<MarkedSnapshot>>)>,
     marks: Option<BTreeSet<u64>>,
-    measurements: <SelectedMarkMeter as MarkMeter>::Collected,
     imported_through: Option<u64>,
     completed_e: Option<GcPageRef>,
 }
@@ -164,20 +45,12 @@ impl ParallelTrace {
         });
         let work = queue.clone();
         let view = view.for_parallel_worker();
-        let batched = SelectedMarkMeter::batched()?;
         let job = thread::Builder::new()
             .name("wasmtime-persistent-gc".into())
-            .spawn(move || {
-                if batched {
-                    mark_snapshot::<true>(&work, &view, reader, roots, count)
-                } else {
-                    mark_snapshot::<false>(&work, &view, reader, roots, count)
-                }
-            })?;
+            .spawn(move || mark_snapshot(&work, &view, reader, roots, count))?;
         Ok(Self {
             job: Some((queue, job)),
             marks: None,
-            measurements: Default::default(),
             imported_through: None,
             completed_e: None,
         })
@@ -196,7 +69,6 @@ impl ParallelTrace {
                 .join()
                 .map_err(|_| crate::format_err!("parallel GC coordinator panicked"))??;
             self.marks = Some(result.marks);
-            self.measurements = result.measurements.collect();
         }
         Ok(true)
     }
@@ -247,7 +119,6 @@ struct QueueState {
     pending: VecDeque<u64>,
     seen: BTreeSet<u64>,
     active: usize,
-    measurements: SelectedMarkMeter,
 }
 
 impl MarkQueue {
@@ -262,25 +133,12 @@ impl MarkQueue {
         self.wake.notify_all();
     }
 
-    fn discover(&self, object: u64) {
-        let mut state = self.state.lock().unwrap();
-        state.measurements.publication_lock(1, 1);
-        if state.seen.insert(object) {
-            state.pending.push_back(object);
-            self.wake.notify_one();
-        }
-    }
-
     /// Sorting and local deduplication happen before acquiring the shared lock.
     /// Final publication and active-count decrement are one critical section.
     fn publish_batch(&self, pending: &mut Vec<u64>, finish: bool) {
-        let input = pending.len() as u64;
         pending.sort_unstable();
         pending.dedup();
         let mut state = self.state.lock().unwrap();
-        state
-            .measurements
-            .publication_lock(input, pending.len() as u64);
         let mut added = false;
         for object in pending.drain(..) {
             if state.seen.insert(object) {
@@ -314,27 +172,17 @@ impl MarkQueue {
             state = self.wake.wait(state).unwrap();
         }
     }
-
-    fn finish(&self) {
-        let mut state = self.state.lock().unwrap();
-        state.measurements.publication_lock(0, 0);
-        state.active -= 1;
-        if state.active == 0 {
-            self.wake.notify_all();
-        }
-    }
 }
 
-fn mark_snapshot<const BATCHED: bool>(
+fn mark_snapshot(
     queue: &MarkQueue,
     source: &RetainedGraphView,
     mut reader: persist::GcPageReader,
     roots: GcPageRef,
     count: u64,
 ) -> Result<MarkedSnapshot> {
-    let started = SelectedMarkMeter::start();
     let mut cursor = 0;
-    let mut pending = Vec::with_capacity(if BATCHED { DISCOVERY_CAPACITY } else { 0 });
+    let mut pending = Vec::with_capacity(DISCOVERY_CAPACITY);
     while cursor < count && !queue.cancelled() {
         let (page, at) = read_gc_blob_leaf(&mut reader, roots, cursor * 8)?;
         let bytes = &page[at..];
@@ -345,18 +193,14 @@ fn mark_snapshot<const BATCHED: bool>(
         for root in bytes.chunks_exact(8) {
             ensure!(cursor < count, "parallel GC root count mismatch");
             let object = u64::from_le_bytes(root.try_into().unwrap());
-            if BATCHED {
-                pending.push(object);
-                if pending.len() == DISCOVERY_CAPACITY {
-                    queue.publish_batch(&mut pending, false);
-                }
-            } else {
-                queue.discover(object);
+            pending.push(object);
+            if pending.len() == DISCOVERY_CAPACITY {
+                queue.publish_batch(&mut pending, false);
             }
             cursor += 1;
         }
     }
-    if BATCHED && !pending.is_empty() {
+    if !pending.is_empty() {
         queue.publish_batch(&mut pending, false);
     }
     let workers = thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 4));
@@ -368,7 +212,7 @@ fn mark_snapshot<const BATCHED: bool>(
                 .name("wasmtime-persistent-marker".into())
                 .spawn_scoped(scope, move || {
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        mark_worker::<BATCHED>(queue, view)
+                        mark_worker(queue, view)
                     }))
                     .unwrap_or_else(|_| Err(crate::format_err!("parallel GC marker panicked")));
                     if result.is_err() {
@@ -396,15 +240,13 @@ fn mark_snapshot<const BATCHED: bool>(
         state.pending.is_empty() && state.active == 0,
         "parallel GC finished with outstanding work"
     );
-    state.measurements.finish(started);
     Ok(MarkedSnapshot {
         marks: core::mem::take(&mut state.seen),
-        measurements: core::mem::take(&mut state.measurements),
     })
 }
 
-fn mark_worker<const BATCHED: bool>(queue: &MarkQueue, mut view: RetainedGraphView) -> Result<()> {
-    let mut pending = Vec::with_capacity(if BATCHED { DISCOVERY_CAPACITY } else { 0 });
+fn mark_worker(queue: &MarkQueue, mut view: RetainedGraphView) -> Result<()> {
+    let mut pending = Vec::with_capacity(DISCOVERY_CAPACITY);
     while let Some(object) = queue.claim() {
         #[cfg(all(test, feature = "cranelift", feature = "wat", unix))]
         if let Some(probe) = &queue.probe {
@@ -437,22 +279,15 @@ fn mark_worker<const BATCHED: bool>(queue: &MarkQueue, mut view: RetainedGraphVi
                     if let Some(child) = target
                         && previous_target != Some(child)
                     {
-                        if BATCHED {
-                            pending.push(child);
-                        } else {
-                            queue.discover(child);
-                        }
+                        pending.push(child);
                         previous_target = Some(child);
                     }
-                    if BATCHED {
-                        edge_items += 1;
-                        if pending.len() == DISCOVERY_CAPACITY || edge_items == DISCOVERY_EDGE_LIMIT
-                        {
-                            if !pending.is_empty() {
-                                queue.publish_batch(&mut pending, false);
-                            }
-                            edge_items = 0;
+                    edge_items += 1;
+                    if pending.len() == DISCOVERY_CAPACITY || edge_items == DISCOVERY_EDGE_LIMIT {
+                        if !pending.is_empty() {
+                            queue.publish_batch(&mut pending, false);
                         }
+                        edge_items = 0;
                     }
                     cursor = next_cursor;
                 }
@@ -462,13 +297,20 @@ fn mark_worker<const BATCHED: bool>(queue: &MarkQueue, mut view: RetainedGraphVi
         }
         view.release_prepared_object(object);
         // A worker remains active until every child has been published.
-        if BATCHED {
-            queue.publish_batch(&mut pending, true);
-        } else {
-            queue.finish();
-        }
+        queue.publish_batch(&mut pending, true);
     }
     Ok(())
+}
+
+impl RuntimePagedGc {
+    /// `ParallelSnapshot::quiesce_for_relocation`: join this cycle's worker
+    /// trace, if one was started, keeping its completed marks.
+    pub(crate) fn join_parallel_trace_for_relocation(&mut self) -> Result<()> {
+        if let Some(trace) = self.parallel_trace.as_mut() {
+            trace.join_for_relocation()?;
+        }
+        Ok(())
+    }
 }
 
 impl TransactionState {
@@ -491,7 +333,7 @@ impl TransactionState {
         })
     }
 
-    pub(super) fn advance_parallel_trace(
+    pub(crate) fn advance_parallel_trace(
         &mut self,
         cycle: &mut RuntimePagedGc,
         config: TransactionPersistentGcConfig,
@@ -519,7 +361,6 @@ impl TransactionState {
         if !trace.collect_result(config.max_slices.is_none())? {
             return Ok(TraceStep::Waiting);
         }
-        SelectedMarkMeter::report(&mut trace.measurements, report);
         let marks = trace.marks.as_ref().context("parallel GC result missing")?;
         let bound = trace.imported_through.map_or(Unbounded, Excluded);
         let mut remaining = marks.range((bound, Unbounded));
