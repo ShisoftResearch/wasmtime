@@ -189,7 +189,9 @@ the compiled one (reading a manifest, tests):
 ```rust
 pub const fn compiled() -> Self                              // SelectedLoggingScheme::KIND
 pub(crate) const fn in_place_objects(self) -> bool           // the variant's IN_PLACE_OBJECTS
-pub(crate) const fn homes_after_commit(self) -> bool  // the variant's HOMES_AFTER_COMMIT
+#[cfg(test)]
+pub(crate) const fn homes_after_commit(self) -> bool         // the variant's HOMES_AFTER_COMMIT
+#[cfg(test)]
 pub(crate) const fn manifest_bits(self) -> u8                // the variant's MANIFEST_BITS
 pub(crate) const MANIFEST_MASK: u8 = 0b0011_0000;
 pub(crate) fn from_manifest_bits(byte: u8) -> Result<Self>   // fails on code 3 (0x30)
@@ -273,8 +275,8 @@ and `MvccCommitSequence` (2.2). The drivers call them through
   point** (`publish_transaction_commit_authority`); `at_commit_point`;
   `finish_after_commit`. On an error, `CommitRollback::finish_on_error` calls
   `abort_homes` and then restores the RAM state.
-- `commit_tmemory_owned_inner` (`transaction/state.rs`, used by tests and
-  benchmark kernels): a linear-memory-only commit. It uses the tmemory hooks
+- `commit_tmemory_owned_inner` (`transaction/state.rs`, `#[cfg(test)]`: used
+  by tests and the benchmark kernels): a linear-memory-only commit. It uses the tmemory hooks
   and orders the home writes by `HOMES_AFTER_COMMIT`.
 - The MVCC terminal commit (`vm/libcalls.rs`) runs under every scheme and
   calls the in-place steps of `vm/libcalls/mvcc_commit_sequence.rs` in every

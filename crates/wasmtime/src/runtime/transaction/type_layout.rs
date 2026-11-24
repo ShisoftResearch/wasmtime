@@ -8,13 +8,21 @@ use alloc::vec::Vec;
 const TYPE_LAYOUT_RECORD_MAGIC: u32 = 0x544c_4159; // "TLAY"
 const MAX_TYPE_LAYOUT_RECORD_LEN: usize = 64 * 1024;
 const MAX_STRUCT_TRACE_FIELDS: usize = 4096;
+#[cfg(test)]
 const TYPE_LAYOUT_RECORD_LEN_OFFSET: usize = 4;
+#[cfg(test)]
 const TYPE_LAYOUT_RECORD_KIND_OFFSET: usize = 12;
+#[cfg(test)]
 const TYPE_LAYOUT_RECORD_RESERVED_OFFSET: usize = 14;
+#[cfg(test)]
 const TYPE_LAYOUT_RECORD_BODY_SIZE_OR_ELEMENT_SIZE_OFFSET: usize = 24;
+#[cfg(test)]
 const TYPE_LAYOUT_RECORD_ELEMENT_KIND_OFFSET: usize = 32;
+#[cfg(test)]
 const TYPE_LAYOUT_RECORD_RESERVED2_OFFSET: usize = 33;
+#[cfg(test)]
 const TYPE_LAYOUT_FIELD_KIND_OFFSET: usize = TypeLayoutRecordHeader::BYTE_LEN + 12;
+#[cfg(test)]
 const TYPE_LAYOUT_FIELD_RESERVED_OFFSET: usize = TypeLayoutRecordHeader::BYTE_LEN + 13;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -296,6 +304,7 @@ impl PersistentTypeLayout {
         Ok((layout, record_len))
     }
 
+    #[cfg(test)]
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self> {
         let (layout, consumed) = Self::decode_prefix(bytes)?;
         ensure!(
@@ -539,6 +548,7 @@ impl TypeLayoutRegistry {
             .map(|(_, layout)| layout.clone())
     }
 
+    #[cfg(test)]
     pub(crate) fn encode_all(&self) -> Result<Vec<u8>> {
         let mut bytes = Vec::new();
         for layout in self.iter() {

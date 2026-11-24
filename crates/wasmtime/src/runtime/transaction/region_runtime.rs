@@ -1411,6 +1411,7 @@ impl TransactionRegionRuntime {
 
     /// Metadata-only authority selection. Errors remain distinct from a valid
     /// negative lookup; this neither installs a Store slot nor reads a record.
+    #[cfg(test)]
     pub(crate) fn persistent_object_directory_metadata(
         &self,
         object: ObjectId,

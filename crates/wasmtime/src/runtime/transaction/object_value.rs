@@ -19,6 +19,7 @@ impl I31Value {
         ((self.0 << 1) as i32) >> 1
     }
 
+    #[cfg(test)]
     pub(crate) fn get_u(self) -> i32 {
         i32::try_from(self.0).unwrap()
     }

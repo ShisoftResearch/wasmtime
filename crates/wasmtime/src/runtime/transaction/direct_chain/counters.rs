@@ -53,6 +53,7 @@ impl DirectChainCounters {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn load(&self, slot: usize) -> u64 {
         self.0
             .get(slot)
@@ -61,6 +62,7 @@ impl DirectChainCounters {
 }
 
 /// A snapshot of [`DirectChainCounters`] (`DirectChain::counters`).
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct DirectChainCountersSnapshot {
     pub(crate) aborted_births_forgotten: u64,

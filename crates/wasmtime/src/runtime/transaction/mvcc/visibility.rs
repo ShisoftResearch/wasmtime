@@ -1,6 +1,8 @@
+#[cfg(test)]
+use super::super::ObjectPayload;
 use super::super::object_value::{ObjectRead, ObjectReadResult};
 use super::super::visibility::{CommitTimestamp, ReadBackoff, Visibility};
-use super::super::{GlobalSnapshot, GranuleId, ObjectId, ObjectPayload, TableGranuleSnapshot};
+use super::super::{GlobalSnapshot, GranuleId, ObjectId, TableGranuleSnapshot};
 use crate::prelude::*;
 use alloc::sync::Arc;
 
@@ -290,6 +292,7 @@ impl Visibility for MvccVisibility {
         self.0.read_table_size(snapshot, granule, current)
     }
 
+    #[cfg(test)]
     fn read_object<F>(
         &self,
         snapshot: CommitTimestamp,

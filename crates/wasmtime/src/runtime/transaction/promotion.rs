@@ -145,8 +145,10 @@ pub(crate) trait OrdinaryGcPromotionAdapter {
     ) -> Result<Option<OrdinaryGcPromotionSource>>;
 }
 
+#[cfg(test)]
 struct NoOrdinaryGcPromotionAdapter;
 
+#[cfg(test)]
 impl OrdinaryGcPromotionAdapter for NoOrdinaryGcPromotionAdapter {
     fn promotion_source_for_gc_ref(
         &mut self,
@@ -776,6 +778,7 @@ impl TransactionState {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn promote_extern_ref_for_persistence(
         &mut self,
         _extern_ref: u64,
@@ -785,6 +788,7 @@ impl TransactionState {
         bail!("persistent extern object promotion is not supported")
     }
 
+    #[cfg(test)]
     pub(crate) fn promote_persistent_references_before_commit(
         &mut self,
         object_table: &mut ObjectTable,

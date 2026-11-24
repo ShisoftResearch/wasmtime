@@ -483,6 +483,7 @@ impl MvccRuntime {
         read_typed(&state.table_sizes, snapshot, granule, current)
     }
 
+    #[cfg(test)]
     pub(crate) fn read_object(
         &self,
         snapshot: CommitTimestamp,

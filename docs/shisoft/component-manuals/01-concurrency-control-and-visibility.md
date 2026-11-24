@@ -360,6 +360,7 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
         granule: GranuleId, current: F) -> Result<TableGranuleSnapshot>;
     fn read_table_size<F: FnOnce() -> Result<u64>>(&self, snapshot: CommitTimestamp,
         granule: GranuleId, current: F) -> Result<u64>;
+    #[cfg(test)] // the canonical and offset reads use read_object_request
     fn read_object<F: FnOnce() -> Result<Option<ObjectPayload>>>(&self, snapshot: CommitTimestamp,
         object: ObjectId, current: F) -> Result<Option<ObjectPayload>>;
     fn read_object_request<F: FnOnce() -> Result<Option<ObjectReadResult>>>(&self,

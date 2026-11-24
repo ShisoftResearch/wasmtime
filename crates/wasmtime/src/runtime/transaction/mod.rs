@@ -6,6 +6,7 @@ use crate::runtime::vm::{PackedGranuleDomain, TMemory};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 use core::mem;
+#[cfg(test)]
 use std::path::Path;
 
 #[cfg(feature = "transaction-read-cost")]
@@ -185,9 +186,10 @@ use ids::{
     current_thread_transaction_for_test,
 };
 use ids::{current_thread_transaction, replace_current_thread_transaction};
+#[cfg(test)]
+pub(crate) use object_directory::PersistentObjectMetadata;
 pub(crate) use object_directory::{
-    PersistentObjectDirectoryEntry, PersistentObjectMetadata, PersistentObjectRecordLocation,
-    PersistentObjectRecordSource,
+    PersistentObjectDirectoryEntry, PersistentObjectRecordLocation, PersistentObjectRecordSource,
 };
 #[cfg(any(test, feature = "transaction-mvcc"))]
 use object_gc::GcMvccMode;
@@ -197,23 +199,30 @@ use object_gc::{
     CurrentStatePersistentGc, PersistentObjectMarker, TransactionMvccGcView,
     TransactionPersistentGc,
 };
+#[cfg(test)]
 pub(crate) use object_gc::{
-    DanglingObjectRef, DanglingObjectRefKind, PersistentGcBudget, PersistentGcCommitDelta,
-    PersistentGcState, PersistentGcStepReport, PersistentRecoveredRecordLocation,
-    PersistentRecoveryGcReport, PersistentRootError, PersistentRootErrorKind,
+    DanglingObjectRef, DanglingObjectRefKind, PersistentRootError, PersistentRootErrorKind,
+};
+pub(crate) use object_gc::{
+    PersistentGcBudget, PersistentGcCommitDelta, PersistentGcState, PersistentGcStepReport,
+    PersistentRecoveredRecordLocation, PersistentRecoveryGcReport,
 };
 #[cfg(test)]
+pub(crate) use object_value::I31Value;
+#[cfg(test)]
 use object_value::OBJECT_VALUE_ABI_TAG_I31;
+#[cfg(test)]
+pub(crate) use object_value::PersistentObjectRefRaw;
 use object_value::VOLATILE_GC_REF_PROMOTION_UNIMPLEMENTED;
 #[cfg(test)]
 use object_value::{FIRST_TRANSACTION_OBJECT_REF_HANDLE, object_kind_from_u16};
 pub(crate) use object_value::{
-    I31Value, OBJECT_VALUE_ABI_LIVE_REF_KIND_EXTERN, OBJECT_VALUE_ABI_LIVE_REF_KIND_FUNC,
+    OBJECT_VALUE_ABI_LIVE_REF_KIND_EXTERN, OBJECT_VALUE_ABI_LIVE_REF_KIND_FUNC,
     OBJECT_VALUE_ABI_LIVE_REF_KIND_GC, OBJECT_VALUE_ABI_LIVE_REF_KIND_I31,
     OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT, OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED,
     OBJECT_VALUE_ABI_TAG_F32, OBJECT_VALUE_ABI_TAG_F64, OBJECT_VALUE_ABI_TAG_I32,
     OBJECT_VALUE_ABI_TAG_I64, OBJECT_VALUE_ABI_TAG_REF, OBJECT_VALUE_ABI_TAG_V128, ObjectKind,
-    ObjectPayload, ObjectValue, ObjectValueAbi, PersistentObjectRefRaw, TransactionObjectRefRaw,
+    ObjectPayload, ObjectValue, ObjectValueAbi, TransactionObjectRefRaw,
 };
 pub(crate) use wasmtime_layout::{
     PERSISTENT_OBJECT_ABI_SLOT_SIZE, WasmtimePersistentFieldLayout,

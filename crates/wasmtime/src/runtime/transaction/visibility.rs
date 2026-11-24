@@ -1,5 +1,7 @@
 use super::object_value::{ObjectRead, ObjectReadResult};
-use super::{GlobalSnapshot, GranuleId, ObjectId, ObjectPayload, TableGranuleSnapshot};
+#[cfg(test)]
+use super::ObjectPayload;
+use super::{GlobalSnapshot, GranuleId, ObjectId, TableGranuleSnapshot};
 use super::gc_step::GcVisibilityNeed;
 use super::home_versions::{SelectedHomeStore, SnapshotPinSource};
 use crate::prelude::*;
@@ -342,7 +344,9 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     /// turns that into "object is not visible at transaction snapshot". MVCC
     /// never falls back to `current` for an object whose chain has no
     /// visible version. Equivalent to `read_object_request` with
-    /// `ObjectRead::Payload`.
+    /// `ObjectRead::Payload`. Test-only: the canonical read and the offset
+    /// direct reads use `read_object_request`.
+    #[cfg(test)]
     fn read_object<F>(
         &self,
         snapshot: CommitTimestamp,
