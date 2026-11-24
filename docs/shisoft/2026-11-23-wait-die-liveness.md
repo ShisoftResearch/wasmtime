@@ -219,10 +219,14 @@ MVCC):
   the deterministic replay of the starvation schedule through the shared
   region runtime.
 
-In `transaction/tests/cc/textbook_waiting.rs` (wait-die, single-version):
+Also in `transaction/tests/cc/wait_die.rs`:
 
 - `wait_die_oldest_upgrader_is_not_starved_by_restarting_readers`, a threaded
-  test bounded in time:
+  test bounded in time. It returns at once under MVCC (a run-time check of
+  `TransactionBuildComponents::compiled().visibility`), where reads take no
+  lock and the starving pattern has no premise; no new `cfg` gate. It was
+  first committed in `textbook_waiting.rs` under a `cfg` gate, which raised
+  the gate count to 1280; moved in a follow-up commit. The test:
   - the oldest holds a read lock and upgrades;
   - 8 younger spinners loop read, hold 200 µs (standing in for the
     file-backed access), write, die, restart with their timestamp;
@@ -335,13 +339,15 @@ The remaining wait-die, wound-wait and MVCC rows are within the noise band
 | --- | --- | --- |
 | CC policy grid: 14 builds × 4 `transaction_*` targets | all rc=0; 38 passed (nowait-abort 39) single-version, 41 (42) MVCC, 1 ignored each | identical to the matrix |
 | lib `wait-die` | 2460 passed / 23 ignored | 2455 / 23 (matrix 2455 / 23) |
-| lib `wait-die + mvcc` | 2610 / 24 | 2606 / 24 |
+| lib `wait-die + mvcc` | 2610 / 24; 2611 / 24 after the test move | 2606 / 24 |
 | lib `wound-wait` | 2458 / 23 | 2458 / 23 |
 | lib `wound-wait + mvcc` | 2609 / 24 | 2609 / 24 (matrix 2609 / 24) |
 | cc-bench runner tests (`scripts/tests`) | 30 tests OK | 30 OK |
 
-Every lib row has 0 failures. The fix adds exactly the 5 new tests (4 under
-MVCC, where the threaded test is excluded); wound-wait is unchanged.
+Every lib row has 0 failures. The fix adds exactly the 5 new tests. Under
+MVCC it first added 4, since the threaded test was gated out. After the
+move it adds 5 (2611 / 24): the threaded test is listed there but returns
+at once. Wound-wait is unchanged.
 
 ## Machine code of the non-wait-die builds
 

@@ -35,14 +35,15 @@ use super::{ConcurrencyControl, TransactionConflictAction, TransactionTimestamps
 /// rule. The conflicting holders are the writer, plus every reader for a write.
 /// If the requester is older than every one of them (by the priority timestamps
 /// of `TransactionTimestamps`), it returns `WouldWait` for the first holder and
-/// queues the request (`queued`); otherwise it is refused with `transaction
-/// read conflict` / `transaction write conflict`. A requester younger than a
-/// queued request it conflicts with (either side writes) is refused the same
-/// way, so the lock is granted to the oldest waiter once its holders drain. It never wounds (never returns `AbortOther`),
-/// so a holder is never disturbed; waits go only from older to younger, so
-/// there is no deadlock. Compared with `StrictTwoPhaseLocking` (same lock
-/// modes, always refuse) it lets the older side wait instead of restarting. In
-/// a shared region the runtime blocks on `WouldWait` until a holder releases
+/// queues the request (`queued`); otherwise it is refused with
+/// `transaction read conflict` / `transaction write conflict`. A requester
+/// younger than a queued request it conflicts with (either side writes) is
+/// refused the same way, so the lock is granted to the oldest waiter once its
+/// holders drain. It never wounds (never returns `AbortOther`), so a holder is
+/// never disturbed; waits go only from older to younger, so there is no
+/// deadlock. Compared with `StrictTwoPhaseLocking` (same lock modes, always
+/// refuse) it lets the older side wait instead of restarting. In a shared
+/// region the runtime blocks on `WouldWait` until a holder releases
 /// (`wait_for_conflict_holder`: up to 30 s, and never when the waiter shares
 /// its thread with another live attempt); on a local domain a `WouldWait` fails
 /// the access with `transaction conflict would wait`. After a conflict abort
