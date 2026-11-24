@@ -375,7 +375,8 @@ impl ConcurrencyControl for TimestampOrdering {
     /// Refuses if a younger transaction read the granule or committed a write
     /// of it, then records the write version (refusing one that differs from
     /// an earlier write record). Like `OptimisticValidation` it does not
-    /// compare the recorded read version; `validate_read` catches a change.
+    /// compare the recorded read version; as the trait allows, `validate_read`
+    /// refuses a changed read at commit.
     fn acquire_granule_write(
         &mut self,
         transaction: TransactionId,

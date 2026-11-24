@@ -551,11 +551,13 @@ pub(crate) trait ConcurrencyControl {
     /// `current_version`.
     ///
     /// Called before the first write of a granule in a transaction (both
-    /// visibilities). Must fail if the transaction recorded a different read
-    /// version for the granule. On `Ok(Continue)` the policy must afterwards
-    /// answer `validate_write` for this pair: owner-based policies record the
-    /// owner, ownerless ones the write version. The actions mean what they
-    /// mean for `acquire_granule_read`.
+    /// visibilities). If the transaction recorded a different read version
+    /// for the granule, the policy must refuse that changed read either here
+    /// or in `validate_read` at commit; which one is the policy's choice
+    /// (component manual M01 1.2 lists it per policy). On `Ok(Continue)` the
+    /// policy must afterwards answer `validate_write` for this pair:
+    /// owner-based policies record the owner, ownerless ones the write
+    /// version. The actions mean what they mean for `acquire_granule_read`.
     fn acquire_granule_write(
         &mut self,
         transaction: TransactionId,

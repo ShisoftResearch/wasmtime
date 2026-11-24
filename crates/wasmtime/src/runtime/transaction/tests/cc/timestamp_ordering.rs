@@ -58,6 +58,32 @@ fn timestamp_ordering_aborted_write_does_not_advance_write_timestamp() {
     assert_eq!(policy.write_timestamp_for_test(granule), None);
 }
 
+/// The ownerless policies defer the read-version check of a write to commit
+/// (`ConcurrencyControl::acquire_granule_write`): a write of a granule whose
+/// version changed since the transaction read it is admitted, and
+/// `validate_read` refuses the read at commit.
+#[test]
+fn timestamp_ordering_defers_changed_read_version_of_write_to_commit() {
+    let mut policy = TimestampOrdering::default();
+    let transaction = TransactionId::from_raw(1);
+    let granule = GranuleId::TMemory {
+        instance: Some(1),
+        memory_index: 0,
+        granule_index: 7,
+    };
+
+    policy
+        .record_read_for_test(transaction, granule, 5)
+        .unwrap();
+    policy
+        .acquire_write_for_test(transaction, granule, 6)
+        .unwrap();
+
+    let error = policy.validate_read(transaction, granule, 6).unwrap_err();
+    assert!(error.to_string().contains("read conflict"), "{error:?}");
+    policy.validate_write(transaction, granule, 6).unwrap();
+}
+
 /// `acquire_granule_read` records nothing on `Err`: a read whose version
 /// differs from the transaction's recorded one is refused before the
 /// granule's read timestamp is raised. The state is built directly, a read
