@@ -90,7 +90,6 @@ pub(crate) trait TransactionComponents: 'static + Sized + Send + Sync + Default 
     type Addressing: Addressing<Components = Self> + MutatorAddressing;
     type Visibility: Visibility;
     type ConcurrencyControl: ConcurrencyControl + Default + Debug;
-    type LoggingScheme: LoggingScheme;
 }
 pub(crate) struct BuildComponents<A>(PhantomData<fn() -> A>); // A + the build's other Selected*
 pub(crate) type SelectedComponents = BuildComponents<SelectedAddressing>;
@@ -127,8 +126,9 @@ methods (`impl TransactionState`), the logging-scheme and version-store
 hooks, the libcall entry points (`vm/libcalls.rs`) and `Store` use the
 concrete `TransactionState` and the `Selected*` aliases: each runs one build's
 paths, and making them generic would move their code generation without
-making any choice selectable. The logging scheme is in the bundle for the
-state's type; its hooks still take `TransactionState`.
+making any choice selectable. The logging scheme is not in the bundle: no
+code generic over the state reads it; the state, the commit drivers and
+recovery name `SelectedLoggingScheme`, and its hooks take `TransactionState`.
 
 ### 0.1.2 Dispatch
 
