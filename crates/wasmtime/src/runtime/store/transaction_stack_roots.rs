@@ -46,6 +46,7 @@ struct Safepoint<'a> {
 pub(crate) struct TransactionStackRoots<'a> {
     safepoint: Safepoint<'a>,
     slots: Vec<NonNull<u64>>,
+    #[cfg(test)]
     inventory: TransactionStackInventory,
 }
 
@@ -75,6 +76,7 @@ impl StoreOpaque {
     /// The publisher may update durable state and object mappings but must not
     /// complete/abort transactions, remove workspaces, or change root storage.
     /// Terminal cleanup follows this method, after all root writes finish.
+    #[cfg(test)]
     pub(crate) fn publish_direct_reference_relocation<R>(
         &mut self,
         targets: &BTreeMap<ObjectId, u64>,
@@ -299,13 +301,17 @@ impl StoreOpaque {
         // visited and rewritten once, even if several traversals reached it.
         slots.sort_unstable_by_key(|slot| slot.as_ptr().addr());
         slots.dedup_by_key(|slot| slot.as_ptr().addr());
-        inventory.slots = slots.len();
+        #[cfg(test)]
+        {
+            inventory.slots = slots.len();
+        }
         Ok(TransactionStackRoots {
             safepoint: Safepoint {
                 store: self,
                 _thread_bound: PhantomData,
             },
             slots,
+            #[cfg(test)]
             inventory,
         })
     }
@@ -372,12 +378,14 @@ unsafe fn collect_slots(
 }
 
 impl<'a> TransactionStackRoots<'a> {
+    #[cfg(test)]
     pub(crate) fn inventory(&self) -> TransactionStackInventory {
         self.inventory
     }
 
     /// Visits the actual stopped slots. References cannot outlive a visit;
     /// addresses are retained privately for the later writable fixup plan.
+    #[cfg(test)]
     pub(crate) fn visit(&self, mut visit: impl FnMut(&u64) -> Result<()>) -> Result<()> {
         for slot in &self.slots {
             // SAFETY: the private safepoint owns all these live, aligned slots.
@@ -388,6 +396,7 @@ impl<'a> TransactionStackRoots<'a> {
 
     /// Visits live slots with the collector's state, without first copying
     /// their values into a separate root inventory.
+    #[cfg(test)]
     pub(crate) fn visit_with_gc_state(
         &mut self,
         mut visit: impl FnMut(&mut TransactionState, &mut ObjectTable, &u64) -> Result<()>,

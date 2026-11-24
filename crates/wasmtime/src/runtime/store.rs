@@ -917,11 +917,13 @@ impl<T> Store<T> {
         self.inner.transaction_object_table()
     }
 
+    #[cfg(test)]
     #[allow(dead_code)]
     pub(crate) fn transaction_object_table_mut(&mut self) -> &mut ObjectTable {
         self.inner.transaction_object_table_mut()
     }
 
+    #[cfg(test)]
     #[allow(dead_code)]
     pub(crate) fn transaction_state_and_object_table_mut(
         &mut self,
@@ -1255,7 +1257,7 @@ impl<T> Store<T> {
             .transaction_recover_file_backed_tmemory_for_test(min_pages, max_pages)
     }
 
-    #[cfg(feature = "transaction")]
+    #[cfg(all(feature = "transaction", test))]
     pub(crate) fn transaction_attach_region_runtime_for_test(
         &mut self,
         runtime: TransactionRegionRuntime,

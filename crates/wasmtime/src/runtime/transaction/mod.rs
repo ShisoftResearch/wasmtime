@@ -586,6 +586,7 @@ fn table_size_granule_id(owner_instance: Option<InstanceId>, table_index: u32) -
     }
 }
 
+#[cfg(test)]
 fn memory_granule_id_from_u64(
     owner_instance: Option<InstanceId>,
     memory_index: u32,
