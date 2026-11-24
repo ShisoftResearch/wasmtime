@@ -50,6 +50,13 @@ pub(crate) trait MvccLoggingScheme: LoggingScheme {
 macro_rules! undo_image_mvcc_hooks {
     ($scheme:ty) => {
         impl MvccLoggingScheme for $scheme {
+            /// Delegates to
+            /// `TMemory::prepare_tmemory_undo_record_within_capacity_for_mvcc`:
+            /// the granule is checked against `byte_capacity`, the before-image
+            /// is the bytes the reserved backing holds there now
+            /// (`read_within_capacity`), and the version is one above the
+            /// granule's recorded version within capacity. Zero and Undo share
+            /// it, since both log undo images of linear memory.
             fn prepare_tmemory_image_within_capacity(
                 tmemory: &TMemory,
                 owner_instance: Option<u32>,
@@ -72,6 +79,12 @@ undo_image_mvcc_hooks!(ZeroLogging);
 undo_image_mvcc_hooks!(UndoLogging);
 
 impl MvccLoggingScheme for RedoLogging {
+    /// Delegates to
+    /// `TMemory::prepare_tmemory_redo_record_within_capacity_for_mvcc`: the
+    /// granule is checked against `byte_capacity`, the image is a copy of
+    /// `bytes`, and the version follows the same rule as the undo variant.
+    /// The granule is installed after the commit point, once the memory has
+    /// grown.
     fn prepare_tmemory_image_within_capacity(
         tmemory: &TMemory,
         owner_instance: Option<u32>,

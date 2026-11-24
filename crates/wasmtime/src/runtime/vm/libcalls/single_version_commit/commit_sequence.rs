@@ -143,6 +143,11 @@ pub(super) trait CommitSequence: LoggingScheme + Sized {
     fn abort_homes(_store: &mut dyn VMStore, _homes: &mut Self::HomeCommit) {}
 }
 
+/// Zero takes every default: it has no in-place home, so each hook is an
+/// empty function (and `finish_after_commit` a debug assertion that no
+/// linear memory was deferred), statically dispatched and inlined away. The
+/// single-version commit pays nothing here for the home hooks.
 impl CommitSequence for crate::runtime::transaction::logging::ZeroLogging {
+    /// Nothing to roll back: the journal holds a unit value.
     type HomeCommit = ();
 }

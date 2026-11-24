@@ -6,12 +6,64 @@ use alloc::collections::BTreeSet;
 use super::super::{GranuleId, TransactionId};
 use super::{ConcurrencyControl, TransactionConflictAction, action_from_aborted_transaction};
 
+/// Lock-based concurrency control with wounding: a write takes exclusive
+/// ownership of a granule, a read records the version it saw, and a conflict
+/// with a foreign owner is settled by age at once. Implements
+/// `ConcurrencyControl`.
+///
+/// **Selected by:** the cargo feature `transaction-cc-lockbased`, which is in
+/// wasmtime's default feature set (the default policy), through
+/// `SelectedConcurrencyControl`; it also names the type when `transaction` is
+/// off. Run-time name: `TransactionConcurrencyPolicy::LockBased`.
+///
+/// **Compared with siblings:** it keeps write owners only, no read locks. A
+/// read or write that meets a foreign owner compares raw `TransactionId`s
+/// (smaller is older): an older requester wounds the owner (drops the
+/// owner's entries here and returns `AbortOther(owner)`, with the access
+/// already granted), a younger one is refused at once with
+/// `transaction read conflict` / `transaction write conflict`. It never
+/// returns `WouldWait` (`WAITS = false`). A reader does not block a later
+/// writer; its read is checked at commit by `validate_read` (foreign owner or
+/// changed version). `NoWaitAbort` is the same table without wounding (the
+/// requester always loses). `WoundWait` also wounds when older, but waits
+/// when younger, keeps read locks and ages restarts through
+/// `TransactionTimestamps`; this policy reads no registry, so a restart gets
+/// a new, younger id. In a shared region an owner that has begun its terminal
+/// commit is never wounded: `check_terminal_owner_conflict` refuses the older
+/// requester instead. `READS_EXCLUDE_COMMITTER = true` (a reader cannot pass
+/// a committer's ownership); `CERTIFIES_COMMITS = true` (a single-version
+/// commit takes a certification permit over its read and write set before
+/// it validates).
+///
+/// **State:** `owners` (at most one writer per granule) and `read_versions`
+/// (the first version each transaction read). Entries exist only for live
+/// transactions of this domain: `release_transaction` and a wound remove
+/// them. Test builds add two hooks.
+///
+/// **Hot path:** on the default (Zero) path. The first read or write of a
+/// granule in a transaction costs two or three `BTreeMap` lookups and one
+/// insert, with no lock of its own (the caller borrows the state mutably, or
+/// holds the shard mutex in a shared region). `release_transaction` scans
+/// both maps (`retain`), linear in the domain's entries. At commit: the
+/// certification permit, then one `validate_read` per read granule and one
+/// `validate_write` per written granule; `commit_transaction_result` does
+/// nothing outside tests.
+///
+/// Manual: M01 1.4 (The seven policies).
 #[derive(Debug, Default)]
 pub(crate) struct LockBased {
+    /// Exclusive owner (writer) of each granule: set by
+    /// `acquire_granule_write`, removed by release or a wound.
     pub(crate) owners: BTreeMap<GranuleId, TransactionId>,
+    /// Version each transaction saw on its first read of a granule, keyed
+    /// `(transaction, granule)`; compared by `validate_read` at commit and
+    /// by a later acquisition of the same granule.
     pub(crate) read_versions: BTreeMap<(TransactionId, GranuleId), u64>,
+    /// Test hook: every transaction `commit_transaction_result` has seen.
     #[cfg(test)]
     pub(crate) committed_transactions_for_test: BTreeSet<TransactionId>,
+    /// Test hook: when set, the next `commit_transaction_result` fails once
+    /// and clears it.
     #[cfg(test)]
     pub(crate) fail_commit_transaction_once_for_test: bool,
 }
@@ -373,6 +425,9 @@ impl ConcurrencyControl for LockBased {
     const READS_EXCLUDE_COMMITTER: bool = true;
     const CERTIFIES_COMMITS: bool = true;
 
+    /// Refuses a changed version first, then settles a foreign owner by id:
+    /// an older requester wounds it (`AbortOther`, read granted and
+    /// recorded), a younger one is refused. Takes no read lock.
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,
@@ -383,6 +438,8 @@ impl ConcurrencyControl for LockBased {
             .map(action_from_aborted_transaction)
     }
 
+    /// The read's version check and owner resolution, then records the
+    /// requester as owner (it records no read version).
     fn acquire_granule_write(
         &mut self,
         transaction: TransactionId,
@@ -402,6 +459,7 @@ impl ConcurrencyControl for LockBased {
         LockBased::validate_read(self, transaction, granule, current_version)
     }
 
+    /// Ownership only: `current_version` is ignored.
     fn validate_write(
         &self,
         transaction: TransactionId,
@@ -446,6 +504,8 @@ impl ConcurrencyControl for LockBased {
             .collect()
     }
 
+    /// A no-op outside tests. Test builds record the transaction and fire the
+    /// injected failure (`fail_commit_transaction_once_for_test`).
     fn commit_transaction_result(&mut self, _transaction: TransactionId) -> Result<()> {
         #[cfg(test)]
         {

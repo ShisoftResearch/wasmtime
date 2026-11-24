@@ -7,11 +7,60 @@ use super::{
     timestamp_for_transaction,
 };
 
+/// Basic timestamp ordering: each granule remembers the newest reader and
+/// the newest committed writer, and an access that would run against that
+/// order is refused. No owners. Implements `ConcurrencyControl`.
+///
+/// **Selected by:** the cargo feature `transaction-cc-timestamp-ordering`,
+/// through `SelectedConcurrencyControl` (not the default). Run-time name:
+/// `TransactionConcurrencyPolicy::TimestampOrdering`.
+///
+/// **Compared with siblings:** a transaction's timestamp is its raw
+/// `TransactionId` (`timestamp_for_transaction`), not the aging registry of
+/// the waiting policies, so a restart is younger than before. A read is
+/// refused when a younger transaction has committed a write of the granule
+/// (`write timestamp too new`); a write is refused when a younger
+/// transaction has read the granule or committed a write of it (`read` /
+/// `write timestamp too new`), which is `READS_REFUSE_OLDER_WRITERS = true`.
+/// The requester always loses: it never returns `AbortOther` or `WouldWait`
+/// and never blocks. Like `OptimisticValidation` it has no owner
+/// (`owner_for_granule` is `None`), records read and write versions, and
+/// finds lost updates at commit by version comparison under the
+/// certification permit; it adds the ordering checks while running. The
+/// write timestamp advances only in `commit_transaction_result`, so an
+/// uncommitted write refuses nobody; a read timestamp advances at the read
+/// and stays even if the reader aborts. No aging: a long writer can be
+/// refused on every restart by a stream of readers (M01 1.11 item 12).
+/// `READS_EXCLUDE_COMMITTER = false` (so `VALIDATES_READ_VERSIONS`);
+/// `CERTIFIES_COMMITS = true`.
+///
+/// **State:** per granule, `read_timestamps` and `write_timestamps`, never
+/// pruned (they grow with the distinct granules touched, in each domain or
+/// shard); per transaction, `read_versions` and `write_versions`, dropped by
+/// `release_transaction`.
+///
+/// **Hot path:** a first read costs a timestamp lookup, a timestamp update
+/// and a version insert (`BTreeMap`); a first write two timestamp lookups and
+/// a version insert. No lock of its own. At commit: the certification
+/// permit, one lookup per read and written granule, then
+/// `commit_transaction_result` scans `write_versions` and raises each
+/// written granule's write timestamp.
+///
+/// Manual: M01 1.4 (The seven policies).
 #[derive(Debug, Default)]
 pub(crate) struct TimestampOrdering {
+    /// Newest timestamp that has read each granule: raised by every read,
+    /// committed or not; never removed.
     pub(crate) read_timestamps: BTreeMap<GranuleId, TransactionTimestamp>,
+    /// Newest timestamp that has committed a write of each granule: raised
+    /// by `commit_transaction_result`; never removed.
     pub(crate) write_timestamps: BTreeMap<GranuleId, TransactionTimestamp>,
+    /// Version each transaction saw on its first read of a granule, keyed
+    /// `(transaction, granule)`; `validate_read` requires it unchanged.
     pub(crate) read_versions: BTreeMap<(TransactionId, GranuleId), u64>,
+    /// Version of each granule when the transaction first acquired it for
+    /// writing, keyed `(transaction, granule)`; the write permission, which
+    /// `validate_write` requires unchanged and the commit hook reads.
     pub(crate) write_versions: BTreeMap<(TransactionId, GranuleId), u64>,
 }
 
@@ -308,6 +357,10 @@ impl ConcurrencyControl for TimestampOrdering {
     /// `acquire_write` refuses a writer older than it (no aging).
     const READS_REFUSE_OLDER_WRITERS: bool = true;
 
+    /// Refuses if a younger transaction committed a write of the granule;
+    /// otherwise raises the read timestamp, then records the version. A
+    /// version that differs from an earlier read is refused after the read
+    /// timestamp was raised, so this `Err` leaves that one change behind.
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,
@@ -317,6 +370,10 @@ impl ConcurrencyControl for TimestampOrdering {
         self.record_read(transaction, granule, current_version)
     }
 
+    /// Refuses if a younger transaction read the granule or committed a write
+    /// of it, then records the write version (refusing one that differs from
+    /// an earlier write record). Like `OptimisticValidation` it does not
+    /// compare the recorded read version; `validate_read` catches a change.
     fn acquire_granule_write(
         &mut self,
         transaction: TransactionId,
@@ -353,10 +410,13 @@ impl ConcurrencyControl for TimestampOrdering {
         TimestampOrdering::refresh_read_version(self, transaction, granule, current_version);
     }
 
+    /// Drops the transaction's read and write versions; the per-granule
+    /// timestamps stay.
     fn release_transaction(&mut self, transaction: TransactionId) {
         TimestampOrdering::release_transaction(self, transaction);
     }
 
+    /// Always `None`: the policy has no owners.
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
         TimestampOrdering::owner_for_granule(self, granule)
     }
@@ -375,6 +435,8 @@ impl ConcurrencyControl for TimestampOrdering {
             .collect()
     }
 
+    /// Raises the write timestamp of every granule the transaction recorded a
+    /// write version for to at least its timestamp. Never fails.
     fn commit_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
         TimestampOrdering::commit_transaction_result(self, transaction)
     }

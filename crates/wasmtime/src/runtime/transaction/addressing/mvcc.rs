@@ -145,6 +145,10 @@ pub(crate) trait MvccExternAddressing: ExternAddressing {
     ) -> Result<u32>;
 }
 
+/// The object table's MVCC commit hooks (any mode `A` whose commit staging is
+/// `NoCommitStaging<A>`): no native graph, `()` targets, table granules
+/// unchanged, never a quarantined owner, no chain history to stage. Compiled
+/// in every MVCC build.
 impl<A: Addressing> MvccCommitStaging for NoCommitStaging<A> {
     #[inline(always)]
     fn publishes_native_graph(_prepared: &()) -> bool {
@@ -189,12 +193,15 @@ impl<A: Addressing> MvccCommitStaging for NoCommitStaging<A> {
 }
 
 impl MvccExternAddressing for ObjectTableAddressing {
+    /// Always fails: the object table keeps no explicit durable extern
+    /// bindings.
     fn extern_durable_identity_for_native(
         _store: &mut StoreOpaque,
         _raw: u32,
     ) -> Result<DurableExternIdentity> {
         bail!("object-table references have no explicit durable extern bindings")
     }
+    /// Always fails, like `extern_durable_identity_for_native`.
     fn extern_native_for_durable_identity(
         _store: &mut StoreOpaque,
         _identity: DurableExternIdentity,
@@ -223,6 +230,9 @@ mod offset_hooks {
         ) -> Result<Self::Targets> {
             state.direct_publication_targets(publications, markers)
         }
+        /// Rebuilds the granule: each `PersistentObjectRef` with a target
+        /// becomes a `TxnRef` holding its new record offset; every other
+        /// element is kept.
         fn rewrite_committed_table_value(
             targets: &Self::Targets,
             value: TableGranuleSnapshot,
@@ -252,6 +262,10 @@ mod offset_hooks {
         ) -> bool {
             state.quarantined_direct_owner(thread_transaction, stream_id, txid)
         }
+        /// Does nothing without native direct storage. Otherwise reserves a
+        /// timestamp and registers the chain publication only when an object
+        /// is published, and always drops every durably published object
+        /// from `physical_values` (one `BTreeSet` built per commit).
         fn stage_native_commit_history(
             state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
             pending: &mut PendingCommitRegistration,
@@ -288,12 +302,17 @@ mod offset_hooks {
     }
 
     impl MvccExternAddressing for PersistentOffset {
+        /// Refreshes the bindings, finds or registers the extern's live
+        /// identity in the durable registry, then fails unless the Store holds
+        /// an explicit binding for it.
         fn extern_durable_identity_for_native(
             store: &mut StoreOpaque,
             raw: u32,
         ) -> Result<DurableExternIdentity> {
             store.direct_extern_durable_identity_for_native(raw)
         }
+        /// Refreshes the bindings and fails unless `identity` has an explicit
+        /// binding and is registered in this Store.
         fn extern_native_for_durable_identity(
             store: &mut StoreOpaque,
             identity: DurableExternIdentity,

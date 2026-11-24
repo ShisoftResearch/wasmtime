@@ -75,8 +75,10 @@ trait PmemPolicy {
 }
 
 /// A native PMEM policy that is not compiled into this build: `!`, never a
-/// value. `validate_available` refuses the medium before any check runs; the
-/// checks refuse too.
+/// value. Selected as `SelectedOptane` or `SelectedCxl` in the `_` arm, when
+/// `transaction-storage-optane` or `-cxl` is off. `AVAILABLE` is false, so
+/// `validate_available` refuses the medium before any check runs; the checks
+/// refuse too, as a fail-closed backstop.
 impl PmemPolicy for ! {
     const AVAILABLE: bool = false;
     fn preflight_path(_: &Path) -> Result<()> {
@@ -95,21 +97,27 @@ impl PmemPolicy for ! {
 // is an error.
 cfg_select! {
     feature = "transaction-storage-optane" => {
-        /// The Optane policy of this build.
+        /// The Optane policy under `transaction-storage-optane`: `OptanePmem`.
+        /// Without the feature the `_` arm selects `!`, which refuses every check.
         type SelectedOptane = optane::OptanePmem;
     }
     _ => {
-        /// The Optane policy of this build: not compiled in.
+        /// The Optane policy without `transaction-storage-optane`: `!`, so
+        /// `validate_available` refuses `PersistentStorageBackend::OptanePmem`.
+        /// The feature arm selects `OptanePmem`.
         type SelectedOptane = !;
     }
 }
 cfg_select! {
     feature = "transaction-storage-cxl" => {
-        /// The CXL policy of this build.
+        /// The CXL policy under `transaction-storage-cxl`: `CxlPmem`. Without
+        /// the feature the `_` arm selects `!`, which refuses every check.
         type SelectedCxl = cxl::CxlPmem;
     }
     _ => {
-        /// The CXL policy of this build: not compiled in.
+        /// The CXL policy without `transaction-storage-cxl`: `!`, so
+        /// `validate_available` refuses `PersistentStorageBackend::CxlPmem`.
+        /// The feature arm selects `CxlPmem`.
         type SelectedCxl = !;
     }
 }

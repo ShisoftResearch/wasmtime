@@ -11,7 +11,9 @@ module or attribute), "conds" (cfg conditions of the impl, its cfg_select arm
 and the `mod` declarations leading to its file), "bounds" (impl generic bounds),
 "blanket", and "macro"/"expanded" for macro_rules impls; "aliases" (every
 `type Selected* = ...` with its cfg_select arm); "extra_traits" (traits the
-listed traits name that this reference does not list).
+listed traits name that this reference does not list); "impl_types" (the
+production implementing types with their docs, fields and impl members, and the
+`Selected*` aliases' docs: see impl_types.py; it feeds gen_impl.py only).
 """
 import json, os, re, sys
 
@@ -397,6 +399,7 @@ def extra_traits(traits):
             if any(d["def"] == "trait" or d.get("target") in traits for d in v)}
     return {k: sorted(v, key=lambda d: (d["file"], d["line"])) for k, v in sorted(keep.items())}
 
+IMPL_POS = {}  # (trait, file, line) -> (impl start, body brace): for impl_types.py
 for name in NAMES:
     pat = re.compile(r"^([ \t]*)((?:pub(?:\([^)]*\))? )?(?:unsafe )?trait " + name + r"\b)([^{;]*)\{", re.M)
     for path, s in srcs:
@@ -455,11 +458,16 @@ for name in NAMES:
             entry = {"type": mm.group(1).strip(), "file": path, "line": s[:m.start()].count("\n") + 1, "cfg": cfg}
             entry.update(impl_facts(path, s, m.start(), head, entry["type"], cfg))
             found.append(entry)
+            IMPL_POS[(name, path, entry["line"])] = (m.start(), brace)
     out["impls"][name] = found
 
 out["aliases"] = selected_aliases()
 out["extra_traits"] = extra_traits(out["traits"])
 out["reexports"] = reexports(out["traits"])
+# The implementations (types, fields, impl members) for gen_impl.py; see impl_types.py.
+import impl_types
+out["impl_types"] = impl_types.collect(out, dict(srcs), IMPL_POS, ARMS, TSPANS, MODC, path_is_test,
+                                       cfg_conds_before, parse_body, skip_block, leading_docs, bracket_depth)
 json.dump(out, open(OUT, "w"), indent=1)
 miss = [n for n in NAMES if n not in out["traits"]]
 tot = sum(len(t["items"]) for t in out["traits"].values())

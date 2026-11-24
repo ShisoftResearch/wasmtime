@@ -154,28 +154,66 @@ impl MovingControlPublication {
     }
 }
 
-/// The survivor moves of an offset moving-epoch control capture.
+/// The survivor moves of an offset moving-epoch control capture
+/// (`CaptureMoves`): the moves the predecessor control selected, reused for
+/// the survivors the epoch already placed, and every validated survivor's
+/// reference for the final inventory check.
+///
+/// **Selected by:** `OffsetMovingEpoch::CaptureMoves`, so it is
+/// `SelectedCaptureMoves` with `transaction-gc-offset-moving`.
+///
+/// **Compared with siblings:** `NoCaptureMoves` reuses nothing and proves
+/// each survivor by its own copy certificate, read back in order. Here a
+/// survivor whose resident record is the replacement of a selected move
+/// keeps that move (role reset to `MOVE_CURRENT`) and needs no new
+/// certificate, and the inventory check looks each survivor up by object
+/// instead of by certificate position. The cost is two `BTreeMap`s that
+/// grow with the survivors and moves, released a bounded amount per GC step
+/// after retirement.
+///
+/// **State:** the three fields below; a survivor is counted at most once
+/// (reused here or certified, never both). `reuse_validated` fails the GC
+/// step if a selected move disagrees with the survivor's kind or
+/// reference, the resident source changed, or the move has only detached
+/// (`MOVE_RETAINED_E`) authority.
+///
+/// **Hot path:** GC only: per survivor one `BTreeMap` insert and one
+/// lookup, and for a reused move a resident-source check and a directory
+/// lookup.
+///
+/// Manual: M03 3.4.7 (Post-mark maintenance).
 #[derive(Debug, Default)]
 pub(crate) struct OffsetCaptureMoves {
-    /// The predecessor's selected moves, keyed by replacement.
+    /// The predecessor control's selected moves, keyed by the replacement's
+    /// (object index, record version); filled by control initialization,
+    /// emptied by `retire`.
     sources: BTreeMap<(u64, u32), persist::direct_move::DirectMoveRecord>,
-    /// The moves reused for proved resident survivors.
+    /// The moves reused for proved resident survivors, in validation order;
+    /// `moved()` is its length and `take_captured` hands it to finalization.
     moving: Vec<persist::direct_move::DirectMoveRecord>,
-    /// Every validated survivor's reference, by object.
+    /// Every validated survivor's resident reference, by object index,
+    /// written by `reuse_validated` whether or not a move is reused; read by
+    /// `survivor_reference`.
     survivor_refs: BTreeMap<u64, GcObjectRecordRef>,
 }
 
 /// The predecessor's moves while control initialization loads them.
 #[derive(Debug, Default)]
 pub(crate) struct OffsetMoveSources {
+    /// The moves loaded so far, keyed by the replacement's (object index,
+    /// record version).
     sources: BTreeMap<(u64, u32), persist::direct_move::DirectMoveRecord>,
+    /// Index of the next move in the selected control's move list.
     move_at: usize,
 }
 
 /// What a retired preparation still owns.
 #[derive(Debug, Default)]
 pub(crate) struct RetiredMoves {
+    /// The retired capture's move sources, popped one per `discard_one`.
     sources: BTreeMap<(u64, u32), persist::direct_move::DirectMoveRecord>,
+    /// The retired capture's survivor references, popped once `sources` is
+    /// empty.
     survivor_refs: BTreeMap<u64, GcObjectRecordRef>,
 }
 
@@ -250,6 +288,8 @@ impl CaptureMoves for OffsetCaptureMoves {
         self.moving.push(record);
         Ok(true)
     }
+    /// Ignores the certificates and the ordinal: the reference recorded for
+    /// `object_index` by `reuse_validated`.
     fn survivor_reference(
         &self,
         object_index: u64,
@@ -264,6 +304,8 @@ impl CaptureMoves for OffsetCaptureMoves {
     fn moved(&self) -> usize {
         self.moving.len()
     }
+    /// Moves `sources` and `survivor_refs` out; `moving` stays for
+    /// `take_captured`.
     fn retire(&mut self) -> RetiredMoves {
         RetiredMoves {
             sources: core::mem::take(&mut self.sources),

@@ -385,15 +385,74 @@ impl StorageBackingPin {
     }
 }
 
+/// One handle on a `MAP_SHARED` mapping of a regular file: the file-backed
+/// storage medium. Implements `DurableMappedBytes` (with `msync`/`fdatasync`
+/// persistence) and `MappedRegionSource` (borrowed reads, backing identity,
+/// forwarding cells), and is the byte layer under `DaxPmemMapping`.
+///
+/// **Selected by:** the run-time storage choice, never a cargo feature.
+/// `TransactionStorageConfig::FileBacked` (`PersistentStorageBackend::FileBacked`)
+/// maps the log through it (inside `FileBackedMemoryBlockRegion`) and the
+/// linear memory (`TMemoryBackend::FileBackedMemory`, inside
+/// `FileBackedLinearRegion`); every DAX mapping (`OptanePmem`, `CxlPmem`,
+/// internal DAX tmemory) wraps one mapped with the `SyncDax` policy
+/// (`MAP_SHARED_VALIDATE | MAP_SYNC`). The native regions hand out a
+/// `metadata_clone` of it as their `mapped_region_source`.
+///
+/// **Compared with siblings:** `DaxPmemMapping` reuses these bytes and locks
+/// and replaces only the persistence: there `flush` is CLWB of the dirty lines
+/// and `fence` SFENCE; here `flush` is `msync(MS_SYNC)` and `fence` is
+/// `fdatasync`. A synchronous `msync` makes the flushed range durable on
+/// return, which is why `FileBackedMemoryBlockRegion` reports
+/// `flush_is_synchronous`; the price is a system call per flush and per fence.
+/// Among the `MappedRegionSource` implementations it is the only production
+/// one with a native backing identity (`storage_coordination_key`,
+/// `backing_lifetime_pin`) and forwarding-cell atomics;
+/// `CompositeMappedRegionSource` routes to it and `RecordBytesSource` holds
+/// bytes in memory.
+///
+/// **State:** the shared `FileBackedMappingInner` (file, path, the mapped
+/// pointer behind a remap `RwLock`, the backing's `NativeExclusion`, the
+/// mapping policy and an optional fixed address window) and per-handle
+/// context: a store counter, the requested execution owner and a capture
+/// preparation grant. Clones share the inner and the bytes; a clone keeps the
+/// owner but starts with a zero store count and no preparation grant. Every
+/// mutating member runs under a native mutation guard (owner checked, capture
+/// exclusion honoured) and records the store as dirty lines on the backing.
+///
+/// **Hot path:** a `write` takes the mutation guard (a striped counter and two
+/// per-handle mutexes when no capture is installed), the backing's remap
+/// `RwLock` in write mode (so writers of one backing serialize and block
+/// mapped reads for the copy), and, under `transaction-address-offset`, the
+/// backing-wide `mapping_bytes` lock in write mode; it then marks dirty lines
+/// (a sharded lock) and bumps two counters. `with_mapped_slice` holds the
+/// remap lock in read mode and, under `transaction-address-offset`,
+/// `mapping_bytes` in write mode for the whole callback. A persist costs
+/// one `msync(MS_SYNC)` of the page-aligned range per `flush` (the whole range,
+/// not only its dirty lines) and one `fdatasync` per `fence`. Used directly
+/// on the FileBacked path; on the Optane path (the benchmark default) only its
+/// write and read side runs.
+///
+/// Manual: M04 4.1 (Storage backend component).
 #[derive(Debug)]
 pub(crate) struct FileBackedMapping {
+    /// The mapping shared by every clone of this handle: file, mapped
+    /// pointer and remap lock, native exclusion, mapping policy, fixed window.
     inner: Arc<FileBackedMappingInner>,
-    // Stores made through this handle (a clone counts its own). Compared with
-    // the backing's store count, it tells a region whether anyone else wrote
-    // since its last allocator rebuild (see `ImageStoreStamp`).
+    /// Stores made through this handle (a clone counts its own). Compared with
+    /// the backing's store count, it tells a region whether anyone else wrote
+    /// since its last allocator rebuild (see `ImageStoreStamp`).
     own_stores: AtomicU64,
-    // Context belongs to this handle/clone, never to the shared mapping inner.
+    /// The execution owner this handle mutates for, checked by every native
+    /// mutation guard; set by `bind_execution_owner`. Context belongs to this
+    /// handle/clone, never to the shared mapping inner; a metadata clone has
+    /// none.
     requested_owner: std::sync::Mutex<Option<Arc<StorageExecutionOwner>>>,
+    /// The control-capture preparation this handle writes for, set by
+    /// `PreparationExclusion::bind_primary_file`/`bind_primary_dax`. While it
+    /// upgrades, mutation guards are admitted as preparation mutations of
+    /// that capture instead of ordinary ones. Weak: a finished capture
+    /// releases it.
     preparation_writer:
         std::sync::Mutex<Option<std::sync::Weak<append_policy::capture::CaptureIdentity>>>,
 }
@@ -2437,14 +2496,23 @@ impl DurableMappedBytes for FileBackedMapping {
         FileBackedMapping::store_atomic_word(self, offset, bytes)
     }
 
+    /// `msync(MS_SYNC)` of the page-aligned range under the mutation guard:
+    /// durable on return. Consumes the range's dirty lines (to bound the set)
+    /// but writes back the whole range; on failure re-marks them dirty.
     fn flush(&self, offset: usize, len: usize) -> Result<()> {
         FileBackedMapping::flush(self, offset, len)
     }
 
+    /// `fdatasync` (`File::sync_data`) of the backing file under the mutation
+    /// guard, not `sync_all`: file-size changes are synced by `remap_len`.
     fn fence(&self) -> Result<()> {
         FileBackedMapping::fence_data(self)
     }
 
+    /// `set_len`, pre-zero of a `SyncDax` tail, a fresh mapping (in place for
+    /// a fixed window, which refuses to shrink), then `sync_all`. Counts a
+    /// layout change, so every handle's allocator image goes stale. An `mmap`
+    /// failure restores the old file length.
     fn remap_len(&mut self, new_len: usize) -> Result<()> {
         FileBackedMapping::remap_len(self, new_len)
     }
@@ -2543,6 +2611,10 @@ impl FileBackedMapping {
 }
 
 impl MappedRegionSource for FileBackedMapping {
+    /// Pins a range of a separate read-only mapping of the same file (one
+    /// generation per mapped length, cached in the inner and replaced when the
+    /// length changes), so warm payload decodes take no mapping lock.
+    /// `None` off Unix.
     fn pin_immutable_range(
         &self,
         offset: usize,
@@ -2551,6 +2623,8 @@ impl MappedRegionSource for FileBackedMapping {
         FileBackedMapping::pin_immutable_range(self, offset, len)
     }
 
+    /// An `Acquire` atomic load of the aligned cell under the backing's
+    /// `mapping_bytes` lock in read mode, instead of the default byte copy.
     fn load_rebuildable_forward_cell(&self, offset: usize) -> Result<u64> {
         let value = self.with_atomic_forward_cell(offset, |cell| {
             u64::from_le(cell.load(AtomicOrdering::Acquire))
@@ -2566,6 +2640,10 @@ impl MappedRegionSource for FileBackedMapping {
         Ok(value)
     }
 
+    /// Validates `owner` against this backing and takes a mutation guard for
+    /// it (not this handle's requested owner), refuses a null or unchanged
+    /// replacement, then CASes under `mapping_bytes` in read mode. A
+    /// successful swap is recorded as a store (dirty line, store count).
     fn compare_exchange_rebuildable_forward_cell_with_owner(
         &self,
         offset: usize,
@@ -2586,6 +2664,10 @@ impl MappedRegionSource for FileBackedMapping {
         self.compare_exchange_forward_cell_bytes(offset, expected, replacement)
     }
 
+    /// As the CAS above, but admitted through `try_with_mutation` (the
+    /// exclusion's state mutex): while a capture is installed it returns
+    /// `false` instead of waiting. A zero, null or unchanged pair only
+    /// bounds-checks the cell.
     fn try_replace_rebuildable_forward_cell_with_owner(
         &self,
         offset: usize,
@@ -2608,11 +2690,16 @@ impl MappedRegionSource for FileBackedMapping {
             .unwrap_or(false))
     }
 
+    /// A `Release` atomic store under this handle's own mutation guard; the
+    /// store is recorded (dirty line, store count). Test-only caller.
     fn store_rebuildable_forward_cell(&self, offset: usize, value: u64) -> Result<()> {
         let _mutation = self.native_mutation_guard()?;
         self.store_rebuildable_forward_cell_bytes(offset, value)
     }
 
+    /// As `store_rebuildable_forward_cell`, with the guard taken for the
+    /// validated `owner` rather than this handle's (metadata clones have
+    /// none).
     fn store_rebuildable_forward_cell_with_owner(
         &self,
         offset: usize,
@@ -2630,6 +2717,8 @@ impl MappedRegionSource for FileBackedMapping {
         self.store_rebuildable_forward_cell_bytes(offset, value)
     }
 
+    /// The whole file's key and the unchanged offset: one backing, no
+    /// translation. Bounds-checked against the mapped length.
     fn storage_coordination_key_for_range(
         &self,
         offset: usize,
@@ -2647,6 +2736,8 @@ impl MappedRegionSource for FileBackedMapping {
     fn backing_lifetime_pin(&self) -> Result<Arc<StorageBackingPin>> {
         FileBackedMapping::backing_lifetime_pin(self)
     }
+    /// On Unix the key cached in the backing's `NativeExclusion` when it was
+    /// authenticated, with no `fstat` per call; elsewhere a fresh lookup.
     fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
         FileBackedMapping::storage_coordination_key(self)
     }
@@ -2660,10 +2751,58 @@ impl MappedRegionSource for FileBackedMapping {
     }
 }
 
+/// A DAX persistent-memory mapping: a `FileBackedMapping` of an fsdax file
+/// mapped `MAP_SHARED_VALIDATE | MAP_SYNC`, persisted by cache-line write-back
+/// and a store fence instead of system calls. Implements `DurableMappedBytes`;
+/// it is the mapping of every `DaxPmemBlockRegion`.
+///
+/// **Selected by:** the run-time storage choice. `TransactionStorageConfig::OptanePmem`
+/// and `CxlPmem` open it through `new_qualified_pmem_path`/`open_qualified_pmem_path`,
+/// which also run the medium's `PmemPolicy::validate_mapping` and take the
+/// `PersistenceMode` from `PersistentStorageBackend::persistence_mode`
+/// (`RequireDaxPmem`, `RequireCxlPmem`); those media exist only with the
+/// `transaction-storage-optane`/`transaction-storage-cxl` features on Linux.
+/// Internal DAX linear memory (`TMemoryBackend::DaxPmem`) opens it with
+/// `RequireDaxPmem` for an fsdax path or region set, and with
+/// `ResearchPretendDaxPmem` over an ordinary temp file for `ResearchTemp`.
+///
+/// **Compared with siblings:** the other `DurableMappedBytes` implementation
+/// is `FileBackedMapping`, which it wraps: reads, writes, the atomic gate word,
+/// locks and dirty-line recording are the same code. Only `flush`, `fence`
+/// and media qualification differ. A flush writes back just the 64-byte lines
+/// stored to since their last flush (CLWB), where the file-backed flush syncs
+/// whole pages through the kernel; durability needs a following `fence`
+/// (SFENCE), so its region does not report `flush_is_synchronous`. The cost:
+/// it needs fsdax, `MAP_SYNC`, Linux and an x86_64 CPU with CLWB
+/// (`PersistEngine::for_mode` refuses otherwise). Optane and CXL differ here
+/// only in the mode tag and the policy checks; both flush with CLWB.
+///
+/// **State:** the wrapped mapping, the `PersistEngine` fixed at open time
+/// (mode and flush kind) and whether the file must keep its DAX attribute.
+/// A created fsdax file is fully synced (`sync_all`, parent directory) before
+/// use and is kept on drop.
+///
+/// **Hot path:** a `write` is `FileBackedMapping::write` (see there). A persist
+/// costs, per `flush`, the mutation guard, one `take_dirty` on the backing's
+/// sharded dirty set, then per dirty range a mapped borrow (the remap lock;
+/// under `transaction-address-offset` also `mapping_bytes` in write mode) and
+/// one CLWB per 64-byte line, with no system call; per `fence`, the mutation
+/// guard and one SFENCE. In `ResearchPretendDaxPmem` mode both are no-ops apart
+/// from the guard and the dirty-set take. This is the persistence of the Zero
+/// path on the Optane benchmark storage (the benchmark default).
+///
+/// Manual: M04 4.1 (Storage backend component; media qualification).
 #[derive(Debug)]
 pub(crate) struct DaxPmemMapping {
+    /// The underlying file mapping: bytes, remap lock, native exclusion,
+    /// execution owner. `SyncDax` policy except in research mode (`Shared`).
+    /// Its `metadata_clone` is the DAX region's `mapped_region_source`.
     mapping: FileBackedMapping,
+    /// CLWB/SFENCE (`RequireDaxPmem`, `RequireCxlPmem`) or no-op
+    /// (`ResearchPretendDaxPmem`); fixed at open time.
     persist: PersistEngine,
+    /// The file must carry the DAX inode attribute: true for every fsdax
+    /// open, false in research mode. `remap_len` re-checks it after growth.
     require_fsdax: bool,
 }
 
@@ -3000,6 +3139,10 @@ impl DurableMappedBytes for DaxPmemMapping {
         self.mapping.store_atomic_word(offset, bytes)
     }
 
+    /// CLWB of only the lines in the range recorded dirty since their last
+    /// flush (`take_dirty`), one mapped borrow per dirty range, under the
+    /// mutation guard. A failed range and every later one are re-marked
+    /// dirty (`remark_unflushed_dirty`); earlier ones stay clean.
     fn flush(&self, offset: usize, len: usize) -> Result<()> {
         let _timed = wait_timer::Timed::new("io_flush");
         let _mutation = self.mapping.native_mutation_guard()?;
@@ -3032,6 +3175,8 @@ impl DurableMappedBytes for DaxPmemMapping {
         Ok(())
     }
 
+    /// One SFENCE under the mutation guard (no-op in research mode). Orders
+    /// every earlier CLWB of this thread, not only this mapping's.
     fn fence(&self) -> Result<()> {
         let _timed = wait_timer::Timed::new("io_fence");
         io_trace::record(b'S', self.trace_id(), 0, 0);
@@ -3039,6 +3184,9 @@ impl DurableMappedBytes for DaxPmemMapping {
         self.persist.fence()
     }
 
+    /// `FileBackedMapping::remap_len` (`set_len`, pre-zero of the tail,
+    /// `MAP_SYNC` remap, `sync_all`), then, for an fsdax file, a fresh check
+    /// of the DAX inode attribute on the path.
     fn remap_len(&mut self, new_len: usize) -> Result<()> {
         self.mapping.remap_len(new_len)?;
         if self.require_fsdax {
@@ -4496,7 +4644,9 @@ pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
     /// and validate that this range is exactly a cell outside immutable checksums
     /// and the captured application graph. This does not grant write authority
     /// for arbitrary offsets or make the cell durable authority. There is no
-    /// flush/fence, append LP, version increment, or dirty persistence tracking.
+    /// flush/fence, append LP or version increment; `FileBackedMapping` still
+    /// records the store (dirty lines, store count), so a later flush of the
+    /// range writes it back.
     ///
     /// Aligned addresses use a Release atomic store under shared backing-byte
     /// exclusion. Canonical live append uses CAS instead; this unconditional
@@ -4822,12 +4972,33 @@ pub(crate) trait BlockRegionBackend: Sync {
     }
 }
 
-/// Read-only preflight of the fully planned allocation/retirement image.
-/// Header and LP bytes remain actual mapped bytes; only block_meta is projected.
-/// Deliberately exposes no mapped source, so validation cannot silently rebuild
-/// a physical reader and bypass the projection. This grants no replay authority.
+/// Read-only preflight of the fully planned allocation/retirement image: a
+/// `BlockRegionBackend` whose block table is a planned copy while every byte
+/// (header, chunk headers, records) is read from the physical region.
+///
+/// **Selected by:** nothing configurable. The native regions' allocator
+/// rebuild (`rebuild_state_from_image` of `DaxPmemBlockRegion` and
+/// `FileBackedMemoryBlockRegion`) builds one over its own view and the
+/// projected metadata, and validates the append policy against it
+/// (`prepare_policy_refresh_from`) before the first repair write.
+///
+/// **Compared with siblings:** like `MappedGcReadBackend` it is a read-only
+/// view, but it substitutes metadata instead of reading it, and it
+/// deliberately exposes no mapped source, so validation cannot silently
+/// rebuild a physical reader and bypass the projection. It grants no replay
+/// authority.
+///
+/// **State:** two borrows, fixed for its lifetime; no locks of its own.
+///
+/// **Hot path:** cold (allocator rebuilds only). Reads go through the
+/// physical view's locks; `block_meta` is a slice index.
+///
+/// Manual: M04 4.1 (`BlockRegionBackend`), 4.2 (TRG5 persistence rules).
 struct ProjectedBlockRegion<'a, 'view> {
+    /// The region being rebuilt; header and payload bytes come from it.
     physical: &'a BlockRegionBackendView<'view>,
+    /// The planned block table, one entry per block: allocation and
+    /// retirement repairs applied. Its length is `num_blocks`.
     metas: &'a [BlockMeta],
 }
 impl BlockRegionBackend for ProjectedBlockRegion<'_, '_> {
@@ -4921,12 +5092,47 @@ pub(crate) fn validate_direct_region_geometry(header: DirectRegionHeader) -> Res
     Ok(())
 }
 
-/// Owned read-only mapping for root pagination while the log is mutably borrowed.
-/// The caller retains quiescent admission; every read revalidates durable metadata.
+/// An owned, read-only `BlockRegionBackend` over a region's mapped source,
+/// usable while the log is mutably borrowed or its lock released: block
+/// metadata is decoded from the mapped block table, not from an allocator's
+/// RAM copy.
+///
+/// **Selected by:** nothing configurable. Built by `from_view` from a native
+/// region's view wherever a reader must not hold the region: the durable
+/// log's `gc_reader_regions` (paged GC reads, control capture, the offset
+/// address space), GC log stabilization, small-batch GC copy, object-table
+/// chunk cleanup and recovery's nonobject sources. Fails for a region
+/// without a mapped source (volatile, linear, projected).
+///
+/// **Compared with siblings:** the native regions answer `block_meta` from
+/// RAM; this view rechecks the mapped `RegionHeader` (magic, block size,
+/// block count) and reads the table entry on every call, and overrides
+/// `block_metas` to read the whole table in one borrow. `ProjectedBlockRegion`
+/// substitutes metadata instead. Writes, flushes, fences and allocation
+/// refuse.
+///
+/// **State:** the source and the geometry captured at construction. The
+/// caller retains quiescent admission; a geometry change (growth) makes
+/// `block_meta` fail rather than return stale data. Plain `read` does not
+/// revalidate.
+///
+/// **Hot path:** each `read` allocates a `Vec` and takes the source's mapped
+/// borrow (for `FileBackedMapping`: the remap lock and, under
+/// `transaction-address-offset`, the backing's exclusive `mapping_bytes`
+/// lock); `block_meta` costs two such reads. Used on GC and recovery paths,
+/// not per transaction.
+///
+/// Manual: M04 4.1 (`BlockRegionBackend`).
 #[derive(Clone, Debug)]
 pub(crate) struct MappedGcReadBackend {
+    /// The region's mapped bytes (a metadata clone of its `FileBackedMapping`
+    /// for a single region); also returned by `mapped_region_source`.
     source: Arc<dyn MappedRegionSource>,
+    /// Bytes per block at construction (`BLOCK_SIZE`); checked against the
+    /// mapped header on every metadata read.
     block_size: usize,
+    /// Block count at construction; bounds `block_meta` and must equal the
+    /// mapped header's `num_blocks`.
     num_blocks: usize,
 }
 
@@ -4969,6 +5175,8 @@ impl BlockRegionBackend for MappedGcReadBackend {
         })?;
         result.context("GC mapping callback did not return bytes")
     }
+    /// Rechecks the mapped `RegionHeader` against the captured geometry,
+    /// then decodes the mapped table entry: two mapped reads per call.
     fn block_meta(&self, block: u32) -> Result<BlockMeta> {
         ensure!(
             (block as usize) < self.num_blocks,
@@ -6005,15 +6213,60 @@ impl ChunkList {
     }
 }
 
+/// A volatile block region: the region image in a heap `Vec<u8>`, with the
+/// block table, line marks and stream state in RAM. Implements
+/// `BlockRegionBackend` only (no `PersistentGcRegion`, no `DurableRegion*`
+/// groups, no mapped source).
+///
+/// **Selected by:** `TMemoryBackend::VMemory`, the `TransactionConfig`
+/// default, which every `TransactionStorageConfig::Volatile` store keeps:
+/// `TMemoryRegion::new` builds one per volatile transactional linear memory
+/// (`VMemory`) and takes its whole capacity as one payload chunk. The
+/// volatile log does not use it (`InMemoryTxDurableLog`); tests drive its
+/// log-stream helpers directly.
+///
+/// **Compared with siblings:** `FileBackedMemoryBlockRegion` and
+/// `DaxPmemBlockRegion` keep the same allocator model over a durable mapped
+/// image with a `RegionHeader`, a persistent block table and TRG5 metadata
+/// writes; here the block table exists only in `block_metas`, nothing is
+/// durable, `flush` only bounds-checks and `fence` does nothing. It is the
+/// only backend that reports a `volatile_replay_incarnation`. The trade-off:
+/// no locks, mapping or system calls, and no recovery.
+///
+/// **State:** owned and single-writer (`&mut self` for writes); no
+/// interior locking. `data.len()` is always `num_blocks * BLOCK_SIZE`, and
+/// the tables are kept the same length by `grow_to_blocks`.
+///
+/// **Hot path:** a read copies out of the `Vec` (`with_mapped_slice` borrows
+/// it), a write is a bounds check and `copy_from_slice`; a persist costs
+/// nothing (no flush, no fence). On the volatile linear-memory path, not on
+/// the persistent log path.
+///
+/// Manual: M04 4.1 (Layers and key types), 4.4 (Backend comparison).
 #[derive(Debug)]
 pub(crate) struct VMemoryBlockRegion {
-    // Created once and never serialized; moves and repeated views preserve it.
+    /// Process-local identity of this image, returned as
+    /// `volatile_replay_incarnation`. Created once and never serialized;
+    /// moves and repeated views preserve it.
     replay_incarnation: StorageIncarnation,
+    /// The region image, `num_blocks * BLOCK_SIZE` bytes, zero-filled at
+    /// creation and on growth.
     data: Vec<u8>,
+    /// Allocator entry per block (`used`, free-list kind); `used == 1` for
+    /// allocated, reserved-metadata and grown blocks.
     block_entries: Vec<BlockEntry>,
+    /// Block metadata per block, held only in RAM (no mapped block table):
+    /// `Active` for allocated chunks, `Free` otherwise.
     block_metas: Vec<BlockMeta>,
+    /// Immix line marks of the whole region, `bytes_len / IMMIX_LINE_SIZE`
+    /// entries, reset to `IMMIX_LINE_MARK_RESET_VALUE`.
     line_marks: Vec<LineMark>,
+    /// Log and data-chunk tails and sequence numbers per stream id.
     streams: BTreeMap<u32, StreamState>,
+    /// Whether the reserved metadata blocks (descriptor table, type-layout
+    /// block) have been written; set on the first
+    /// `append_type_layout_metadata`. Until then type-layout loads return an
+    /// empty registry.
     metadata_initialized: bool,
 }
 
@@ -6944,6 +7197,8 @@ impl BlockRegionBackend for VMemoryBlockRegion {
         self.line_count()
     }
 
+    /// First-fit `ObjectData` chunk (owner 0) by a linear scan of the block
+    /// entries; its `Active` metadata is set in RAM only.
     fn alloc_chunk(&mut self, block_count: usize) -> Result<RegionChunk> {
         self.alloc_chunk(block_count)
     }
@@ -6976,56 +7231,156 @@ impl BlockRegionBackend for VMemoryBlockRegion {
         self.write(offset, bytes)
     }
 
+    /// Bounds check only: nothing to write back.
     fn flush(&self, offset: usize, len: usize) -> Result<()> {
         self.flush(offset, len)
     }
 
+    /// No-op.
     fn fence(&self) -> Result<()> {
         self.fence()
     }
 
+    /// Resizes the `Vec` and tables; the new blocks are marked used (their
+    /// metadata stays `Free`) and returned as one chunk.
     fn grow_to_blocks(&mut self, new_block_count: usize) -> Result<Option<RegionChunk>> {
         self.grow_to_blocks(new_block_count)
     }
 }
 
+/// A durable block region in persistent memory: the region image of M04 4.2
+/// (`RegionHeader`, block table, metadata blocks, log blocks, data chunks)
+/// over a `DaxPmemMapping`. Implements `BlockRegionBackend`,
+/// `PersistentGcRegion` and every `DurableRegion*` group of
+/// `transaction/persist.rs` (so `DurableRegionStorage`), which makes
+/// `DurableRegionLog<DaxPmemBlockRegion>` the log of native PMEM storage; it
+/// also backs DAX linear memory.
+///
+/// **Selected by:** the run-time storage choice. `TransactionStorageConfig::OptanePmem`
+/// and `CxlPmem` (`PersistentStorageBackend::OptanePmem`/`CxlPmem`, compiled in
+/// by `transaction-storage-optane`/`transaction-storage-cxl`) create or open the
+/// log with `create_persistent_log_for_execution`/`open_persistent_log_for_execution`;
+/// Optane is the benchmark default storage. `TMemoryBackend::DaxPmem` (internal
+/// `TransactionConfig`) builds one per linear memory, or one per region as
+/// `CompositeLinearRegion` children for a region set. The same type serves
+/// Optane, CXL and research mode: only the mapping's `PersistenceMode` and the
+/// media policy differ.
+///
+/// **Compared with siblings:** `FileBackedMemoryBlockRegion` shares the image
+/// format, allocator, arenas, journal, append policy and recovery code (the
+/// same macros generate both). This region differs in its persistence: a flush
+/// writes back only dirty cache lines (CLWB) and needs a `fence` (SFENCE)
+/// before it orders later writes, so `flush_is_synchronous` stays `false`;
+/// the file-backed region pays `msync` and `fdatasync` system calls instead.
+/// It alone serves linear memory: one payload chunk after the metadata
+/// blocks, grown in place crash-safely (`grow_linear_payload_to_blocks`), with
+/// `resize_bytes` a no-op. `bytes_len` is the header's block count, not the
+/// file length. `VMemoryBlockRegion` is the volatile counterpart.
+///
+/// **State:** a per-handle RAM image of the allocator (block entries, block
+/// metadata, stream tails, line marks) over a backing that other handles
+/// (other Stores, workers, metadata readers) may share. The shared
+/// `NativeExclusion` coordinates them: execution ownership and capture
+/// admission on every mutation, per-arena metadata locks, an allocation
+/// journal and store counters that decide whether this handle's image is
+/// current, can replay foreign journal entries, or must be rebuilt from the
+/// mapped image (`refresh_from_image`). Durable metadata changes follow TRG5.
+///
+/// **Hot path:** on the Zero path with Optane storage. An append takes the
+/// mutation guard, checks the stream version (one atomic load), reads the
+/// tail chunk header and its mapped block-table entry, writes the record and
+/// headers (each header write under its arena lock), and, as a trusted
+/// operation, pushes one journal entry under the backing's journal mutex. A
+/// persist is CLWB of the dirty lines of the flushed log block or data chunk
+/// plus one SFENCE, with no system call; research mode skips both. Taking a
+/// new chunk or log block adds arena locks and TRG5 metadata writes (a staged
+/// body fenced before its gate word).
+///
+/// Manual: M04 4.1 (Storage backend component), 4.2 (Durable region layout),
+/// 4.3 (Growth), 4.4 (Backend selection).
 #[derive(Debug)]
 pub(crate) struct DaxPmemBlockRegion {
+    /// The DAX mapping (fsdax file, `MAP_SYNC`, CLWB/SFENCE engine). Every
+    /// byte primitive forwards to it under this region's mutation guard.
     mapping: DaxPmemMapping,
+    /// RAM copy of the allocator entry per block (`used`, free-list kind),
+    /// rebuilt from the image on refresh; changed under the block's arena
+    /// lock and journalled by trusted operations.
     block_entries: Vec<BlockEntry>,
+    /// RAM copy of the mapped block table: what `BlockRegionBackend::block_meta`
+    /// returns. Updated with the durable entry by `write_block_meta` (TRG5:
+    /// a changed body is staged and fenced, then the gate word stored).
     block_metas: Vec<BlockMeta>,
+    /// Immix line marks of the whole region, `bytes_len / IMMIX_LINE_SIZE`
+    /// entries at creation; RAM only.
     line_marks: Vec<LineMark>,
+    /// Allocator state per stream id: current log block and data chunk and
+    /// their next sequence numbers. Rebuilt from chunk headers on refresh;
+    /// `stream_cursor` inserts empty entries that carry no state.
     streams: BTreeMap<u32, StreamState>,
+    /// The single linear-memory payload chunk: the `ObjectData` chunk that
+    /// starts right after the reserved metadata blocks when this region backs
+    /// DAX linear memory. Set by the first `alloc_chunk` there, restored from
+    /// the image on open, widened by `grow_linear_payload_to_blocks`; the
+    /// rebuild checks it block by block. `None` for a log region.
     linear_payload_chunk: Option<RegionChunk>,
+    /// This handle's GC raw-copy claim (reserve, write, finish). While it is
+    /// not idle the allocator image is never treated as current.
     raw_copy_slot: Arc<gc_copy::RawCopySlot>,
+    /// The append-policy revision this handle's stream states were last
+    /// refreshed to; compared with the shared `AppendPolicySlot` to tell
+    /// whether a control capture installed a newer policy.
     append_policy_revision: AppendPolicyRevision,
+    /// The backing's process-wide exclusion state, looked up by storage
+    /// coordination key (the same object as the mapping's): dirty lines,
+    /// store counter, allocation journal, arena table, stream versions,
+    /// commit gate, capture admission.
     native_exclusion: Arc<append_policy::NativeExclusion>,
+    /// The backing's shared append-policy slot, fetched from the
+    /// process-wide registry on first use and then borrowed; its identity
+    /// (backing key, incarnation) is rechecked on every use.
     append_policy_slot: std::sync::OnceLock<Arc<AppendPolicySlot>>,
-    // Allocator image currency, see `ImageStoreStamp`.
+    /// Allocator image currency, see `ImageStoreStamp`: store counts at the
+    /// last full rebuild; `None` when no rebuild is trusted (none yet, or a
+    /// trusted operation failed).
     image_stamp: Option<ImageStoreStamp>,
+    /// Stores this handle made since `image_stamp` inside trusted
+    /// (allocator-consistent) operations; reset by every rebuild or replay.
     trusted_stores: u64,
-    // Set during a rebuild that follows only this handle's own stores.
+    /// Set only during a rebuild that follows this handle's own stores
+    /// alone; the policy refresh then (outside offset addressing) keeps the
+    /// slot's cached unsealed-control verification.
     rebuild_after_own_stores_only: bool,
-    // Allocation arenas (see `arenas`): the version this handle last saw of
-    // each arena, the arenas it prefers to allocate in, and those it found
-    // full at a given version.
+    /// Allocation arenas (see `arenas`): the arena version this handle last
+    /// re-read, per arena; an arena whose shared version differs is re-read.
     arena_seen: Vec<u64>,
-    /// This handle's own references to the backing's arena table and commit
-    /// gate (see `arenas::HandleRef`).
+    /// This handle's own reference to the backing's arena table (see
+    /// `arenas::HandleRef`): per-arena metadata locks, versions, affinity.
     arena_handle: Arc<arenas::HandleRef<arenas::ArenaTable>>,
+    /// This handle's reference to the backing's `CommitGate`: commits are
+    /// admitted through it and exclusive maintenance drains it.
     gate_handle: Arc<arenas::HandleRef<arenas::CommitGate>>,
     /// Stream versions this handle's stream states reflect (see
     /// `arenas::StreamVersions`).
     stream_seen: Vec<u64>,
+    /// Arenas this handle claimed affinity for and allocates in first;
+    /// released on drop.
     affine_arenas: Vec<usize>,
+    /// Arenas found full, with the arena version at that time; skipped by
+    /// allocation until the version moves.
     full_arenas: BTreeMap<usize, u64>,
-    // Allocation journal (see `AllocJournal`): this handle's identity, the
-    // next journal entry it has not applied, and what the trusted operation
-    // in progress touched.
+    /// Allocation journal (see `AllocJournal`): this handle's writer id,
+    /// unique in the process; also its arena-lock and affinity owner id.
     journal_writer: u64,
+    /// The next journal entry this handle has not applied.
     journal_next: u64,
+    /// True while a trusted operation runs: block and stream changes are
+    /// then recorded into `touched_blocks`/`touched_streams`.
     journal_recording: bool,
+    /// Blocks the trusted operation in progress changed; published as one
+    /// journal entry when it succeeds with stores.
     touched_blocks: Vec<usize>,
+    /// Streams the trusted operation in progress changed.
     touched_streams: Vec<u32>,
 }
 
@@ -9324,10 +9679,13 @@ impl PersistentGcRegion for DaxPmemBlockRegion {
         self.num_blocks()
     }
 
+    /// Decodes the mapped block-table entry (`current_block_meta`), not the
+    /// RAM copy.
     fn gc_block_meta(&self, block: u32) -> Result<BlockMeta> {
         self.current_block_meta(block)
     }
 
+    /// Always `Some`: the mapping's native mutation guard.
     fn gc_mutation_guard(&self) -> Result<Option<append_policy::NativeMutationGuard>> {
         Ok(Some(self.native_mutation_guard()?))
     }
@@ -9368,6 +9726,9 @@ impl BlockRegionBackend for DaxPmemBlockRegion {
         self.line_count()
     }
 
+    /// An `ObjectData` chunk (owner 0), durably `Active` before it returns.
+    /// The first one placed right after the reserved metadata blocks becomes
+    /// the linear payload chunk.
     fn alloc_chunk(&mut self, block_count: usize) -> Result<RegionChunk> {
         self.alloc_chunk(block_count)
     }
@@ -9393,26 +9754,41 @@ impl BlockRegionBackend for DaxPmemBlockRegion {
         self.write(offset, bytes)
     }
 
+    /// CLWB of the range's dirty lines (`DaxPmemMapping::flush`), under the
+    /// region's mutation guard.
     fn flush(&self, offset: usize, len: usize) -> Result<()> {
         self.flush(offset, len)
     }
 
+    /// SFENCE (`DaxPmemMapping::fence`), under the region's mutation guard.
     fn fence(&self) -> Result<()> {
         self.fence()
     }
 
+    /// Accepts any length as a no-op: the mapping grows in
+    /// `grow_linear_payload_to_blocks`.
     fn resize_bytes(&mut self, _new_len: usize) -> Result<()> {
         Ok(())
     }
 
+    /// A metadata clone of the wrapped `FileBackedMapping`: same backing, no
+    /// owner, no preparation grant, its own zero store count.
     fn mapped_region_source(&self) -> Option<Arc<dyn MappedRegionSource>> {
         Some(Arc::new(self.mapping.mapping.metadata_clone()) as Arc<dyn MappedRegionSource>)
     }
 
+    /// Refuses growth that would move the metadata tables. Remaps, writes the
+    /// new entries `Free`, flushes and fences them, then publishes the block
+    /// count in one atomic header word, flushed and fenced.
     fn grow_to_blocks(&mut self, new_block_count: usize) -> Result<Option<RegionChunk>> {
         self.grow_to_blocks(new_block_count)
     }
 
+    /// Counts payload blocks after the reserved metadata blocks and grows the
+    /// one payload chunk in place: file extended, new blocks staged `Active`,
+    /// header count published, then the commit point, one atomic store of the
+    /// first payload block's `chunk_blocks`, each step fenced. An empty region
+    /// is initialized and allocated instead.
     fn grow_linear_payload_to_blocks(
         &mut self,
         new_payload_block_count: usize,
@@ -9421,42 +9797,128 @@ impl BlockRegionBackend for DaxPmemBlockRegion {
     }
 }
 
+/// A durable block region in a regular file: the region image of M04 4.2
+/// (`RegionHeader`, block table, metadata blocks, log blocks, data chunks)
+/// over a `FileBackedMapping`. Implements `BlockRegionBackend`,
+/// `PersistentGcRegion` and every `DurableRegion*` group of
+/// `transaction/persist.rs` (so `DurableRegionStorage`), which makes
+/// `DurableRegionLog<FileBackedMemoryBlockRegion>` the file-backed log.
+///
+/// **Selected by:** the run-time storage choice
+/// `TransactionStorageConfig::FileBacked` (`PersistentStorageBackend::FileBacked`),
+/// also chosen by `Store::create_transaction_storage`/`open_transaction_storage`;
+/// always compiled, needs Unix shared mappings. The durable log creates it
+/// with `create_for_execution_owner` and opens it with
+/// `open_with_execution_owner`. It is not used for linear memory
+/// (`FileBackedLinearRegion` is).
+///
+/// **Compared with siblings:** `DaxPmemBlockRegion` shares the image format,
+/// allocator, arenas, journal, append policy and recovery code (the same
+/// macros generate both). This region persists through the kernel: a flush is
+/// `msync(MS_SYNC)` and is durable on return, so it alone reports
+/// `flush_is_synchronous` (a flush orders later writes without a fence), and
+/// a fence is `fdatasync`. It runs on any filesystem but pays system calls
+/// where the DAX region pays CLWB and SFENCE. It has no linear payload chunk:
+/// `resize_bytes` refuses and payload growth is plain `grow_to_blocks`.
+/// `bytes_len` is the mapped file length. `VMemoryBlockRegion` is the volatile
+/// counterpart.
+///
+/// **State:** a per-handle RAM image of the allocator (block entries, block
+/// metadata, stream tails, line marks) over a backing that other handles
+/// (other Stores, workers, metadata readers) may share. The shared
+/// `NativeExclusion` coordinates them: execution ownership and capture
+/// admission on every mutation, per-arena metadata locks, an allocation
+/// journal and store counters that decide whether this handle's image is
+/// current, can replay foreign journal entries, or must be rebuilt from the
+/// mapped image (`refresh_from_image`). Durable metadata changes follow TRG5.
+///
+/// **Hot path:** on the Zero path with FileBacked storage. Appends cost what
+/// they cost on `DaxPmemBlockRegion` (mutation guard, stream-version load,
+/// mapped tail checks, arena-locked header writes, one journal entry under the
+/// backing's journal mutex). A persist is one `msync(MS_SYNC)` over the whole
+/// flushed log block or data chunk (page-aligned, at least one 512 KiB block)
+/// and one `fdatasync` per fence: two system calls, against CLWB of the dirty
+/// lines and one SFENCE on DAX.
+///
+/// Manual: M04 4.1 (Storage backend component), 4.2 (Durable region layout),
+/// 4.4 (Backend selection).
 #[derive(Debug)]
 pub(crate) struct FileBackedMemoryBlockRegion {
+    /// The file mapping (`msync`/`fdatasync`). Every byte primitive forwards
+    /// to it, mutations under this region's mutation guard.
     mapping: FileBackedMapping,
+    /// RAM copy of the allocator entry per block (`used`, free-list kind),
+    /// rebuilt from the image on refresh; changed under the block's arena
+    /// lock and journalled by trusted operations.
     block_entries: Vec<BlockEntry>,
+    /// RAM copy of the mapped block table: what `BlockRegionBackend::block_meta`
+    /// returns. Updated with the durable entry by `write_block_meta` (TRG5:
+    /// a changed body is staged and fenced, then the gate word stored).
     block_metas: Vec<BlockMeta>,
+    /// Immix line marks of the whole region, `bytes_len / IMMIX_LINE_SIZE`
+    /// entries at creation; RAM only.
     line_marks: Vec<LineMark>,
+    /// Allocator state per stream id: current log block and data chunk and
+    /// their next sequence numbers. Rebuilt from chunk headers on refresh;
+    /// `stream_cursor` inserts empty entries that carry no state.
     streams: BTreeMap<u32, StreamState>,
+    /// This handle's GC raw-copy claim (reserve, write, finish). While it is
+    /// not idle the allocator image is never treated as current.
     raw_copy_slot: Arc<gc_copy::RawCopySlot>,
+    /// The append-policy revision this handle's stream states were last
+    /// refreshed to; compared with the shared `AppendPolicySlot` to tell
+    /// whether a control capture installed a newer policy.
     append_policy_revision: AppendPolicyRevision,
+    /// The backing's process-wide exclusion state, looked up by storage
+    /// coordination key (the same object as the mapping's): dirty lines,
+    /// store counter, allocation journal, arena table, stream versions,
+    /// commit gate, capture admission.
     native_exclusion: Arc<append_policy::NativeExclusion>,
+    /// The backing's shared append-policy slot, fetched from the
+    /// process-wide registry on first use and then borrowed; its identity
+    /// (backing key, incarnation) is rechecked on every use.
     append_policy_slot: std::sync::OnceLock<Arc<AppendPolicySlot>>,
-    // Allocator image currency, see `ImageStoreStamp`.
+    /// Allocator image currency, see `ImageStoreStamp`: store counts at the
+    /// last full rebuild; `None` when no rebuild is trusted (none yet, or a
+    /// trusted operation failed).
     image_stamp: Option<ImageStoreStamp>,
+    /// Stores this handle made since `image_stamp` inside trusted
+    /// (allocator-consistent) operations; reset by every rebuild or replay.
     trusted_stores: u64,
-    // Set during a rebuild that follows only this handle's own stores.
+    /// Set only during a rebuild that follows this handle's own stores
+    /// alone; the policy refresh then (outside offset addressing) keeps the
+    /// slot's cached unsealed-control verification.
     rebuild_after_own_stores_only: bool,
-    // Allocation arenas (see `arenas`): the version this handle last saw of
-    // each arena, the arenas it prefers to allocate in, and those it found
-    // full at a given version.
+    /// Allocation arenas (see `arenas`): the arena version this handle last
+    /// re-read, per arena; an arena whose shared version differs is re-read.
     arena_seen: Vec<u64>,
-    /// This handle's own references to the backing's arena table and commit
-    /// gate (see `arenas::HandleRef`).
+    /// This handle's own reference to the backing's arena table (see
+    /// `arenas::HandleRef`): per-arena metadata locks, versions, affinity.
     arena_handle: Arc<arenas::HandleRef<arenas::ArenaTable>>,
+    /// This handle's reference to the backing's `CommitGate`: commits are
+    /// admitted through it and exclusive maintenance drains it.
     gate_handle: Arc<arenas::HandleRef<arenas::CommitGate>>,
     /// Stream versions this handle's stream states reflect (see
     /// `arenas::StreamVersions`).
     stream_seen: Vec<u64>,
+    /// Arenas this handle claimed affinity for and allocates in first;
+    /// released on drop.
     affine_arenas: Vec<usize>,
+    /// Arenas found full, with the arena version at that time; skipped by
+    /// allocation until the version moves.
     full_arenas: BTreeMap<usize, u64>,
-    // Allocation journal (see `AllocJournal`): this handle's identity, the
-    // next journal entry it has not applied, and what the trusted operation
-    // in progress touched.
+    /// Allocation journal (see `AllocJournal`): this handle's writer id,
+    /// unique in the process; also its arena-lock and affinity owner id.
     journal_writer: u64,
+    /// The next journal entry this handle has not applied.
     journal_next: u64,
+    /// True while a trusted operation runs: block and stream changes are
+    /// then recorded into `touched_blocks`/`touched_streams`.
     journal_recording: bool,
+    /// Blocks the trusted operation in progress changed; published as one
+    /// journal entry when it succeeds with stores.
     touched_blocks: Vec<usize>,
+    /// Streams the trusted operation in progress changed.
     touched_streams: Vec<u32>,
 }
 
@@ -11070,10 +11532,13 @@ impl PersistentGcRegion for FileBackedMemoryBlockRegion {
         self.num_blocks()
     }
 
+    /// Decodes the mapped block-table entry (`current_block_meta`), not the
+    /// RAM copy.
     fn gc_block_meta(&self, block: u32) -> Result<BlockMeta> {
         self.current_block_meta(block)
     }
 
+    /// Always `Some`: the mapping's native mutation guard.
     fn gc_mutation_guard(&self) -> Result<Option<append_policy::NativeMutationGuard>> {
         Ok(Some(self.native_mutation_guard()?))
     }
@@ -11139,18 +11604,27 @@ impl BlockRegionBackend for FileBackedMemoryBlockRegion {
         self.write(offset, bytes)
     }
 
+    /// `msync(MS_SYNC)` of the page-aligned range (`FileBackedMapping::flush`),
+    /// under the region's mutation guard: durable on return.
     fn flush(&self, offset: usize, len: usize) -> Result<()> {
         self.flush(offset, len)
     }
 
+    /// `fdatasync` (`FileBackedMapping::fence_data`), under the region's
+    /// mutation guard.
     fn fence(&self) -> Result<()> {
         self.fence()
     }
 
+    /// A metadata clone of the mapping: same backing, no owner, no
+    /// preparation grant, its own zero store count.
     fn mapped_region_source(&self) -> Option<Arc<dyn MappedRegionSource>> {
         Some(Arc::new(self.mapping.metadata_clone()) as Arc<dyn MappedRegionSource>)
     }
 
+    /// Refuses growth that would move the metadata tables. Remaps, writes the
+    /// new entries `Free`, rewrites the whole `RegionHeader`, then flushes the
+    /// entries and the header and fences once.
     fn grow_to_blocks(&mut self, new_block_count: usize) -> Result<Option<RegionChunk>> {
         self.grow_to_blocks(new_block_count)
     }

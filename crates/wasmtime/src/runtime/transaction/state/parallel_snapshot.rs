@@ -97,6 +97,12 @@ trait MarkMeter: Default + core::fmt::Debug + Send + 'static {
     fn report(collected: &mut Self::Collected, report: &mut TransactionPersistentGcReport);
 }
 
+/// The mark meter of builds without `transaction-gc-batching-experiment`
+/// (`SelectedMarkMeter = ()`): counts nothing and always batches
+/// discoveries. Every hook is an empty `#[inline]` body and `Started` and
+/// `Collected` are `()`, so the marker carries no counters and reads no
+/// clock, and the four `parallel_*` report fields stay 0. The measuring
+/// sibling is `MarkMeasurements`.
 impl MarkMeter for () {
     type Started = ();
     type Collected = ();
@@ -121,11 +127,16 @@ impl MarkMeter for () {
 cfg_select! {
     feature = "transaction-gc-batching-experiment" => {
         mod batching_experiment;
-        /// The mark meter of this build: the batching experiment's measurements.
+        /// The mark meter under `transaction-gc-batching-experiment`:
+        /// `MarkMeasurements`, which counts queue publications, times the mark
+        /// and lets `WASMTIME_GC_MARK_BATCHING` select unbatched discovery.
+        /// Without the feature the `_` arm selects `()`.
         type SelectedMarkMeter = batching_experiment::MarkMeasurements;
     }
     _ => {
-        /// The mark meter of this build: none.
+        /// The mark meter without `transaction-gc-batching-experiment`: `()`,
+        /// which counts nothing and always batches. The feature arm selects
+        /// `MarkMeasurements`.
         type SelectedMarkMeter = ();
     }
 }

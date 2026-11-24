@@ -511,6 +511,11 @@ trait CollectorTrace: collector::PersistentCollector {
     feature = "transaction-gc-reference"
 ))]
 impl CollectorTrace for collector::Reference {
+    /// Delegates to `advance_reference_trace`: the full trace and the import
+    /// of every live id in this one step, always `TraceStep::Marked`; ignores
+    /// `config` and fails when the cycle interleaves. Without
+    /// `transaction-gc-reference` it fails with "reference collector is
+    /// unavailable".
     fn advance_trace(
         state: &mut TransactionState,
         cycle: &mut RuntimePagedGc,
@@ -535,6 +540,12 @@ impl CollectorTrace for collector::Reference {
     feature = "transaction-gc-reference"
 ))]
 impl CollectorTrace for collector::RetainedGraph {
+    /// Delegates to `advance_retained_trace`: `TraceStep::PreparedSource`
+    /// after validating part of one pending object's source, else
+    /// `TraceStep::Marked` after one durable `PagedDurableGc::slice` bounded
+    /// by `slice_work` and `slice_bytes`; a slice that marks no edge and needs
+    /// no flush is an error. Without `transaction-gc-retained` it fails with
+    /// "retained graph collector is unavailable".
     fn advance_trace(
         state: &mut TransactionState,
         cycle: &mut RuntimePagedGc,
@@ -559,6 +570,13 @@ impl CollectorTrace for collector::RetainedGraph {
     feature = "transaction-gc-reference"
 ))]
 impl CollectorTrace for collector::ParallelSnapshot {
+    /// Delegates to `advance_parallel_trace`: the first step starts the
+    /// worker trace (and returns `TraceStep::Waiting` at once when
+    /// `max_slices` is set); a bounded call returns `Waiting` while the
+    /// workers run, an unbounded one joins them; once joined, each
+    /// `TraceStep::Marked` step imports up to `slice_work` marks. Without
+    /// `transaction-gc-parallel` it fails with "parallel snapshot collector
+    /// is unavailable".
     fn advance_trace(
         state: &mut TransactionState,
         cycle: &mut RuntimePagedGc,

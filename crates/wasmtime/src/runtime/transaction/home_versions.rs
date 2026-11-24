@@ -196,13 +196,40 @@ impl HomeKey for ObjectId {
     }
 }
 
-/// Persistent-offset addressing: a home is named by where its record lies
-/// (the data record offset every reference word to it carries). Offset homes
-/// never move while a chain exists (they move only in the quiescent moving
-/// epoch, which needs the store drained), and the chain of a collected object
-/// is forgotten before its location can be reused.
+/// The home key of persistent-offset addressing: a chain is filed under
+/// where the home record lies (the data record offset every reference word
+/// to it carries), not under the object identity. Implements `HomeKey` with
+/// `IDENTITY` false.
+///
+/// **Selected by:** `PersistentOffset`'s `HomeAddressing::Key` (cargo feature
+/// `transaction-address-offset`), through `SelectedHomeKey` and so
+/// `SelectedHomeStore`. Without that feature the key is `ObjectId`.
+///
+/// **Compared with siblings:** `ObjectId` (object-table addressing) is the
+/// identity, so the store needs no index and a home may move (the slot is
+/// repointed) while its chain keeps its key. A location key cannot follow a
+/// move: registration and `relocate_home` refuse a different offset for an
+/// object that has a chain. It is sound because offset homes never move while
+/// a chain exists (they move only in the quiescent moving epoch, which needs
+/// the store drained), and the chain of a collected object is forgotten
+/// before its location can be reused. The cost is the store's identity index
+/// (`identities`) and a store-wide seqlock counter (`any_generation`) for
+/// identity-only reads.
+///
+/// **State:** one record offset; immutable.
+///
+/// **Hot path:** every keyed store call resolves the key through the
+/// identity index (a leaf `RwLock` read and a `HashMap` lookup), and a
+/// validated home read checks the store-wide `any_generation` rather than a
+/// per-shard one, so it retries on a write to any shard. Not on the Zero
+/// path (Zero keeps no store).
+///
+/// Manual: M06 6.2 (The data structure, "Keys"); M04 4.10.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) struct DirectHomeKey {
+    /// Byte offset of the home's data record in the region (the start of its
+    /// `GcDataRecordHeader`), as `HomeLoc::data_record_offset`. Set once by
+    /// `for_home` at registration.
     data_record_offset: u64,
 }
 
@@ -218,14 +245,18 @@ impl DirectHomeKey {
 
 impl HomeKey for DirectHomeKey {
     const IDENTITY: bool = false;
+    /// The key is `home.data_record_offset`; `object` is ignored.
     #[inline(always)]
     fn for_home(_object: ObjectId, home: &HomeLoc) -> Self {
         Self::new(home.data_record_offset)
     }
+    /// Always `None`: the store looks the key up in its identity index.
     #[inline(always)]
     fn from_identity(_object: ObjectId) -> Option<Self> {
         None
     }
+    /// `(data_record_offset >> 3) % 64`: drops the alignment bits so that
+    /// neighbouring records land in different shards.
     #[inline(always)]
     fn shard(&self) -> usize {
         // Records are at least 4-byte aligned and tens of bytes long.
@@ -435,11 +466,36 @@ impl GcPinRegistry {
     }
 }
 
-/// The production pin source: snapshot pins from the coordinator (optional,
-/// absent without MVCC) and the GC pin registry.
+/// The production pin source of a region's home version store: the optional
+/// MVCC snapshot pin plus the GC E pin registry. Implements `PinSource`.
+///
+/// **Selected by:** always, wherever a region keeps a store:
+/// `RegionHomeVersions::for_selected_scheme` builds one per region (none for
+/// Zero), with a snapshot source only where `SNAPSHOT_PINS_VERSION_STORE`
+/// holds (MVCC over Undo or Redo).
+///
+/// **Compared with siblings:** the only implementation; tests use `PinSet`
+/// too, over a test `SnapshotPinSource`. It keeps the provided `min_pin`
+/// (the minimum of the two pins).
+///
+/// **State:** see the fields. The GC registry holds at most one pin in
+/// production (`pin_gc_e_view` releases a stale one first).
+///
+/// **Hot path:** read under a store shard lock by every advance, publish and
+/// install: one virtual call and one atomic load for the snapshot pin, and
+/// one lock of the registry's leaf mutex with a scan of its (at most one)
+/// entries for the GC pin. Not on the Zero path.
+///
+/// Manual: M06 6.2 (The data structure, "Pins").
 #[derive(Default)]
 pub(crate) struct PinSet {
+    /// The MVCC snapshot pin (production: `CoordinatorHorizon`, the
+    /// coordinator's published horizon); `None` in single-version builds and
+    /// wherever snapshots do not read the store. Fixed at construction.
     snapshots: Option<Arc<dyn SnapshotPinSource>>,
+    /// The GC E pins, `epoch -> E`, behind the registry's own mutex (a leaf
+    /// in the lock order). Written by `pin_gc_e_view` and its release paths
+    /// through `PinSet::gc`; cleared by `clear_gc_pins`.
     gc: GcPinRegistry,
 }
 
@@ -457,14 +513,20 @@ impl PinSet {
 }
 
 impl PinSource for PinSet {
+    /// The snapshot source's `oldest_snapshot` (production: an atomic load,
+    /// always `Some`), or `None` without a source.
     fn min_snapshot_pin(&self) -> Option<Stamp> {
         self.snapshots.as_ref().and_then(|s| s.oldest_snapshot())
     }
 
+    /// The smallest E in the registry, taken under its mutex; `None` when no
+    /// GC cycle holds a pin.
     fn min_gc_pin(&self) -> Option<Stamp> {
         self.gc.min_stamp()
     }
 
+    /// Overrides the default: clears the registry and returns how many pins
+    /// it held. The snapshot pin is not affected.
     fn clear_gc_pins(&self) -> usize {
         self.gc.clear()
     }
@@ -776,8 +838,10 @@ pub(crate) enum StoreVisible {
     Home { stamp: Stamp },
 }
 
-/// The region's store in this build: keyed by the selected addressing's home
-/// key.
+/// The region's store in this build: `HomeVersionStore` keyed by the
+/// selected addressing's home key (`SelectedHomeKey`), so `DirectHomeKey`
+/// under `transaction-address-offset` and `ObjectId` otherwise. No cfg of its
+/// own; under Zero the type exists but no region builds one.
 pub(crate) type SelectedHomeStore = HomeVersionStore<super::addressing::SelectedHomeKey>;
 
 /// The store, generic over the key its chains are filed under (see

@@ -9,8 +9,21 @@ use commit_sequence::CommitSequence;
 mod commit_sequence;
 use crate::runtime::transaction::{ObjectId, ObjectPayload};
 
-/// The single-version commit driver: one call runs the whole commit.
+/// The single-version commit driver: `CommitDriver` for
+/// `SingleVersionVisibility`, compiled only without `transaction-mvcc` (the
+/// default). One call runs the whole commit, so a commit never outlives its
+/// call and `terminal_commit_pending` keeps its default `false`; the MVCC
+/// driver (`mvcc_commit.rs`) is the other implementation.
 impl CommitDriver for SelectedVisibility {
+    /// Runs `transaction_commit_single_version_impl`: promote persistent
+    /// references, prepare with the addressing's commit admission, take the
+    /// region's user-transaction permit (shared region only) and the
+    /// certification permit (only when `SINGLE_VERSION_CERTIFICATION`: every
+    /// policy but strict 2PL), capture the rollback journal, validate every
+    /// read and written granule with the policy, then stage and install in
+    /// RAM and reach the commit point through the logging scheme's
+    /// `CommitSequence` hooks. An error before the commit point rolls the RAM
+    /// installs back and aborts the transaction.
     fn commit(store: &mut dyn VMStore, instance: InstanceId) -> Result<()> {
         transaction_commit_single_version_impl(store, instance)
     }

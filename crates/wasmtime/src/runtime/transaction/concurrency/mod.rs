@@ -120,31 +120,53 @@ pub(crate) use self::wound_wait::WoundWaitConflictKindForTest;
 // `transaction` the lock-based policy names the type.
 cfg_select! {
     any(feature = "transaction-cc-lockbased", not(feature = "transaction")) => {
-        /// The concurrency-control policy selected for this build.
+        /// The build's concurrency-control policy: `LockBased`, under
+        /// `transaction-cc-lockbased` (wasmtime's default feature set) or when
+        /// `transaction` is off. The other arms select `NoWaitAbort`,
+        /// `OptimisticValidation`, `StrictTwoPhaseLocking`, `TimestampOrdering`,
+        /// `WaitDie` or `WoundWait`, one per `transaction-cc-*` feature.
         pub(crate) type SelectedConcurrencyControl = lock_based::LockBased;
     }
     feature = "transaction-cc-nowait-abort" => {
-        /// The concurrency-control policy selected for this build.
+        /// The build's concurrency-control policy: `NoWaitAbort`, under
+        /// `transaction-cc-nowait-abort`. The other arms select `LockBased`
+        /// (the default), `OptimisticValidation`, `StrictTwoPhaseLocking`,
+        /// `TimestampOrdering`, `WaitDie` or `WoundWait`.
         pub(crate) type SelectedConcurrencyControl = no_wait_abort::NoWaitAbort;
     }
     feature = "transaction-cc-optimistic-validation" => {
-        /// The concurrency-control policy selected for this build.
+        /// The build's concurrency-control policy: `OptimisticValidation`,
+        /// under `transaction-cc-optimistic-validation`. The other arms select
+        /// `LockBased` (the default), `NoWaitAbort`, `StrictTwoPhaseLocking`,
+        /// `TimestampOrdering`, `WaitDie` or `WoundWait`.
         pub(crate) type SelectedConcurrencyControl = optimistic_validation::OptimisticValidation;
     }
     feature = "transaction-cc-strict-2pl" => {
-        /// The concurrency-control policy selected for this build.
+        /// The build's concurrency-control policy: `StrictTwoPhaseLocking`,
+        /// under `transaction-cc-strict-2pl`. The other arms select `LockBased`
+        /// (the default), `NoWaitAbort`, `OptimisticValidation`,
+        /// `TimestampOrdering`, `WaitDie` or `WoundWait`.
         pub(crate) type SelectedConcurrencyControl = strict_2pl::StrictTwoPhaseLocking;
     }
     feature = "transaction-cc-timestamp-ordering" => {
-        /// The concurrency-control policy selected for this build.
+        /// The build's concurrency-control policy: `TimestampOrdering`, under
+        /// `transaction-cc-timestamp-ordering`. The other arms select
+        /// `LockBased` (the default), `NoWaitAbort`, `OptimisticValidation`,
+        /// `StrictTwoPhaseLocking`, `WaitDie` or `WoundWait`.
         pub(crate) type SelectedConcurrencyControl = timestamp_ordering::TimestampOrdering;
     }
     feature = "transaction-cc-wait-die" => {
-        /// The concurrency-control policy selected for this build.
+        /// The build's concurrency-control policy: `WaitDie`, under
+        /// `transaction-cc-wait-die`. The other arms select `LockBased` (the
+        /// default), `NoWaitAbort`, `OptimisticValidation`,
+        /// `StrictTwoPhaseLocking`, `TimestampOrdering` or `WoundWait`.
         pub(crate) type SelectedConcurrencyControl = wait_die::WaitDie;
     }
     feature = "transaction-cc-wound-wait" => {
-        /// The concurrency-control policy selected for this build.
+        /// The build's concurrency-control policy: `WoundWait`, under
+        /// `transaction-cc-wound-wait`. The other arms select `LockBased` (the
+        /// default), `NoWaitAbort`, `OptimisticValidation`,
+        /// `StrictTwoPhaseLocking`, `TimestampOrdering` or `WaitDie`.
         pub(crate) type SelectedConcurrencyControl = wound_wait::WoundWait;
     }
     _ => {
@@ -544,9 +566,12 @@ pub(crate) trait ConcurrencyControl {
     /// Check at commit that a read of `granule` by `transaction` still holds:
     /// the granule's version is now `current_version`.
     ///
-    /// Called for each read granule after the commit's certification permit
-    /// is taken (or, under strict 2PL, with its locks held) and before the
-    /// commit is applied. Fails with a read conflict if another transaction
+    /// Called at commit, before the commit is applied. A single-version
+    /// commit calls it for each read granule after its certification permit
+    /// is taken (under strict 2PL, with its locks held instead); an MVCC
+    /// commit calls it only for its unversioned reads (`TData`, `TElem`),
+    /// before it takes its permit (`validate_mvcc_unversioned_reads`,
+    /// `vm/libcalls/mvcc_commit.rs`). Fails with a read conflict if another transaction
     /// owns the granule (owner-based policies) or the recorded read version
     /// differs from `current_version`; a granule with no recorded version
     /// passes. Must not change any state.
@@ -560,8 +585,9 @@ pub(crate) trait ConcurrencyControl {
     /// Check at commit that `transaction` may still publish its write of
     /// `granule`, whose version is now `current_version`.
     ///
-    /// Called for each written granule at commit, after certification, like
-    /// `validate_read`. Owner-based policies require that `transaction` still
+    /// Called for each written granule at commit: by a single-version commit
+    /// after certification, like `validate_read`; by an MVCC commit before
+    /// it takes its certification permit. Owner-based policies require that `transaction` still
     /// owns the granule (they may ignore `current_version`); ownerless
     /// policies require the recorded write version to equal it. Must not
     /// change any state.
@@ -626,6 +652,9 @@ pub(crate) trait ConcurrencyControl {
     /// without read locks conflict only with the writer, which the default
     /// returns from `owner_for_granule`; wait-die and wound-wait, whose lock
     /// table keeps read locks, override it (`lock_table.rs`, `holders`).
+    /// Strict 2PL keeps the default although it has read locks: it never
+    /// wounds or waits, so a write against foreign readers that takes the
+    /// single-shard path is refused there all the same.
     fn conflicting_holders(
         &self,
         transaction: TransactionId,
@@ -722,16 +751,59 @@ pub(crate) trait ConcurrencyControl {
     fn fail_commit_transaction_once_for_test(&mut self) {}
 }
 
-/// One local lock domain of policy `C`: the policy's lock state, the
-/// timestamps its shards share, and the commit certification authority.
+/// One lock domain of policy `C`: the policy's lock state, the timestamp
+/// registry its shards share, and the commit certification authority. The
+/// transaction state's local domain is one; each of the 64 granule shards of
+/// a shared region's lock authority is another. Production code names it
+/// only through `ConcurrencyControlState` (`C = SelectedConcurrencyControl`).
 #[derive(Debug)]
 pub(crate) struct ConcurrencyControlStateG<C> {
+    /// The policy's lock state for this domain's granules. Private: every
+    /// call goes through the forwards below.
     policy: C,
+    /// The priority-timestamp registry, attached to `policy` at construction
+    /// and shared by every shard `sharing_certification` builds from this
+    /// domain. Only the waiting policies read it; the local state registers
+    /// and unregisters its attempts here when `SELECTED_POLICY_WAITS`.
     timestamps: Arc<TransactionTimestamps>,
+    /// The authority commits of this domain take certification permits from
+    /// (`acquire_optimistic_certification`, `acquire_mvcc_certification`);
+    /// shared by every shard of one lock authority. Never used when
+    /// `CERTIFICATION_AUTHORITY` is false (strict 2PL without MVCC).
     commit_certification: Arc<OptimisticCertificationAuthority>,
 }
 
-/// The lock domain of the policy selected for this build.
+/// The lock domain of the build's policy: `ConcurrencyControlStateG` of
+/// `SelectedConcurrencyControl`. It implements `ConcurrencyControl` by
+/// forwarding to the policy, and adds the domain's timestamp registry and
+/// certification authority.
+///
+/// **Selected by:** `SelectedConcurrencyControl` (exactly one
+/// `transaction-cc-*` feature); one facade serves every policy. The
+/// transaction state holds `ConcurrencyControlStateG<K::ConcurrencyControl>`,
+/// which `BuildComponents` makes this alias; each granule shard of a shared
+/// region's lock authority holds one (`GranuleShard::concurrency`), built by
+/// `sharing_certification` from one template.
+///
+/// **Compared with siblings:** not a policy and without siblings: it decides
+/// nothing. Its trait impl states the policy's constants and forwards every
+/// required member. It keeps the default `attach_transaction_timestamps`
+/// (the policy got the registry at construction) and the default test hooks
+/// (callers reach the inherent forwards of the same names instead). Only the
+/// contract test (`tests.rs`, `assert_contract`) calls it through the trait;
+/// production code calls the inherent forwards.
+///
+/// **State:** a local domain owns its policy, registry and authority. The
+/// shards of one lock authority each own a policy (each sees only its own
+/// granules) and share one registry and one authority.
+///
+/// **Hot path:** each forward is a static call into the policy, with no lock
+/// of its own. On the default path (local domain, `LockBased`) the caller
+/// borrows the transaction state mutably; in a shared region it holds the
+/// granule shard's mutex. A commit's certification permit locks the
+/// authority's shards that its read and write sets hash to.
+///
+/// Manual: M01 1.2 (Interface: `ConcurrencyControl`, the facade).
 pub(crate) type ConcurrencyControlState = ConcurrencyControlStateG<SelectedConcurrencyControl>;
 
 impl<C: ConcurrencyControl + Default> Default for ConcurrencyControlStateG<C> {

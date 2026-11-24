@@ -14,8 +14,52 @@ use super::super::{GranuleId, TransactionId};
 use super::lock_table::LockTable;
 use super::{ConcurrencyControl, TransactionConflictAction, TransactionTimestamps};
 
+/// Wait-die over shared read locks and exclusive write locks: an older
+/// requester waits for the conflicting holders, a younger one dies (is
+/// refused and restarts with its original timestamp). Implements
+/// `ConcurrencyControl`.
+///
+/// **Selected by:** the cargo feature `transaction-cc-wait-die`, through
+/// `SelectedConcurrencyControl` (not the default). Run-time name:
+/// `TransactionConcurrencyPolicy::WaitDie`.
+///
+/// **Compared with siblings:** one of the two waiting policies
+/// (`WAITS = true`), with the same `LockTable` as `WoundWait` and the opposite
+/// rule. The conflicting holders are the writer, plus every reader for a write.
+/// If the requester is older than every one of them (by the priority timestamps
+/// of `TransactionTimestamps`), it returns `WouldWait` for the first holder and
+/// records nothing; otherwise it is refused with `transaction read conflict` /
+/// `transaction write conflict`. It never wounds (never returns `AbortOther`),
+/// so a holder is never disturbed; waits go only from older to younger, so
+/// there is no deadlock. Compared with `StrictTwoPhaseLocking` (same lock
+/// modes, always refuse) it lets the older side wait instead of restarting. In
+/// a shared region the runtime blocks on `WouldWait` until a holder releases
+/// (`wait_for_conflict_holder`: up to 30 s, and never when the waiter shares
+/// its thread with another live attempt); on a local domain a `WouldWait` fails
+/// the access with `transaction conflict would wait`. After a conflict abort
+/// the next attempt on the same state keeps its timestamp
+/// (`note_conflict_restart`), so it ages until it is the oldest:
+/// starvation-free. `READS_EXCLUDE_COMMITTER = true`;
+/// `CERTIFIES_COMMITS = true` (a single-version commit takes a certification
+/// permit before it validates).
+///
+/// **State:** `locks`, the shared lock table: writer per granule, readers
+/// per granule (a writer is also a reader), first read versions, and the
+/// domain's timestamp registry (attached by `attach_transaction_timestamps`).
+/// `release_transaction` drops every lock and record of the transaction.
+///
+/// **Hot path:** a first access computes the conflicting holders (a `Vec`
+/// allocation when there are any) and compares timestamps under the
+/// registry's `std::sync::Mutex`, once per holder; with no holder it costs a
+/// few `BTreeMap` lookups and inserts. A wait parks the thread on the region's
+/// release signal. At commit: the certification permit and one validation
+/// lookup per granule.
+///
+/// Manual: M01 1.4 (The seven policies).
 #[derive(Debug, Default)]
 pub(crate) struct WaitDie {
+    /// Read and write locks, first read versions and the timestamp registry
+    /// of this domain (`lock_table.rs`).
     pub(crate) locks: LockTable,
 }
 
@@ -297,6 +341,9 @@ impl ConcurrencyControl for WaitDie {
     const READS_EXCLUDE_COMMITTER: bool = true;
     const CERTIFIES_COMMITS: bool = true;
 
+    /// Refuses a changed version first; then waits (`WouldWait`, nothing
+    /// recorded) if older than the conflicting writer, or dies (`Err`).
+    /// Grants a read lock when there is no conflicting writer.
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,
@@ -306,6 +353,8 @@ impl ConcurrencyControl for WaitDie {
         self.record_read(transaction, granule, current_version)
     }
 
+    /// As the read, against the writer and every other reader; on grant takes
+    /// the write lock and a read lock.
     fn acquire_granule_write(
         &mut self,
         transaction: TransactionId,
@@ -324,6 +373,7 @@ impl ConcurrencyControl for WaitDie {
         WaitDie::validate_read(self, transaction, granule, current_version)
     }
 
+    /// Write-lock ownership only: `current_version` is ignored.
     fn validate_write(
         &self,
         transaction: TransactionId,
@@ -354,6 +404,8 @@ impl ConcurrencyControl for WaitDie {
         WaitDie::owner_for_granule(self, granule)
     }
 
+    /// The lock table's holders: the writer, and for a write every other
+    /// reader too (`LockTable::holders`).
     fn conflicting_holders(
         &self,
         transaction: TransactionId,
@@ -363,6 +415,7 @@ impl ConcurrencyControl for WaitDie {
         self.locks.holders(transaction, granule, is_write)
     }
 
+    /// Keeps the domain's registry in the lock table; age comparisons read it.
     fn attach_transaction_timestamps(&mut self, timestamps: Arc<TransactionTimestamps>) {
         self.locks.timestamps = timestamps;
     }

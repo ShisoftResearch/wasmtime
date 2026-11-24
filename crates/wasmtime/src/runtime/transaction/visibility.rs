@@ -117,6 +117,12 @@ pub(crate) trait ReadBackoff: Copy + Default + core::fmt::Debug + Send {
     fn set(&mut self);
 }
 
+/// The read back-off of single-version visibility, whose table-mutator
+/// reads carry witnesses: `false` until a witness fails, then `true` for the
+/// rest of the workspace. Selected as `SingleVersionVisibility::ReadBackoff`
+/// (no `transaction-mvcc`); MVCC names the zero-sized `NoReadBackoff`
+/// instead. One byte in `TableMutatorState` and each suspended workspace;
+/// both hooks are inlined loads and stores.
 impl ReadBackoff for bool {
     #[inline(always)]
     fn is_set(self) -> bool {
@@ -513,15 +519,20 @@ pub(crate) const BASELINE_TIMESTAMP: CommitTimestamp = 0;
 // otherwise (the default, so no arm is an error).
 cfg_select! {
     feature = "transaction-mvcc" => {
-        /// The visibility selected for this build.
+        /// The build's visibility: `MvccVisibility`, under the cargo feature
+        /// `transaction-mvcc`. The other arm selects `SingleVersionVisibility`
+        /// (the default).
         pub(crate) type SelectedVisibility = mvcc::MvccVisibility;
     }
     _ => {
-        /// The visibility selected for this build.
+        /// The build's visibility: `SingleVersionVisibility`, the default
+        /// (no `transaction-mvcc`). The other arm selects `MvccVisibility`.
         pub(crate) type SelectedVisibility = single_version::SingleVersionVisibility;
     }
 }
 
+/// The snapshot registration type of `SelectedVisibility`: `()` for
+/// single-version, MVCC's `SnapshotRegistration` with `transaction-mvcc`.
 pub(crate) type SelectedVisibilitySnapshot =
     <SelectedVisibility as Visibility>::Snapshot;
 

@@ -112,6 +112,11 @@ cfg_select! {
         /// that needs addressing hooks of its own adds an arm here that
         /// re-exports its hook trait under this name.
         pub(crate) trait VisibilityAddressing {}
+        /// Single-version builds (no `transaction-mvcc`): every type is a
+        /// `VisibilityAddressing`, so `CompleteAddressing` asks no MVCC hooks
+        /// of a mode. In MVCC builds this impl does not exist; the name is
+        /// `MvccExternAddressing`, which each mode implements in
+        /// `addressing/mvcc.rs`.
         impl<A: ?Sized> VisibilityAddressing for A {}
 
         /// The commit-staging hooks the selected visibility needs from every
@@ -136,6 +141,12 @@ cfg_select! {
         /// `MvccCommitStaging` (`addressing/mvcc.rs`); a new visibility with
         /// its own commit-staging hooks re-exports them under this name.
         pub(crate) trait VisibilityCommitStaging {}
+        /// Single-version builds (no `transaction-mvcc`): every type is a
+        /// `VisibilityCommitStaging`, so the `Addressing::Commit` bound asks
+        /// no MVCC commit hooks of a staging type. In MVCC builds this impl
+        /// does not exist; the name is `MvccCommitStaging`, implemented for
+        /// `NoCommitStaging<A>` and `DirectCommitStaging` in
+        /// `addressing/mvcc.rs`.
         impl<C: ?Sized> VisibilityCommitStaging for C {}
     }
 }
@@ -240,9 +251,29 @@ pub(crate) trait RefWord: Copy + Eq + core::fmt::Debug + Send + Sync + 'static {
     fn bits(self) -> Self::Bits;
 }
 
-/// The object table's reference word: a 32-bit object-table name (null, an
-/// i31 immediate, or an object or Store extern bridge handle). It never names
-/// a persistent record, so it has no wider form.
+/// The object table's reference word ([`RefWord`], `Addressing::Ref` of
+/// [`ObjectTableAddressing`]): a 32-bit object-table name, which is null
+/// (0), an i31 immediate, or a handle (an object's transaction ref handle or
+/// a Store extern bridge handle, which the word cannot tell apart).
+///
+/// **Selected by:** the default build (no `transaction-address-offset`),
+/// as [`SelectedRef`]; compiled into every build.
+///
+/// **Compared with siblings:** `OffsetRef` (offsets) is a 64-bit tagged
+/// word that can name a persistent record's physical location and tags
+/// bridge handles. `TableRef` never names a record (`NAMES_PERSISTENT` and
+/// `TAGS_EXTERN_BRIDGE` false): every object is named by a handle and
+/// resolved to its identity, so a persistent object's word survives moves
+/// and commits unchanged, at the cost of a handle lookup on every use.
+///
+/// **State:** field `0`, the `u32` word as generated code and the libcalls
+/// carry it (`TransactionRefBits` in object-table builds); every bit pattern
+/// is a word.
+///
+/// **Hot path:** a zero-cost `#[repr(transparent)]` wrap (`from_bits`,
+/// `bits` are `#[inline(always)]`); on the default Zero build.
+///
+/// Manual: M04 4.5 (Addressing component, "Reference words").
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct TableRef(u32);
@@ -1124,6 +1155,12 @@ pub(crate) trait CompleteAddressing:
 {
 }
 
+/// The checklist's only impl, in every build: any type that implements
+/// `Addressing` and every hook sub-trait is a `CompleteAddressing`. It adds
+/// no code; a type missing a sub-trait fails the `assert_complete_addressing`
+/// or `assert_selected_addressing` const check with the trait's
+/// `on_unimplemented` message. Covers `ObjectTableAddressing` and, in offset
+/// builds, `PersistentOffset`.
 impl<A> CompleteAddressing for A where
     A: Addressing
         + ReferenceAddressing
@@ -1142,8 +1179,49 @@ pub(crate) const fn assert_complete_addressing<A: CompleteAddressing>() {}
 /// complete mode that also implements [`ObjectAccessAddressing`].
 pub(crate) const fn assert_selected_addressing<A: CompleteAddressing + ObjectAccessAddressing>() {}
 
-/// Object-table addressing: stable object identities resolved through the
-/// object table.
+/// Object-table addressing: a reference word is a 32-bit handle ([`TableRef`])
+/// that resolves to a stable `ObjectId` through the transaction-local and
+/// shared object tables; the identity's slot then names the current record.
+/// Implements [`Addressing`], [`ReferenceAddressing`], [`ExternAddressing`],
+/// [`MutatorAddressing`], [`HomeAddressing`] (`Key = ObjectId`),
+/// `MvccExternAddressing` in MVCC builds, and [`ObjectAccessAddressing`]
+/// where it is selected (`state/table_mutator.rs`).
+///
+/// **Selected by:** the default: [`SelectedAddressing`] when
+/// `transaction-address-offset` is off (`TransactionAddressingMode::ObjectTable`).
+/// Compiled into every build, so its facts and GC format are known to offset
+/// builds too.
+///
+/// **Compared with siblings:** `PersistentOffset` puts a record's physical
+/// location in the word and reads the record without a table lookup, but
+/// must rewrite words when records move (its commit relocates local handles;
+/// its moving epoch rewrites every word). The object table pays a handle
+/// lookup per resolution and in return never rewrites a word: a committed
+/// version or a GC copy only updates the table, so it stages nothing at
+/// commit or recovery (`NoCommitStaging<Self>`, `NoRecoveryStaging<Self>`),
+/// its GC copies survivors under certificates ([`ObjectTableGcFormat`]),
+/// and it has no moving epoch (`!`). MVCC history stays in RAM
+/// (`OUT_OF_PLACE_HISTORY_IN_RECORDS` false); a durable root slot is an
+/// 8-byte identity (`ROOT_SLOT_BYTES`); exception payload words need no
+/// conversion.
+///
+/// **State:** stateless marker. Per-Store state is `TableMutatorState` (the
+/// admitted segment, a 32-entry record cache, the read back-off) behind
+/// `TransactionStateG::mutator`; `StateExt` is `()`.
+///
+/// **Hot path:** on the default build (Zero logging, object table). A
+/// resolution (`object_id_for_ref`) is two `BTreeMap` lookups (the
+/// transaction-local handle map, then the shared table's) and a slot index.
+/// A field read then checks staged and transaction-local objects and scans
+/// the mutator's record cache (at most 32 entries, reached through `&mut`
+/// state, so no mutex lock), validating the segment's admission and, under
+/// single-version visibility, the read witness around the cached record
+/// read; a miss selects the visible record and fills an entry, and the
+/// canonical read runs only when the cache path declines. The commit and
+/// recovery staging hooks are inlined no-ops: no commit admission, no chain
+/// plan, no relocation. The `&self` mutator hooks lock the mutator's mutex.
+///
+/// Manual: M04 4.5 (Addressing component, "Object table (default)").
 #[derive(Debug)]
 pub(crate) struct ObjectTableAddressing;
 
@@ -1203,10 +1281,15 @@ impl ReferenceAddressing for ObjectTableAddressing {
     fn encode_extern(handle: u32) -> Result<TableRef> {
         Ok(TableRef(handle))
     }
+    /// Returns every word as a handle: a `TableRef` cannot tell a bridge from
+    /// an object handle, so the caller's bridge-map lookup decides.
     #[inline(always)]
     fn extern_bridge_handle(raw: TableRef) -> Option<u32> {
         Some(raw.bits())
     }
+    /// Every non-null word is a handle: the transaction-local handle map
+    /// first, then the shared object table's, each a `BTreeMap` lookup plus
+    /// a live-slot check (`object_id_for_volatile_handle`).
     #[inline]
     fn object_id_for_ref(
         state: &TransactionStateG<Self::Components>,
@@ -1219,6 +1302,8 @@ impl ReferenceAddressing for ObjectTableAddressing {
     fn detached_volatile_handle(raw: TableRef) -> Result<u32> {
         Ok(raw.bits())
     }
+    /// Always fails: an object-table root slot is an 8-byte identity, not a
+    /// physical word. Only offset builds call this hook.
     fn decode_root_slot(
         _slot: &[u8],
     ) -> Result<Option<(super::direct_address::PersistentDirectRef, super::ObjectId)>> {
@@ -1229,9 +1314,14 @@ impl ReferenceAddressing for ObjectTableAddressing {
 impl ExternAddressing for ObjectTableAddressing {
     const EXCEPTION_PAYLOAD_CONVERTS: bool = false;
 
+    /// Always fails: no `TableRef` classifies as `RefClass::Extern`, so the
+    /// callers never reach it in an object-table build.
     fn extern_ref_value(_store: &mut StoreOpaque, _raw: TableRef) -> Result<ObjectValue> {
         bail!("object-table references have no extern bridge words")
     }
+    /// The native extern the durable reference registry binds to
+    /// `identity`, as the word itself; fails, naming `context`, when none is
+    /// registered. Creates no bridge.
     fn extern_raw_for_identity(
         store: &mut StoreOpaque,
         identity: DurableExternIdentity,
@@ -1243,17 +1333,23 @@ impl ExternAddressing for ObjectTableAddressing {
             .map(TableRef)
             .with_context(|| format!("{context} durable external identity is not registered"))
     }
+    /// No-op: the object table keeps no owned extern bindings.
     #[inline(always)]
     fn refresh_extern_bindings(_store: &mut StoreOpaque) -> Result<()> {
         Ok(())
     }
+    /// No-op: bridges live only within a call's extern scope, which the Store
+    /// clears when the outermost scope exits.
     #[inline(always)]
     fn prune_extern_roots(_store: &mut StoreOpaque) -> Result<()> {
         Ok(())
     }
+    /// Always fails, like `extern_ref_value`: no `TableRef` is a bridge word.
     fn extern_native_raw(_store: &mut StoreOpaque, _raw: TableRef) -> Result<u32> {
         bail!("object-table references have no extern bridge words")
     }
+    /// Registers the address in the durable reference registry only; unlike
+    /// offsets, it keeps no owned root for the binding.
     #[inline]
     fn register_durable_extern(
         store: &mut StoreOpaque,
@@ -1263,10 +1359,13 @@ impl ExternAddressing for ObjectTableAddressing {
         let (durable_refs, _, _) = store.transaction_durable_refs_state_and_object_table_mut();
         durable_refs.register_extern_ref(raw_gc_ref, identity)
     }
+    /// Identity: the word already is the payload name
+    /// (`EXCEPTION_PAYLOAD_CONVERTS` false, so codegen never calls it).
     #[inline(always)]
     fn exception_payload_word(_store: &mut StoreOpaque, raw: TableRef) -> Result<u32> {
         Ok(raw.bits())
     }
+    /// Identity, the inverse of `exception_payload_word`.
     #[inline(always)]
     fn exception_payload_ref(_store: &mut StoreOpaque, word: u32) -> Result<TableRef> {
         Ok(TableRef(word))
@@ -1274,6 +1373,10 @@ impl ExternAddressing for ObjectTableAddressing {
 }
 
 impl MutatorAddressing for ObjectTableAddressing {
+    /// Delegates, like every hook of this impl, to a `table_*` method of
+    /// `state/table_mutator.rs`. The `&self` hooks lock
+    /// `TransactionStateG::mutator`; the back-off pair takes `&mut` state and
+    /// uses `Mutex::get_mut` instead.
     #[inline]
     fn set_mutator_enabled(state: &TransactionStateG<Self::Components>, enabled: bool) -> bool {
         state.table_set_mutator_enabled(enabled)
@@ -1302,12 +1405,16 @@ impl MutatorAddressing for ObjectTableAddressing {
     fn reset_mutator_workspace(state: &TransactionStateG<Self::Components>) {
         state.table_reset_mutator_workspace()
     }
+    /// Overrides the provided default: moves the mutator's read back-off flag
+    /// (set when a read witness fails) out with the suspended workspace.
     #[inline]
     fn take_read_backoff(
         state: &mut TransactionStateG<Self::Components>,
     ) -> ReadBackoffOf<Self::Components> {
         state.table_take_read_backoff()
     }
+    /// Overrides the provided default: writes the saved flag back into the
+    /// mutator when the workspace is installed.
     #[inline]
     fn restore_read_backoff(
         state: &mut TransactionStateG<Self::Components>,
@@ -1337,7 +1444,9 @@ cfg_select! {
     feature = "transaction-address-offset" => {
         mod offset;
         pub(crate) use offset::PersistentOffset;
-        /// The addressing mode selected for this build.
+        /// The addressing mode selected for this build: `PersistentOffset`,
+        /// because `transaction-address-offset` is on. The other arm (the
+        /// default) selects `ObjectTableAddressing`.
         pub(crate) type SelectedAddressing = PersistentOffset;
         const _: () = assert!(matches!(
             <SelectedAddressing as Addressing>::KIND,
@@ -1345,7 +1454,9 @@ cfg_select! {
         ));
     }
     _ => {
-        /// The addressing mode selected for this build.
+        /// The addressing mode selected for this build: the default,
+        /// `ObjectTableAddressing` (`transaction-address-offset` is off). The
+        /// other arm selects `PersistentOffset`.
         pub(crate) type SelectedAddressing = ObjectTableAddressing;
         const _: () = assert!(matches!(
             <SelectedAddressing as Addressing>::KIND,
@@ -1357,7 +1468,10 @@ cfg_select! {
 // The selected mode is complete and has the object reads and writes.
 const _: () = assert_selected_addressing::<SelectedAddressing>();
 
-/// The reference word of the selected mode.
+/// The reference word of the selected mode (`Addressing::Ref` of
+/// [`SelectedAddressing`]): [`TableRef`] by default, `OffsetRef` with
+/// `transaction-address-offset`. Shared code wraps a raw ABI word with
+/// `SelectedRef::from_bits` before a hook call.
 pub(crate) type SelectedRef = <SelectedAddressing as Addressing>::Ref;
 
 /// Compile-time check that `A`'s reference word carries the generated-code
@@ -1374,13 +1488,21 @@ const _: () =
     assert!(core::mem::size_of::<SelectedRef>() == core::mem::size_of::<TransactionRefBits>());
 const _: () = assert!(core::mem::size_of::<TableRef>() == core::mem::size_of::<u32>());
 
-/// The key the selected mode files in-place homes under.
+/// The key the selected mode files in-place homes under in the home version
+/// store (`HomeAddressing::Key`): `ObjectId` by default, `DirectHomeKey`
+/// (the home record's location) with `transaction-address-offset`.
 pub(crate) type SelectedHomeKey = <SelectedAddressing as HomeAddressing>::Key;
 
-/// The commit staging of the selected mode.
+/// The commit staging of the selected mode (`Addressing::Commit`):
+/// `NoCommitStaging<ObjectTableAddressing>` by default,
+/// `DirectCommitStaging` with `transaction-address-offset`. The commit
+/// pipeline calls every `CommitStaging` hook through this name.
 pub(crate) type SelectedCommitStaging = <SelectedAddressing as Addressing>::Commit;
 
-/// The recovery staging of the selected mode.
+/// The recovery staging of the selected mode (`Addressing::Recovery`):
+/// `NoRecoveryStaging<ObjectTableAddressing>` by default,
+/// `DirectRecoveryStaging` with `transaction-address-offset`. Called by the
+/// Store's open of recovered persistent storage.
 pub(crate) type SelectedRecoveryStaging = <SelectedAddressing as Addressing>::Recovery;
 
 // The public enum mirrors `MUTABLE_HOMES` for the mode that is not compiled in;

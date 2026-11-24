@@ -4,9 +4,51 @@ use alloc::collections::BTreeMap;
 use super::super::{GranuleId, TransactionId};
 use super::{ConcurrencyControl, TransactionConflictAction};
 
+/// Optimistic (validation-based) concurrency control: no owners and no
+/// locks while the transaction runs; every read and write only records the
+/// granule version it saw, and the commit checks that each is unchanged.
+/// Implements `ConcurrencyControl`.
+///
+/// **Selected by:** the cargo feature `transaction-cc-optimistic-validation`,
+/// through `SelectedConcurrencyControl` (not the default). Run-time name:
+/// `TransactionConcurrencyPolicy::OptimisticValidation`.
+///
+/// **Compared with siblings:** the only policy besides `TimestampOrdering`
+/// with no exclusive owner (`owner_for_granule` is always `None`), and unlike
+/// it, it never refuses an access for ordering reasons. An acquisition fails
+/// only when the transaction's own earlier record for the granule differs
+/// (a `transaction read conflict` or `transaction write conflict` error,
+/// "version changed"); it never returns `AbortOther` or `WouldWait`.
+/// Conflicts are found at commit: under the certification permit (shared
+/// latches on reads, exclusive on writes) `validate_read` and
+/// `validate_write` compare each recorded version with the current one, so
+/// of two commits that write one granule the later fails. The trade-off:
+/// no blocking or wounding while running, but a conflicting transaction runs
+/// to its commit before it is aborted. `READS_EXCLUDE_COMMITTER = false`, so
+/// `VALIDATES_READ_VERSIONS` holds: in a shared region every granule's
+/// version, tmemory's included, comes from the region's shared counter, and
+/// reads of an in-place home are validated by the home version store
+/// (compatibility rule 3). `CERTIFIES_COMMITS = true`; certification is what
+/// makes validate-then-apply atomic for this policy.
+///
+/// **State:** `read_versions` and `write_versions`, both keyed
+/// `(transaction, granule)` and dropped by `release_transaction`. Nothing
+/// outlives a transaction.
+///
+/// **Hot path:** one `BTreeMap` entry lookup or insert per first access of
+/// a granule, no lock of its own and no check of other transactions. At
+/// commit: the certification permit, then one map lookup per read and per
+/// written granule; release is a linear `retain` over both maps.
+///
+/// Manual: M01 1.4 (The seven policies).
 #[derive(Debug, Default)]
 pub(crate) struct OptimisticValidation {
+    /// Version each transaction saw on its first read of a granule, keyed
+    /// `(transaction, granule)`; `validate_read` requires it unchanged.
     pub(crate) read_versions: BTreeMap<(TransactionId, GranuleId), u64>,
+    /// Version of each granule when the transaction first acquired it for
+    /// writing, keyed `(transaction, granule)`; `validate_write` requires it
+    /// unchanged. This record is the policy's write permission.
     pub(crate) write_versions: BTreeMap<(TransactionId, GranuleId), u64>,
 }
 
@@ -229,6 +271,8 @@ impl ConcurrencyControl for OptimisticValidation {
     const READS_EXCLUDE_COMMITTER: bool = false;
     const CERTIFIES_COMMITS: bool = true;
 
+    /// Records the version (refusing one that differs from this
+    /// transaction's earlier read); never looks at other transactions.
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,
@@ -238,6 +282,10 @@ impl ConcurrencyControl for OptimisticValidation {
         self.record_read(transaction, granule, current_version)
     }
 
+    /// Records the version in `write_versions` (refusing one that differs
+    /// from this transaction's earlier write record). It does not compare
+    /// the transaction's recorded read version, which the trait asks for; a
+    /// changed read is refused at commit by `validate_read` instead.
     fn acquire_granule_write(
         &mut self,
         transaction: TransactionId,
@@ -256,6 +304,8 @@ impl ConcurrencyControl for OptimisticValidation {
         OptimisticValidation::validate_read(self, transaction, granule, current_version)
     }
 
+    /// Requires a recorded write version equal to `current_version`; a
+    /// granule with no record fails (lost write permission).
     fn validate_write(
         &self,
         transaction: TransactionId,
@@ -282,6 +332,7 @@ impl ConcurrencyControl for OptimisticValidation {
         OptimisticValidation::release_transaction_result(self, transaction)
     }
 
+    /// Always `None`: the policy has no owners.
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
         OptimisticValidation::owner_for_granule(self, granule)
     }

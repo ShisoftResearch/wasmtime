@@ -143,8 +143,31 @@ pub(crate) trait GcRecordFormat: 'static {
     }
 }
 
-/// The object table's GC record format (revision 4): identities, copied
-/// survivors, no chain members, no moving epoch.
+/// The object table's GC record format (`GcRecordFormat`, revision 4:
+/// `GCSL0004`, `GCCR0004`, closure tag `...-closure-v4`): survivors certified
+/// by a physical copy (GCRL2) or an in-place witness (GCIP1), no chain
+/// members, no moving epoch, 7 control classes (0-6).
+///
+/// **Selected by:** `Addressing::Gc` of `ObjectTableAddressing`, so it is
+/// [`SelectedGcFormat`] in the default build. Compiled into every build (the
+/// public mirrors read it).
+///
+/// **Compared with siblings:** the only format that copies survivors
+/// (`GC_COPIES_SURVIVORS`): a `Compacting` cycle copies them out of mixed
+/// chunks and a `NonMoving` one witnesses them where they lie
+/// (`survivor_proof`). Identities make a copy invisible to references, so it
+/// needs no chain members and no moving epoch. `OffsetGcFormat` and
+/// `OffsetMovingGcFormat` only witness outside the moving epoch and carry
+/// chain members.
+///
+/// **State:** stateless marker; constants only. Keeps the provided
+/// `validate_survivor_witness` (accepts any validated record).
+///
+/// **Hot path:** cold: read by GC control framing, certificate validation
+/// and capture, never on a transaction's read, write or commit.
+///
+/// Manual: M03 3.4.7 (Post-mark maintenance); M04 4.5 ("Who owns each
+/// member").
 #[derive(Debug)]
 pub(crate) struct ObjectTableGcFormat;
 
@@ -159,8 +182,31 @@ impl GcRecordFormat for ObjectTableGcFormat {
     const GC_MOVING_EPOCH: bool = false;
 }
 
-/// The offsets' GC record format without the moving epoch (revision 8):
-/// witnessed survivors and the seal's chain members.
+/// The offsets' GC record format without the moving epoch (`GcRecordFormat`,
+/// revision 8: `GCSL0008`, `GCCR0008`, closure tag
+/// `...-closure-v8-chain-members`): witnessed survivors and the seal's chain
+/// members, 12 control classes (7-10 reserved for the moving epoch, counted
+/// but never written; 11 chain members).
+///
+/// **Selected by:** [`SelectedOffsetGcFormat`] when
+/// `transaction-gc-offset-moving` is off, which `PersistentOffset` names as
+/// its `Addressing::Gc` (`transaction-address-offset` builds). Compiled into
+/// every build.
+///
+/// **Compared with siblings:** `ObjectTableGcFormat` may copy survivors,
+/// since identities hide a copy; an offset word names a record, so this
+/// format never copies (`GC_COPIES_SURVIVORS` false): every survivor gets an
+/// in-place witness (GCIP1), and nothing moves. The seal also carries each
+/// survivor's version-chain members (`GC_CHAIN_MEMBERS`). The trade-off is
+/// space: a chunk holding any live version stays. `OffsetMovingGcFormat` is
+/// the same plus the moving epoch's records.
+///
+/// **State:** stateless marker; constants only.
+///
+/// **Hot path:** cold (GC only).
+///
+/// Manual: M03 3.4.7 (Post-mark maintenance); M04 4.5 ("Persistent
+/// offsets").
 #[derive(Debug)]
 pub(crate) struct OffsetGcFormat;
 
@@ -175,15 +221,39 @@ impl GcRecordFormat for OffsetGcFormat {
     const GC_CHAIN_MEMBERS: bool = true;
     const GC_MOVING_EPOCH: bool = false;
 
+    /// Overrides the provided body: the record must lie in region 0 and form
+    /// a valid direct reference (`validate_direct_survivor_witness`).
     #[inline]
     fn validate_survivor_witness(record: &GcObjectRecordRef) -> Result<()> {
         validate_direct_survivor_witness::<Self>(record)
     }
 }
 
-/// The offsets' GC record format with the moving epoch (revision 9): as
-/// revision 8, plus the moving epoch's control records and normalized chain
-/// members.
+/// The offsets' GC record format with the moving epoch (`GcRecordFormat`,
+/// revision 9: `GCSL0009`, `GCCR0009`, closure tag
+/// `...-closure-v9-normalized-members`): as revision 8, plus the moving
+/// epoch's control records (wire classes 7-10) and normalized chain members.
+///
+/// **Selected by:** the cargo feature `transaction-gc-offset-moving` (which
+/// implies `transaction-address-offset`), as [`SelectedOffsetGcFormat`] and
+/// so `PersistentOffset`'s `Addressing::Gc`. Compiled into every build.
+///
+/// **Compared with siblings:** the only format with `GC_MOVING_EPOCH`: a
+/// completed cycle of a collector with offset relocation (`RetainedGraph`,
+/// `ParallelSnapshot`) ends with an exclusive epoch that copies the whole
+/// live graph and rewrites every physical word, reclaiming the space
+/// `OffsetGcFormat` leaves behind. The epoch's control is bootstrapped
+/// before marking and cannot be skipped, so compatibility rule 5 refuses
+/// `NonMoving` reclamation for those collectors. `ObjectTableGcFormat`
+/// moves through identities instead and needs no epoch.
+///
+/// **State:** stateless marker; constants only.
+///
+/// **Hot path:** cold (GC only); the epoch itself is exclusive (no
+/// transaction runs during it).
+///
+/// Manual: M03 3.4.7 (Post-mark maintenance); M04 4.5 ("Persistent
+/// offsets").
 #[derive(Debug)]
 pub(crate) struct OffsetMovingGcFormat;
 
@@ -198,6 +268,8 @@ impl GcRecordFormat for OffsetMovingGcFormat {
     const GC_CHAIN_MEMBERS: bool = true;
     const GC_MOVING_EPOCH: bool = true;
 
+    /// Overrides the provided body with the same direct-reference framing as
+    /// `OffsetGcFormat`.
     #[inline]
     fn validate_survivor_witness(record: &GcObjectRecordRef) -> Result<()> {
         validate_direct_survivor_witness::<Self>(record)
@@ -228,17 +300,24 @@ fn validate_direct_survivor_witness<F: GcRecordFormat>(record: &GcObjectRecordRe
 cfg_select! {
     feature = "transaction-gc-offset-moving" => {
         /// The offsets' GC record format in this build: the moving one,
-        /// selected by `transaction-gc-offset-moving`.
+        /// `OffsetMovingGcFormat`, selected by `transaction-gc-offset-moving`.
+        /// The other arm selects `OffsetGcFormat`. `PersistentOffset` names
+        /// this alias as its `Addressing::Gc`.
         pub(crate) type SelectedOffsetGcFormat = OffsetMovingGcFormat;
     }
     _ => {
-        /// The offsets' GC record format in this build: without the moving
-        /// epoch (`transaction-gc-offset-moving` is off).
+        /// The offsets' GC record format in this build: `OffsetGcFormat`,
+        /// without the moving epoch (`transaction-gc-offset-moving` is off).
+        /// The other arm selects `OffsetMovingGcFormat`. Defined in every
+        /// build; only offset builds name it as a mode's `Addressing::Gc`.
         pub(crate) type SelectedOffsetGcFormat = OffsetGcFormat;
     }
 }
 
-/// The GC record format of the selected addressing mode.
+/// The GC record format of the selected addressing mode (`Addressing::Gc` of
+/// `SelectedAddressing`): `ObjectTableGcFormat` by default,
+/// `SelectedOffsetGcFormat` with `transaction-address-offset`. The GC reads
+/// every format fact through this name.
 pub(crate) type SelectedGcFormat = <SelectedAddressing as Addressing>::Gc;
 
 /// Byte equality usable in a constant.

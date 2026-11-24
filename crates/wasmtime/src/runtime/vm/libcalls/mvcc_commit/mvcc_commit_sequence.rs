@@ -90,6 +90,10 @@ pub(super) trait MvccCommitSequence: LoggingScheme {
     }
 }
 
+/// Zero takes both defaults: the region keeps no home version store, so no
+/// commit registers an object and its in-place state is `None`;
+/// `install_mvcc_home_values` returns before its hook, `publish_homes` is
+/// called with `None` and does nothing.
 impl MvccCommitSequence for crate::runtime::transaction::logging::ZeroLogging {}
 
 /// Before the commit point, after the linear-memory images and the object

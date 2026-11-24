@@ -39,19 +39,42 @@ use crate::runtime::vm::block_region::{GcDataRecordHeader, MappedRegionSource};
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
-/// `HomeIo` over the region's mapped home bytes.
+/// The production `HomeIo` of a region's home version store: it reads home
+/// records from the region's mapped bytes and has no writer of its own.
+/// Implements `HomeIo`.
 ///
-/// `read_home` reads the object record through the mapped region source a
-/// Store attaches (the same source the object heap reads homes from).
+/// **Selected by:** `RegionHomeVersions::for_selected_scheme`, which builds
+/// one per region whenever the selected scheme keeps a version store (Undo,
+/// Redo; none under Zero). Not configurable.
 ///
+/// **Compared with siblings:** the only production implementation; tests use
+/// fakes that hold homes in memory and record each call. Unlike a fake,
 /// `write_home` always fails: the durable overwrite
-/// (`DurableSink::overwrite_object_home`: identity check, write, flush, fence)
-/// runs on the committing Store's log backend, which only that Store can
-/// reach. Every home write passes that Store's sink to the store's `*_with`
-/// methods (`HomeWriteFn`): the Undo restore, the Redo install and the
-/// install service.
+/// (`DurableSink::overwrite_object_home`: identity check, write, flush,
+/// fence) runs on the committing Store's log backend, which only that Store
+/// can reach. Every home write passes that Store's sink to the store's
+/// `*_with` methods (`HomeWriteFn`): the Undo restore, the Redo install and
+/// the install service. The store's own-writer paths
+/// (`abort_pre_image_restoring`, a Redo install without a writer) therefore
+/// fail in production, leaving the chain unchanged.
+///
+/// **State:** the mapped region source a Store attached (the same source the
+/// object heap reads homes from), or none until a Store first attaches it and
+/// again after a recovery reset.
+///
+/// **Hot path:** per `read_home`: one read lock of `reader`, an `Arc` clone,
+/// one bounds-checked mapped slice and a `Vec` copy of `record_len` bytes,
+/// often under a store shard lock (an `InHome` answer to a snapshot or the GC
+/// marker, an out-of-place freeze). Not on the Zero path.
+///
+/// Manual: M06 6.2 (The data structure, "Writes go through a Store's sink").
 #[derive(Default)]
 pub(crate) struct RegionHomeIo {
+    /// The region's mapped source, set when absent by
+    /// `TransactionState::attach_home_store_source` (called by the in-place
+    /// commit registrations and the read paths that consult the store) and
+    /// cleared by `reset_home_versions_for_recovery`. `None`: `read_home`
+    /// fails. The lock is held only to clone or swap the `Arc`.
     reader: RwLock<Option<Arc<dyn MappedRegionSource>>>,
 }
 
@@ -70,6 +93,10 @@ impl RegionHomeIo {
 }
 
 impl HomeIo for RegionHomeIo {
+    /// Copies `home.record_len` bytes starting just after the data record
+    /// header at `home.data_record_offset`. Fails, rather than returning
+    /// fewer bytes, when no source is attached, the offset overflows or the
+    /// source returns a short slice.
     fn read_home(&self, home: &HomeLoc) -> Result<Vec<u8>> {
         let source = self
             .reader
@@ -91,6 +118,8 @@ impl HomeIo for RegionHomeIo {
         Ok(out)
     }
 
+    /// Always an error: the region has no home writer; every production home
+    /// write passes a Store's sink to the store instead.
     fn write_home(&self, _home: &HomeLoc, _bytes: &[u8]) -> Result<()> {
         bail!("the region has no home writer: homes are written through a Store's sink")
     }

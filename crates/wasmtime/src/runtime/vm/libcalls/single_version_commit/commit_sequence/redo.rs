@@ -27,11 +27,15 @@ pub(in crate::runtime::vm::libcalls) struct DelayedInstallCommit {
 /// The after-image entries one Redo commit registered in the region's home
 /// version store.
 struct AfterImageEntries {
+    /// The region's home version store the entries were registered in.
     store: Arc<SelectedHomeStore>,
+    /// The commit record every entry shares: pending (images invisible) until
+    /// the commit point stamps it, or aborted.
     commit: Arc<crate::runtime::transaction::commit_record::CommitRecord>,
     /// One group for all the transaction's images: its redo chunks retire
     /// when the last one is installed or superseded.
     group: Arc<InstallGroup>,
+    /// The objects whose after-images were registered, in update order.
     entries: Vec<ObjectId>,
 }
 
@@ -117,8 +121,14 @@ impl DelayedInstallCommit {
 }
 
 impl CommitSequence for RedoLogging {
+    /// The registered after-images (with their install group) and whether
+    /// the commit point was attempted.
     type HomeCommit = DelayedInstallCommit;
 
+    /// Registers each after-image as a pending, invisible entry sharing one
+    /// `InstallGroup`, and writes no home, so the install is never marked
+    /// irreversible and any error here is a plain abort. A no-op for a
+    /// commit with no home update or without a region version store.
     fn install_homes_before_commit(
         store: &mut dyn VMStore,
         _stream_id: u32,
@@ -134,6 +144,8 @@ impl CommitSequence for RedoLogging {
         rollback.homes.register(store, home_updates)
     }
 
+    /// Sets `lp_attempted`, after which `abort_homes` leaves the pending
+    /// entries to recovery.
     fn before_commit_point(homes: &mut DelayedInstallCommit) {
         homes.lp_attempted = true;
     }

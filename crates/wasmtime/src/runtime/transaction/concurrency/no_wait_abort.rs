@@ -4,9 +4,43 @@ use alloc::collections::BTreeMap;
 use super::super::{GranuleId, TransactionId};
 use super::{ConcurrencyControl, TransactionConflictAction, action_from_aborted_transaction};
 
+/// No-wait concurrency control: a write takes exclusive ownership of a
+/// granule, and any access that meets a foreign owner is refused at once.
+/// Implements `ConcurrencyControl`.
+///
+/// **Selected by:** the cargo feature `transaction-cc-nowait-abort`, through
+/// `SelectedConcurrencyControl` (not the default). Run-time name:
+/// `TransactionConcurrencyPolicy::NoWaitAbort`.
+///
+/// **Compared with siblings:** the same owner table as `LockBased`, without
+/// wounding: a read or write of a granule another transaction owns fails
+/// with `transaction read conflict` / `transaction write conflict` whatever
+/// the ages, so the requester always loses and the owner is never disturbed.
+/// It never returns `AbortOther` or `WouldWait` (`WAITS = false`). Reads take
+/// no lock, so a reader never blocks a writer; `validate_read` at commit
+/// refuses a read of a granule now owned by another transaction or whose
+/// version changed. `StrictTwoPhaseLocking` also refuses at once but keeps
+/// read locks; `WaitDie` refuses only the younger side and lets the older
+/// wait. `READS_EXCLUDE_COMMITTER = true`; `CERTIFIES_COMMITS = true` (a
+/// single-version commit takes a certification permit before it validates).
+///
+/// **State:** `owners` (at most one writer per granule) and `read_versions`
+/// (the first version each transaction read); entries of a transaction live
+/// until `release_transaction`.
+///
+/// **Hot path:** like `LockBased`: a few `BTreeMap` lookups and one insert
+/// per first access of a granule, no lock of its own, a linear `retain` over
+/// both maps at release, and the certification permit at commit. A conflict
+/// costs an error and the requester's restart.
+///
+/// Manual: M01 1.4 (The seven policies).
 #[derive(Debug, Default)]
 pub(crate) struct NoWaitAbort {
+    /// Exclusive owner (writer) of each granule: set by
+    /// `acquire_granule_write`, removed by `release_transaction`.
     pub(crate) owners: BTreeMap<GranuleId, TransactionId>,
+    /// Version each transaction saw on its first read of a granule, keyed
+    /// `(transaction, granule)`; compared at commit and by later acquisitions.
     pub(crate) read_versions: BTreeMap<(TransactionId, GranuleId), u64>,
 }
 
@@ -275,6 +309,9 @@ impl ConcurrencyControl for NoWaitAbort {
     const READS_EXCLUDE_COMMITTER: bool = true;
     const CERTIFIES_COMMITS: bool = true;
 
+    /// Refuses if another transaction owns the granule, then records the
+    /// version (refusing one that differs from an earlier read). Always
+    /// `Continue` on success.
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,
@@ -285,6 +322,8 @@ impl ConcurrencyControl for NoWaitAbort {
             .map(action_from_aborted_transaction)
     }
 
+    /// Refuses a foreign owner or a changed read version, then records the
+    /// requester as owner. Always `Continue` on success.
     fn acquire_granule_write(
         &mut self,
         transaction: TransactionId,
@@ -304,6 +343,7 @@ impl ConcurrencyControl for NoWaitAbort {
         NoWaitAbort::validate_read(self, transaction, granule, current_version)
     }
 
+    /// Ownership only: `current_version` is ignored.
     fn validate_write(
         &self,
         transaction: TransactionId,

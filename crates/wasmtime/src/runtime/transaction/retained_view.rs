@@ -110,16 +110,45 @@ impl core::fmt::Debug for EHomeReader {
 }
 
 /// An object record held in memory, presented as the mapped region the frame
-/// and slot readers expect: `base` is the region offset of byte 0 of the
-/// record (the object header, after the data record header). An adapter over
-/// the same decoder, not a second one.
+/// and slot readers expect: implements `MappedRegionSource` over one E
+/// version that the home version store returned. An adapter over the same
+/// decoder, not a second one.
+///
+/// **Selected by:** no feature or setting directly: built per object read
+/// by `read_e_through_store`, only where the version store serves the GC E
+/// view (`VersionStore::SERVES_GC_E_VIEW`: in-place homes under Undo/Redo)
+/// and the view has a pinned E stamp (`attach_home_store`), and only when
+/// the store returns the bytes (`BytesRead::Overlay` or `Home`). Otherwise
+/// the read uses the view's mapped source.
+///
+/// **Compared with siblings:** `FileBackedMapping` (file and DAX) and
+/// `CompositeMappedRegionSource` read the mapped log, where a later in-place
+/// commit may have overwritten E's bytes; this source serves a private copy
+/// of E's version, so the marker never sees a newer one. It has no native
+/// backing: the identity, pin and forwarding-cell members keep the trait's
+/// refusing defaults.
+///
+/// **State:** the record's region offset and an immutable copy of its bytes;
+/// a read must lie inside `[base, base + bytes.len())`.
+///
+/// **Hot path:** not on the transaction path. Per marker read of an in-place
+/// object: a store lookup, plus a copy into a new `Arc` when the store
+/// returns `Home` bytes (an `Overlay` is shared).
+///
+/// Manual: M03 3.2.5 (Restrictions from the logging scheme).
 #[derive(Debug)]
 struct RecordBytesSource {
+    /// Region offset of byte 0 of the record: the object header, after the
+    /// data record header. Reads subtract it to index `bytes`.
     base: usize,
+    /// The E version's record bytes from the home version store, starting at
+    /// the object header.
     bytes: Arc<[u8]>,
 }
 
 impl MappedRegionSource for RecordBytesSource {
+    /// Serves `[offset, offset + len)` from `bytes`, translated by `base`; a
+    /// range that starts before the record or ends past it is an error.
     fn with_mapped_slice(
         &self,
         offset: usize,

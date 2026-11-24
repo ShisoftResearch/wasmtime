@@ -24,16 +24,28 @@ pub(in crate::runtime::vm::libcalls) struct PreImageCommit {
 /// The pre-image entries one Undo commit registered in the region's home
 /// version store.
 struct PreImageEntries {
+    /// The region's home version store the entries were registered in.
     store: Arc<SelectedHomeStore>,
+    /// The commit record every entry shares: pending at registration, then
+    /// committed with the store's next stamp at the commit point, or aborted.
     commit: Arc<crate::runtime::transaction::commit_record::CommitRecord>,
+    /// The commit's log stream, used by an abort to restore a home durably.
     stream_id: u32,
+    /// The commit's transaction id on that stream, for the same restore.
     txid: u32,
+    /// One entry per home update, in registration (and write) order.
     entries: Vec<PreImageEntry>,
 }
 
+/// One registered pre-image of one Undo commit.
 struct PreImageEntry {
+    /// The object whose home is overwritten.
     id: ObjectId,
+    /// The home record: offset, logical id, home version and record length
+    /// (the before-image's length).
     home: HomeLoc,
+    /// The home's committed bytes before this commit (the before-image),
+    /// shared with the store entry.
     before: Arc<[u8]>,
     /// The home write was started (it may be partial), so an abort must
     /// restore the home before flipping the entry.
@@ -111,8 +123,16 @@ impl PreImageCommit {
 }
 
 impl CommitSequence for UndoLogging {
+    /// The registered pre-images and whether the commit point was attempted.
     type HomeCommit = PreImageCommit;
 
+    /// Registers every pre-image first (a refusal removes those registered
+    /// so far and is a plain abort), then marks the install irreversible and
+    /// writes each home in place in update order, setting `write_started`
+    /// before each write. A no-op for a commit with no home update. Without
+    /// a region version store nothing is registered but the homes are still
+    /// written; an error after the mark quarantines the Store and recovery
+    /// rolls the homes back from the undo images.
     fn install_homes_before_commit(
         store: &mut dyn VMStore,
         stream_id: u32,
@@ -138,6 +158,8 @@ impl CommitSequence for UndoLogging {
         Ok(())
     }
 
+    /// Sets `lp_attempted`, after which `abort_homes` leaves every home and
+    /// entry to recovery.
     fn before_commit_point(homes: &mut PreImageCommit) {
         homes.lp_attempted = true;
     }

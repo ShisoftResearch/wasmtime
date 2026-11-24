@@ -302,6 +302,11 @@ macro_rules! undo_image_hooks {
         type TMemoryImage = PendingGranuleUndo;
         const IMAGE_LOG: DurableDataStream = DurableDataStream::TMemoryUndo;
 
+        /// Logs `update.before` (the home's current bytes) as an undo image on
+        /// the `TMemoryUndo` stream, through the same writer as linear memory:
+        /// data record, flush, fence, log entry, flush, fence. The chunk joins
+        /// `pending_linear_undo_chunks` until the commit resolves. Undo only:
+        /// under Zero no home update exists, so this is never called.
         fn publish_object_image(
             state: &mut TransactionState,
             stream_id: u32,
@@ -316,6 +321,11 @@ macro_rules! undo_image_hooks {
             )
         }
 
+        /// Delegates to `TMemory::prepare_tmemory_undo_record`: checks the
+        /// granule against the current byte length and `bytes` against the
+        /// granule size, copies the granule's committed bytes (the
+        /// before-image; `bytes` itself is not kept) and versions it one above
+        /// the granule's current version. One copy of a granule per call.
         fn prepare_tmemory_image(
             tmemory: &TMemory,
             owner_instance: Option<u32>,
@@ -326,6 +336,11 @@ macro_rules! undo_image_hooks {
             tmemory.prepare_tmemory_undo_record(owner_instance, memory_index, granule_index, bytes)
         }
 
+        /// `TransactionState::publish_tmemory_undo_before_in_place_write`:
+        /// marks the stream's lease uncommitted and image-logged, appends the
+        /// image (two flushes, two fences) and records its chunk in
+        /// `pending_linear_undo_chunks`. The caller writes the granule only
+        /// after this returns.
         fn publish_tmemory_image(
             state: &mut TransactionState,
             stream_id: u32,
@@ -337,14 +352,121 @@ macro_rules! undo_image_hooks {
     };
 }
 
-/// Objects as out-of-place versions ("the data is the log"); linear memory
-/// uses undo. The default scheme.
+/// The default logging scheme: an object is never overwritten; every committed
+/// object version is a new out-of-place data record ("the data is the log"),
+/// and durable linear memory logs undo before-images and is written in place
+/// before the commit point. Implements `LoggingScheme`, `MvccLoggingScheme`
+/// (`logging/mvcc.rs`, MVCC builds), `CommitSequence` (single-version builds)
+/// and `MvccCommitSequence` (MVCC builds), the last two with every default.
+///
+/// **Selected by:** the default: `SelectedLoggingScheme` is `ZeroLogging`
+/// when neither `transaction-logging-undo` nor `transaction-logging-redo` is
+/// enabled (the `_` arm of the `cfg_select!` below). Manifest code 0 in bits
+/// 4-5 of the recovery-format byte, so manifests written before the schemes
+/// existed read as Zero.
+///
+/// **Compared with siblings:** `UndoLogging` and `RedoLogging` keep one
+/// mutable home record per persistent object and log an image of every home
+/// they overwrite. Zero overwrites no object, so it logs no object image,
+/// writes no home, keeps no version store (`NoVersionStore`) and has no home
+/// hook around the commit point. The price is paid in storage and GC: each
+/// commit appends a whole new record per written object, the new versions
+/// are installed after the commit point, and persistent GC must reclaim the
+/// superseded records, with a control capture at the end of every cycle
+/// (`GC_CONTROL_CAPTURE` is true only here). Recovery ignores the records of
+/// an uncommitted run and rolls linear memory back from its undo images.
+///
+/// **State:** stateless marker; its `CommitSequence::HomeCommit` is `()`.
+///
+/// **Hot path:** this is the performance-critical scheme. A single-version
+/// commit stages objects through `commit_object_payloads_into`, which yields
+/// no home update and skips the in-place log check, so the driver's object
+/// image loop, `finalize_home_updates` and every version-store registration
+/// do not run, and every `CommitSequence` hook is the empty default, inlined
+/// by static dispatch. Each durable linear-memory granule costs one undo data
+/// record and one log entry, each followed by a flush and a fence, plus a
+/// read of the granule's committed bytes. On reads, `HOME_OVERLAY` and
+/// `VALIDATED_HOME_READS` are false and the region keeps no version store
+/// (`RegionHomeVersions::for_selected_scheme` returns `None`), so no read
+/// consults one. Never reached under Zero: `publish_object_image` (no home
+/// update), every `VersionStore` hook, and the in-place MVCC commit steps (no
+/// object is registered in a store).
+///
+/// Manual: M02 2.1 (Overview), 2.6 (Scheme comparison).
 pub(crate) struct ZeroLogging;
-/// In-place homes; before-images are logged and the homes written before the
-/// commit point.
+/// In-place undo logging: each persistent object keeps one mutable home
+/// record; before the commit point a commit logs the bytes the home holds now
+/// (an undo before-image), then overwrites the home in place. Linear memory
+/// uses the same undo images. Implements `LoggingScheme`,
+/// `MvccLoggingScheme`, `CommitSequence` (`commit_sequence/undo.rs`) and
+/// `MvccCommitSequence` (`mvcc_commit_sequence/undo.rs`).
+///
+/// **Selected by:** cargo feature `transaction-logging-undo` (which also
+/// enables `transaction-gc-reference`, the default collector of in-place
+/// homes); `SelectedLoggingScheme` is then `UndoLogging`. Manifest code
+/// `0x10`.
+///
+/// **Compared with siblings:** unlike `ZeroLogging` it overwrites objects in
+/// place, so no superseded object record accumulates and GC needs no control
+/// capture; each overwrite instead costs an undo image and a durable home
+/// write before the commit point, and a reader that needs the old version
+/// (an MVCC snapshot, the GC marker at E) reads it from a `PreImageStore`.
+/// Unlike `RedoLogging`, a home holds the newest committed version as soon as
+/// the commit point passes, so nothing is installed after the commit and
+/// readers never find a newer version in the store; the cost is that a
+/// failed commit must restore every home it began to write, and recovery
+/// rolls uncommitted homes back from the undo images. A log that cannot
+/// overwrite in place (volatile, multi-region) falls back to new versions
+/// as under Zero; under offsets a durable log without in-place homes fails
+/// the commit (`HOMES_NEED_IN_PLACE_LOG`).
+///
+/// **State:** stateless marker; a commit's state is `PreImageCommit`
+/// (single-version) or the shared `MvccInPlaceHomes` (MVCC).
+///
+/// **Hot path:** per overwritten object: one undo data record and log entry
+/// (each flushed and fenced), one `Arc<[u8]>` copy of the before-image
+/// registered under the store's shard write lock, and one durable home
+/// overwrite; at the commit point one stamp per commit and one publish per
+/// object. Not on the Zero path.
+///
+/// Manual: M02 2.3.3 (Driver order), 2.6 (Scheme comparison); M06 6.3 (The
+/// commit side).
 pub(crate) struct UndoLogging;
-/// In-place homes; after-images are logged and the homes installed after the
-/// commit point.
+/// In-place redo logging: each persistent object keeps one mutable home
+/// record; before the commit point a commit logs the bytes the home will
+/// hold (a redo after-image), and the homes, of objects and of linear memory,
+/// are installed after the commit point. Implements `LoggingScheme`,
+/// `MvccLoggingScheme`, `CommitSequence` (`commit_sequence/redo.rs`) and
+/// `MvccCommitSequence` (`mvcc_commit_sequence/redo.rs`). The only scheme
+/// whose build decodes the Redo record formats (`ACCEPTS_REDO_RECORDS`).
+///
+/// **Selected by:** cargo feature `transaction-logging-redo` (which also
+/// enables `transaction-gc-reference`); `SelectedLoggingScheme` is then
+/// `RedoLogging`. Manifest code `0x20`.
+///
+/// **Compared with siblings:** like `UndoLogging` it overwrites in-place
+/// homes, but no home is touched before the commit point, so a failed commit
+/// only drops its pending store entries and recovery replays the newest
+/// committed image instead of rolling back. The cost is a window in which
+/// the home lags the newest committed version: the `DelayedInstallStore`
+/// holds the committed image until it is installed (behind a GC pin or, with
+/// MVCC, the snapshot horizon, possibly long after the commit), every
+/// current read must ask the store first (`CURRENT_IN_STORE`), and the redo
+/// chunks stay in the log until the last image of the transaction is
+/// installed or superseded. The same fallback to new versions as Undo
+/// applies on a log without in-place homes.
+///
+/// **State:** stateless marker; a commit's state is `DelayedInstallCommit`
+/// (single-version) or the shared `MvccInPlaceHomes` (MVCC).
+///
+/// **Hot path:** per overwritten object: one redo data record and log entry
+/// (each flushed and fenced) and one after-image registration in the store;
+/// after the commit point one durable home install per object, as far as the
+/// pins allow (each under the store's shard write lock), and one flushed
+/// write per linear-memory granule. Not on the Zero path.
+///
+/// Manual: M02 2.3.3 (Driver order), 2.6 (Scheme comparison); M06 6.3 (The
+/// commit side).
 pub(crate) struct RedoLogging;
 
 impl LoggingScheme for ZeroLogging {
@@ -357,6 +479,10 @@ impl LoggingScheme for ZeroLogging {
     const ACCEPTS_REDO_RECORDS: bool = false;
     type VersionStore = NoVersionStore;
 
+    /// Every staged object becomes a new-version publication
+    /// (`TransactionState::commit_object_payloads_into`); `home_updates` is
+    /// left empty, so no object image or home hook runs for this commit. No
+    /// in-place log check is made.
     fn stage_object_payloads(
         state: &mut TransactionState,
         object_table: &mut ObjectTable,
@@ -382,6 +508,10 @@ impl LoggingScheme for UndoLogging {
     const ACCEPTS_REDO_RECORDS: bool = false;
     type VersionStore = PreImageStore;
 
+    /// `TransactionState::commit_object_payloads_into_with_homes`: a committed
+    /// persistent object with a durable home becomes a home update, a new one
+    /// a publication. On a log without in-place homes every object is a
+    /// publication; under offsets a durable such log is an error.
     fn stage_object_payloads(
         state: &mut TransactionState,
         object_table: &mut ObjectTable,
@@ -407,6 +537,9 @@ impl LoggingScheme for RedoLogging {
     // pin kept out of the home is part of the E version.
     type VersionStore = DelayedInstallStore;
 
+    /// The same split as `UndoLogging`
+    /// (`TransactionState::commit_object_payloads_into_with_homes`); only the
+    /// image logged for each home update differs.
     fn stage_object_payloads(
         state: &mut TransactionState,
         object_table: &mut ObjectTable,
@@ -420,6 +553,11 @@ impl LoggingScheme for RedoLogging {
     type TMemoryImage = PendingGranuleRedo;
     const IMAGE_LOG: DurableDataStream = DurableDataStream::RedoImage;
 
+    /// Logs `update.after` (the bytes the home will hold) as a redo image on
+    /// the `RedoImage` stream (log role 3, data role 4): data record, flush,
+    /// fence, log entry, flush, fence. The chunk joins `pending_redo_chunks`
+    /// and stays there until every home of the transaction is installed
+    /// (`finish_tmemory_redo_install`). The home is not touched.
     fn publish_object_image(
         state: &mut TransactionState,
         stream_id: u32,
@@ -430,6 +568,10 @@ impl LoggingScheme for RedoLogging {
         state.publish_tmemory_redo_before_commit(stream_id, txid, &redo_object_image(update, version))
     }
 
+    /// Delegates to `TMemory::prepare_tmemory_redo_record`: checks the granule
+    /// against the current byte length, copies `bytes` (the after-image) and
+    /// versions it one above the granule's current version. Reads nothing
+    /// from the memory.
     fn prepare_tmemory_image(
         tmemory: &TMemory,
         owner_instance: Option<u32>,
@@ -440,6 +582,10 @@ impl LoggingScheme for RedoLogging {
         tmemory.prepare_tmemory_redo_record(owner_instance, memory_index, granule_index, bytes)
     }
 
+    /// `TransactionState::publish_tmemory_redo_before_commit`: the same append
+    /// and lease marking as the undo path, with the chunk recorded in
+    /// `pending_redo_chunks`. The granule is written only after the commit
+    /// point (`finish_after_commit`, or the MVCC commit's install).
     fn publish_tmemory_image(
         state: &mut TransactionState,
         stream_id: u32,
@@ -481,15 +627,23 @@ cfg_select! {
         );
     }
     feature = "transaction-logging-undo" => {
-        /// The scheme compiled into this library.
+        /// The scheme compiled into this library: `UndoLogging`, selected by
+        /// `transaction-logging-undo`. The other arms select `RedoLogging`
+        /// (`transaction-logging-redo`) and `ZeroLogging` (neither, the
+        /// default); both features together fail to compile.
         pub(crate) type SelectedLoggingScheme = UndoLogging;
     }
     feature = "transaction-logging-redo" => {
-        /// The scheme compiled into this library.
+        /// The scheme compiled into this library: `RedoLogging`, selected by
+        /// `transaction-logging-redo`. The other arms select `UndoLogging`
+        /// (`transaction-logging-undo`) and `ZeroLogging` (neither, the
+        /// default); both features together fail to compile.
         pub(crate) type SelectedLoggingScheme = RedoLogging;
     }
     _ => {
-        /// The scheme compiled into this library.
+        /// The scheme compiled into this library: `ZeroLogging`, the default,
+        /// selected when neither `transaction-logging-undo` (`UndoLogging`) nor
+        /// `transaction-logging-redo` (`RedoLogging`) is enabled.
         pub(crate) type SelectedLoggingScheme = ZeroLogging;
     }
 }

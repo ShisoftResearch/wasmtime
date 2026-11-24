@@ -9,7 +9,45 @@ use super::{MvccGcBarrierPermit, MvccPruneBudget, MvccRuntime, SnapshotRegistrat
 /// Objects whose in-place pre-images one snapshot finish may drop.
 const IN_PLACE_ADVANCE_BUDGET: usize = 64;
 
-/// Feature-selected multiversion visibility facade.
+/// Multiversion visibility: a transaction reads the newest version
+/// committed at or before its snapshot timestamp, from version chains kept
+/// in RAM (and, for in-place homes, the region's home version store).
+/// Implements `Visibility` (and, in `vm/libcalls/mvcc_commit.rs`,
+/// `CommitDriver`). A cheap handle: clones share one `MvccRuntime`.
+///
+/// **Selected by:** `SelectedVisibility` under the cargo feature
+/// `transaction-mvcc` (not the default). Run-time name:
+/// `TransactionVisibilityMode::Mvcc`. It does not choose the CC policy.
+///
+/// **Compared with siblings:** `SingleVersionVisibility` reads the live
+/// value and leaves isolation to the policy. Here a read of a versioned
+/// granule is served by the snapshot and takes no read admission from the
+/// policy (only `VolatileObject`, `TData` and `TElem` reads do), so readers
+/// do not conflict with writers. A granule with no chain is read through
+/// `current`; a chain with no version at the snapshot fails ("MVCC chain
+/// has no visible value"). A commit certifies first-committer-wins on its read
+/// and write sets, whatever the policy. Reads carry no witnesses, so the
+/// back-off is `NoReadBackoff`. It overrides every home-version-store and GC
+/// hook: it pins the store at its published horizon, keeps object versions
+/// as identities (`global_version_is_identity`), and defers or refuses GC
+/// steps that open snapshots could observe. The trade-off: version memory,
+/// pruning and a coordinator mutex per begin and finish, against
+/// conflict-free snapshot reads.
+///
+/// **State:** field `0`, the shared `MvccRuntime`: commit coordinator
+/// (clock, snapshot registry, pending commits, GC barrier), version chains
+/// under one domains mutex, and the in-place home store. A region runtime
+/// creates one for all its Stores (`region_runtime.rs`); a local state gets
+/// its own from `Default`. The transaction's terminal commit lives in
+/// `MvccState`, not here.
+///
+/// **Hot path:** not on the default path. Begin and finish each lock the
+/// coordinator mutex; finish also prunes up to 8 chains and advances up to
+/// 64 in-place objects. Every read locks the domains mutex, looks up the
+/// granule's chain in a `BTreeMap` and clones the visible value (a `Vec`
+/// for a memory granule).
+///
+/// Manual: M01 1.5 (Interface: `Visibility`) and 1.6 (What MVCC keeps).
 #[derive(Clone, Debug)]
 pub(crate) struct MvccVisibility(Arc<MvccRuntime>);
 
@@ -121,8 +159,22 @@ mod quarantine_tests {
     }
 }
 
-/// MVCC reads keep no read witnesses, so the object table's mutator never
-/// backs off (`Visibility::ReadBackoff`).
+/// The read back-off of MVCC visibility (`ReadBackoff`): zero-sized, since
+/// MVCC reads keep no read witnesses and the object table's mutator never
+/// backs off.
+///
+/// **Selected by:** `MvccVisibility::ReadBackoff`, under `transaction-mvcc`.
+///
+/// **Compared with siblings:** single-version names `bool`, set when a
+/// witness fails; this one ignores `set` and always answers `false`, and a
+/// const assert in `visibility.rs` checks it is zero-sized.
+///
+/// **State:** stateless marker.
+///
+/// **Hot path:** both hooks are inlined constants, so the cache-eligibility
+/// check folds away.
+///
+/// Manual: M01 1.5 (Interface: `Visibility`).
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct NoReadBackoff;
 
@@ -142,6 +194,9 @@ impl Visibility for MvccVisibility {
         crate::runtime::transaction::MvccState<A>;
     type ReadBackoff = NoReadBackoff;
 
+    /// Registers a snapshot at the coordinator's visible timestamp, under the
+    /// coordinator mutex; refuses while persistent GC holds its barrier or,
+    /// on offsets, while publication recovery is required.
     fn begin_snapshot(&self) -> Result<Self::Snapshot> {
         self.0.coordinator.begin_snapshot()
     }
@@ -150,6 +205,8 @@ impl Visibility for MvccVisibility {
         snapshot.timestamp()
     }
 
+    /// Unregisters the snapshot, then prunes up to 8 chains and advances up
+    /// to 64 in-place objects; errors of the last two are ignored.
     fn finish_snapshot(&self, snapshot: Self::Snapshot) -> Result<()> {
         snapshot.finish()?;
         #[cfg(test)]
