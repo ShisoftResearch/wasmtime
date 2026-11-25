@@ -64,8 +64,9 @@ impl TxDurableLog {
     }
 
     /// Perform one reserved extent initialization or one encoded record append.
-    /// Routing uses the reservation's exact scope, independently of application
-    /// thread-local placement. Failure retains the reservation's quarantine.
+    /// Routing uses the reservation's exact scope (its region), not the region
+    /// set's selected append region. Failure retains the reservation's
+    /// quarantine.
     pub(crate) fn publish_control_step(
         &mut self,
         reservation: &mut ControlReservation<'_>,

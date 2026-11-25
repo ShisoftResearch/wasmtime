@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the log-backend dispatch (4.1, 4.4) describes `refactor/dispatch-audit-2026-11-21`; 4.5 describes `refactor/addressing-rehome-2026-11-21` (merged at `977da07280`); 4.5, 4.9 and 4.11 describe `refactor/review-pass-2026-11-22`; the reference word (4.5, 4.10) describes `refactor/ref-word-2026-11-22`; the `!` placeholders (4.1, 4.5, 4.10, 4.11) describe `refactor/never-type-2026-11-22`; the trait objects beside the log backend (4.4) describe `refactor/dispatch-leftovers-2026-11-23`; the flat log traits (4.1) and 4.7 describe the interface reduction (M00 0.8); names, counts and file references throughout were rechecked against `5460f25b17` (2026-11-25).
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the log-backend dispatch (4.1, 4.4) describes `refactor/dispatch-audit-2026-11-21`; 4.5 describes `refactor/addressing-rehome-2026-11-21` (merged at `977da07280`); 4.5, 4.9 and 4.11 describe `refactor/review-pass-2026-11-22`; the reference word (4.5, 4.10) describes `refactor/ref-word-2026-11-22`; the `!` placeholders (4.1, 4.5, 4.10, 4.11) describe `refactor/never-type-2026-11-22`; the trait objects beside the log backend (4.4) describe `refactor/dispatch-leftovers-2026-11-23`; the flat log traits (4.1) and 4.7 describe the interface reduction (M00 0.8); names, counts and file references throughout were rechecked against `5460f25b17` (2026-11-25); the object record format (4.2), `PersistentIndex` (4.5, 4.9 item 14) and the count in 4.10 step 7 describe `63e339de08`.
 
 # 4. Storage backends, durable region layout, and addressing
 
@@ -66,7 +66,9 @@ through `macro_rules!` in `br.rs`: `native_persistent_gc_region!` (the whole
 inherent methods), next to the older `image_refresh_methods!` (`br.rs`),
 `direct_methods!` (`tm/block_region/direct_append.rs`), `raw_copy_methods!`
 (`tm/block_region/gc_copy.rs`) and `reserved_native_io!`
-(`tm/block_region/control_reservation.rs`). A member
+(`tm/block_region/control_reservation.rs`). The three `native_*` macros
+were filled on 2026-11-24 (`ff2daf127d`) with the members both types had
+with the same text, moved unchanged apart from rustfmt re-wrapping. A member
 that differs (flush, fence, growth, the mapping clone) stays in each type's
 own impl.
 
@@ -446,6 +448,93 @@ span: it is never wrapped or reset (`br.rs`).
 Commit points, roles and recovery are covered in the logging and recovery
 sections of this manual.
 
+### Object records
+
+Line numbers in this subsection are at `63e339de08`; `T/` is
+`transaction/`. Every integer is little-endian.
+
+An object publication is a data record of role `TObjectPub` (role 0) in an
+`ObjectData` chunk. The data record starts with a 24-byte
+`TxDataRecordHeader` (`tm/durable_log.rs:710`), and its payload is one object
+record. When a mapped record is admitted,
+`validate_mapped_persistent_record_from_source` (`T/object_heap.rs:803`)
+checks the data header against the object's identity, record version, kind,
+role and type layout, and its `payload_len` against `record_len` (`:855`).
+
+| Part | Location | Bytes |
+|---|---|---|
+| `TxObjectHeader` (32 B) | `T/object_heap.rs:137` | 0 `record_len` u64, 8 `object_id` u64 (`ObjectId.object_index`), 16 `version` u32, 20 `kind` u16 (`ObjectKind`: `Struct` 0, `Array` 1; `T/object_value.rs:30`), 22 `flags` u16, 24 `type_layout_id` u32, 28–31 zero |
+| `TxArrayHeader` (40 B, arrays only) | `T/object_heap.rs:178` | 0–31 the `TxObjectHeader`, 32 `length` u32, 36–39 zero |
+| value slot (20 B each) | `T/object_heap.rs:37`, `:1963` | 0 `tag` u32, 4 `low` u64, 12 `high` u64 |
+
+- `TxObjectHeader::as_bytes` (`T/object_heap.rs:149`) writes 28 bytes of
+  fields into a buffer of `size_of::<TxObjectHeader>()`, which is 32
+  (`repr(C)`, 8-byte alignment), so bytes 28–31 are zero.
+  `serialize_record` (`T/object_heap.rs:1924`) pads an array header to
+  `size_of::<TxArrayHeader>()` = 40 the same way. Readers take the fields
+  at those offsets (`read_from_prefix`, `T/object_heap.rs:160`; the array
+  length, `decode_record_metadata`, `T/object_heap.rs:1854`).
+- The slots start at byte 32 for a struct and 40 for an array
+  (`payload_offset`, `T/object_heap.rs:1824`): one per field, or `length`
+  for an array, so `record_len` = header + 20 × slots. A slot is the
+  serialized `ObjectValueAbi` (`T/object_value.rs:148`) with no padding;
+  the in-memory `repr(C)` struct is 24 bytes, and the record never holds
+  that form.
+
+Slot tags (`T/object_value.rs:127-136`), checked on decode by
+`ObjectValueAbi::from_parts` (`T/object_value.rs:155`):
+
+| Tag | Value | `low` | `high` |
+|---|---|---|---|
+| 0 `I32` | `i32` | the value as `u32`, zero-extended | 0 |
+| 1 `I64` | `i64` | the bits | 0 |
+| 2 `F32` | `f32` bits | zero-extended | 0 |
+| 3 `F64` | `f64` bits | the bits | 0 |
+| 4 `V128` | `v128` | bytes 0–7 | bytes 8–15 |
+| 5 `REF` | object reference, object table | 0 for null, else `object_index + 1` | 0 |
+| 6 `FUNCREF` | durable funcref | module fingerprint | function index (bits 0–31), type layout id (bits 32–63, non-zero) |
+| 7 `EXTERNREF` | durable externref | handle | namespace (bits 0–31), type layout id (bits 32–63, non-zero) |
+| 8 `I31` | `i31` | the 31-bit value | 0 |
+| 9 `DIRECT_REF` | reference, persistent offsets (`transaction-address-offset` only) | `DirectRef` word | 0 for null and i31, else `object_index + 1` |
+
+How a reference is stored:
+
+- **Object table.** Tag 5, `low` = `ObjectId.object_index + 1`, 0 for null
+  (`PersistentObjectRefRaw`, `T/object_value.rs:61`). The record names no
+  location: the table maps the id to the current record (4.5).
+- **Persistent offsets.** When a commit's records are placed,
+  `T/persist/direct_graph.rs:210-241` sets `DIRECT_OBJECT_RECORD_FLAG`
+  (0x8000, `T/direct_address.rs:15`) in the header's `flags` and rewrites
+  every reference slot to tag 9. `low` is the `DirectRef` word: 0 for null,
+  `(value << 1) | 1` for an i31, and for an object
+  `PersistentDirectRef::as_raw` (`T/direct_address.rs:48`),
+  `generation << 51 | file_offset | 2`. `high` is the target's identity
+  metadata, `object_index + 1`. `DirectRef::decode_durable`
+  (`T/direct_address.rs:118`) accepts only null, i31 and persistent words
+  in a record and refuses a volatile or extern handle ("process-local
+  direct reference in persistent record"); `from_parts` also requires
+  `high != 0` for an object and `high == 0` for null and i31.
+
+`ObjectRecordLocation` (`T/object_heap.rs:127`) is RAM state with no
+encoding: `chunk_start_block`, `chunk_blocks`, `data_block`, `data_offset`
+(`u32` each) and `record_len` (`u64`). `(data_block, data_offset)` is where
+the record's data record starts, as a log entry names it (above), and
+`absolute_offset` (`T/object_heap.rs:1770`) is
+`data_block × BLOCK_SIZE + data_offset`. A record mapped from a recovered
+winner sets `chunk_start_block` to `data_block` and `chunk_blocks` to 0
+(`T/object_heap.rs:743`); a volatile record keeps a location only in test
+builds.
+
+Two version widths. `ObjectTableSlot.version` (`T/object_table.rs:54`) is
+`u64`: the object table's version of the object, from the `u64` counter
+`next_version` (`T/object_table.rs:201`, `bump_object_version` at `:2929`).
+`TxObjectHeader.version` (`T/object_heap.rs:140`) is `u32`: the record
+version, from the `u32` counter `next_record_version`
+(`T/object_table.rs:202`, `bump_record_version` at `:2937`), which the data
+record header and the log entry also carry as `u32`. They are separate
+counters, not one value narrowed. The record counter fails with "object
+record version overflow" instead of wrapping.
+
 ### Metadata tables (`tm/metadata.rs`)
 
 - `TYPE_LAYOUT_META_KIND = 0x5459_5045_4c41_594f` ("TYPELAYO") is the
@@ -569,7 +658,11 @@ rejects any other mode/backing pair. Multi-region configurations take a
 and are validated through `RegionSetDescriptor` (`tm/region.rs`). A region
 set takes appends in its selected region, region 0 in every production
 constructor (tests move it with `select_region_for_test`); there is no
-per-thread or NUMA placement.
+per-thread or NUMA placement. The two-region recovery figure of
+`docs/shisoft/2026-06-22-dax-object-only-recovery-performance-report.md`
+(6.956 s, 8 workers per region) was measured with NUMA-pinned recovery
+workers, removed in `63841d5063`; the last tree with them is
+`63841d5063~1`.
 
 ### Backend comparison
 
@@ -1044,7 +1137,10 @@ interface audit's Appendix A script).
 - A read resolves the slot, then the record.
 - Recovery rebuilds the table from recovered object winners
   (`ObjectIndexPersistencePolicy::RebuildOnRecovery`, `config.rs`).
-  `PersistentIndex` is declared but rejected as not implemented.
+  `PersistentIndex` exists only in test builds (`#[cfg(test)]` on the
+  variant and on `set_object_index_persistence_policy`, since
+  `cc0d82b6cb`), where the setter rejects it as not implemented; a
+  non-test build has only `RebuildOnRecovery`.
 - GC may move objects. Relocation updates the table, so references need no
   rewrite. All three collectors support moving in this mode
   (`collector.rs`).
@@ -1454,7 +1550,8 @@ WASMTIME_TEST_REAL_PMEM=1".
     in the home version store (`SNAPSHOT_HISTORY_IN_RECORDS` false), so
     reclamation waits only for snapshots older than E, as for the object
     table.
-14. `ObjectIndexPersistencePolicy::PersistentIndex` is not implemented.
+14. `ObjectIndexPersistencePolicy::PersistentIndex` is not implemented: the
+    variant is `#[cfg(test)]`, and a test checks that the setter rejects it.
 15. `persistence_sim` cannot model resize.
 16. Fixed (2026-11-20): offset addressing used to reject modules whose
     exception tags carry transactional references ("... require heap root
@@ -1604,8 +1701,8 @@ sub-traits).
    expression or fails the build there; decide which value the constant
    must take for the new mode, not only which expression compiles. Then
    review every two-valued addressing test, because each one sends a third
-   mode silently into one branch: `SELECTED_IS_OFFSET` (95 lines in 20
-   non-test files on 2026-11-25, from
+   mode silently into one branch: `SELECTED_IS_OFFSET` (97 lines in 20
+   non-test files at `63e339de08`, as at `5460f25b17`, from
    `grep -rn SELECTED_IS_OFFSET crates --include='*.rs'` without test
    files), the `KIND == TransactionAddressingMode::PersistentOffset`
    comparisons (`vm/libcalls.rs`, `T/persist/gc_control.rs` wire class 11,

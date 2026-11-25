@@ -1631,7 +1631,8 @@ macro_rules! release_arena_affinity_on_drop {
 release_arena_affinity_on_drop!(DaxPmemBlockRegion);
 release_arena_affinity_on_drop!(FileBackedMemoryBlockRegion);
 
-// The methods `DaxPmemBlockRegion` and `FileBackedMemoryBlockRegion` share byte for byte.
+// The methods `DaxPmemBlockRegion` and `FileBackedMemoryBlockRegion` share: the same text in
+// both impls, moved here unchanged apart from rustfmt re-wrapping.
 macro_rules! native_region_shared_methods {
     ($ty:ty) => {
         impl $ty {
@@ -1988,7 +1989,8 @@ macro_rules! native_region_shared_methods {
 native_region_shared_methods!(DaxPmemBlockRegion);
 native_region_shared_methods!(FileBackedMemoryBlockRegion);
 
-// The `BlockRegionBackend` members both native regions share byte for byte.
+// The `BlockRegionBackend` members both native regions share: the same text in both impls,
+// moved here unchanged apart from rustfmt re-wrapping.
 macro_rules! native_backend_shared_members {
     () => {
         fn block_size(&self) -> usize {

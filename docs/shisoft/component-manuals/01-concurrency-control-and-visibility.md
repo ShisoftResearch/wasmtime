@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the `ConcurrencyControl` interface (1.2) describes `6d34ebf0b3`; 1.2 and 1.9.1 describe `refactor/review-pass-2026-11-22`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the `ConcurrencyControl` interface (1.2) describes `6d34ebf0b3`; 1.2 and 1.9.1 describe `refactor/review-pass-2026-11-22`; 1.2 (the trait route of the facade), 1.9.1 and 1.10 describe `63e339de08` (2026-11-25).
 
 # 1. Concurrency control and visibility
 
@@ -48,6 +48,7 @@ pub(crate) enum GranuleId {
 type TransactionTimestamp = TransactionId;
 fn timestamp_for_transaction(transaction: TransactionId) -> TransactionTimestamp;
 fn is_older(requester: TransactionId, owner: TransactionId) -> bool;   // requester < owner
+#[cfg(test)]
 fn is_younger(requester: TransactionId, owner: TransactionId) -> bool; // requester > owner
 ```
 
@@ -137,7 +138,7 @@ pub(crate) trait ConcurrencyControl {
 }
 ```
 
-Production code calls every member through this trait. The only caller outside unit tests is the facade (below), and each of its forwards names the trait, for example `<SelectedConcurrencyControl as ConcurrencyControl>::validate_read(&self.policy, ..)`: static dispatch on the selected type, no `dyn` and no run-time branch. Commit validation (`validate_read`, `validate_write`) and the wound refresh (`refresh_read_version`) therefore run the policy's trait impl, which is the only body of each member: no policy has an inherent method of a member's name.
+Production code calls every member through this trait. Outside unit tests the facade (below) is the caller, and each of its forwards names the trait, for example `<SelectedConcurrencyControl as ConcurrencyControl>::validate_read(&self.policy, ..)`: static dispatch on the selected type, no `dyn` and no run-time branch. Commit validation (`validate_read`, `validate_write`) and the wound refresh (`refresh_read_version`) therefore run the policy's trait impl, which is the only body of each member: no policy has an inherent method of a member's name. The one other production call is a wounding policy's own: `LockBased` (`lock_based.rs`, resolving a conflict) and `WoundWait` (`wound_wait.rs`, wounding a holder) release the victim with `self.release_transaction(..)`, which resolves to the trait member for the same reason.
 
 Who reads the facts: `READS_EXCLUDE_COMMITTER` and `HOLDS_WRITES_THROUGH_PUBLISH` feed compatibility rule 3 (in-place homes), and `READS_EXCLUDE_COMMITTER` with the version store's `VALIDATES_CURRENT_READS` derives `VALIDATED_HOME_READS` (`version_store.rs`: single-version reads of in-place homes go through the store's validated read, M06 6.4); `CERTIFIES_COMMITS` decides single-version certification (1.3); `VALIDATES_READ_VERSIONS` makes every granule's version, linear memory included, come from the shared counter (below); `WAITS` enables blocking on `WouldWait` and timestamp carry-over, and with them all of the waiting machinery: only when it is `true` does the state register and unregister timestamps, read the release epoch before an acquisition (`TransactionState::acquire_granule_authority`, `state.rs`) and bump and broadcast the epoch on release, wound and end of terminal commit (`ReleaseSignal::notify`, `region_runtime/lock_authority.rs`; otherwise a no-op, since nothing else waits on it); `READS_REFUSE_OLDER_WRITERS` states the writer-starvation limit of timestamp ordering (1.11 item 12) and is read only by tests, which space their reader loops by it. Derived with the visibility in `concurrency/mod.rs`: `SINGLE_VERSION_CERTIFICATION = !MULTIVERSION && CERTIFIES_COMMITS` and `CERTIFICATION_AUTHORITY = MULTIVERSION || CERTIFIES_COMMITS`, each pinned by a const assert to the feature expression it replaced.
 
@@ -580,7 +581,12 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
 2. **Waiting.** A policy that returns `WouldWait` must state
    `const WAITS: bool = true;` on its impl (as `WaitDie` and `WoundWait`
    do); the default is `false`, and a non-waiting policy's wait becomes an
-   abort.
+   abort. `WAITS = true` only turns the waiting machinery on. To be
+   starvation-free by construction a waiting policy also needs a wait queue
+   of its ungranted requests that holds back a younger conflicting requester
+   (1.4, "Wait queues"; 1.11 item 13). Without one, younger transactions can
+   keep re-taking locks between the oldest waiter's wake-up and its retry,
+   the livelock wait-die had before 2026-11-23.
 3. **Registration.** `concurrency/mod.rs`: `#[cfg(feature =
    "transaction-cc-<name>")] mod <name>;`, the `pub(crate) use` of the type,
    the test-only re-export of the conflict kind, and an arm of the
@@ -619,8 +625,11 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
    `CERTIFICATION_AUTHORITY` in test code: the test-only re-export of
    `CertificationMode` (`concurrency/mod.rs`,
    `all(test, any(not(feature = "transaction-cc-strict-2pl"), feature = "transaction-mvcc"))`;
-   only the certification tests read it) and `mod certification`
-   (`tests/single_version.rs`, `not(feature = "transaction-cc-strict-2pl")`). `components/tests.rs` (`identity_pins`): add
+   only the certification tests read it), `mod certification`
+   (`tests/single_version.rs`, `not(feature = "transaction-cc-strict-2pl")`)
+   and the permit check of `BenchmarkStorage::validate_lifecycle`
+   (`benchmark/storage.rs`,
+   `any(not(feature = "transaction-cc-strict-2pl"), feature = "transaction-mvcc")`). `components/tests.rs` (`identity_pins`): add
    `matches!(CC, Cc::<Name>) == cfg!(feature = …)`, add the feature to the
    `not(any(…))` list of the `LockBased` pin, and to the
    `SELECTED_POLICY_WAITS` pin if it waits.
@@ -634,8 +643,10 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
    stand for `CERTIFICATION_AUTHORITY` (`not(feature =
    "transaction-cc-strict-2pl")`), the ones that stand for validated home
    reads (`any(feature = "transaction-cc-optimistic-validation", feature =
-   "transaction-cc-timestamp-ordering")`: `version_store.rs`, the
-   `in_place_occ_tests` declaration in `mod.rs`, `benchmark/storage.rs`) and
+   "transaction-cc-timestamp-ordering")`: `version_store.rs` and the
+   `in_place_occ_tests` declaration in `mod.rs`; `benchmark/storage.rs` has
+   no such gate, only the certification gate above and two single-policy
+   tests) and
    `region_runtime.rs`'s one policy gate (`git grep 'transaction-cc-' --
    crates/wasmtime/src` outside the selection). The addressing's two-valued
    tests (`SELECTED_IS_OFFSET`, `KIND == PersistentOffset`,
@@ -662,7 +673,12 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
     `durable_gc_measurement_tests.rs` and
     `durable_gc_sparse_measurement_tests.rs` (reporting only).
 11. **Tests.** Unit tests in `tests/cc/<name>.rs`, declared in `tests/cc.rs`
-    under the feature (the `tests/` module layout: `tests/cc/` per policy,
+    under the feature. A test that calls a trait member on the policy type
+    itself imports the trait in that file
+    (`use crate::runtime::transaction::concurrency::ConcurrencyControl;`, as
+    `tests/cc/lock_based.rs` does): no inherent method of the name exists to
+    call (step 1), and the transaction module imports the trait for no
+    policy. (The `tests/` module layout: `tests/cc/` per policy,
     `tests/mvcc/` and `tests/single_version/` per visibility, `tests/offset.rs`
     per addressing). *Optional:* an MVCC case in `tests/mvcc/<name>.rs`
     (declared in `tests/mvcc.rs`). Review every test `cfg` list that names
@@ -779,14 +795,14 @@ and `region_runtime.rs`.
 
 | Coverage | Location |
 | --- | --- |
-| Per-policy unit tests | `tests.rs` (for example `lock_based_*`, `no_wait_abort_*`, `wound_wait_older_writer_wounds_younger_owner`, `wait_die_older_requester_would_wait_for_younger_owner`, `strict_2pl_upgrades_only_for_sole_reader`, `timestamp_ordering_aborted_write_does_not_advance_write_timestamp`) |
-| Certification | `optimistic_certification_disjoint_permits_coexist` (`tests.rs`), `optimistic_certification_write_skew_sets_block_atomically`, `optimistic_validation_disjoint_tfunc_commits_overlap_certification`; quarantine tests in `concurrency/optimistic_certification.rs` |
-| Shared-runtime CC | `shared_runtime_wait_die_would_wait_does_not_conflict_abort_owner` (`tests.rs`), `shared_region_runtime_terminal_owner_cannot_be_preempted` |
-| MVCC × CC | `mvcc_snapshot_read_does_not_enter_selected_cc` (`tests.rs`) to `mvcc_selected_policy_write_validation_rejects_changed_version` |
-| MVCC GC admission | `mvcc_gc_policy_*` (`tests.rs`), `transaction_gc_mvcc_snapshots_and_pending_commits_pin_versions` |
-| MVCC model | `SerializableMvccModel` and `generate_model_schedules` (`mvcc/model.rs`), driven from `tests.rs` |
+| Per-policy unit tests | `tests/cc/<policy>.rs`, declared in `tests/cc.rs` under each policy's feature (for example `lock_based_*`, `no_wait_abort_*`, `wound_wait_older_writer_wounds_younger_owner`, `wait_die_older_requester_would_wait_for_younger_owner`, `strict_2pl_upgrades_only_for_sole_reader`, `timestamp_ordering_aborted_write_does_not_advance_write_timestamp`) |
+| Certification | `optimistic_certification_disjoint_permits_coexist` and `optimistic_certification_write_skew_sets_block_atomically` (`tests/single_version/certification.rs`), `optimistic_validation_disjoint_tfunc_commits_overlap_certification` (`tests/single_version/certification/optimistic_validation.rs`); quarantine tests in `concurrency/optimistic_certification.rs` |
+| Shared-runtime CC | `shared_runtime_wait_die_would_wait_does_not_conflict_abort_owner` (`tests/cc/wait_die.rs`), `shared_region_runtime_terminal_owner_cannot_be_preempted` (`tests.rs`) |
+| MVCC × CC | `mvcc_snapshot_read_does_not_enter_selected_cc` (`tests/mvcc.rs`) to `mvcc_selected_policy_write_validation_rejects_changed_version` (`tests/mvcc/deferred.rs`) |
+| MVCC GC admission | `mvcc_gc_policy_*` (`tests.rs`, `tests/mvcc.rs`, `tests/single_version.rs`), `transaction_gc_mvcc_snapshots_and_pending_commits_pin_versions` (`tests/mvcc.rs`) |
+| MVCC model | `SerializableMvccModel` and `generate_model_schedules` (`mvcc/model.rs`), driven from `tests/mvcc.rs` and `in_place_mvcc_tests.rs` |
 | Coordinator | `mvcc/coordinator.rs` |
-| Lock-based reference model | `model_lock_based_*` (`tests.rs`) |
+| Lock-based reference model | `model_lock_based_*` (`tests/cc/lock_based.rs`) |
 | Logging combinations | `logging/tests.rs` |
 | TLA+ | `tests/transaction_gc_tla/certification_shards/` (`CertificationShards.tla`, `check.py`, `evidence/`). It checks `LatchesExclusive`, `HeldReserved`, `NoStrandedWaiter`, `WaitersCounted`, with three negative controls and two witnesses. Safety only; quarantine and poisoning are not modelled. The waiting policies: `tests/transaction_gc_tla/textbook_wait_die_wound_wait/` (safety: who may kill or wait for whom, restart timestamps; exclusive locks only) and `tests/transaction_gc_tla/wait_die_shared_lock_liveness/` (`Termination` under weak fairness with shared read locks and the wait queues; the unqueued cases are its negative controls). |
 | Build matrix | `scripts/transaction-component-modules-check.py`: 7 policies × 2 visibilities = 14 profiles. Checks dependency files so only the selected policy and visibility files are linked, runs `runtime::transaction::` tests per profile, and checks the two build-script selection messages (`crates/wasmtime/build.rs`). |

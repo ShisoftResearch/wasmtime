@@ -1979,7 +1979,7 @@ impl TransactionState {
 
     /// Prepare once, before layout/data/undo writes, and keep the binding until
     /// terminal completion or a completed abort. Repeated calls never rebind a
-    /// dirty lease or reselect a thread-local destination.
+    /// dirty lease or reselect a destination.
     pub(crate) fn prepare_active_publication(&mut self) -> Result<()> {
         let transaction = self.active_transaction_required()?;
         if let Some(publication) = &self.active_publication {

@@ -2,8 +2,13 @@
 
 > **Removed 2026-11-24.** The `transaction-gc-batching-experiment` feature, its
 > meter and `experiments/transaction-components/parallel-mark-batching/` were
-> removed; batched discovery is now the only path. The links below resolve at
-> commit `0a68873009`.
+> removed (`ee046b5ad8`); batched discovery is now the only path. The code
+> (the benchmark, its README and `verify.py`) is at commit `0a68873009`. The
+> four result files (`summary.json`, `validation.json`, `raw-evidence.tar.gz`,
+> `artifact-sha256.json`) were restored unchanged from `0a68873009` into
+> [`2026-11-14-parallel-mark-batching-results/`](2026-11-14-parallel-mark-batching-results/)
+> on 2026-11-25; the archive's sha256 and its 309 member hashes match
+> `artifact-sha256.json`.
 
 Batching reduced parallel-marker wall time by **42.1% on the broad graph** and
 **40.6% on the duplicate-heavy graph** at 1,024 nodes. Those gains are supported
@@ -104,13 +109,15 @@ Paired intervals characterize this sample and do not remove shared-host
 confounding. Results are not Optane, raw PMem, cold-media, concurrent-mutator
 or all-policy performance qualification. No persistent storage format changes.
 
-[Runnable benchmark and metric definitions](../../experiments/transaction-components/parallel-mark-batching/README.md).
-[Machine-readable estimates](../../experiments/transaction-components/parallel-mark-batching/results/summary.json).
-[Raw evidence archive](../../experiments/transaction-components/parallel-mark-batching/results/raw-evidence.tar.gz)
-and [member hashes](../../experiments/transaction-components/parallel-mark-batching/results/artifact-sha256.json)
+Runnable benchmark and metric definitions: `experiments/transaction-components/parallel-mark-batching/README.md`
+at commit `0a68873009` (removed from the tree).
+[Machine-readable estimates](2026-11-14-parallel-mark-batching-results/summary.json)
+and [validation counts](2026-11-14-parallel-mark-batching-results/validation.json).
+[Raw evidence archive](2026-11-14-parallel-mark-batching-results/raw-evidence.tar.gz)
+and [member hashes](2026-11-14-parallel-mark-batching-results/artifact-sha256.json)
 preserve all 136 final invocation streams, pilots, native test logs, build/source
 identity, plans, host metadata and raw sample rows. The archive has been reopened
-and all 309 member hashes verified. Run `verify.py` against the extracted
+and all 309 member hashes verified. Run `verify.py` (at `0a68873009`) against the extracted
 `matrix-ryzen-v1` directory to re-audit the accepted rows and paired estimates.
 
 The runtime candidate and benchmark remain isolated on the research branch;

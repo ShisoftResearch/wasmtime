@@ -1,5 +1,12 @@
 # DAX Object-Only Recovery Performance Report
 
+> **Note (2026-11-25).** This figure was measured with NUMA placement: each
+> region's recovery workers were pinned to the region's node (`numa=[0,1]`
+> below). The tree no longer has it. NUMA placement (`placements_for_regions`,
+> `pin_current_thread`, `numa.rs`) was removed in `63841d5063`, and region-set
+> recovery threads are no longer pinned. The last tree with it is
+> `63841d5063~1`. A rerun on the current tree is not this measurement.
+
 Date: 2026-06-22
 
 Host: `shisoft@192.168.10.74`
