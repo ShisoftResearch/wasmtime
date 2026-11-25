@@ -6,12 +6,17 @@ readers: someone who wants to build, configure or extend a component, and the
 thesis, which cites the interfaces and their guarantees.
 
 The manuals describe the main line `research/interface-consolidation-2026-11-19`
-at `5460f25b17` (2026-11-25), after the interface reduction of 2026-11-24/25
+at `63e339de08` (2026-11-25), after the interface reduction of 2026-11-24/25
 (0.8). The documentation pass that closed the reduction rechecked every
-manual's names, counts and file references against that commit, and
-rechecked in detail the sections the reduction changed. Any other section
-was last checked in detail against the commit its manual's first line
-names.
+manual's names, counts and file references against `5460f25b17`, and
+rechecked in detail the sections the reduction changed (merged at
+`c54d9cffdf`). Two code changes followed: the concurrency-control trait
+route (`67b9ffab83`) and a review fix (`63e339de08`). They touch only the
+concurrency-control files and their test imports, two test-only MVCC
+readers and one control-registration constructor. M00, M01 and the M04
+sections its first line names were brought forward to `63e339de08`, and
+the gate counts (0.2) are recounted there. Any other section was last
+checked in detail against the commit its manual's first line names.
 
 History. The manuals were written against `9da5ed8d16` (2026-11-20, after
 phases A and B of the consolidation,
@@ -279,9 +284,10 @@ grep -rcE 'feature *= *"transaction-' crates --include='*.rs' \
   | awk -F: '{s+=$2} END {print s}'
 ```
 
-Totals on 2026-11-25 at `5460f25b17`: **1239, non-test 829**. The
+Totals on 2026-11-25 at `63e339de08`: **1237, non-test 827**. The
 interface reduction took them from 1279 and 869 (`76770f8815`, the plan's
-base) to 1239 and 829 (0.8). Earlier: 1278 and 869 after
+base) to 1239 and 829 at `5460f25b17`, and the trait route
+(`67b9ffab83`) to 1237 and 827 (0.8). Earlier: 1278 and 869 after
 `refactor/ref-word-2026-11-22`, 1290 and 873 after
 `refactor/review-pass-2026-11-22`, 1294 and 877 at `e251616af5`, 1309 and
 892 at `refactor/components-generic-2026-11-21`, 1327 and 910 at
@@ -289,17 +295,17 @@ base) to 1239 and 829 (0.8). Earlier: 1278 and 869 after
 command with the group's feature prefix in the pattern (for example
 `'feature *= *"transaction-mvcc'`); a line naming two groups counts in both:
 
-| Feature group (pattern prefix) | Non-test gates at `76770f8815` / `5460f25b17` | What remains |
+| Feature group (pattern prefix) | Non-test gates at `76770f8815` / `5460f25b17` / `63e339de08` | What remains |
 | --- | --- | --- |
-| logging (`transaction-logging-`) | 35 / 35 | selection (3), const-assert pins in `version_store.rs`, `components/derived.rs` and `gc_step.rs` (17), test-module and test-helper declarations in shared files (15; M02 2.2) |
-| concurrency control (`transaction-cc-`) | 55 / 55 | selection, `compile_error!`, pins, inline tests of shared files |
-| `transaction-mvcc` | 233 / 226 | the MVCC-only snapshot variants (`GlobalSnapshot`, `TableElementSnapshot`) and their match arms in `state.rs` and `vm/libcalls.rs` (kept: a variant arm can change discriminants and niches in hot code), MVCC-only functions and test helpers, `region_runtime.rs`, `benchmark/storage.rs`, `state/direct_refs.rs`; the per-transaction MVCC state is `Visibility::State` (0.1.1) |
-| `transaction-address-offset` | 260 / 262 | offset-only state in `persist.rs` (owned by the shared-attach work), `vm/table.rs`, `state.rs`, `block_region.rs`, `mvcc/coordinator.rs` (M04 4.9). The two added gates gate the read-cost snapshot supplement on MVCC and offset (0.8) |
-| `transaction-gc-offset-moving` | 190 / 188 | moving GC state machines in recovery (`semantic.rs`, `validation.rs`, `relocations.rs`), `control_retirement.rs`, `metadata.rs`, `state.rs` |
-| collector (`transaction-gc-(reference\|retained\|parallel)`; until 2026-11-24 also `batching`) | 77 / 46 | `AVAILABLE` and the per-collector overrides in `collector.rs`, the algorithms' `mod` lines and `TraceStep` variants in `state.rs`, the golden generator's rows, `direct_gc.rs`, `durable_gc/paged.rs` |
-| storage (`transaction-storage-`) | 12 / 12 | `mod` lines, the `PmemPolicy` aliases, the flush selection in `block_region.rs` |
-| read cost (`transaction-read-`) | 8 / 8 | the read-cost and read-count measurement hooks (the `read_cost` module and its event macro in `transaction/mod.rs`, `object_heap.rs`, `persist/direct_address.rs`, `read_cost_snapshot.rs`, the re-export in `lib.rs`): kept, they back thesis measurements (0.8) |
-| diagnostics (`transaction-diag-`) | 2 / 2 | the two unchecked-direct diagnostic switches (`transaction/mod.rs`): kept (0.8) |
+| logging (`transaction-logging-`) | 35 / 35 / 35 | selection (3), const-assert pins in `version_store.rs`, `components/derived.rs` and `gc_step.rs` (17), test-module and test-helper declarations in shared files (15; M02 2.2) |
+| concurrency control (`transaction-cc-`) | 55 / 55 / 53 | selection, `compile_error!`, pins, inline tests of shared files; `67b9ffab83` removed the transaction module's test-only trait import, gated to two policies (−2; the policy test files import the trait themselves, M01 1.9.1) |
+| `transaction-mvcc` | 233 / 226 / 226 | the MVCC-only snapshot variants (`GlobalSnapshot`, `TableElementSnapshot`) and their match arms in `state.rs` and `vm/libcalls.rs` (kept: a variant arm can change discriminants and niches in hot code), MVCC-only functions and test helpers, `region_runtime.rs`, `benchmark/storage.rs`, `state/direct_refs.rs`; the per-transaction MVCC state is `Visibility::State` (0.1.1) |
+| `transaction-address-offset` | 260 / 262 / 262 | offset-only state in `persist.rs` (owned by the shared-attach work), `vm/table.rs`, `state.rs`, `block_region.rs`, `mvcc/coordinator.rs` (M04 4.9). The two added gates gate the read-cost snapshot supplement on MVCC and offset (0.8) |
+| `transaction-gc-offset-moving` | 190 / 188 / 188 | moving GC state machines in recovery (`semantic.rs`, `validation.rs`, `relocations.rs`), `control_retirement.rs`, `metadata.rs`, `state.rs` |
+| collector (`transaction-gc-(reference\|retained\|parallel)`; until 2026-11-24 also `batching`) | 77 / 46 / 46 | `AVAILABLE` and the per-collector overrides in `collector.rs`, the algorithms' `mod` lines and `TraceStep` variants in `state.rs`, the golden generator's rows, `direct_gc.rs`, `durable_gc/paged.rs` |
+| storage (`transaction-storage-`) | 12 / 12 / 12 | `mod` lines, the `PmemPolicy` aliases, the flush selection in `block_region.rs` |
+| read cost (`transaction-read-`) | 8 / 8 / 8 | the read-cost and read-count measurement hooks (the `read_cost` module and its event macro in `transaction/mod.rs`, `object_heap.rs`, `persist/direct_address.rs`, `read_cost_snapshot.rs`, the re-export in `lib.rs`): kept, they back thesis measurements (0.8) |
+| diagnostics (`transaction-diag-`) | 2 / 2 / 2 | the two unchecked-direct diagnostic switches (`transaction/mod.rs`): kept (0.8) |
 
 Variant-only hooks are traits of their own in a module gated once
 (`addressing/mvcc.rs`, `logging/mvcc.rs`). One trait member is still gated
@@ -423,15 +429,18 @@ or indirection); no performance A/B; correctness is the bar, with the full
 matrix run and every test-count change explained; gates never go up. Merges
 on the main line: `9f66b87bdb` (misc), `e05496ba36` (storage), `2549d0610a`
 (dead code, addressing and misc), `9545462480` (GC), `3037ffd8fe` (second
-subtraction pass), `5460f25b17` (concurrency control).
+subtraction pass), `5460f25b17` (concurrency control), `67b9ffab83`
+(the concurrency-control trait route, `5ac77f6ca8`, with `16ff02726a`), and
+the review fix `63e339de08`, committed on the main line.
 
 **What went.**
 
 - Documented component traits: 72 to 42 (the `TRAITS` list of
   `scripts/interface-reference/build.sh`). The 13 `TxDurableLog*` and 13
   `DurableRegion*` group traits were flattened into `TxDurableLogBackend`
-  and `DurableRegionStorage`, with the same members, defaults, overrides and
-  vtable order, their groups kept as `// ----` sections (M04 4.1).
+  and `DurableRegionStorage`, with the same members, defaults and
+  overrides, in the same source order, their groups kept as `// ----`
+  sections (M04 4.1). The emitted vtable layout was not compared.
   `PinSource` became the concrete `Arc<PinSet>` (M06 6.2), `CollectorTrace`
   was folded into `PersistentCollector` (`advance_trace`,
   `quiesce_for_relocation`; M03 3.2.6), `TransactionMvccGcView` became the
@@ -442,6 +451,28 @@ subtraction pass), `5460f25b17` (concurrency control).
   `release_transaction`, the default's own body), the facade's trait impl in
   non-test builds (now `#[cfg(test)]`), the uncalled storage members, and
   the `collector` parameter of `compatibility::validate` (0.3).
+- The facade's route to the policy (`67b9ffab83`). The facade called
+  `self.policy.<name>(..)`, which for `validate_read`, `validate_write`,
+  `refresh_read_version`, `release_transaction` and `owner_for_granule`
+  (and timestamp ordering's `commit_transaction_result`) resolved to each
+  policy's inherent method of the same name, so production never called
+  those trait members. Every facade forward now names the trait,
+  `<SelectedConcurrencyControl as ConcurrencyControl>::<member>(&self.policy, ..)`
+  (static dispatch), and each policy's inherent body moved into its trait
+  impl; the duplicates are gone (M01 1.2). The alternative, gating the
+  validation members under `cfg(test)` (lane C's `b590397a9c`), was rejected
+  because it takes commit validation out of the interface. The same merge
+  made `MvccCoordinator::metadata` and
+  `MvccVisibility::extern_bridge_history_is_quiescent` `#[cfg(test)]`
+  (`16ff02726a`): only tests call them.
+- `63e339de08`, a review fix. Removing the never-read
+  `PendingAllocationFloors` (`9c7d0ffa6b`) had also removed four checks
+  from `PendingControlRegistration::new`: a publication whose txid, role
+  sequence, control serial or attempt nonce is at its maximum is refused
+  before any I/O. They are restored as plain `checked_add` checks. The
+  facade's `sharing_certification` now calls
+  `attach_transaction_timestamps` through the trait like every other
+  forward.
 - Trait objects: three removed (`PinSource`, `ErasedReaderCache`,
   `TransactionMvccGcView`) and the `dyn Any` path of
   `NoCommitStaging::publish_relocated`; none added.
@@ -450,15 +481,22 @@ subtraction pass), `5460f25b17` (concurrency control).
   `numa.rs` (a region set appends to its selected region, M04 4.4); the
   stale comparison harnesses (`offset-chain-comparison`, the table-borrowed
   and offset-hoisted runners). Their result documents under `docs/shisoft/`
-  stay as records, and git history keeps the code.
+  stay as records, and the code is at `0a68873009`, the main-line commit
+  before these removals. The mark-batching results (`summary.json`,
+  `validation.json`, `raw-evidence.tar.gz`, `artifact-sha256.json`) went
+  with the experiment's directory and were restored unchanged under
+  `docs/shisoft/2026-11-14-parallel-mark-batching-results/`.
 - Test-only code moved under `cfg(test)`, among it `Visibility::read_object`,
   four of the six `TransactionPersistentGc` members, the GC mark/sweep
   report types and the test-only storage members and constructors.
-- Gates: 1279 to 1239, non-test 869 to 829 (0.2): misc 0, storage −2, dead
-  code −5, GC −32, second pass 0, concurrency control −1. No merge raised
-  the total. One group rose: the second pass gated the read-cost snapshot
-  supplement on MVCC and offset (+2 `transaction-address-offset`), because
-  table + MVCC read-cost builds did not build.
+- Gates: 1279 to 1237, non-test 869 to 827 (0.2): misc 0, storage −2, dead
+  code −5, GC −32, second pass 0, concurrency control −1, trait route
+  (`67b9ffab83`) −2, `63e339de08` 0. No merge raised the total. One group
+  rose: the second pass gated the read-cost snapshot supplement on MVCC and
+  offset (+2 `transaction-address-offset`), because table + MVCC read-cost
+  builds did not build. That was true only since `7540e08e95`
+  (2026-11-18), which had dropped the offset half of the same gate; the
+  second pass restored it.
 
 **What stayed, and why.**
 
@@ -504,8 +542,9 @@ subtraction pass), `5460f25b17` (concurrency control).
   moving-GC traits, `HomeStoreVisibility<K>`, and merging
   `MvccLoggingScheme` into `LoggingScheme`. The lane-C commit that gated
   the validation members of `ConcurrencyControl` under `cfg(test)`
-  (`b590397a9c`) was not merged: commit validation stays on the trait.
+  (`b590397a9c`) was not merged: commit validation stays on the trait, and
+  the facade now reaches it through the trait (above).
 
-The interface reference was regenerated from `5460f25b17` plus this
-documentation pass: 42 traits, 445 members, documented 100%, coverage
-missing 0.
+The interface reference was regenerated from `63e339de08` plus the
+documentation follow-up of 2026-11-25: 42 traits, 445 members, documented
+100%, coverage missing 0.
