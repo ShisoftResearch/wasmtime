@@ -59,6 +59,15 @@ Concrete implementations:
 | `MultiRegionDurableLogBackend<R>` | `transaction/persist_region_set.rs` | `TxDurableLogBackend`; routes a bound publication to one `DurableRegionLog<R>` of the set |
 | `VMemory`, `DaxPmemMemory`, `FileBackedMemory` | `vm/memory/tmemory.rs` | `TMemoryBackendStorage` |
 
+The two native regions share every member whose body is the same in both,
+through `macro_rules!` in `br.rs`: `native_persistent_gc_region!` (the whole
+`PersistentGcRegion` impl), `native_backend_shared_members!` (eight
+`BlockRegionBackend` members) and `native_region_shared_methods!` (33
+inherent methods), next to the older `image_refresh_methods!`,
+`direct_methods!`, `raw_copy_methods!` and `reserved_native_io!`. A member
+that differs (flush, fence, growth, the mapping clone) stays in each type's
+own impl.
+
 **Sections of the log traits.** Each log trait is one trait whose members
 are grouped by capability into `// ----` sections, each with its contract
 as a comment (`persist.rs`): `TxDurableLogBackend` is the one object-safe
