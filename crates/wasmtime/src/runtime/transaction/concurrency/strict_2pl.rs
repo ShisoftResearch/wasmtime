@@ -105,49 +105,6 @@ impl StrictTwoPhaseLocking {
         Self::map_conflict_result(self.acquire_write_typed(transaction, granule, current_version))
     }
 
-    pub(crate) fn validate_read(
-        &self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) -> Result<()> {
-        Self::map_conflict_result(self.validate_read_typed(transaction, granule, current_version))
-    }
-
-    pub(crate) fn validate_write(
-        &self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        _current_version: u64,
-    ) -> Result<()> {
-        Self::map_conflict_result(self.validate_write_typed(transaction, granule))
-    }
-
-    pub(crate) fn refresh_read_version(
-        &mut self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) {
-        if let Some(version) = self.read_versions.get_mut(&(transaction, granule)) {
-            *version = current_version;
-        }
-    }
-
-    pub(crate) fn release_transaction(&mut self, transaction: TransactionId) {
-        self.writers.retain(|_, owner| *owner != transaction);
-        self.readers.retain(|_, readers| {
-            readers.remove(&transaction);
-            !readers.is_empty()
-        });
-        self.read_versions
-            .retain(|(reader, _), _| *reader != transaction);
-    }
-
-    pub(crate) fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
-        self.writers.get(&granule).copied()
-    }
-
     fn map_conflict_result<T>(
         result: core::result::Result<T, StrictTwoPhaseLockingConflictKind>,
     ) -> Result<T> {
@@ -360,7 +317,7 @@ impl ConcurrencyControl for StrictTwoPhaseLocking {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        StrictTwoPhaseLocking::validate_read(self, transaction, granule, current_version)
+        Self::map_conflict_result(self.validate_read_typed(transaction, granule, current_version))
     }
 
     /// Write-lock ownership only: `current_version` is ignored.
@@ -368,9 +325,9 @@ impl ConcurrencyControl for StrictTwoPhaseLocking {
         &self,
         transaction: TransactionId,
         granule: GranuleId,
-        current_version: u64,
+        _current_version: u64,
     ) -> Result<()> {
-        StrictTwoPhaseLocking::validate_write(self, transaction, granule, current_version)
+        Self::map_conflict_result(self.validate_write_typed(transaction, granule))
     }
 
     fn refresh_read_version(
@@ -379,15 +336,23 @@ impl ConcurrencyControl for StrictTwoPhaseLocking {
         granule: GranuleId,
         current_version: u64,
     ) {
-        StrictTwoPhaseLocking::refresh_read_version(self, transaction, granule, current_version);
+        if let Some(version) = self.read_versions.get_mut(&(transaction, granule)) {
+            *version = current_version;
+        }
     }
 
     fn release_transaction(&mut self, transaction: TransactionId) {
-        StrictTwoPhaseLocking::release_transaction(self, transaction);
+        self.writers.retain(|_, owner| *owner != transaction);
+        self.readers.retain(|_, readers| {
+            readers.remove(&transaction);
+            !readers.is_empty()
+        });
+        self.read_versions
+            .retain(|(reader, _), _| *reader != transaction);
     }
 
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
-        StrictTwoPhaseLocking::owner_for_granule(self, granule)
+        self.writers.get(&granule).copied()
     }
 
     fn read_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {

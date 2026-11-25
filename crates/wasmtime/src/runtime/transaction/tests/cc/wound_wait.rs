@@ -1,4 +1,6 @@
 use super::*;
+// These tests call `ConcurrencyControl` members on the policy type itself.
+use crate::runtime::transaction::concurrency::ConcurrencyControl;
 
 #[test]
 fn wound_wait_older_writer_wounds_younger_owner() {

@@ -146,14 +146,6 @@ pub(crate) use components::bundle::{BuildComponents, SelectedComponents, Transac
 pub(crate) use components::compatibility;
 pub(crate) use components::derived;
 use concurrency::{ConcurrencyControlState, ConcurrencyControlStateG};
-#[cfg(all(
-    test,
-    any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-wound-wait"
-    )
-))]
-use concurrency::ConcurrencyControl;
 #[cfg(all(test, feature = "transaction-cc-lockbased"))]
 use concurrency::{LockBased, LockBasedConflictKindForTest, LockBasedSnapshotForTest};
 #[cfg(all(test, feature = "transaction-cc-nowait-abort"))]

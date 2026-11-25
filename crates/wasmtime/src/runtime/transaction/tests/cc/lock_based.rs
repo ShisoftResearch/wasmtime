@@ -1,4 +1,6 @@
 use super::*;
+// These tests call `ConcurrencyControl` members on the policy type itself.
+use crate::runtime::transaction::concurrency::ConcurrencyControl;
 
 #[test]
 fn shared_region_runtime_conflict_abort_before_terminal_commit_frees_active_allocations() {
