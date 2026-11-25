@@ -317,6 +317,10 @@ otherwise: take shard read lock
 committing thread as soon as the watermark allows; `Lazy` leaves it to `advance()` calls from
 `finish_snapshot`/maintenance, which batches flushes (many images per fence).
 
+> Note (2026-11-25): as implemented, this is not a selectable option. Production stores are built with
+> `AtPublish` only (`HomeStoreConfig::new`, `T/home_versions.rs`); `InstallPolicy::Lazy` is `#[cfg(test)]`
+> and only a unit test sets it (M06 6.2).
+
 ### 2.6 Commit / abort summary
 
 | Step | Undo (A) | Redo (B) |

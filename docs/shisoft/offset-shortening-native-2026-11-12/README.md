@@ -20,7 +20,8 @@ Exact commands, counts, source bindings and compressed-log hashes are in
 is [source-sha256.json.gz](source-sha256.json.gz). Raw logs are the adjacent
 per-profile `.log.gz` files. Reproduce with
 `experiments/transaction-components/offset-chain-comparison/qualify.py`;
-`--case` can select native or library profiles independently.
+`--case` can select native or library profiles independently. That harness
+was removed in `53f32eb870` (2026-11-24); it is at commit `0a68873009`.
 
 ## What was checked
 
