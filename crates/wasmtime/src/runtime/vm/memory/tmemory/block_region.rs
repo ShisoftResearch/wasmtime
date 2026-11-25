@@ -5,7 +5,7 @@
 #[cfg(all(test, target_os = "linux"))]
 pub(crate) mod persistence_sim;
 
-pub(crate) use super::recovery::committed_scan::{CommittedStreamCursor, RecoveryLogIndex};
+pub(crate) use super::recovery::committed_scan::CommittedStreamCursor;
 pub(crate) use super::recovery::control::PhysicalStream as ControlPhysicalStream;
 pub(crate) use super::recovery::control::capture_nonobjects::CapturedNonobjects;
 pub(crate) use super::recovery::control::semantic::{
@@ -14,7 +14,6 @@ pub(crate) use super::recovery::control::semantic::{
 pub(crate) use super::recovery::copy_origins::{
     CopyContextStreamCursor, CopyContextStreamEvent, CopyContextStreamMode,
 };
-pub(crate) use super::recovery::nonobject_metadata::ValidatedNonobjectFacts;
 #[cfg(test)]
 mod capture_test_support;
 #[cfg(all(test, unix))]
@@ -29,8 +28,7 @@ pub(crate) use super::recovery::control::ObservedCaptureEndpoint;
 pub(crate) use super::recovery::control::semantic::StreamForgettingWitness;
 pub(crate) use super::recovery::control::semantic::is_prefix_eligible_stream;
 pub(crate) use super::recovery::control_activation::{
-    ActivatedRecovery, ControlRegionRecoveryInput, ProtectedUncoveredLps, SelectedCopyMetadata,
-    recover_selected,
+    ControlRegionRecoveryInput, ProtectedUncoveredLps, SelectedCopyMetadata, recover_selected,
 };
 pub(crate) use super::recovery::final_capture::{
     CompleteFinalCaptureFacts, FinalCaptureObservationCursor,
@@ -58,14 +56,14 @@ pub(crate) fn shared_granule_versions(
 mod execution_owner;
 pub(crate) use execution_owner::{StorageExecutionOwner, check_storage_execution_owner, owner_epoch};
 mod immutable_read;
-pub(crate) use immutable_read::{ImmutableMappedRange, StableReadRange};
+pub(crate) use immutable_read::ImmutableMappedRange;
 mod append_policy;
 pub(crate) use append_policy::NativeMutationGuard;
 pub(crate) use append_policy::{
     AppendPolicyRevision, AppendPolicySlot, CaptureBarrier, CaptureReadObservation,
     ControlInitializationExclusion, InitializationReadObservation, OwnedAppendLease,
-    PendingControlRecovery, PendingRecoveryAdoption, PreparationExclusion, PreparedControlInstall,
-    join_control_cohort, lookup_pending_control_cohort, restore_control_cohort,
+    PreparationExclusion, PreparedControlInstall, join_control_cohort,
+    lookup_pending_control_cohort, restore_control_cohort,
 };
 mod append_receipt;
 pub(crate) use append_receipt::NativeLogAppendReceipt;
@@ -3293,7 +3291,9 @@ fn open_file_read_write_no_follow(path: &Path) -> Result<File> {
     options.read(true).write(true);
     #[cfg(target_os = "linux")]
     options.custom_flags(libc::O_NOFOLLOW);
-    options.with_context_open(path, "open DAX PMEM fsdax file")
+    options
+        .open(path)
+        .with_context(|| format!("failed to open DAX PMEM fsdax file {}", path.display()))
 }
 
 #[cfg(unix)]
@@ -3302,20 +3302,9 @@ fn create_file_read_write_no_follow(path: &Path) -> Result<File> {
     options.read(true).write(true).create_new(true).mode(0o600);
     #[cfg(target_os = "linux")]
     options.custom_flags(libc::O_NOFOLLOW);
-    options.with_context_open(path, "create DAX PMEM fsdax file")
-}
-
-#[cfg(unix)]
-trait OpenOptionsContext {
-    fn with_context_open(&mut self, path: &Path, op: &str) -> Result<File>;
-}
-
-#[cfg(unix)]
-impl OpenOptionsContext for OpenOptions {
-    fn with_context_open(&mut self, path: &Path, op: &str) -> Result<File> {
-        self.open(path)
-            .with_context(|| format!("failed to {op} {}", path.display()))
-    }
+    options
+        .open(path)
+        .with_context(|| format!("failed to create DAX PMEM fsdax file {}", path.display()))
 }
 
 #[cfg(unix)]

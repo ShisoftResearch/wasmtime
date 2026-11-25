@@ -109,10 +109,11 @@ pub(crate) use addressing::{MvccCommitStaging, MvccExternAddressing};
 pub(crate) use object_value::ObjectRead;
 pub(crate) mod persist;
 pub(crate) use persist::{
-    GC_COPY_STREAM, GC_RELOCATION_STREAM, GcCopyCertificate, GcManifestScanCursor,
-    GcObjectRecordRef, GcPageRef, GcPublicationOrigin, PAGED_GC_STREAM, read_gc_object_ref_in_view,
-    read_gc_record_in_view, scan_gc_manifests_in_view,
+    GC_COPY_STREAM, GC_RELOCATION_STREAM, GcManifestScanCursor, GcObjectRecordRef, GcPageRef,
+    PAGED_GC_STREAM, read_gc_object_ref_in_view, read_gc_record_in_view, scan_gc_manifests_in_view,
 };
+#[cfg(test)]
+pub(crate) use persist::{GcCopyCertificate, GcPublicationOrigin};
 mod persist_region_set;
 mod promotion;
 #[cfg(test)]
