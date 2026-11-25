@@ -122,7 +122,6 @@ impl LatestManifestCursor {
 
 mod record;
 mod validation;
-pub(crate) use record::candidate_ref_parts;
 pub(crate) use validation::PgcManifestValidationCursor;
 
 #[cfg(test)]

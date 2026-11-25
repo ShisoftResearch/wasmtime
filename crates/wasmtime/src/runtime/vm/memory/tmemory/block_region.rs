@@ -5,7 +5,7 @@
 #[cfg(all(test, target_os = "linux"))]
 pub(crate) mod persistence_sim;
 
-pub(crate) use super::recovery::committed_scan::{CommittedStreamCursor, RecoveryLogIndex};
+pub(crate) use super::recovery::committed_scan::CommittedStreamCursor;
 pub(crate) use super::recovery::control::PhysicalStream as ControlPhysicalStream;
 pub(crate) use super::recovery::control::capture_nonobjects::CapturedNonobjects;
 pub(crate) use super::recovery::control::semantic::{
@@ -14,7 +14,6 @@ pub(crate) use super::recovery::control::semantic::{
 pub(crate) use super::recovery::copy_origins::{
     CopyContextStreamCursor, CopyContextStreamEvent, CopyContextStreamMode,
 };
-pub(crate) use super::recovery::nonobject_metadata::ValidatedNonobjectFacts;
 #[cfg(test)]
 mod capture_test_support;
 #[cfg(all(test, unix))]
@@ -29,8 +28,7 @@ pub(crate) use super::recovery::control::ObservedCaptureEndpoint;
 pub(crate) use super::recovery::control::semantic::StreamForgettingWitness;
 pub(crate) use super::recovery::control::semantic::is_prefix_eligible_stream;
 pub(crate) use super::recovery::control_activation::{
-    ActivatedRecovery, ControlRegionRecoveryInput, ProtectedUncoveredLps, SelectedCopyMetadata,
-    recover_selected,
+    ControlRegionRecoveryInput, ProtectedUncoveredLps, SelectedCopyMetadata, recover_selected,
 };
 pub(crate) use super::recovery::final_capture::{
     CompleteFinalCaptureFacts, FinalCaptureObservationCursor,
@@ -58,14 +56,14 @@ pub(crate) fn shared_granule_versions(
 mod execution_owner;
 pub(crate) use execution_owner::{StorageExecutionOwner, check_storage_execution_owner, owner_epoch};
 mod immutable_read;
-pub(crate) use immutable_read::{ImmutableMappedRange, StableReadRange};
+pub(crate) use immutable_read::ImmutableMappedRange;
 mod append_policy;
 pub(crate) use append_policy::NativeMutationGuard;
 pub(crate) use append_policy::{
     AppendPolicyRevision, AppendPolicySlot, CaptureBarrier, CaptureReadObservation,
     ControlInitializationExclusion, InitializationReadObservation, OwnedAppendLease,
-    PendingControlRecovery, PendingRecoveryAdoption, PreparationExclusion, PreparedControlInstall,
-    join_control_cohort, lookup_pending_control_cohort, restore_control_cohort,
+    PreparationExclusion, PreparedControlInstall, join_control_cohort,
+    lookup_pending_control_cohort, restore_control_cohort,
 };
 mod append_receipt;
 pub(crate) use append_receipt::NativeLogAppendReceipt;
@@ -1632,6 +1630,461 @@ macro_rules! release_arena_affinity_on_drop {
 }
 release_arena_affinity_on_drop!(DaxPmemBlockRegion);
 release_arena_affinity_on_drop!(FileBackedMemoryBlockRegion);
+
+// The methods `DaxPmemBlockRegion` and `FileBackedMemoryBlockRegion` share byte for byte.
+macro_rules! native_region_shared_methods {
+    ($ty:ty) => {
+        impl $ty {
+            pub(crate) fn last_log_entry(
+                &self,
+                stream: StreamCursor,
+            ) -> Result<Option<TxLogEntry>> {
+                let block = self
+                    .streams
+                    .get(&stream.stream_id)
+                    .and_then(|state| state.current_log_block_start);
+                self.view().last_stream_log_entry(stream.stream_id, block)
+            }
+
+            pub(crate) fn view(&self) -> BlockRegionBackendView<'_> {
+                BlockRegionBackendView::new(self)
+            }
+
+            pub(crate) fn block_size(&self) -> usize {
+                BLOCK_SIZE
+            }
+
+            pub(crate) fn num_blocks(&self) -> usize {
+                self.block_entries.len()
+            }
+
+            pub(crate) fn line_count(&self) -> usize {
+                self.line_marks.len()
+            }
+
+            fn alloc_chunk_for_kind(
+                &mut self,
+                block_count: usize,
+                kind: BlockKind,
+                owner_thread: u32,
+            ) -> Result<RegionChunk> {
+                self.alloc_chunk_for_kind_with_initializer(
+                    block_count,
+                    kind,
+                    owner_thread,
+                    |_, _| Ok(()),
+                )
+            }
+
+            pub(crate) fn refresh_from_image(&mut self) -> Result<()> {
+                let _mutation = self.native_mutation_guard()?;
+                self.refresh_from_image_unless_current()
+            }
+
+            pub(crate) fn stream_cursor(&mut self, stream_id: u32) -> StreamCursor {
+                self.streams.entry(stream_id).or_default();
+                StreamCursor { stream_id }
+            }
+
+            #[cfg(test)]
+            pub(crate) fn append_data_record_requires_allocation(
+                &self,
+                stream: StreamCursor,
+                bytes: &[u8],
+            ) -> Result<bool> {
+                self.policy_check_data_kind(stream.stream_id, block_kind_for_data_record(bytes)?)?;
+                if self.policy_requires_refresh(stream.stream_id)? {
+                    return Ok(true);
+                }
+                let kind = block_kind_for_data_record(bytes)?;
+                let state = self.streams.get(&stream.stream_id).with_context(|| {
+                    format!("transactional stream {} is not allocated", stream.stream_id)
+                })?;
+                let Some(start_block) = state.current_data_chunk_start else {
+                    return Ok(true);
+                };
+                let header = self.data_chunk_header(start_block)?;
+                if !data_chunk_is_current_stream_tail(
+                    state,
+                    stream.stream_id,
+                    start_block,
+                    kind,
+                    self.block_meta(start_block)?,
+                    self.current_block_meta(start_block)?,
+                    header,
+                )? {
+                    return Ok(true);
+                }
+                Ok(self.chunk_remaining_capacity(header)? < bytes.len())
+            }
+
+            pub(crate) fn append_log_entry_requires_allocation(
+                &self,
+                stream: StreamCursor,
+            ) -> Result<bool> {
+                self.policy_check_log_role(stream.stream_id)?;
+                if self.policy_requires_refresh(stream.stream_id)? {
+                    return Ok(true);
+                }
+                let state = self.streams.get(&stream.stream_id).with_context(|| {
+                    format!("transactional stream {} is not allocated", stream.stream_id)
+                })?;
+                let Some(start_block) = state.current_log_block_start else {
+                    return Ok(true);
+                };
+                let header = self.log_block_header(start_block)?;
+                if !log_block_is_current_stream_tail(
+                    state,
+                    stream.stream_id,
+                    start_block,
+                    self.block_meta(start_block)?,
+                    self.current_block_meta(start_block)?,
+                    header,
+                )? {
+                    return Ok(true);
+                }
+                Ok(usize::try_from(header.entry_count)
+                    .context("transactional log entry count overflow")?
+                    >= self.log_entry_capacity())
+            }
+
+            /// Capture the actual LP allocation before releasing the append guard.
+            pub(crate) fn append_log_entry_with_receipt(
+                &mut self,
+                stream: StreamCursor,
+                entry: TxLogEntry,
+            ) -> Result<NativeLogAppendReceipt> {
+                let block = self.append_log_entry(stream, entry)?;
+                NativeLogAppendReceipt::capture(&self.view(), stream.stream_id, block, entry)
+            }
+
+            pub(crate) fn alloc_log_block(
+                &mut self,
+                stream_id: u32,
+                block_seq: u32,
+            ) -> Result<u32> {
+                let _mutation = self.native_mutation_guard()?;
+                self.policy_before_allocation(stream_id, block_seq, true)?;
+                let header = LogBlockHeader {
+                    magic: LOG_BLOCK_MAGIC,
+                    stream_id,
+                    block_seq,
+                    next_block: NO_NEXT_BLOCK,
+                    entry_count: 0,
+                };
+                let chunk = self.alloc_chunk_for_kind_with_initializer(
+                    1,
+                    BlockKind::Log,
+                    stream_id,
+                    |region, start_block| {
+                        region.write_log_block_header(start_block, header)?;
+                        region.flush(
+                            region.block_offset(start_block)?,
+                            size_of::<LogBlockHeader>(),
+                        )?;
+                        region.fence()
+                    },
+                )?;
+                u32::try_from(chunk.start_block())
+                    .context("transactional log block start block overflow")
+            }
+
+            fn alloc_data_chunk_for_kind(
+                &mut self,
+                stream_id: u32,
+                chunk_seq: u32,
+                kind: BlockKind,
+                total_bytes: usize,
+            ) -> Result<u32> {
+                let class = if total_bytes <= SMALL_DATA_LIMIT {
+                    DataChunkClass::Small
+                } else if total_bytes <= self.block_payload_capacity() {
+                    DataChunkClass::Medium
+                } else {
+                    DataChunkClass::Large
+                };
+                self.alloc_data_chunk_for_class(stream_id, chunk_seq, class, kind, total_bytes)
+            }
+
+            fn alloc_data_chunk_for_class(
+                &mut self,
+                stream_id: u32,
+                chunk_seq: u32,
+                class: DataChunkClass,
+                kind: BlockKind,
+                total_bytes: usize,
+            ) -> Result<u32> {
+                let _mutation = self.native_mutation_guard()?;
+                self.policy_check_data_kind(stream_id, kind)?;
+                self.policy_before_allocation(stream_id, chunk_seq, false)?;
+                let chunk_blocks = match class {
+                    DataChunkClass::Small | DataChunkClass::Medium => 1,
+                    DataChunkClass::Large => self.required_data_chunk_blocks(total_bytes)?,
+                };
+                let header = DataChunkHeader {
+                    magic: DATA_CHUNK_MAGIC,
+                    stream_id,
+                    chunk_seq,
+                    next_chunk: NO_NEXT_BLOCK,
+                    chunk_blocks: u32::try_from(chunk_blocks)
+                        .context("transactional data chunk block count overflow")?,
+                    tail_block_delta: 0,
+                    tail_in_block: u32::try_from(size_of::<DataChunkHeader>())
+                        .context("transactional data chunk header size overflow")?,
+                };
+                let chunk = self.alloc_chunk_for_kind_with_initializer(
+                    chunk_blocks,
+                    kind,
+                    stream_id,
+                    |region, start_block| {
+                        region.write_data_chunk_header(start_block, header)?;
+                        region.flush(
+                            region.block_offset(start_block)?,
+                            size_of::<DataChunkHeader>(),
+                        )?;
+                        region.fence()
+                    },
+                )?;
+                u32::try_from(chunk.start_block())
+                    .context("transactional data chunk start block overflow")
+            }
+
+            fn block_payload_capacity(&self) -> usize {
+                BLOCK_SIZE - size_of::<DataChunkHeader>()
+            }
+
+            fn required_data_chunk_blocks(&self, total_bytes: usize) -> Result<usize> {
+                let first_block_capacity = self.block_payload_capacity();
+                if total_bytes <= first_block_capacity {
+                    return Ok(1);
+                }
+                let extra_bytes = total_bytes - first_block_capacity;
+                1usize
+                    .checked_add(extra_bytes.div_ceil(BLOCK_SIZE))
+                    .context("transactional data chunk block count overflow")
+            }
+
+            fn chunk_tail_offset(&self, header: DataChunkHeader) -> Result<usize> {
+                let block_delta = usize::try_from(header.tail_block_delta)
+                    .context("transactional data chunk tail block delta conversion overflow")?;
+                let in_block = usize::try_from(header.tail_in_block)
+                    .context("transactional data chunk tail offset conversion overflow")?;
+                block_delta
+                    .checked_mul(BLOCK_SIZE)
+                    .and_then(|offset| offset.checked_add(in_block))
+                    .context("transactional data chunk tail overflow")
+            }
+
+            fn chunk_capacity_bytes(&self, header: DataChunkHeader) -> Result<usize> {
+                usize::try_from(header.chunk_blocks)
+                    .context("transactional data chunk block count conversion overflow")?
+                    .checked_mul(BLOCK_SIZE)
+                    .context("transactional data chunk capacity overflow")
+            }
+
+            fn chunk_remaining_capacity(&self, header: DataChunkHeader) -> Result<usize> {
+                let capacity = self.chunk_capacity_bytes(header)?;
+                let tail = self.chunk_tail_offset(header)?;
+                ensure!(
+                    tail <= capacity,
+                    "transactional data chunk tail exceeds chunk capacity"
+                );
+                Ok(capacity - tail)
+            }
+
+            fn log_entry_capacity(&self) -> usize {
+                (BLOCK_SIZE - size_of::<LogBlockHeader>()) / size_of::<TxLogEntry>()
+            }
+
+            pub(crate) fn flush_data_chunk(&self, chunk_start_block: u32) -> Result<()> {
+                let header = self.data_chunk_header(chunk_start_block)?;
+                let chunk_blocks = usize::try_from(header.chunk_blocks)
+                    .context("transactional data chunk block count overflow")?;
+                let flush_len = chunk_blocks
+                    .checked_mul(BLOCK_SIZE)
+                    .context("transactional data chunk flush length overflow")?;
+                self.flush(self.block_offset(chunk_start_block)?, flush_len)
+            }
+
+            pub(crate) fn flush_log_block(&self, log_block: u32) -> Result<()> {
+                self.flush(self.block_offset(log_block)?, BLOCK_SIZE)
+            }
+
+            pub(crate) fn log_block_header(&self, start_block: u32) -> Result<LogBlockHeader> {
+                LogBlockHeader::from_bytes(
+                    self.read_header_bytes(start_block, size_of::<LogBlockHeader>())?,
+                )
+            }
+
+            pub(crate) fn data_chunk_header(&self, start_block: u32) -> Result<DataChunkHeader> {
+                DataChunkHeader::from_bytes(
+                    self.read_header_bytes(start_block, size_of::<DataChunkHeader>())?,
+                )
+            }
+
+            pub(crate) fn retire_whole_dead_object_chunks(
+                &mut self,
+                reachable: &[PersistentRecoveredRecordLocation],
+                unreachable: &[PersistentRecoveredRecordLocation],
+            ) -> Result<Vec<u32>> {
+                <Self as PersistentGcRegion>::retire_whole_dead_object_chunks(
+                    self,
+                    reachable,
+                    unreachable,
+                )
+            }
+
+            fn read_header_bytes(&self, start_block: u32, len: usize) -> Result<Vec<u8>> {
+                self.read(self.block_offset(start_block)?, len)
+            }
+
+            fn block_magic(&self, start_block: u32) -> Result<u32> {
+                Ok(u32::from_le_bytes(
+                    self.read_array(self.block_offset(start_block)?)?,
+                ))
+            }
+
+            pub(crate) fn block_generation(&self, block: u32) -> Result<u32> {
+                Ok(self.block_meta(block)?.generation)
+            }
+
+            pub(crate) fn object_data_chunk_start_for_block(
+                &self,
+                block: u32,
+            ) -> Result<Option<u32>> {
+                let meta = self.block_meta(block)?;
+                if !meta.is_active_or_sealed()? || meta.kind()? != BlockKind::ObjectData {
+                    return Ok(None);
+                }
+                Ok(Some(meta.chunk_start))
+            }
+
+            fn current_block_meta(&self, block: u32) -> Result<BlockMeta> {
+                let block = usize::try_from(block).context("transactional block index overflow")?;
+                BlockMeta::from_bytes(
+                    self.read_array::<{ BlockMeta::BYTE_LEN }>(self.block_meta_offset(block)?)?,
+                )
+            }
+
+            fn reset_recovered_state(&mut self) {
+                for entry in &mut self.block_entries {
+                    *entry = BlockEntry::default();
+                }
+                self.streams.clear();
+            }
+
+            fn block_table_offset(&self) -> usize {
+                BLOCK_TABLE_START_BLOCK as usize * BLOCK_SIZE
+            }
+
+            fn write_type_layout_metadata_block(&mut self, bytes: &[u8]) -> Result<()> {
+                let offset =
+                    self.block_offset(type_layout_metadata_start_block(self.num_blocks())?)?;
+                self.write(offset, bytes)
+            }
+        }
+    };
+}
+native_region_shared_methods!(DaxPmemBlockRegion);
+native_region_shared_methods!(FileBackedMemoryBlockRegion);
+
+// The `BlockRegionBackend` members both native regions share byte for byte.
+macro_rules! native_backend_shared_members {
+    () => {
+        fn block_size(&self) -> usize {
+            self.block_size()
+        }
+
+        fn num_blocks(&self) -> usize {
+            self.num_blocks()
+        }
+
+        fn bytes_len(&self) -> usize {
+            self.bytes_len()
+        }
+
+        fn line_mark_count(&self) -> usize {
+            self.line_count()
+        }
+
+        fn block_meta(&self, block: u32) -> Result<BlockMeta> {
+            self.block_meta(block)
+        }
+
+        fn with_mapped_slice(
+            &self,
+            offset: usize,
+            len: usize,
+            f: &mut dyn FnMut(&[u8]) -> Result<()>,
+        ) -> Result<()> {
+            self.mapping.with_mapped_slice(offset, len, f)
+        }
+
+        fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>> {
+            self.read(offset, len)
+        }
+
+        fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
+            self.write(offset, bytes)
+        }
+    };
+}
+
+// The whole `PersistentGcRegion` impl, identical for both native regions.
+macro_rules! native_persistent_gc_region {
+    ($ty:ty) => {
+        impl PersistentGcRegion for $ty {
+            fn gc_current_log_block(&self, stream: u32) -> Option<u32> {
+                self.streams
+                    .get(&stream)
+                    .and_then(|state| state.current_log_block_start)
+            }
+            fn gc_current_data_chunk(&self, stream: u32) -> Option<u32> {
+                self.streams
+                    .get(&stream)
+                    .and_then(|state| state.current_data_chunk_start)
+            }
+            fn gc_view(&self) -> BlockRegionBackendView<'_> {
+                self.view()
+            }
+
+            fn gc_num_blocks(&self) -> usize {
+                self.num_blocks()
+            }
+
+            /// Decodes the mapped block-table entry (`current_block_meta`), not the
+            /// RAM copy.
+            fn gc_block_meta(&self, block: u32) -> Result<BlockMeta> {
+                self.current_block_meta(block)
+            }
+
+            /// Always `Some`: the mapping's native mutation guard.
+            fn gc_mutation_guard(&self) -> Result<Option<append_policy::NativeMutationGuard>> {
+                Ok(Some(self.native_mutation_guard()?))
+            }
+            fn gc_mark_block_large_free(&mut self, block: usize) -> Result<()> {
+                let _mutation = self.native_mutation_guard()?;
+                self.block_entries[block] = BlockEntry::default();
+                self.block_entries[block].list_num = ListKind::LargeFree as i16;
+                Ok(())
+            }
+
+            fn gc_write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()> {
+                self.write_block_meta(block, meta)
+            }
+
+            fn gc_flush_block_meta_range(&self, start: usize, count: usize) -> Result<()> {
+                self.flush_block_meta_range(start, count)
+            }
+
+            fn gc_fence(&self) -> Result<()> {
+                self.fence()
+            }
+        }
+    };
+}
+native_persistent_gc_region!(DaxPmemBlockRegion);
+native_persistent_gc_region!(FileBackedMemoryBlockRegion);
 
 impl FileBackedMappingInner {
     #[track_caller]
@@ -3293,7 +3746,9 @@ fn open_file_read_write_no_follow(path: &Path) -> Result<File> {
     options.read(true).write(true);
     #[cfg(target_os = "linux")]
     options.custom_flags(libc::O_NOFOLLOW);
-    options.with_context_open(path, "open DAX PMEM fsdax file")
+    options
+        .open(path)
+        .with_context(|| format!("failed to open DAX PMEM fsdax file {}", path.display()))
 }
 
 #[cfg(unix)]
@@ -3302,20 +3757,9 @@ fn create_file_read_write_no_follow(path: &Path) -> Result<File> {
     options.read(true).write(true).create_new(true).mode(0o600);
     #[cfg(target_os = "linux")]
     options.custom_flags(libc::O_NOFOLLOW);
-    options.with_context_open(path, "create DAX PMEM fsdax file")
-}
-
-#[cfg(unix)]
-trait OpenOptionsContext {
-    fn with_context_open(&mut self, path: &Path, op: &str) -> Result<File>;
-}
-
-#[cfg(unix)]
-impl OpenOptionsContext for OpenOptions {
-    fn with_context_open(&mut self, path: &Path, op: &str) -> Result<File> {
-        self.open(path)
-            .with_context(|| format!("failed to {op} {}", path.display()))
-    }
+    options
+        .open(path)
+        .with_context(|| format!("failed to create DAX PMEM fsdax file {}", path.display()))
 }
 
 #[cfg(unix)]
@@ -7480,14 +7924,6 @@ impl DaxPmemBlockRegion {
     ) -> Result<Self> {
         bail!("{FIXED_WINDOW_TMEMORY_UNSUPPORTED_MESSAGE}")
     }
-    pub(crate) fn last_log_entry(&self, stream: StreamCursor) -> Result<Option<TxLogEntry>> {
-        let block = self
-            .streams
-            .get(&stream.stream_id)
-            .and_then(|state| state.current_log_block_start);
-        self.view().last_stream_log_entry(stream.stream_id, block)
-    }
-
     /// Block count of an existing image. The header is authoritative, not the
     /// file length: growth extends the file (zero-filled, size durable) before
     /// it publishes the larger count in one atomic header word, so a crash in
@@ -7758,26 +8194,10 @@ impl DaxPmemBlockRegion {
         Self::new_research(num_blocks)
     }
 
-    pub(crate) fn view(&self) -> BlockRegionBackendView<'_> {
-        BlockRegionBackendView::new(self)
-    }
-
-    pub(crate) fn block_size(&self) -> usize {
-        BLOCK_SIZE
-    }
-
-    pub(crate) fn num_blocks(&self) -> usize {
-        self.block_entries.len()
-    }
-
     pub(crate) fn bytes_len(&self) -> usize {
         // The header-authoritative region; a crash-interrupted growth can
         // leave a longer file (`existing_image_block_count`).
         self.num_blocks() * BLOCK_SIZE
-    }
-
-    pub(crate) fn line_count(&self) -> usize {
-        self.line_marks.len()
     }
 
     pub(crate) fn alloc_chunk(&mut self, block_count: usize) -> Result<RegionChunk> {
@@ -7788,15 +8208,6 @@ impl DaxPmemBlockRegion {
             self.linear_payload_chunk = Some(chunk);
         }
         Ok(chunk)
-    }
-
-    fn alloc_chunk_for_kind(
-        &mut self,
-        block_count: usize,
-        kind: BlockKind,
-        owner_thread: u32,
-    ) -> Result<RegionChunk> {
-        self.alloc_chunk_for_kind_with_initializer(block_count, kind, owner_thread, |_, _| Ok(()))
     }
 
     fn alloc_chunk_for_kind_with_initializer(
@@ -7914,11 +8325,6 @@ impl DaxPmemBlockRegion {
         bail!("transactional DAX PMEM block region is out of contiguous chunks")
     }
 
-    pub(crate) fn refresh_from_image(&mut self) -> Result<()> {
-        let _mutation = self.native_mutation_guard()?;
-        self.refresh_from_image_unless_current()
-    }
-
     fn rebuild_from_image(&mut self) -> Result<()> {
         self.load_region_image()
     }
@@ -7940,75 +8346,6 @@ impl DaxPmemBlockRegion {
             live_streams(&self.streams),
             self.append_policy_revision,
             self.linear_payload_chunk,
-        )
-    }
-
-    pub(crate) fn stream_cursor(&mut self, stream_id: u32) -> StreamCursor {
-        self.streams.entry(stream_id).or_default();
-        StreamCursor { stream_id }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn append_data_record_requires_allocation(
-        &self,
-        stream: StreamCursor,
-        bytes: &[u8],
-    ) -> Result<bool> {
-        self.policy_check_data_kind(stream.stream_id, block_kind_for_data_record(bytes)?)?;
-        if self.policy_requires_refresh(stream.stream_id)? {
-            return Ok(true);
-        }
-        let kind = block_kind_for_data_record(bytes)?;
-        let state = self.streams.get(&stream.stream_id).with_context(|| {
-            format!("transactional stream {} is not allocated", stream.stream_id)
-        })?;
-        let Some(start_block) = state.current_data_chunk_start else {
-            return Ok(true);
-        };
-        let header = self.data_chunk_header(start_block)?;
-        if !data_chunk_is_current_stream_tail(
-            state,
-            stream.stream_id,
-            start_block,
-            kind,
-            self.block_meta(start_block)?,
-            self.current_block_meta(start_block)?,
-            header,
-        )? {
-            return Ok(true);
-        }
-        Ok(self.chunk_remaining_capacity(header)? < bytes.len())
-    }
-
-    pub(crate) fn append_log_entry_requires_allocation(
-        &self,
-        stream: StreamCursor,
-    ) -> Result<bool> {
-        self.policy_check_log_role(stream.stream_id)?;
-        if self.policy_requires_refresh(stream.stream_id)? {
-            return Ok(true);
-        }
-        let state = self.streams.get(&stream.stream_id).with_context(|| {
-            format!("transactional stream {} is not allocated", stream.stream_id)
-        })?;
-        let Some(start_block) = state.current_log_block_start else {
-            return Ok(true);
-        };
-        let header = self.log_block_header(start_block)?;
-        if !log_block_is_current_stream_tail(
-            state,
-            stream.stream_id,
-            start_block,
-            self.block_meta(start_block)?,
-            self.current_block_meta(start_block)?,
-            header,
-        )? {
-            return Ok(true);
-        }
-        Ok(
-            usize::try_from(header.entry_count)
-                .context("transactional log entry count overflow")?
-                >= self.log_entry_capacity(),
         )
     }
 
@@ -8195,16 +8532,6 @@ impl DaxPmemBlockRegion {
         Ok(log_block)
     }
 
-    /// Capture the actual LP allocation before releasing the append guard.
-    pub(crate) fn append_log_entry_with_receipt(
-        &mut self,
-        stream: StreamCursor,
-        entry: TxLogEntry,
-    ) -> Result<NativeLogAppendReceipt> {
-        let block = self.append_log_entry(stream, entry)?;
-        NativeLogAppendReceipt::capture(&self.view(), stream.stream_id, block, entry)
-    }
-
     pub(crate) fn mark_last_log_entry_committed(
         &mut self,
         stream: StreamCursor,
@@ -8263,192 +8590,6 @@ impl DaxPmemBlockRegion {
         entry.tx_meta |= 1;
         self.write(entry_offset, &encode_tx_log_entry(entry))?;
         Ok(log_block)
-    }
-
-    pub(crate) fn alloc_log_block(&mut self, stream_id: u32, block_seq: u32) -> Result<u32> {
-        let _mutation = self.native_mutation_guard()?;
-        self.policy_before_allocation(stream_id, block_seq, true)?;
-        let header = LogBlockHeader {
-            magic: LOG_BLOCK_MAGIC,
-            stream_id,
-            block_seq,
-            next_block: NO_NEXT_BLOCK,
-            entry_count: 0,
-        };
-        let chunk = self.alloc_chunk_for_kind_with_initializer(
-            1,
-            BlockKind::Log,
-            stream_id,
-            |region, start_block| {
-                region.write_log_block_header(start_block, header)?;
-                region.flush(
-                    region.block_offset(start_block)?,
-                    size_of::<LogBlockHeader>(),
-                )?;
-                region.fence()
-            },
-        )?;
-        u32::try_from(chunk.start_block()).context("transactional log block start block overflow")
-    }
-
-    fn alloc_data_chunk_for_kind(
-        &mut self,
-        stream_id: u32,
-        chunk_seq: u32,
-        kind: BlockKind,
-        total_bytes: usize,
-    ) -> Result<u32> {
-        let class = if total_bytes <= SMALL_DATA_LIMIT {
-            DataChunkClass::Small
-        } else if total_bytes <= self.block_payload_capacity() {
-            DataChunkClass::Medium
-        } else {
-            DataChunkClass::Large
-        };
-        self.alloc_data_chunk_for_class(stream_id, chunk_seq, class, kind, total_bytes)
-    }
-
-    fn alloc_data_chunk_for_class(
-        &mut self,
-        stream_id: u32,
-        chunk_seq: u32,
-        class: DataChunkClass,
-        kind: BlockKind,
-        total_bytes: usize,
-    ) -> Result<u32> {
-        let _mutation = self.native_mutation_guard()?;
-        self.policy_check_data_kind(stream_id, kind)?;
-        self.policy_before_allocation(stream_id, chunk_seq, false)?;
-        let chunk_blocks = match class {
-            DataChunkClass::Small | DataChunkClass::Medium => 1,
-            DataChunkClass::Large => self.required_data_chunk_blocks(total_bytes)?,
-        };
-        let header = DataChunkHeader {
-            magic: DATA_CHUNK_MAGIC,
-            stream_id,
-            chunk_seq,
-            next_chunk: NO_NEXT_BLOCK,
-            chunk_blocks: u32::try_from(chunk_blocks)
-                .context("transactional data chunk block count overflow")?,
-            tail_block_delta: 0,
-            tail_in_block: u32::try_from(size_of::<DataChunkHeader>())
-                .context("transactional data chunk header size overflow")?,
-        };
-        let chunk = self.alloc_chunk_for_kind_with_initializer(
-            chunk_blocks,
-            kind,
-            stream_id,
-            |region, start_block| {
-                region.write_data_chunk_header(start_block, header)?;
-                region.flush(
-                    region.block_offset(start_block)?,
-                    size_of::<DataChunkHeader>(),
-                )?;
-                region.fence()
-            },
-        )?;
-        u32::try_from(chunk.start_block()).context("transactional data chunk start block overflow")
-    }
-
-    fn block_payload_capacity(&self) -> usize {
-        BLOCK_SIZE - size_of::<DataChunkHeader>()
-    }
-
-    fn required_data_chunk_blocks(&self, total_bytes: usize) -> Result<usize> {
-        let first_block_capacity = self.block_payload_capacity();
-        if total_bytes <= first_block_capacity {
-            return Ok(1);
-        }
-        let extra_bytes = total_bytes - first_block_capacity;
-        1usize
-            .checked_add(extra_bytes.div_ceil(BLOCK_SIZE))
-            .context("transactional data chunk block count overflow")
-    }
-
-    fn chunk_tail_offset(&self, header: DataChunkHeader) -> Result<usize> {
-        let block_delta = usize::try_from(header.tail_block_delta)
-            .context("transactional data chunk tail block delta conversion overflow")?;
-        let in_block = usize::try_from(header.tail_in_block)
-            .context("transactional data chunk tail offset conversion overflow")?;
-        block_delta
-            .checked_mul(BLOCK_SIZE)
-            .and_then(|offset| offset.checked_add(in_block))
-            .context("transactional data chunk tail overflow")
-    }
-
-    fn chunk_capacity_bytes(&self, header: DataChunkHeader) -> Result<usize> {
-        usize::try_from(header.chunk_blocks)
-            .context("transactional data chunk block count conversion overflow")?
-            .checked_mul(BLOCK_SIZE)
-            .context("transactional data chunk capacity overflow")
-    }
-
-    fn chunk_remaining_capacity(&self, header: DataChunkHeader) -> Result<usize> {
-        let capacity = self.chunk_capacity_bytes(header)?;
-        let tail = self.chunk_tail_offset(header)?;
-        ensure!(
-            tail <= capacity,
-            "transactional data chunk tail exceeds chunk capacity"
-        );
-        Ok(capacity - tail)
-    }
-
-    fn log_entry_capacity(&self) -> usize {
-        (BLOCK_SIZE - size_of::<LogBlockHeader>()) / size_of::<TxLogEntry>()
-    }
-
-    pub(crate) fn flush_data_chunk(&self, chunk_start_block: u32) -> Result<()> {
-        let header = self.data_chunk_header(chunk_start_block)?;
-        let chunk_blocks = usize::try_from(header.chunk_blocks)
-            .context("transactional data chunk block count overflow")?;
-        let flush_len = chunk_blocks
-            .checked_mul(BLOCK_SIZE)
-            .context("transactional data chunk flush length overflow")?;
-        self.flush(self.block_offset(chunk_start_block)?, flush_len)
-    }
-
-    pub(crate) fn flush_log_block(&self, log_block: u32) -> Result<()> {
-        self.flush(self.block_offset(log_block)?, BLOCK_SIZE)
-    }
-
-    pub(crate) fn log_block_header(&self, start_block: u32) -> Result<LogBlockHeader> {
-        LogBlockHeader::from_bytes(
-            self.read_header_bytes(start_block, size_of::<LogBlockHeader>())?,
-        )
-    }
-
-    pub(crate) fn data_chunk_header(&self, start_block: u32) -> Result<DataChunkHeader> {
-        DataChunkHeader::from_bytes(
-            self.read_header_bytes(start_block, size_of::<DataChunkHeader>())?,
-        )
-    }
-
-    pub(crate) fn retire_whole_dead_object_chunks(
-        &mut self,
-        reachable: &[PersistentRecoveredRecordLocation],
-        unreachable: &[PersistentRecoveredRecordLocation],
-    ) -> Result<Vec<u32>> {
-        <Self as PersistentGcRegion>::retire_whole_dead_object_chunks(self, reachable, unreachable)
-    }
-
-    fn read_header_bytes(&self, start_block: u32, len: usize) -> Result<Vec<u8>> {
-        self.read(self.block_offset(start_block)?, len)
-    }
-
-    fn block_magic(&self, start_block: u32) -> Result<u32> {
-        Ok(u32::from_le_bytes(self.read_array(self.block_offset(start_block)?)?))
-    }
-
-    pub(crate) fn block_generation(&self, block: u32) -> Result<u32> {
-        Ok(self.block_meta(block)?.generation)
-    }
-
-    pub(crate) fn object_data_chunk_start_for_block(&self, block: u32) -> Result<Option<u32>> {
-        let meta = self.block_meta(block)?;
-        if !meta.is_active_or_sealed()? || meta.kind()? != BlockKind::ObjectData {
-            return Ok(None);
-        }
-        Ok(Some(meta.chunk_start))
     }
 
     fn write_log_block_header(&mut self, start_block: u32, header: LogBlockHeader) -> Result<()> {
@@ -8955,11 +9096,6 @@ impl DaxPmemBlockRegion {
             .context("transactional DAX PMEM block metadata index out of bounds")
     }
 
-    fn current_block_meta(&self, block: u32) -> Result<BlockMeta> {
-        let block = usize::try_from(block).context("transactional block index overflow")?;
-        BlockMeta::from_bytes(self.read_array::<{ BlockMeta::BYTE_LEN }>(self.block_meta_offset(block)?)?)
-    }
-
     fn initialize_region_image(&mut self) -> Result<()> {
         let _mutation = self.native_mutation_guard()?;
         let reserved_metadata_blocks = reserved_metadata_blocks(self.num_blocks())?;
@@ -9275,13 +9411,6 @@ impl DaxPmemBlockRegion {
         self.sync_arena_versions()
     }
 
-    fn reset_recovered_state(&mut self) {
-        for entry in &mut self.block_entries {
-            *entry = BlockEntry::default();
-        }
-        self.streams.clear();
-    }
-
     fn mark_blocks_used(&mut self, start: usize, block_count: usize) -> Result<()> {
         let end = start
             .checked_add(block_count)
@@ -9301,10 +9430,6 @@ impl DaxPmemBlockRegion {
             entry.list_num = ListKind::Used as i16;
         }
         Ok(())
-    }
-
-    fn block_table_offset(&self) -> usize {
-        BLOCK_TABLE_START_BLOCK as usize * BLOCK_SIZE
     }
 
     fn block_meta_offset(&self, block: usize) -> Result<usize> {
@@ -9527,11 +9652,6 @@ impl DaxPmemBlockRegion {
         self.write(offset, &bytes)
     }
 
-    fn write_type_layout_metadata_block(&mut self, bytes: &[u8]) -> Result<()> {
-        let offset = self.block_offset(type_layout_metadata_start_block(self.num_blocks())?)?;
-        self.write(offset, bytes)
-    }
-
     fn block_offset(&self, block: u32) -> Result<usize> {
         let block =
             usize::try_from(block).context("transactional DAX PMEM block index overflow")?;
@@ -9579,98 +9699,14 @@ fn dax_pmem_region_blocks_for_payload(payload_blocks: usize) -> Result<usize> {
     }
 }
 
-impl PersistentGcRegion for DaxPmemBlockRegion {
-    fn gc_current_log_block(&self, stream: u32) -> Option<u32> {
-        self.streams
-            .get(&stream)
-            .and_then(|state| state.current_log_block_start)
-    }
-    fn gc_current_data_chunk(&self, stream: u32) -> Option<u32> {
-        self.streams
-            .get(&stream)
-            .and_then(|state| state.current_data_chunk_start)
-    }
-    fn gc_view(&self) -> BlockRegionBackendView<'_> {
-        self.view()
-    }
-
-    fn gc_num_blocks(&self) -> usize {
-        self.num_blocks()
-    }
-
-    /// Decodes the mapped block-table entry (`current_block_meta`), not the
-    /// RAM copy.
-    fn gc_block_meta(&self, block: u32) -> Result<BlockMeta> {
-        self.current_block_meta(block)
-    }
-
-    /// Always `Some`: the mapping's native mutation guard.
-    fn gc_mutation_guard(&self) -> Result<Option<append_policy::NativeMutationGuard>> {
-        Ok(Some(self.native_mutation_guard()?))
-    }
-    fn gc_mark_block_large_free(&mut self, block: usize) -> Result<()> {
-        let _mutation = self.native_mutation_guard()?;
-        self.block_entries[block] = BlockEntry::default();
-        self.block_entries[block].list_num = ListKind::LargeFree as i16;
-        Ok(())
-    }
-
-    fn gc_write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()> {
-        self.write_block_meta(block, meta)
-    }
-
-    fn gc_flush_block_meta_range(&self, start: usize, count: usize) -> Result<()> {
-        self.flush_block_meta_range(start, count)
-    }
-
-    fn gc_fence(&self) -> Result<()> {
-        self.fence()
-    }
-}
-
 impl BlockRegionBackend for DaxPmemBlockRegion {
-    fn block_size(&self) -> usize {
-        self.block_size()
-    }
-
-    fn num_blocks(&self) -> usize {
-        self.num_blocks()
-    }
-
-    fn bytes_len(&self) -> usize {
-        self.bytes_len()
-    }
-
-    fn line_mark_count(&self) -> usize {
-        self.line_count()
-    }
+    native_backend_shared_members!();
 
     /// An `ObjectData` chunk (owner 0), durably `Active` before it returns.
     /// The first one placed right after the reserved metadata blocks becomes
     /// the linear payload chunk.
     fn alloc_chunk(&mut self, block_count: usize) -> Result<RegionChunk> {
         self.alloc_chunk(block_count)
-    }
-
-    fn block_meta(&self, block: u32) -> Result<BlockMeta> {
-        self.block_meta(block)
-    }
-
-    fn with_mapped_slice(
-        &self,
-        offset: usize,
-        len: usize,
-        f: &mut dyn FnMut(&[u8]) -> Result<()>,
-    ) -> Result<()> {
-        self.mapping.with_mapped_slice(offset, len, f)
-    }
-
-    fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>> {
-        self.read(offset, len)
-    }
-
-    fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
-        self.write(offset, bytes)
     }
 
     /// CLWB of the range's dirty lines (`DaxPmemMapping::flush`), under the
@@ -9842,14 +9878,6 @@ pub(crate) struct FileBackedMemoryBlockRegion {
 }
 
 impl FileBackedMemoryBlockRegion {
-    pub(crate) fn last_log_entry(&self, stream: StreamCursor) -> Result<Option<TxLogEntry>> {
-        let block = self
-            .streams
-            .get(&stream.stream_id)
-            .and_then(|state| state.current_log_block_start);
-        self.view().last_stream_log_entry(stream.stream_id, block)
-    }
-
     fn with_mapping(mapping: FileBackedMapping, num_blocks: usize) -> Result<Self> {
         let bytes_len = num_blocks
             .checked_mul(BLOCK_SIZE)
@@ -9907,24 +9935,8 @@ impl FileBackedMemoryBlockRegion {
         Self::new(num_blocks, mode)
     }
 
-    pub(crate) fn view(&self) -> BlockRegionBackendView<'_> {
-        BlockRegionBackendView::new(self)
-    }
-
-    pub(crate) fn block_size(&self) -> usize {
-        BLOCK_SIZE
-    }
-
-    pub(crate) fn num_blocks(&self) -> usize {
-        self.block_entries.len()
-    }
-
     pub(crate) fn bytes_len(&self) -> usize {
         self.mapping.len()
-    }
-
-    pub(crate) fn line_count(&self) -> usize {
-        self.line_marks.len()
     }
 
     pub(crate) fn create_for_execution_owner(
@@ -10082,11 +10094,6 @@ impl FileBackedMemoryBlockRegion {
         Ok(region)
     }
 
-    pub(crate) fn refresh_from_image(&mut self) -> Result<()> {
-        let _mutation = self.native_mutation_guard()?;
-        self.refresh_from_image_unless_current()
-    }
-
     fn rebuild_from_image(&mut self) -> Result<()> {
         // Other handles of this backing may be committing: hold every arena
         // from the block-table read through the rebuild, so the arena versions
@@ -10120,15 +10127,6 @@ impl FileBackedMemoryBlockRegion {
 
     pub(crate) fn alloc_chunk(&mut self, block_count: usize) -> Result<RegionChunk> {
         self.alloc_chunk_for_kind(block_count, BlockKind::ObjectData, 0)
-    }
-
-    fn alloc_chunk_for_kind(
-        &mut self,
-        block_count: usize,
-        kind: BlockKind,
-        owner_thread: u32,
-    ) -> Result<RegionChunk> {
-        self.alloc_chunk_for_kind_with_initializer(block_count, kind, owner_thread, |_, _| Ok(()))
     }
 
     fn alloc_chunk_for_kind_with_initializer(
@@ -10246,32 +10244,6 @@ impl FileBackedMemoryBlockRegion {
         bail!("transactional FileBackedMemory block region is out of contiguous chunks")
     }
 
-    pub(crate) fn alloc_log_block(&mut self, stream_id: u32, block_seq: u32) -> Result<u32> {
-        let _mutation = self.native_mutation_guard()?;
-        self.policy_before_allocation(stream_id, block_seq, true)?;
-        let header = LogBlockHeader {
-            magic: LOG_BLOCK_MAGIC,
-            stream_id,
-            block_seq,
-            next_block: NO_NEXT_BLOCK,
-            entry_count: 0,
-        };
-        let chunk = self.alloc_chunk_for_kind_with_initializer(
-            1,
-            BlockKind::Log,
-            stream_id,
-            |region, start_block| {
-                region.write_log_block_header(start_block, header)?;
-                region.flush(
-                    region.block_offset(start_block)?,
-                    size_of::<LogBlockHeader>(),
-                )?;
-                region.fence()
-            },
-        )?;
-        u32::try_from(chunk.start_block()).context("transactional log block start block overflow")
-    }
-
     #[cfg(test)]
     pub(crate) fn alloc_data_chunk(
         &mut self,
@@ -10282,23 +10254,6 @@ impl FileBackedMemoryBlockRegion {
         self.alloc_data_chunk_for_kind(stream_id, chunk_seq, BlockKind::ObjectData, total_bytes)
     }
 
-    fn alloc_data_chunk_for_kind(
-        &mut self,
-        stream_id: u32,
-        chunk_seq: u32,
-        kind: BlockKind,
-        total_bytes: usize,
-    ) -> Result<u32> {
-        let class = if total_bytes <= SMALL_DATA_LIMIT {
-            DataChunkClass::Small
-        } else if total_bytes <= self.block_payload_capacity() {
-            DataChunkClass::Medium
-        } else {
-            DataChunkClass::Large
-        };
-        self.alloc_data_chunk_for_class(stream_id, chunk_seq, class, kind, total_bytes)
-    }
-
     pub(crate) fn alloc_stream(&mut self, stream_id: u32) -> Result<StreamCursor> {
         ensure!(
             !self.streams.contains_key(&stream_id),
@@ -10306,75 +10261,6 @@ impl FileBackedMemoryBlockRegion {
         );
         self.streams.insert(stream_id, StreamState::default());
         Ok(StreamCursor { stream_id })
-    }
-
-    pub(crate) fn stream_cursor(&mut self, stream_id: u32) -> StreamCursor {
-        self.streams.entry(stream_id).or_default();
-        StreamCursor { stream_id }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn append_data_record_requires_allocation(
-        &self,
-        stream: StreamCursor,
-        bytes: &[u8],
-    ) -> Result<bool> {
-        self.policy_check_data_kind(stream.stream_id, block_kind_for_data_record(bytes)?)?;
-        if self.policy_requires_refresh(stream.stream_id)? {
-            return Ok(true);
-        }
-        let kind = block_kind_for_data_record(bytes)?;
-        let state = self.streams.get(&stream.stream_id).with_context(|| {
-            format!("transactional stream {} is not allocated", stream.stream_id)
-        })?;
-        let Some(start_block) = state.current_data_chunk_start else {
-            return Ok(true);
-        };
-        let header = self.data_chunk_header(start_block)?;
-        if !data_chunk_is_current_stream_tail(
-            state,
-            stream.stream_id,
-            start_block,
-            kind,
-            self.block_meta(start_block)?,
-            self.current_block_meta(start_block)?,
-            header,
-        )? {
-            return Ok(true);
-        }
-        Ok(self.chunk_remaining_capacity(header)? < bytes.len())
-    }
-
-    pub(crate) fn append_log_entry_requires_allocation(
-        &self,
-        stream: StreamCursor,
-    ) -> Result<bool> {
-        self.policy_check_log_role(stream.stream_id)?;
-        if self.policy_requires_refresh(stream.stream_id)? {
-            return Ok(true);
-        }
-        let state = self.streams.get(&stream.stream_id).with_context(|| {
-            format!("transactional stream {} is not allocated", stream.stream_id)
-        })?;
-        let Some(start_block) = state.current_log_block_start else {
-            return Ok(true);
-        };
-        let header = self.log_block_header(start_block)?;
-        if !log_block_is_current_stream_tail(
-            state,
-            stream.stream_id,
-            start_block,
-            self.block_meta(start_block)?,
-            self.current_block_meta(start_block)?,
-            header,
-        )? {
-            return Ok(true);
-        }
-        Ok(
-            usize::try_from(header.entry_count)
-                .context("transactional log entry count overflow")?
-                >= self.log_entry_capacity(),
-        )
     }
 
     pub(crate) fn append_data_record(
@@ -10564,16 +10450,6 @@ impl FileBackedMemoryBlockRegion {
         Ok(log_block)
     }
 
-    /// Capture the actual LP allocation before releasing the append guard.
-    pub(crate) fn append_log_entry_with_receipt(
-        &mut self,
-        stream: StreamCursor,
-        entry: TxLogEntry,
-    ) -> Result<NativeLogAppendReceipt> {
-        let block = self.append_log_entry(stream, entry)?;
-        NativeLogAppendReceipt::capture(&self.view(), stream.stream_id, block, entry)
-    }
-
     pub(crate) fn mark_last_log_entry_committed(
         &mut self,
         stream: StreamCursor,
@@ -10636,32 +10512,6 @@ impl FileBackedMemoryBlockRegion {
         Ok(log_block)
     }
 
-    pub(crate) fn flush_data_chunk(&self, chunk_start_block: u32) -> Result<()> {
-        let header = self.data_chunk_header(chunk_start_block)?;
-        let chunk_blocks = usize::try_from(header.chunk_blocks)
-            .context("transactional data chunk block count overflow")?;
-        let flush_len = chunk_blocks
-            .checked_mul(BLOCK_SIZE)
-            .context("transactional data chunk flush length overflow")?;
-        self.flush(self.block_offset(chunk_start_block)?, flush_len)
-    }
-
-    pub(crate) fn flush_log_block(&self, log_block: u32) -> Result<()> {
-        self.flush(self.block_offset(log_block)?, BLOCK_SIZE)
-    }
-
-    pub(crate) fn log_block_header(&self, start_block: u32) -> Result<LogBlockHeader> {
-        LogBlockHeader::from_bytes(
-            self.read_header_bytes(start_block, size_of::<LogBlockHeader>())?,
-        )
-    }
-
-    pub(crate) fn data_chunk_header(&self, start_block: u32) -> Result<DataChunkHeader> {
-        DataChunkHeader::from_bytes(
-            self.read_header_bytes(start_block, size_of::<DataChunkHeader>())?,
-        )
-    }
-
     pub(crate) fn retire_linear_undo_chunks<I>(&mut self, chunk_starts: I) -> Result<Vec<u32>>
     where
         I: IntoIterator<Item = u32>,
@@ -10680,14 +10530,6 @@ impl FileBackedMemoryBlockRegion {
             chunk_start_block,
             expected_generation,
         )
-    }
-
-    pub(crate) fn retire_whole_dead_object_chunks(
-        &mut self,
-        reachable: &[PersistentRecoveredRecordLocation],
-        unreachable: &[PersistentRecoveredRecordLocation],
-    ) -> Result<Vec<u32>> {
-        <Self as PersistentGcRegion>::retire_whole_dead_object_chunks(self, reachable, unreachable)
     }
 
     pub(crate) fn load_type_layout_metadata(&self) -> Result<TypeLayoutRegistry> {
@@ -10722,10 +10564,6 @@ impl FileBackedMemoryBlockRegion {
         Ok(())
     }
 
-    fn log_entry_capacity(&self) -> usize {
-        (BLOCK_SIZE - size_of::<LogBlockHeader>()) / size_of::<TxLogEntry>()
-    }
-
     /// `read` into a fixed-size array, without allocating.
     pub(crate) fn read_array<const N: usize>(&self, offset: usize) -> Result<[u8; N]> {
         self.mapping.read_array(offset)
@@ -10755,10 +10593,6 @@ impl FileBackedMemoryBlockRegion {
     pub(crate) fn fence(&self) -> Result<()> {
         let _mutation = self.native_mutation_guard()?;
         self.mapping.fence_data()
-    }
-
-    fn block_table_offset(&self) -> usize {
-        BLOCK_TABLE_START_BLOCK as usize * BLOCK_SIZE
     }
 
     fn block_meta_offset(&self, block: usize) -> Result<usize> {
@@ -11192,13 +11026,6 @@ impl FileBackedMemoryBlockRegion {
         self.sync_arena_versions()
     }
 
-    fn reset_recovered_state(&mut self) {
-        for entry in &mut self.block_entries {
-            *entry = BlockEntry::default();
-        }
-        self.streams.clear();
-    }
-
     fn mark_blocks_used(&mut self, start: usize, block_count: usize) -> Result<()> {
         let end = start
             .checked_add(block_count)
@@ -11218,95 +11045,6 @@ impl FileBackedMemoryBlockRegion {
             entry.list_num = ListKind::Used as i16;
         }
         Ok(())
-    }
-
-    fn block_magic(&self, start_block: u32) -> Result<u32> {
-        Ok(u32::from_le_bytes(self.read_array(self.block_offset(start_block)?)?))
-    }
-
-    fn alloc_data_chunk_for_class(
-        &mut self,
-        stream_id: u32,
-        chunk_seq: u32,
-        class: DataChunkClass,
-        kind: BlockKind,
-        total_bytes: usize,
-    ) -> Result<u32> {
-        let _mutation = self.native_mutation_guard()?;
-        self.policy_check_data_kind(stream_id, kind)?;
-        self.policy_before_allocation(stream_id, chunk_seq, false)?;
-        let chunk_blocks = match class {
-            DataChunkClass::Small | DataChunkClass::Medium => 1,
-            DataChunkClass::Large => self.required_data_chunk_blocks(total_bytes)?,
-        };
-        let header = DataChunkHeader {
-            magic: DATA_CHUNK_MAGIC,
-            stream_id,
-            chunk_seq,
-            next_chunk: NO_NEXT_BLOCK,
-            chunk_blocks: u32::try_from(chunk_blocks)
-                .context("transactional data chunk block count overflow")?,
-            tail_block_delta: 0,
-            tail_in_block: u32::try_from(size_of::<DataChunkHeader>())
-                .context("transactional data chunk header size overflow")?,
-        };
-        let chunk = self.alloc_chunk_for_kind_with_initializer(
-            chunk_blocks,
-            kind,
-            stream_id,
-            |region, start_block| {
-                region.write_data_chunk_header(start_block, header)?;
-                region.flush(
-                    region.block_offset(start_block)?,
-                    size_of::<DataChunkHeader>(),
-                )?;
-                region.fence()
-            },
-        )?;
-        u32::try_from(chunk.start_block()).context("transactional data chunk start block overflow")
-    }
-
-    fn block_payload_capacity(&self) -> usize {
-        BLOCK_SIZE - size_of::<DataChunkHeader>()
-    }
-
-    fn required_data_chunk_blocks(&self, total_bytes: usize) -> Result<usize> {
-        let first_block_capacity = self.block_payload_capacity();
-        if total_bytes <= first_block_capacity {
-            return Ok(1);
-        }
-        let extra_bytes = total_bytes - first_block_capacity;
-        1usize
-            .checked_add(extra_bytes.div_ceil(BLOCK_SIZE))
-            .context("transactional data chunk block count overflow")
-    }
-
-    fn chunk_tail_offset(&self, header: DataChunkHeader) -> Result<usize> {
-        let block_delta = usize::try_from(header.tail_block_delta)
-            .context("transactional data chunk tail block delta conversion overflow")?;
-        let in_block = usize::try_from(header.tail_in_block)
-            .context("transactional data chunk tail offset conversion overflow")?;
-        block_delta
-            .checked_mul(BLOCK_SIZE)
-            .and_then(|offset| offset.checked_add(in_block))
-            .context("transactional data chunk tail overflow")
-    }
-
-    fn chunk_capacity_bytes(&self, header: DataChunkHeader) -> Result<usize> {
-        usize::try_from(header.chunk_blocks)
-            .context("transactional data chunk block count conversion overflow")?
-            .checked_mul(BLOCK_SIZE)
-            .context("transactional data chunk capacity overflow")
-    }
-
-    fn chunk_remaining_capacity(&self, header: DataChunkHeader) -> Result<usize> {
-        let capacity = self.chunk_capacity_bytes(header)?;
-        let tail = self.chunk_tail_offset(header)?;
-        ensure!(
-            tail <= capacity,
-            "transactional data chunk tail exceeds chunk capacity"
-        );
-        Ok(capacity - tail)
     }
 
     fn load_validated_type_layout_metadata_desc(&self) -> Result<MetaDataDesc> {
@@ -11354,11 +11092,6 @@ impl FileBackedMemoryBlockRegion {
         self.write(offset, &bytes)
     }
 
-    fn write_type_layout_metadata_block(&mut self, bytes: &[u8]) -> Result<()> {
-        let offset = self.block_offset(type_layout_metadata_start_block(self.num_blocks())?)?;
-        self.write(offset, bytes)
-    }
-
     fn block_offset(&self, block: u32) -> Result<usize> {
         let block = usize::try_from(block).context("transactional block index overflow")?;
         ensure!(
@@ -11370,33 +11103,12 @@ impl FileBackedMemoryBlockRegion {
             .context("transactional block offset overflow")
     }
 
-    fn read_header_bytes(&self, start_block: u32, len: usize) -> Result<Vec<u8>> {
-        self.read(self.block_offset(start_block)?, len)
-    }
-
     pub(crate) fn block_meta(&self, block: u32) -> Result<BlockMeta> {
         let block = usize::try_from(block).context("transactional block index overflow")?;
         self.block_metas
             .get(block)
             .copied()
             .context("transactional FileBackedMemory block metadata index out of bounds")
-    }
-
-    fn current_block_meta(&self, block: u32) -> Result<BlockMeta> {
-        let block = usize::try_from(block).context("transactional block index overflow")?;
-        BlockMeta::from_bytes(self.read_array::<{ BlockMeta::BYTE_LEN }>(self.block_meta_offset(block)?)?)
-    }
-
-    pub(crate) fn block_generation(&self, block: u32) -> Result<u32> {
-        Ok(self.block_meta(block)?.generation)
-    }
-
-    pub(crate) fn object_data_chunk_start_for_block(&self, block: u32) -> Result<Option<u32>> {
-        let meta = self.block_meta(block)?;
-        if !meta.is_active_or_sealed()? || meta.kind()? != BlockKind::ObjectData {
-            return Ok(None);
-        }
-        Ok(Some(meta.chunk_start))
     }
 
     fn write_log_block_header(&mut self, start_block: u32, header: LogBlockHeader) -> Result<()> {
@@ -11418,95 +11130,11 @@ impl FileBackedMemoryBlockRegion {
     }
 }
 
-impl PersistentGcRegion for FileBackedMemoryBlockRegion {
-    fn gc_current_log_block(&self, stream: u32) -> Option<u32> {
-        self.streams
-            .get(&stream)
-            .and_then(|state| state.current_log_block_start)
-    }
-    fn gc_current_data_chunk(&self, stream: u32) -> Option<u32> {
-        self.streams
-            .get(&stream)
-            .and_then(|state| state.current_data_chunk_start)
-    }
-    fn gc_view(&self) -> BlockRegionBackendView<'_> {
-        self.view()
-    }
-
-    fn gc_num_blocks(&self) -> usize {
-        self.num_blocks()
-    }
-
-    /// Decodes the mapped block-table entry (`current_block_meta`), not the
-    /// RAM copy.
-    fn gc_block_meta(&self, block: u32) -> Result<BlockMeta> {
-        self.current_block_meta(block)
-    }
-
-    /// Always `Some`: the mapping's native mutation guard.
-    fn gc_mutation_guard(&self) -> Result<Option<append_policy::NativeMutationGuard>> {
-        Ok(Some(self.native_mutation_guard()?))
-    }
-    fn gc_mark_block_large_free(&mut self, block: usize) -> Result<()> {
-        let _mutation = self.native_mutation_guard()?;
-        self.block_entries[block] = BlockEntry::default();
-        self.block_entries[block].list_num = ListKind::LargeFree as i16;
-        Ok(())
-    }
-
-    fn gc_write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()> {
-        self.write_block_meta(block, meta)
-    }
-
-    fn gc_flush_block_meta_range(&self, start: usize, count: usize) -> Result<()> {
-        self.flush_block_meta_range(start, count)
-    }
-
-    fn gc_fence(&self) -> Result<()> {
-        self.fence()
-    }
-}
-
 impl BlockRegionBackend for FileBackedMemoryBlockRegion {
-    fn block_size(&self) -> usize {
-        self.block_size()
-    }
-
-    fn num_blocks(&self) -> usize {
-        self.num_blocks()
-    }
-
-    fn bytes_len(&self) -> usize {
-        self.bytes_len()
-    }
-
-    fn line_mark_count(&self) -> usize {
-        self.line_count()
-    }
+    native_backend_shared_members!();
 
     fn alloc_chunk(&mut self, block_count: usize) -> Result<RegionChunk> {
         self.alloc_chunk(block_count)
-    }
-
-    fn block_meta(&self, block: u32) -> Result<BlockMeta> {
-        self.block_meta(block)
-    }
-
-    fn with_mapped_slice(
-        &self,
-        offset: usize,
-        len: usize,
-        f: &mut dyn FnMut(&[u8]) -> Result<()>,
-    ) -> Result<()> {
-        self.mapping.with_mapped_slice(offset, len, f)
-    }
-
-    fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>> {
-        self.read(offset, len)
-    }
-
-    fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
-        self.write(offset, bytes)
     }
 
     /// `msync(MS_SYNC)` of the page-aligned range (`FileBackedMapping::flush`),

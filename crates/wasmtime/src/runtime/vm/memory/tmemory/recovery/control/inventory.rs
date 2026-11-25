@@ -14,7 +14,7 @@ use super::super::*;
 use crate::runtime::transaction::persist::gc_control::ControlScope;
 
 mod cursor;
-pub(crate) use cursor::{PhysicalInventoryCursor, PhysicalInventoryProgress};
+pub(crate) use cursor::PhysicalInventoryCursor;
 mod endpoints;
 pub(crate) use endpoints::{FinalCaptureEndpoints, FinalCaptureEndpointsCursor};
 

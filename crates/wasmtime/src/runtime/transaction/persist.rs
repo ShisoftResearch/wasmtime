@@ -27,7 +27,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
+#[cfg(test)]
 mod source;
+#[cfg(test)]
 pub(crate) use source::ObjectSourceRef;
 mod gc_pages;
 pub(crate) use gc_pages::*;
@@ -57,13 +59,11 @@ mod control_linear;
 mod control_publication;
 mod control_retirement;
 mod pending_recovery;
-pub(crate) use control_forget::{
-    AutomaticForgetControl, ForgetDeferred, ForgetProgress, ForgetStart,
-};
+#[cfg(test)]
+pub(crate) use control_forget::ForgetDeferred;
+pub(crate) use control_forget::{AutomaticForgetControl, ForgetProgress, ForgetStart};
 pub(crate) use control_linear::ReconciledLinearCapture;
-pub(crate) use control_retirement::{
-    ControlRetirementCursor, ControlRetirementExtent, ControlRetirementReport,
-};
+pub(crate) use control_retirement::{ControlRetirementCursor, ControlRetirementExtent};
 pub(crate) mod gc_control;
 pub(crate) mod gc_control_writer;
 pub(crate) use control_publication::ControlPublicationProgress;
@@ -72,7 +72,7 @@ pub(super) mod publication_binding;
 mod receipt_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
-pub(crate) use publication_binding::{BoundPublication, RawControlInitializationParts};
+pub(crate) use publication_binding::BoundPublication;
 
 #[cfg(test)]
 use super::persist_region_set::MultiRegionDurableLogBackend;
@@ -443,6 +443,7 @@ where
     bail!("durable storage identity changed repeatedly while creating the transaction log")
 }
 
+#[cfg(test)]
 fn open_bound_file_backed_region(
     path: &Path,
     preferred: Option<Arc<Mutex<()>>>,
@@ -3171,6 +3172,7 @@ impl TxDurableLog {
         Self::create_file_backed_with_shared_allocator_lock(path, num_blocks, None)
     }
 
+    #[cfg(test)]
     pub(crate) fn create_file_backed_with_allocator_lock(
         path: &Path,
         num_blocks: u32,
@@ -3380,10 +3382,12 @@ impl TxDurableLog {
         Ok(Self::from_file_backed_backend(backend))
     }
 
+    #[cfg(test)]
     pub(crate) fn open_file_backed(path: &Path) -> Result<Self> {
         Self::open_file_backed_with_shared_allocator_lock(path, None)
     }
 
+    #[cfg(test)]
     pub(crate) fn open_file_backed_for_execution(
         path: &Path,
         owner: Arc<StorageExecutionOwner>,
@@ -3407,6 +3411,7 @@ impl TxDurableLog {
         Ok(log)
     }
 
+    #[cfg(test)]
     pub(crate) fn open_file_backed_with_allocator_lock(
         path: &Path,
         shared_allocator_lock: Arc<Mutex<()>>,
@@ -3521,6 +3526,7 @@ impl TxDurableLog {
         transition(log, &recovered, mapped_source, mapped_blocks, reader)
     }
 
+    #[cfg(test)]
     fn open_file_backed_with_shared_allocator_lock(
         path: &Path,
         shared_allocator_lock: Option<Arc<Mutex<()>>>,

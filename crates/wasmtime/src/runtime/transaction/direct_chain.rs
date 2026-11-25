@@ -787,6 +787,7 @@ impl DirectChain {
         Ok(prepared)
     }
 
+    #[cfg(test)]
     pub(crate) fn outcome(&self, key: DirectPublicationKey, raw: u64) -> Result<CommitState> {
         let guard = self.lock_recovered_install()?;
         let publication = guard

@@ -21,7 +21,6 @@ mod source_leases;
 pub(crate) use control_authority::PreparedControlRuntimeAuthority;
 mod direct_chain_install;
 mod recovered_install;
-pub(crate) use recovered_install::PreparedRecoveredRuntimeInstall;
 use source_leases::SourceLeaseRegistry;
 pub(crate) use source_leases::{
     RegistryUsage as SourceLeaseUsage, RetirementToken as SourceRetirementToken, SourceKey,

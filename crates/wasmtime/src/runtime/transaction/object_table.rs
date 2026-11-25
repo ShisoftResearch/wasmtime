@@ -26,15 +26,15 @@ use super::wasmtime_layout::{
 #[cfg(test)]
 use super::{
     DanglingObjectRef, DanglingObjectRefKind, OBJECT_VALUE_ABI_LIVE_REF_KIND_GC,
-    OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT, PersistentObjectRefRaw,
+    OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT, PersistentMarkSweepReport,
+    PersistentObjectMarkReport, PersistentObjectMarker, PersistentObjectRefRaw,
     PersistentRecoveryGcReport, PersistentRootError, PersistentRootErrorKind,
+    PersistentVolatileSweepReport,
 };
 use super::{
-    GranuleId, ObjectId, ObjectKind, ObjectPayload, ObjectValue, PersistentMarkSweepReport,
-    PersistentObjectDirectoryEntry, PersistentObjectMarkReport, PersistentObjectMarker,
-    PersistentObjectRecordLocation, PersistentObjectRecordSource, PersistentVolatileSweepReport,
-    TransactionObjectRefRaw, TransactionRegionRuntime, TxObjectHeader, object_gc, object_heap,
-    persist,
+    GranuleId, ObjectId, ObjectKind, ObjectPayload, ObjectValue, PersistentObjectDirectoryEntry,
+    PersistentObjectRecordLocation, PersistentObjectRecordSource, TransactionObjectRefRaw,
+    TransactionRegionRuntime, TxObjectHeader, object_gc, object_heap, persist,
 };
 use wasmtime_environ::VMSharedTypeIndex;
 
@@ -3626,6 +3626,7 @@ impl ObjectTable {
         Ok(objects)
     }
 
+    #[cfg(test)]
     pub(super) fn apply_volatile_persistent_sweep_uncoordinated(
         &mut self,
         mark: &PersistentObjectMarkReport,
@@ -3644,6 +3645,7 @@ impl ObjectTable {
         Ok(report)
     }
 
+    #[cfg(test)]
     pub(super) fn persistent_mark_sweep_from_roots_uncoordinated<I>(
         &mut self,
         roots: I,

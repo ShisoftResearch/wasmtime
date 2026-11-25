@@ -109,10 +109,11 @@ pub(crate) use addressing::{MvccCommitStaging, MvccExternAddressing};
 pub(crate) use object_value::ObjectRead;
 pub(crate) mod persist;
 pub(crate) use persist::{
-    GC_COPY_STREAM, GC_RELOCATION_STREAM, GcCopyCertificate, GcManifestScanCursor,
-    GcObjectRecordRef, GcPageRef, GcPublicationOrigin, PAGED_GC_STREAM, read_gc_object_ref_in_view,
-    read_gc_record_in_view, scan_gc_manifests_in_view,
+    GC_COPY_STREAM, GC_RELOCATION_STREAM, GcManifestScanCursor, GcObjectRecordRef, GcPageRef,
+    PAGED_GC_STREAM, read_gc_object_ref_in_view, read_gc_record_in_view, scan_gc_manifests_in_view,
 };
+#[cfg(test)]
+pub(crate) use persist::{GcCopyCertificate, GcPublicationOrigin};
 mod persist_region_set;
 mod promotion;
 #[cfg(test)]
@@ -197,16 +198,18 @@ pub(crate) use object_directory::{
 use object_gc::GcMvccMode;
 #[cfg(test)]
 use object_gc::PersistentObjectEdge;
-use object_gc::{
-    CurrentStatePersistentGc, MvccGcMetadata, PersistentObjectMarker, TransactionPersistentGc,
-};
+#[cfg(test)]
+use object_gc::PersistentObjectMarker;
+#[cfg(test)]
+pub(crate) use object_gc::PersistentRecoveryGcReport;
+use object_gc::{CurrentStatePersistentGc, MvccGcMetadata, TransactionPersistentGc};
 #[cfg(test)]
 pub(crate) use object_gc::{
     DanglingObjectRef, DanglingObjectRefKind, PersistentRootError, PersistentRootErrorKind,
 };
 pub(crate) use object_gc::{
     PersistentGcBudget, PersistentGcCommitDelta, PersistentGcState, PersistentGcStepReport,
-    PersistentRecoveredRecordLocation, PersistentRecoveryGcReport,
+    PersistentRecoveredRecordLocation,
 };
 #[cfg(test)]
 pub(crate) use object_value::I31Value;
@@ -234,9 +237,12 @@ use wasmtime_layout::{
     persistent_layout_for_wasmtime_array_type, persistent_layout_for_wasmtime_struct_type,
     wasmtime_array_layout_fingerprint, wasmtime_struct_layout_fingerprint,
 };
+#[cfg(test)]
 pub(crate) type PersistentObjectMarkReport = object_gc::PersistentObjectMarkReport;
 pub(crate) type PersistentObjectCompactionReport = object_gc::PersistentObjectCompactionReport;
+#[cfg(test)]
 pub(crate) type PersistentMarkSweepReport = object_gc::PersistentMarkSweepReport;
+#[cfg(test)]
 pub(crate) type PersistentVolatileSweepReport = object_gc::PersistentVolatileSweepReport;
 #[cfg(feature = "gc")]
 pub(crate) use durable_ref::DurableExternRefHostData;
