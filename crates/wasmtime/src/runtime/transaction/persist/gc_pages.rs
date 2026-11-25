@@ -13,7 +13,9 @@ use crate::runtime::vm::block_region::{
     discover_streams, is_application_log_stream,
 };
 
-/// PGC owns this stream exclusively; DGC1 keeps its original stream.
+/// The paged collector (PGC) owns this stream exclusively. No runtime path
+/// writes DGC1 records: that tracer is the test-only oracle
+/// (`durable_gc/oracle.rs`).
 pub(crate) const PAGED_GC_STREAM: u32 = 0x1fff_fffd;
 const PAGE_MAGIC: &[u8; 4] = b"GCP1";
 const MANIFEST_MAGIC: &[u8; 4] = b"GCM1";
@@ -330,6 +332,9 @@ impl TxDurableLog {
         TxGcPageStore::new(self, stream, epoch, sequence, txid)
     }
 
+    /// The one addressed GC record append: `TxGcPageStore::append` calls it
+    /// for pages (`kind` 0) and manifests (`kind` 1). The `_impl` name is left
+    /// from the DGC1 wrapper `append_gc_record_ref`, removed in `cc0d82b6cb`.
     fn append_gc_record_ref_impl(
         &mut self,
         stream: u32,

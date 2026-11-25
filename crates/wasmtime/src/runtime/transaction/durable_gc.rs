@@ -1,10 +1,16 @@
-//! Bounded durable tracing of a fixed, quiescent persistent graph.
+//! Durable tracing of a fixed, quiescent persistent graph: the types shared
+//! by the tracers.
 //!
-//! The caller retains the graph, root cut, and identity generation until this
-//! cycle completes or is abandoned. This module never serializes heap objects,
-//! reclaims storage, or opens a separate journal. Sink success means the entire
-//! payload is committed in the main transaction log. Any sink error requires
-//! reconstruction from committed records, including when the write committed.
+//! This file holds the graph cut (`GcView`), the graph a tracer reads
+//! (`GcGraph`, `ScanRead`, `ReadBudget`), slice budgets, phases and reports,
+//! and the errors. The runtime tracer is the paged collector
+//! (`paged::PagedDurableGc`, with `page_store`). The DGC1 tracer and its
+//! replay (`DurableGc`, `GcRecovery`) are in `durable_gc/oracle.rs`, which is
+//! `#[cfg(test)]`: the test oracle of the paged collector.
+//!
+//! The caller retains the graph, root cut, and identity generation until a
+//! cycle completes or is abandoned. No tracer here serializes heap objects,
+//! reclaims storage, or opens a separate journal.
 
 use core::fmt;
 

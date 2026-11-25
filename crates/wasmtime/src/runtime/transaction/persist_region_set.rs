@@ -69,8 +69,9 @@ fn fixed_window_for_region(
 /// or more. The Store then keeps this backend as its log. Control capture
 /// happens only in builds without Undo/Redo, so only those reach this path.
 /// The region-set constructors that take `TMemoryRegionConfig` lists
-/// (`create_fsdax_regions_for_test`, `open_file_backed_regions_for_test` and
-/// the like) and `new_for_test` are `#[cfg(test)]`.
+/// (`open_fsdax_regions_for_test`, `create_file_backed_regions_for_test`,
+/// `open_file_backed_regions_for_test` and the like) and `new_for_test` are
+/// `#[cfg(test)]`.
 ///
 /// **Compared with siblings:** `DurableRegionLog<R>` owns one region and is
 /// the leaf; this type owns no storage and only routes:
