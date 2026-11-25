@@ -87,6 +87,8 @@ impl MvccVisibility {
         self.0.coordinator.visible_timestamp()
     }
 
+    /// Test-only: whether the coordinator's GC metadata is quiescent.
+    #[cfg(test)]
     pub(crate) fn extern_bridge_history_is_quiescent(&self) -> Result<bool> {
         Ok(self.0.coordinator.metadata()?.quiescent)
     }
