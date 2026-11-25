@@ -1413,6 +1413,4 @@ mod preparation_tests;
 mod read_observation_tests;
 
 mod pending;
-pub(crate) use pending::{
-    PendingControlRecovery, PendingRecoveryAdoption, lookup_pending_control_cohort,
-};
+pub(crate) use pending::lookup_pending_control_cohort;

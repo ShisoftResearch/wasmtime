@@ -15,7 +15,7 @@ use alloc::vec::Vec;
 
 #[path = "initialization.rs"]
 mod initialization;
-pub(crate) use initialization::{CapturedCopyContext, GcCopyContextCaptureCursor};
+pub(crate) use initialization::GcCopyContextCaptureCursor;
 
 /// Vector positions are global region indices, including empty regions.
 pub(crate) type OrdinaryCopyOriginMaps = Vec<BTreeMap<(u64, u32), OrdinaryCopyOrigin>>;
