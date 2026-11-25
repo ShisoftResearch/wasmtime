@@ -441,7 +441,9 @@ fn action_from_aborted_transaction(aborted: Option<TransactionId>) -> Transactio
 /// `StrictTwoPhaseLocking`, `OptimisticValidation` and `TimestampOrdering`,
 /// one per `transaction-cc-*` feature; [`SelectedConcurrencyControl`] names
 /// the build's. Outside unit tests only [`ConcurrencyControlStateG`] calls
-/// the methods (its `policy` field is private): the state's local domain
+/// the methods, always through this trait
+/// (`<SelectedConcurrencyControl as ConcurrencyControl>::<member>`, static
+/// dispatch; its `policy` field is private): the state's local domain
 /// (`TransactionComponents::ConcurrencyControl`) and each of the 64 shards
 /// of a shared region's lock authority (`lock_authority::SHARDS`), which
 /// `TransactionState` drives on read, write, commit validation and release.
@@ -468,7 +470,9 @@ fn action_from_aborted_transaction(aborted: Option<TransactionId>) -> Transactio
 /// `transaction_error_is_conflict` (`mod.rs`) classifies as retryable; any
 /// other error is a hard failure. A policy with no exclusive owner returns
 /// `None` from `owner_for_granule` and relies on version validation at commit.
-/// Checklist: component manual M01 1.9.1.
+/// Write each member's body in the trait impl: the facade calls the trait
+/// members, so an inherent method of the same name would never be reached
+/// from it. Checklist: component manual M01 1.9.1.
 pub(crate) trait ConcurrencyControl {
     /// The public [`TransactionConcurrencyPolicy`] variant this
     /// implementation stands for. Read through
@@ -745,7 +749,8 @@ pub(crate) trait ConcurrencyControl {
 #[derive(Debug)]
 pub(crate) struct ConcurrencyControlStateG<C> {
     /// The policy's lock state for this domain's granules. Private: every
-    /// call goes through the forwards below.
+    /// call goes through the forwards below, which call it through
+    /// `ConcurrencyControl`.
     policy: C,
     /// The priority-timestamp registry, attached to `policy` at construction
     /// and shared by every shard `sharing_certification` builds from this
@@ -772,21 +777,26 @@ pub(crate) struct ConcurrencyControlStateG<C> {
 /// `sharing_certification` from one template.
 ///
 /// **Compared with siblings:** not a policy and without siblings: it decides
-/// nothing. Its trait impl is `#[cfg(test)]`: only the contract test
+/// nothing. Production code calls its inherent forwards, and each forward
+/// calls the policy through the trait
+/// (`<SelectedConcurrencyControl as ConcurrencyControl>::<member>`), commit
+/// validation (`validate_read`, `validate_write`) and `refresh_read_version`
+/// included, so a policy's trait impl is its only implementation of a member.
+/// The facade's own trait impl is `#[cfg(test)]`: only the contract test
 /// (`tests.rs`, `assert_contract`) calls it through the trait, and there it
 /// states the policy's constants and forwards every member, test hooks and
-/// `attach_transaction_timestamps` included. Production code calls the
-/// inherent forwards.
+/// `attach_transaction_timestamps` included.
 ///
 /// **State:** a local domain owns its policy, registry and authority. The
 /// shards of one lock authority each own a policy (each sees only its own
 /// granules) and share one registry and one authority.
 ///
-/// **Hot path:** each forward is a static call into the policy, with no lock
-/// of its own. On the default path (local domain, `LockBased`) the caller
-/// borrows the transaction state mutably; in a shared region it holds the
-/// granule shard's mutex. A commit's certification permit locks the
-/// authority's shards that its read and write sets hash to.
+/// **Hot path:** each forward is a statically dispatched trait call into the
+/// policy (no `dyn`), with no lock of its own. On the default path (local
+/// domain, `LockBased`) the caller borrows the transaction state mutably; in
+/// a shared region it holds the granule shard's mutex. A commit's
+/// certification permit locks the authority's shards that its read and write
+/// sets hash to.
 ///
 /// Manual: M01 1.2 (Interface: `ConcurrencyControl`, the facade).
 pub(crate) type ConcurrencyControlState = ConcurrencyControlStateG<SelectedConcurrencyControl>;
@@ -816,8 +826,12 @@ impl ConcurrencyControlState {
         granule: GranuleId,
         is_write: bool,
     ) -> Vec<TransactionId> {
-        self.policy
-            .conflicting_holders(transaction, granule, is_write)
+        <SelectedConcurrencyControl as ConcurrencyControl>::conflicting_holders(
+            &self.policy,
+            transaction,
+            granule,
+            is_write,
+        )
     }
 
     /// Test-only: the default state, after checking that `policy` is the
@@ -846,8 +860,12 @@ impl ConcurrencyControlState {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<TransactionConflictAction> {
-        self.policy
-            .acquire_granule_read(transaction, granule, current_version)
+        <SelectedConcurrencyControl as ConcurrencyControl>::acquire_granule_read(
+            &mut self.policy,
+            transaction,
+            granule,
+            current_version,
+        )
     }
 
     pub(crate) fn acquire_granule_write(
@@ -856,8 +874,12 @@ impl ConcurrencyControlState {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<TransactionConflictAction> {
-        self.policy
-            .acquire_granule_write(transaction, granule, current_version)
+        <SelectedConcurrencyControl as ConcurrencyControl>::acquire_granule_write(
+            &mut self.policy,
+            transaction,
+            granule,
+            current_version,
+        )
     }
 
     pub(crate) fn validate_read(
@@ -866,8 +888,12 @@ impl ConcurrencyControlState {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        self.policy
-            .validate_read(transaction, granule, current_version)
+        <SelectedConcurrencyControl as ConcurrencyControl>::validate_read(
+            &self.policy,
+            transaction,
+            granule,
+            current_version,
+        )
     }
 
     pub(crate) fn validate_write(
@@ -876,8 +902,12 @@ impl ConcurrencyControlState {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        self.policy
-            .validate_write(transaction, granule, current_version)
+        <SelectedConcurrencyControl as ConcurrencyControl>::validate_write(
+            &self.policy,
+            transaction,
+            granule,
+            current_version,
+        )
     }
 
     pub(crate) fn refresh_read_version(
@@ -886,23 +916,33 @@ impl ConcurrencyControlState {
         granule: GranuleId,
         current_version: u64,
     ) {
-        self.policy
-            .refresh_read_version(transaction, granule, current_version);
+        <SelectedConcurrencyControl as ConcurrencyControl>::refresh_read_version(
+            &mut self.policy,
+            transaction,
+            granule,
+            current_version,
+        );
     }
 
     pub(crate) fn release_transaction(&mut self, transaction: TransactionId) {
-        self.policy.release_transaction(transaction);
+        <SelectedConcurrencyControl as ConcurrencyControl>::release_transaction(
+            &mut self.policy,
+            transaction,
+        );
     }
 
     pub(crate) fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
-        self.policy.owner_for_granule(granule)
+        <SelectedConcurrencyControl as ConcurrencyControl>::owner_for_granule(&self.policy, granule)
     }
 
     pub(crate) fn read_granules_for_transaction(
         &self,
         transaction: TransactionId,
     ) -> Vec<GranuleId> {
-        self.policy.read_granules_for_transaction(transaction)
+        <SelectedConcurrencyControl as ConcurrencyControl>::read_granules_for_transaction(
+            &self.policy,
+            transaction,
+        )
     }
 
     #[cfg(test)]
@@ -910,11 +950,17 @@ impl ConcurrencyControlState {
         &self,
         transaction: TransactionId,
     ) -> Vec<GranuleId> {
-        self.policy.write_granules_for_transaction(transaction)
+        <SelectedConcurrencyControl as ConcurrencyControl>::write_granules_for_transaction(
+            &self.policy,
+            transaction,
+        )
     }
 
     pub(crate) fn commit_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        self.policy.commit_transaction_result(transaction)
+        <SelectedConcurrencyControl as ConcurrencyControl>::commit_transaction_result(
+            &mut self.policy,
+            transaction,
+        )
     }
 
     pub(crate) fn acquire_optimistic_certification(
@@ -949,7 +995,10 @@ impl ConcurrencyControlState {
         &mut self,
         granule: GranuleId,
     ) -> Option<TransactionId> {
-        self.policy.remove_owner_for_granule_for_test(granule)
+        <SelectedConcurrencyControl as ConcurrencyControl>::remove_owner_for_granule_for_test(
+            &mut self.policy,
+            granule,
+        )
     }
 
     #[cfg(test)]
@@ -958,25 +1007,33 @@ impl ConcurrencyControlState {
         transaction: TransactionId,
         granule: GranuleId,
     ) -> bool {
-        self.policy
-            .remove_write_version_for_test(transaction, granule)
+        <SelectedConcurrencyControl as ConcurrencyControl>::remove_write_version_for_test(
+            &mut self.policy,
+            transaction,
+            granule,
+        )
     }
 
     #[cfg(test)]
     pub(crate) fn committed_transactions_for_test(&self) -> Option<BTreeSet<TransactionId>> {
-        ConcurrencyControl::committed_transactions_for_test(&self.policy)
+        <SelectedConcurrencyControl as ConcurrencyControl>::committed_transactions_for_test(
+            &self.policy,
+        )
     }
 
     #[cfg(test)]
     pub(crate) fn fail_commit_transaction_once_for_test(&mut self) {
-        self.policy.fail_commit_transaction_once_for_test();
+        <SelectedConcurrencyControl as ConcurrencyControl>::fail_commit_transaction_once_for_test(
+            &mut self.policy,
+        );
     }
 }
 
 /// The facade as a `ConcurrencyControl` itself, for the contract test
 /// (`tests.rs`, `assert_contract`), the only code that reaches it; production
 /// code calls the facade's inherent methods. It forwards every member to the
-/// policy, so the facade answers the contract exactly as its policy does.
+/// policy's trait impl, so the facade answers the contract exactly as its
+/// policy does.
 #[cfg(test)]
 impl ConcurrencyControl for ConcurrencyControlState {
     const KIND: TransactionConcurrencyPolicy = <SelectedConcurrencyControl as ConcurrencyControl>::KIND;
@@ -998,8 +1055,12 @@ impl ConcurrencyControl for ConcurrencyControlState {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<TransactionConflictAction> {
-        self.policy
-            .acquire_granule_read(transaction, granule, current_version)
+        <SelectedConcurrencyControl as ConcurrencyControl>::acquire_granule_read(
+            &mut self.policy,
+            transaction,
+            granule,
+            current_version,
+        )
     }
 
     fn acquire_granule_write(
@@ -1008,8 +1069,12 @@ impl ConcurrencyControl for ConcurrencyControlState {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<TransactionConflictAction> {
-        self.policy
-            .acquire_granule_write(transaction, granule, current_version)
+        <SelectedConcurrencyControl as ConcurrencyControl>::acquire_granule_write(
+            &mut self.policy,
+            transaction,
+            granule,
+            current_version,
+        )
     }
 
     fn validate_read(
@@ -1018,8 +1083,12 @@ impl ConcurrencyControl for ConcurrencyControlState {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        self.policy
-            .validate_read(transaction, granule, current_version)
+        <SelectedConcurrencyControl as ConcurrencyControl>::validate_read(
+            &self.policy,
+            transaction,
+            granule,
+            current_version,
+        )
     }
 
     fn validate_write(
@@ -1028,8 +1097,12 @@ impl ConcurrencyControl for ConcurrencyControlState {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        self.policy
-            .validate_write(transaction, granule, current_version)
+        <SelectedConcurrencyControl as ConcurrencyControl>::validate_write(
+            &self.policy,
+            transaction,
+            granule,
+            current_version,
+        )
     }
 
     fn refresh_read_version(
@@ -1038,16 +1111,23 @@ impl ConcurrencyControl for ConcurrencyControlState {
         granule: GranuleId,
         current_version: u64,
     ) {
-        self.policy
-            .refresh_read_version(transaction, granule, current_version);
+        <SelectedConcurrencyControl as ConcurrencyControl>::refresh_read_version(
+            &mut self.policy,
+            transaction,
+            granule,
+            current_version,
+        );
     }
 
     fn release_transaction(&mut self, transaction: TransactionId) {
-        self.policy.release_transaction(transaction);
+        <SelectedConcurrencyControl as ConcurrencyControl>::release_transaction(
+            &mut self.policy,
+            transaction,
+        );
     }
 
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
-        self.policy.owner_for_granule(granule)
+        <SelectedConcurrencyControl as ConcurrencyControl>::owner_for_granule(&self.policy, granule)
     }
 
     fn conflicting_holders(
@@ -1056,32 +1136,50 @@ impl ConcurrencyControl for ConcurrencyControlState {
         granule: GranuleId,
         is_write: bool,
     ) -> Vec<TransactionId> {
-        self.policy
-            .conflicting_holders(transaction, granule, is_write)
+        <SelectedConcurrencyControl as ConcurrencyControl>::conflicting_holders(
+            &self.policy,
+            transaction,
+            granule,
+            is_write,
+        )
     }
 
     fn read_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
-        self.policy.read_granules_for_transaction(transaction)
+        <SelectedConcurrencyControl as ConcurrencyControl>::read_granules_for_transaction(
+            &self.policy,
+            transaction,
+        )
     }
 
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
-        self.policy.write_granules_for_transaction(transaction)
+        <SelectedConcurrencyControl as ConcurrencyControl>::write_granules_for_transaction(
+            &self.policy,
+            transaction,
+        )
     }
 
     fn commit_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        self.policy.commit_transaction_result(transaction)
+        <SelectedConcurrencyControl as ConcurrencyControl>::commit_transaction_result(
+            &mut self.policy,
+            transaction,
+        )
     }
 
     /// The domain's registry becomes `timestamps`, for the facade and its
     /// policy alike (the facade attaches its own at construction).
     fn attach_transaction_timestamps(&mut self, timestamps: Arc<TransactionTimestamps>) {
-        self.policy
-            .attach_transaction_timestamps(timestamps.clone());
+        <SelectedConcurrencyControl as ConcurrencyControl>::attach_transaction_timestamps(
+            &mut self.policy,
+            timestamps.clone(),
+        );
         self.timestamps = timestamps;
     }
 
     fn remove_owner_for_granule_for_test(&mut self, granule: GranuleId) -> Option<TransactionId> {
-        self.policy.remove_owner_for_granule_for_test(granule)
+        <SelectedConcurrencyControl as ConcurrencyControl>::remove_owner_for_granule_for_test(
+            &mut self.policy,
+            granule,
+        )
     }
 
     fn remove_write_version_for_test(
@@ -1089,15 +1187,22 @@ impl ConcurrencyControl for ConcurrencyControlState {
         transaction: TransactionId,
         granule: GranuleId,
     ) -> bool {
-        self.policy
-            .remove_write_version_for_test(transaction, granule)
+        <SelectedConcurrencyControl as ConcurrencyControl>::remove_write_version_for_test(
+            &mut self.policy,
+            transaction,
+            granule,
+        )
     }
 
     fn committed_transactions_for_test(&self) -> Option<BTreeSet<TransactionId>> {
-        ConcurrencyControl::committed_transactions_for_test(&self.policy)
+        <SelectedConcurrencyControl as ConcurrencyControl>::committed_transactions_for_test(
+            &self.policy,
+        )
     }
 
     fn fail_commit_transaction_once_for_test(&mut self) {
-        self.policy.fail_commit_transaction_once_for_test();
+        <SelectedConcurrencyControl as ConcurrencyControl>::fail_commit_transaction_once_for_test(
+            &mut self.policy,
+        );
     }
 }

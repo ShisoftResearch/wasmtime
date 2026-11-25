@@ -117,68 +117,6 @@ impl TimestampOrdering {
         Self::map_conflict_result(self.acquire_write_typed(transaction, granule, current_version))
     }
 
-    pub(crate) fn validate_read(
-        &self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) -> Result<()> {
-        Self::map_conflict_result(self.validate_read_typed(transaction, granule, current_version))
-    }
-
-    pub(crate) fn validate_write(
-        &self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) -> Result<()> {
-        Self::map_conflict_result(self.validate_write_typed(transaction, granule, current_version))
-    }
-
-    pub(crate) fn refresh_read_version(
-        &mut self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) {
-        if let Some(version) = self.read_versions.get_mut(&(transaction, granule)) {
-            *version = current_version;
-        }
-    }
-
-    pub(crate) fn release_transaction(&mut self, transaction: TransactionId) {
-        self.read_versions
-            .retain(|(reader, _), _| *reader != transaction);
-        self.write_versions
-            .retain(|(writer, _), _| *writer != transaction);
-    }
-
-    pub(crate) fn owner_for_granule(&self, _granule: GranuleId) -> Option<TransactionId> {
-        None
-    }
-
-    pub(crate) fn commit_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        let timestamp = timestamp_for_transaction(transaction);
-        let granules: Vec<_> = self
-            .write_versions
-            .keys()
-            .filter_map(|(writer, granule)| (*writer == transaction).then_some(*granule))
-            .collect();
-        for granule in granules {
-            match self.write_timestamps.entry(granule) {
-                alloc::collections::btree_map::Entry::Vacant(entry) => {
-                    entry.insert(timestamp);
-                }
-                alloc::collections::btree_map::Entry::Occupied(mut entry) => {
-                    if *entry.get() < timestamp {
-                        entry.insert(timestamp);
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-
     fn map_conflict_result<T>(
         result: core::result::Result<T, TimestampOrderingConflictKind>,
     ) -> Result<T> {
@@ -392,7 +330,7 @@ impl ConcurrencyControl for TimestampOrdering {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        TimestampOrdering::validate_read(self, transaction, granule, current_version)
+        Self::map_conflict_result(self.validate_read_typed(transaction, granule, current_version))
     }
 
     fn validate_write(
@@ -401,7 +339,7 @@ impl ConcurrencyControl for TimestampOrdering {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        TimestampOrdering::validate_write(self, transaction, granule, current_version)
+        Self::map_conflict_result(self.validate_write_typed(transaction, granule, current_version))
     }
 
     fn refresh_read_version(
@@ -410,18 +348,23 @@ impl ConcurrencyControl for TimestampOrdering {
         granule: GranuleId,
         current_version: u64,
     ) {
-        TimestampOrdering::refresh_read_version(self, transaction, granule, current_version);
+        if let Some(version) = self.read_versions.get_mut(&(transaction, granule)) {
+            *version = current_version;
+        }
     }
 
     /// Drops the transaction's read and write versions; the per-granule
     /// timestamps stay.
     fn release_transaction(&mut self, transaction: TransactionId) {
-        TimestampOrdering::release_transaction(self, transaction);
+        self.read_versions
+            .retain(|(reader, _), _| *reader != transaction);
+        self.write_versions
+            .retain(|(writer, _), _| *writer != transaction);
     }
 
     /// Always `None`: the policy has no owners.
-    fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
-        TimestampOrdering::owner_for_granule(self, granule)
+    fn owner_for_granule(&self, _granule: GranuleId) -> Option<TransactionId> {
+        None
     }
 
     fn read_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
@@ -442,7 +385,25 @@ impl ConcurrencyControl for TimestampOrdering {
     /// Raises the write timestamp of every granule the transaction recorded a
     /// write version for to at least its timestamp. Never fails.
     fn commit_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        TimestampOrdering::commit_transaction_result(self, transaction)
+        let timestamp = timestamp_for_transaction(transaction);
+        let granules: Vec<_> = self
+            .write_versions
+            .keys()
+            .filter_map(|(writer, granule)| (*writer == transaction).then_some(*granule))
+            .collect();
+        for granule in granules {
+            match self.write_timestamps.entry(granule) {
+                alloc::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(timestamp);
+                }
+                alloc::collections::btree_map::Entry::Occupied(mut entry) => {
+                    if *entry.get() < timestamp {
+                        entry.insert(timestamp);
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     #[cfg(test)]

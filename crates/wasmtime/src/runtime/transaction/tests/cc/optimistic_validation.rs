@@ -1,4 +1,6 @@
 use super::*;
+// These tests call `ConcurrencyControl` members on the policy type itself.
+use crate::runtime::transaction::concurrency::ConcurrencyControl;
 
 #[test]
 fn optimistic_validation_records_writes_without_ownership() {

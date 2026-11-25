@@ -1,4 +1,6 @@
 use super::*;
+// These tests call `ConcurrencyControl` members on the policy type itself.
+use crate::runtime::transaction::concurrency::ConcurrencyControl;
 
 #[test]
 fn timestamp_ordering_rejects_write_older_than_read_timestamp() {

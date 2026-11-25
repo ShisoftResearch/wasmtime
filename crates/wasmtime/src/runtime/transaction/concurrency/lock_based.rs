@@ -117,45 +117,6 @@ impl LockBased {
         Self::map_conflict_result(self.acquire_write_typed(transaction, granule, current_version))
     }
 
-    pub(crate) fn validate_read(
-        &self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) -> Result<()> {
-        Self::map_conflict_result(self.validate_read_typed(transaction, granule, current_version))
-    }
-
-    pub(crate) fn validate_write(
-        &self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        _current_version: u64,
-    ) -> Result<()> {
-        Self::map_conflict_result(self.validate_write_typed(transaction, granule))
-    }
-
-    pub(crate) fn refresh_read_version(
-        &mut self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) {
-        if let Some(version) = self.read_versions.get_mut(&(transaction, granule)) {
-            *version = current_version;
-        }
-    }
-
-    pub(crate) fn release_transaction(&mut self, transaction: TransactionId) {
-        self.owners.retain(|_, owner| *owner != transaction);
-        self.read_versions
-            .retain(|(reader, _), _| *reader != transaction);
-    }
-
-    pub(crate) fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
-        self.owners.get(&granule).copied()
-    }
-
     fn map_conflict_result<T>(result: core::result::Result<T, LockBasedConflictKind>) -> Result<T> {
         match result {
             Ok(value) => Ok(value),
@@ -380,10 +341,6 @@ impl LockBased {
     pub(crate) fn owner_for_test(&self, granule: GranuleId) -> Option<TransactionId> {
         self.owners.get(&granule).copied()
     }
-
-    pub(crate) fn committed_transactions_for_test(&self) -> BTreeSet<TransactionId> {
-        self.committed_transactions_for_test.clone()
-    }
 }
 
 impl ConcurrencyControl for LockBased {
@@ -423,7 +380,7 @@ impl ConcurrencyControl for LockBased {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        LockBased::validate_read(self, transaction, granule, current_version)
+        Self::map_conflict_result(self.validate_read_typed(transaction, granule, current_version))
     }
 
     /// Ownership only: `current_version` is ignored.
@@ -431,9 +388,9 @@ impl ConcurrencyControl for LockBased {
         &self,
         transaction: TransactionId,
         granule: GranuleId,
-        current_version: u64,
+        _current_version: u64,
     ) -> Result<()> {
-        LockBased::validate_write(self, transaction, granule, current_version)
+        Self::map_conflict_result(self.validate_write_typed(transaction, granule))
     }
 
     fn refresh_read_version(
@@ -442,15 +399,19 @@ impl ConcurrencyControl for LockBased {
         granule: GranuleId,
         current_version: u64,
     ) {
-        LockBased::refresh_read_version(self, transaction, granule, current_version);
+        if let Some(version) = self.read_versions.get_mut(&(transaction, granule)) {
+            *version = current_version;
+        }
     }
 
     fn release_transaction(&mut self, transaction: TransactionId) {
-        LockBased::release_transaction(self, transaction);
+        self.owners.retain(|_, owner| *owner != transaction);
+        self.read_versions
+            .retain(|(reader, _), _| *reader != transaction);
     }
 
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
-        LockBased::owner_for_granule(self, granule)
+        self.owners.get(&granule).copied()
     }
 
     fn read_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
@@ -488,7 +449,7 @@ impl ConcurrencyControl for LockBased {
 
     #[cfg(test)]
     fn committed_transactions_for_test(&self) -> Option<BTreeSet<TransactionId>> {
-        Some(self.committed_transactions_for_test())
+        Some(self.committed_transactions_for_test.clone())
     }
 
     #[cfg(test)]

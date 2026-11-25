@@ -457,6 +457,9 @@ impl MvccCoordinator {
             .clone()
     }
 
+    /// Test-only: the GC metadata, read by the coordinator, GC and
+    /// visibility tests (`extern_bridge_history_is_quiescent`).
+    #[cfg(test)]
     pub(crate) fn metadata(&self) -> Result<MvccGcMetadata> {
         let state = self.lock()?;
         Ok(gc_metadata(&state))

@@ -93,46 +93,6 @@ impl OptimisticValidation {
         Self::map_conflict_result(self.acquire_write_typed(transaction, granule, current_version))
     }
 
-    pub(crate) fn validate_read(
-        &self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) -> Result<()> {
-        Self::map_conflict_result(self.validate_read_typed(transaction, granule, current_version))
-    }
-
-    pub(crate) fn validate_write(
-        &self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) -> Result<()> {
-        Self::map_conflict_result(self.validate_write_typed(transaction, granule, current_version))
-    }
-
-    pub(crate) fn refresh_read_version(
-        &mut self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) {
-        if let Some(version) = self.read_versions.get_mut(&(transaction, granule)) {
-            *version = current_version;
-        }
-    }
-
-    pub(crate) fn release_transaction(&mut self, transaction: TransactionId) {
-        self.read_versions
-            .retain(|(reader, _), _| *reader != transaction);
-        self.write_versions
-            .retain(|(writer, _), _| *writer != transaction);
-    }
-
-    pub(crate) fn owner_for_granule(&self, _granule: GranuleId) -> Option<TransactionId> {
-        None
-    }
-
     fn map_conflict_result<T>(
         result: core::result::Result<T, OptimisticValidationConflictKind>,
     ) -> Result<T> {
@@ -296,7 +256,7 @@ impl ConcurrencyControl for OptimisticValidation {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        OptimisticValidation::validate_read(self, transaction, granule, current_version)
+        Self::map_conflict_result(self.validate_read_typed(transaction, granule, current_version))
     }
 
     /// Requires a recorded write version equal to `current_version`; a
@@ -307,7 +267,7 @@ impl ConcurrencyControl for OptimisticValidation {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        OptimisticValidation::validate_write(self, transaction, granule, current_version)
+        Self::map_conflict_result(self.validate_write_typed(transaction, granule, current_version))
     }
 
     fn refresh_read_version(
@@ -316,16 +276,21 @@ impl ConcurrencyControl for OptimisticValidation {
         granule: GranuleId,
         current_version: u64,
     ) {
-        OptimisticValidation::refresh_read_version(self, transaction, granule, current_version);
+        if let Some(version) = self.read_versions.get_mut(&(transaction, granule)) {
+            *version = current_version;
+        }
     }
 
     fn release_transaction(&mut self, transaction: TransactionId) {
-        OptimisticValidation::release_transaction(self, transaction);
+        self.read_versions
+            .retain(|(reader, _), _| *reader != transaction);
+        self.write_versions
+            .retain(|(writer, _), _| *writer != transaction);
     }
 
     /// Always `None`: the policy has no owners.
-    fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
-        OptimisticValidation::owner_for_granule(self, granule)
+    fn owner_for_granule(&self, _granule: GranuleId) -> Option<TransactionId> {
+        None
     }
 
     fn read_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {

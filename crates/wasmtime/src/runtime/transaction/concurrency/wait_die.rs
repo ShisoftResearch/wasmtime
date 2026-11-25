@@ -141,48 +141,6 @@ impl WaitDie {
         Self::map_conflict_result(self.acquire_write_typed(transaction, granule, current_version))
     }
 
-    pub(crate) fn validate_read(
-        &self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) -> Result<()> {
-        Self::map_conflict_result(self.validate_read_typed(transaction, granule, current_version))
-    }
-
-    pub(crate) fn validate_write(
-        &self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        _current_version: u64,
-    ) -> Result<()> {
-        Self::map_conflict_result(self.validate_write_typed(transaction, granule))
-    }
-
-    pub(crate) fn refresh_read_version(
-        &mut self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) {
-        self.locks
-            .refresh_read_version(transaction, granule, current_version);
-    }
-
-    pub(crate) fn release_transaction(&mut self, transaction: TransactionId) {
-        self.locks.release(transaction);
-        if !self.queued.is_empty() {
-            self.queued.retain(|_, waiters| {
-                waiters.remove(&transaction);
-                !waiters.is_empty()
-            });
-        }
-    }
-
-    pub(crate) fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
-        self.locks.owners.get(&granule).copied()
-    }
-
     fn map_conflict_result<T>(result: core::result::Result<T, WaitDieConflictKind>) -> Result<T> {
         match result {
             Ok(value) => Ok(value),
@@ -484,7 +442,7 @@ impl ConcurrencyControl for WaitDie {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        WaitDie::validate_read(self, transaction, granule, current_version)
+        Self::map_conflict_result(self.validate_read_typed(transaction, granule, current_version))
     }
 
     /// Write-lock ownership only: `current_version` is ignored.
@@ -492,9 +450,9 @@ impl ConcurrencyControl for WaitDie {
         &self,
         transaction: TransactionId,
         granule: GranuleId,
-        current_version: u64,
+        _current_version: u64,
     ) -> Result<()> {
-        WaitDie::validate_write(self, transaction, granule, current_version)
+        Self::map_conflict_result(self.validate_write_typed(transaction, granule))
     }
 
     fn refresh_read_version(
@@ -503,15 +461,22 @@ impl ConcurrencyControl for WaitDie {
         granule: GranuleId,
         current_version: u64,
     ) {
-        WaitDie::refresh_read_version(self, transaction, granule, current_version);
+        self.locks
+            .refresh_read_version(transaction, granule, current_version);
     }
 
     fn release_transaction(&mut self, transaction: TransactionId) {
-        WaitDie::release_transaction(self, transaction);
+        self.locks.release(transaction);
+        if !self.queued.is_empty() {
+            self.queued.retain(|_, waiters| {
+                waiters.remove(&transaction);
+                !waiters.is_empty()
+            });
+        }
     }
 
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
-        WaitDie::owner_for_granule(self, granule)
+        self.locks.owners.get(&granule).copied()
     }
 
     /// The lock table's holders: the writer, and for a write every other
