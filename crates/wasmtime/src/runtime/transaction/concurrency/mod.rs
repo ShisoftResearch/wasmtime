@@ -440,10 +440,14 @@ fn action_from_aborted_transaction(aborted: Option<TransactionId>) -> Transactio
 /// Implemented by `LockBased`, `NoWaitAbort`, `WoundWait`, `WaitDie`,
 /// `StrictTwoPhaseLocking`, `OptimisticValidation` and `TimestampOrdering`,
 /// one per `transaction-cc-*` feature; [`SelectedConcurrencyControl`] names
-/// the build's. Outside unit tests only [`ConcurrencyControlStateG`] calls
-/// the methods, always through this trait
+/// the build's. Outside unit tests [`ConcurrencyControlStateG`] calls the
+/// methods, always through this trait
 /// (`<SelectedConcurrencyControl as ConcurrencyControl>::<member>`, static
-/// dispatch; its `policy` field is private): the state's local domain
+/// dispatch; its `policy` field is private), and the only other production
+/// call is a wounding policy's own `self.release_transaction(victim)`
+/// (`LockBased`, `WoundWait`), which resolves to the trait member because no
+/// policy has an inherent method of that name. The facade's domains are the
+/// state's local domain
 /// (`TransactionComponents::ConcurrencyControl`) and each of the 64 shards
 /// of a shared region's lock authority (`lock_authority::SHARDS`), which
 /// `TransactionState` drives on read, write, commit validation and release.
