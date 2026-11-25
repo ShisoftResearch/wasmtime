@@ -99,6 +99,30 @@ impl PendingControlRegistration {
                 .all(|r| r.policy.as_ref().map(|p| p.selected().envelope()) == old),
             "pending original selected authorities disagree"
         );
+        // Refuse a publication whose frontiers would overflow, before any I/O:
+        // recovery could not order a successor past them. (These checks used
+        // to be a side effect of computing allocation floors nothing read.)
+        for record in cohort.publication.records() {
+            record
+                .txid()
+                .checked_add(1)
+                .context("pending transaction frontier overflow")?;
+        }
+        for plan in cohort.regions.values() {
+            for claim in &plan.claims {
+                claim
+                    .sequence
+                    .checked_add(1)
+                    .context("pending role frontier overflow")?;
+            }
+        }
+        let id = cohort.publication.id();
+        id.serial
+            .checked_add(1)
+            .context("pending serial frontier overflow")?;
+        id.nonce
+            .checked_add(1)
+            .context("pending nonce frontier overflow")?;
         Ok(Arc::new(Self {
             cohort,
             reader,

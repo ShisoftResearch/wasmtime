@@ -846,7 +846,10 @@ impl ConcurrencyControlState {
     /// certifies commits through one certification authority.
     pub(crate) fn sharing_certification(&self) -> Self {
         let mut policy = SelectedConcurrencyControl::default();
-        policy.attach_transaction_timestamps(self.timestamps.clone());
+        <SelectedConcurrencyControl as ConcurrencyControl>::attach_transaction_timestamps(
+            &mut policy,
+            self.timestamps.clone(),
+        );
         Self {
             policy,
             timestamps: self.timestamps.clone(),
