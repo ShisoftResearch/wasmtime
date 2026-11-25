@@ -137,6 +137,8 @@ pub(crate) trait ConcurrencyControl {
 }
 ```
 
+Production code calls every member through this trait. The only caller outside unit tests is the facade (below), and each of its forwards names the trait, for example `<SelectedConcurrencyControl as ConcurrencyControl>::validate_read(&self.policy, ..)`: static dispatch on the selected type, no `dyn` and no run-time branch. Commit validation (`validate_read`, `validate_write`) and the wound refresh (`refresh_read_version`) therefore run the policy's trait impl, which is the only body of each member: no policy has an inherent method of a member's name.
+
 Who reads the facts: `READS_EXCLUDE_COMMITTER` and `HOLDS_WRITES_THROUGH_PUBLISH` feed compatibility rule 3 (in-place homes), and `READS_EXCLUDE_COMMITTER` with the version store's `VALIDATES_CURRENT_READS` derives `VALIDATED_HOME_READS` (`version_store.rs`: single-version reads of in-place homes go through the store's validated read, M06 6.4); `CERTIFIES_COMMITS` decides single-version certification (1.3); `VALIDATES_READ_VERSIONS` makes every granule's version, linear memory included, come from the shared counter (below); `WAITS` enables blocking on `WouldWait` and timestamp carry-over, and with them all of the waiting machinery: only when it is `true` does the state register and unregister timestamps, read the release epoch before an acquisition (`TransactionState::acquire_granule_authority`, `state.rs`) and bump and broadcast the epoch on release, wound and end of terminal commit (`ReleaseSignal::notify`, `region_runtime/lock_authority.rs`; otherwise a no-op, since nothing else waits on it); `READS_REFUSE_OLDER_WRITERS` states the writer-starvation limit of timestamp ordering (1.11 item 12) and is read only by tests, which space their reader loops by it. Derived with the visibility in `concurrency/mod.rs`: `SINGLE_VERSION_CERTIFICATION = !MULTIVERSION && CERTIFIES_COMMITS` and `CERTIFICATION_AUTHORITY = MULTIVERSION || CERTIFIES_COMMITS`, each pinned by a const assert to the feature expression it replaced.
 
 Contracts, as the seven implementations and their callers use them:
@@ -191,7 +193,9 @@ impl ConcurrencyControlState {
     // acquire_granule_read/_write, validate_read/_write, refresh_read_version,
     // release_transaction, owner_for_granule, conflicting_holders,
     // read_granules_for_transaction, commit_transaction_result:
-    // forwarded to the policy (write_granules_for_transaction too, #[cfg(test)])
+    // forwarded to the policy through the trait,
+    // <SelectedConcurrencyControl as ConcurrencyControl>::<member>(&self.policy, ..)
+    // (write_granules_for_transaction too, #[cfg(test)])
     pub(crate) fn acquire_optimistic_certification(&self, transaction: TransactionId,
         reads: &BTreeSet<GranuleId>, writes: &BTreeSet<GranuleId>)
         -> Result<OptimisticCertificationPermit>;
@@ -201,7 +205,7 @@ impl ConcurrencyControlState {
     pub(crate) fn acquire_mvcc_certification(..) -> Result<MvccCertificationPermit>;
     // #[cfg(test)]: remove_owner_for_granule_for_test, remove_write_version_for_test,
     // committed_transactions_for_test, fail_commit_transaction_once_for_test,
-    // forwarded to the policy
+    // forwarded to the policy through the trait
 }
 ```
 
@@ -215,8 +219,8 @@ impl ConcurrencyControlState {
 - `for_config` (`#[cfg(test)]`, as is the facade's `write_granules_for_transaction`) calls `ensure_compiled_for_build` and returns the default state.
 - `sharing_certification` returns an empty policy that shares the same timestamp registry (attached to the new policy) and the same certification authority. The lock authority builds its 64 granule shards this way from one default template, and keeps the template's `timestamps()` and `optimistic_certification_authority()` (`LockAuthority::default`, `region_runtime/lock_authority.rs`). So policy state is **per shard**, and timestamps and certification are **per runtime**.
 - `timestamps()` is the registry in which the transaction state registers and unregisters attempts on the local path when the policy `WAITS` (`state.rs`).
-- In test builds the facade also implements the trait by delegation (`#[cfg(test)] impl ConcurrencyControl for ConcurrencyControlState`, `concurrency/mod.rs`): the stated facts and every member go to the policy, `attach_transaction_timestamps` (which also replaces the facade's own registry, so the facade and its policy share one) and the four test hooks included, so the facade answers the contract as its policy does. Only the contract test (`tests.rs`, `assert_contract`) reaches it; production code calls the inherent forwards, so a non-test build has no such impl. Both ways of tightening it were tried on 2026-11-22 and left out then because they moved Zero machine code between codegen units (`experiment/review-pass-F4-gated-2026-11-22`, `experiment/review-pass-F4-2026-11-22`); on 2026-11-24 the author accepted code-layout shifts, and both were applied.
-- The facade's inherent forwards are written `self.policy.<name>(..)`, so where the policy type has an inherent method of the same name Rust calls that, not the trait method: every policy has inherent `validate_read`, `validate_write`, `refresh_read_version`, `release_transaction` and `owner_for_granule` (and timestamp ordering `commit_transaction_result`). The other forwards (`acquire_granule_read`/`_write`, `conflicting_holders`, `read_granules_for_transaction`, the remaining `commit_transaction_result`s) resolve to the trait methods, statically. Each policy's trait impl forwards to the same inherent methods, so both paths run the same code; the trait is the contract, but these calls do not go through it.
+- In test builds the facade also implements the trait by delegation (`#[cfg(test)] impl ConcurrencyControl for ConcurrencyControlState`, `concurrency/mod.rs`): the stated facts and every member go to the policy, `attach_transaction_timestamps` (which also replaces the facade's own registry, so the facade and its policy share one) and the four test hooks included, so the facade answers the contract as its policy does. Only the contract test (`tests.rs`, `assert_contract`) reaches it; production code calls the inherent forwards (which call the policy through the trait), so a non-test build has no such impl. Both ways of tightening it were tried on 2026-11-22 and left out then because they moved Zero machine code between codegen units (`experiment/review-pass-F4-gated-2026-11-22`, `experiment/review-pass-F4-2026-11-22`); on 2026-11-24 the author accepted code-layout shifts, and both were applied.
+- The facade calls the policy through the trait: every forward is written `<SelectedConcurrencyControl as ConcurrencyControl>::<member>(&self.policy, ..)` (or `&mut self.policy`), a statically dispatched call of the trait member, so name resolution cannot pick an inherent method of the same name. Until 2026-11-25 the forwards were written `self.policy.<name>(..)`, and since every policy also had inherent `validate_read`, `validate_write`, `refresh_read_version`, `release_transaction` and `owner_for_granule` (timestamp ordering also `commit_transaction_result`), those calls resolved to the inherent methods and the trait impls only forwarded to them: commit validation did not go through the trait. The inherent bodies were then moved into the trait impls and the duplicates deleted (`refactor/cc-trait-route-2026-11-25`); the policies' own calls (a wound's `release_transaction` of its victim, the `abort_for_test` hooks) resolve to the trait members as well. (Gating the three trait members under `#[cfg(test)]` instead was proposed on 2026-11-24 and rejected, since it takes commit validation out of the interface.)
 - The MVCC write path calls `acquire_granule_write`, as the single-version path does. The MVCC tests' name for it, `acquire_mvcc_granule_write` (`#[cfg(test)]`, `tests/mvcc/`), is on the region runtime (`region_runtime.rs`); the facade's copy, which no test called, was removed on 2026-11-24.
 
 ---
@@ -548,7 +552,13 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
    required method, the `#[cfg(test)]` one (`write_granules_for_transaction`)
    included; the test hooks that fit (`remove_owner_for_granule_for_test`
    for an owner-based policy, `remove_write_version_for_test` for an
-   ownerless one). `HOLDS_WRITES_THROUGH_PUBLISH`
+   ownerless one). Write each member's body in the trait impl itself: the
+   facade calls the members through the trait
+   (`<SelectedConcurrencyControl as ConcurrencyControl>::<member>`, static
+   dispatch), so an inherent method of a member's name would never be
+   reached from it and would only duplicate the member; keep inherent
+   methods to helpers with other names (`*_typed`, `map_conflict_result`,
+   test hooks). `HOLDS_WRITES_THROUGH_PUBLISH`
    (`READS_EXCLUDE_COMMITTER || CERTIFIES_COMMITS`) and
    `VALIDATES_READ_VERSIONS` (`!READS_EXCLUDE_COMMITTER`) are derived by the
    trait's defaults; override one only if the policy really differs, and
@@ -606,6 +616,24 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
    `matches!(CC, Cc::<Name>) == cfg!(feature = …)`, add the feature to the
    `not(any(…))` list of the `LockBased` pin, and to the
    `SELECTED_POLICY_WAITS` pin if it waits.
+   Review each pinned constant, not only its expression: every pin in
+   `concurrency/mod.rs`, `version_store.rs` and `components/derived.rs`
+   (no policy pin there today) names the features of today's variants, so a
+   new policy either extends the expression or fails the build there;
+   decide which value the constant must take for the new policy. Then
+   review the two-valued tests that stand for a class of policies, because
+   each sends a new policy silently into one branch: the `cfg`s above that
+   stand for `CERTIFICATION_AUTHORITY` (`not(feature =
+   "transaction-cc-strict-2pl")`), the ones that stand for validated home
+   reads (`any(feature = "transaction-cc-optimistic-validation", feature =
+   "transaction-cc-timestamp-ordering")`: `version_store.rs`, the
+   `in_place_occ_tests` declaration in `mod.rs`, `benchmark/storage.rs`) and
+   `region_runtime.rs`'s one policy gate (`git grep 'transaction-cc-' --
+   crates/wasmtime/src` outside the selection). The addressing's two-valued
+   tests (`SELECTED_IS_OFFSET`, `KIND == PersistentOffset`,
+   `is_object_table` in `collector.rs`, M04 4.10 step 7) do not read the
+   policy, but a policy whose facts change an offset path (rule 3, validated
+   home reads on offsets) must be run in an offset build too.
 8. **`TransactionBuildComponents`.** `compiled()` and `validate()`
    (`components.rs`) read `KIND` and `ensure_compiled_for_build`: no edit.
    Extend the policy list of
