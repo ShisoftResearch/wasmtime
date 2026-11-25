@@ -683,8 +683,9 @@ Two paths reach it, and the contract is the first:
   (`from_pending_native_regions`, `transaction/persist/pending_recovery.rs`),
   which may be a region set. They also serve the test opener
   (`TransactionRegionRuntime::open_file_backed_for_test`,
-  `transaction/region_runtime.rs`) and in-process snapshots taken by GC and
-  recovery checks. `DurableRegionLog<R>` implements them with the same
+  `transaction/region_runtime.rs`) and in-process snapshots: the control
+  capture's linear-memory reconciliation (`persist/control_linear.rs`) and
+  the GC paths that read records through `with_recovered_region_snapshot`. `DurableRegionLog<R>` implements them with the same
   region functions, so both paths repair the same homes.
 
 A new region type is reached by a branch of the first path; implementing
