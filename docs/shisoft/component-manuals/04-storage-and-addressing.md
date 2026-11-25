@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the log-backend dispatch (4.1, 4.4) describes `refactor/dispatch-audit-2026-11-21`; 4.5 describes `refactor/addressing-rehome-2026-11-21` (merged at `977da07280`); 4.5, 4.9 and 4.11 describe `refactor/review-pass-2026-11-22`; the reference word (4.5, 4.10) describes `refactor/ref-word-2026-11-22`; the `!` placeholders (4.1, 4.5, 4.10, 4.11) describe `refactor/never-type-2026-11-22`; the trait objects beside the log backend (4.4) describe `refactor/dispatch-leftovers-2026-11-23`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the log-backend dispatch (4.1, 4.4) describes `refactor/dispatch-audit-2026-11-21`; 4.5 describes `refactor/addressing-rehome-2026-11-21` (merged at `977da07280`); 4.5, 4.9 and 4.11 describe `refactor/review-pass-2026-11-22`; the reference word (4.5, 4.10) describes `refactor/ref-word-2026-11-22`; the `!` placeholders (4.1, 4.5, 4.10, 4.11) describe `refactor/never-type-2026-11-22`; the trait objects beside the log backend (4.4) describe `refactor/dispatch-leftovers-2026-11-23`; the flat log traits (4.1) and 4.7 describe the interface reduction (M00 0.8); names, counts and file references throughout were rechecked against `5460f25b17` (2026-11-25).
 
 # 4. Storage backends, durable region layout, and addressing
 
@@ -63,8 +63,10 @@ The two native regions share every member whose body is the same in both,
 through `macro_rules!` in `br.rs`: `native_persistent_gc_region!` (the whole
 `PersistentGcRegion` impl), `native_backend_shared_members!` (eight
 `BlockRegionBackend` members) and `native_region_shared_methods!` (33
-inherent methods), next to the older `image_refresh_methods!`,
-`direct_methods!`, `raw_copy_methods!` and `reserved_native_io!`. A member
+inherent methods), next to the older `image_refresh_methods!` (`br.rs`),
+`direct_methods!` (`tm/block_region/direct_append.rs`), `raw_copy_methods!`
+(`tm/block_region/gc_copy.rs`) and `reserved_native_io!`
+(`tm/block_region/control_reservation.rs`). A member
 that differs (flush, fence, growth, the mapping clone) stays in each type's
 own impl.
 
@@ -1306,25 +1308,31 @@ There are two cases.
 ### Case A: a new qualified PMEM medium on the existing DAX format
 
 This is how CXL was added (`docs/shisoft/2026-11-13-cxl-native-backend.md`).
+The medium reuses `DaxPmemBlockRegion` and its `DaxPmemMapping`; only the
+media policy differs. The file-by-file checklist is 4.11; in outline:
 
-1. Add a Cargo feature in `crates/wasmtime/Cargo.toml` next to
-   `transaction-storage-cxl`.
-2. Add a variant to `PersistentStorageBackend` (`storage/mod.rs`) with a new
-   `tag()`. Never reuse a tag; the manifest stores it.
-3. Implement, in a new `storage/<name>.rs`, `preflight_path` (the path, or
-   its immediate parent when the path does not exist yet; a missing parent is
-   an error) and `validate_mapping` (the actual opened FD). Extend
-   `validate_available`.
-4. If the medium has health or identity evidence, return it from
-   `create_recovery_identity`. It is compared byte-for-byte on reopen.
-5. Return a `PersistenceMode` from `persistence_mode()`. Add a variant to
-   `PersistenceMode` (`br.rs`) and a flush kind to `PersistEngine::for_mode`
-   if the flush or fence differs.
-6. Add a `TransactionStorageConfig` variant and map it in `persistent_parts`.
-7. Map the backend to a `DurableLogCleanupBackend` in `from_native_pmem_backend`
-   (`persist.rs`). Add a new cleanup variant if reclaim authority must not
-   cross media.
-8. Extend `components/tests.rs` (feature-absent rejection, shared runtime
+1. A unit type implementing the private `PmemPolicy` trait in a new
+   `storage/<name>.rs`: `AVAILABLE`, `preflight_path` (the path, or its
+   immediate parent when the path does not exist yet; a missing parent is an
+   error), `validate_mapping` (the actual opened FD) and `recovery_identity`
+   (health or identity evidence, compared byte for byte on reopen; empty if
+   the medium has none). Its feature gates the `mod` line, and a
+   `Selected<Name>` alias names the type or `!`.
+2. A `PersistentStorageBackend` variant (`storage/mod.rs`) with a new
+   `tag()` (never reuse a tag; the manifest stores it) and its arms in
+   `validate_available`, `preflight_path`, `validate_mapping`,
+   `create_recovery_identity` and `persistence_mode`, which dispatch to the
+   alias.
+3. A `PersistenceMode` variant (`br.rs`) and a flush kind in
+   `PersistEngine::for_mode`, if the flush or fence differs.
+4. A `TransactionStorageConfig` variant, mapped in `persistent_parts`.
+5. The cleanup identity: map the backend to a `DurableLogCleanupBackend` in
+   `from_native_pmem_backend` (`persist.rs`) and the persistence mode back to
+   it in `persist/pending_recovery.rs`. Add a cleanup variant if reclaim
+   authority must not cross media.
+6. The Cargo feature in `crates/wasmtime/Cargo.toml` and its passthrough in
+   the root `Cargo.toml`.
+7. Extend `components/tests.rs` (feature-absent rejection, shared runtime
    retention, manifest mismatch) and add an ignored real-hardware test.
 
 ### Case B: a new mapping or region implementation
@@ -1335,14 +1343,30 @@ This is how CXL was added (`docs/shisoft/2026-11-13-cxl-native-backend.md`).
 2. Build a region on it that keeps the TRG5 image and rules (§4.2). The safest
    route is to reuse `DaxPmemBlockRegion` by wrapping the new mapping.
 3. Otherwise implement `BlockRegionBackend`, `PersistentGcRegion` and
-   `DurableRegionStorage` in one `impl` (4.1; provide the required members,
-   and the defaults cover the sections the region does not have). A region
-   whose members all forward to its inherent methods can use
-   `native_region_storage!` (`persist.rs`).
-   `DurableRegionLog<R>` then provides
-   `TxDurableLogBackend` for free (`persist.rs`), and `TxDurableLog::with_backend`
-   accepts it without a change to the log.
-4. Pin the backing with `StorageBackingPin` and route every mutation through the
+   `DurableRegionStorage`, one `impl` block each (4.1; provide the required
+   members, and the defaults cover the sections the region does not have).
+   The native regions' shared bodies are macros (`native_backend_shared_members!`,
+   `native_persistent_gc_region!`, `native_region_shared_methods!` in `br.rs`;
+   `native_region_storage!` in `persist.rs`). `native_region_storage!`
+   forwards every `DurableRegionStorage` member to an inherent method of the
+   same name, and also needs a `ControlReservationRegion` and
+   `ControlRegionWriter` variant (`tm/block_region/control_reservation.rs`),
+   a preparation binder and a `recover_*_region_snapshot` function.
+   `DurableRegionLog<R>` then provides `TxDurableLogBackend` for free
+   (`persist.rs`), and `TxDurableLog::with_backend` accepts it without a change
+   to the log.
+4. Reach it from the Store. Creating and reopening a single region is not
+   generic: `TxDurableLog::create_persistent_for_execution`,
+   `open_persistent_for_execution` and `open_persistent_transition_for_runtime`
+   (`persist.rs`) name the two region types, and the reopen calls their
+   concrete `recover_*_region_snapshot` functions and the free function
+   `repair_object_homes` directly. The recovery members of the log traits
+   (`recover_region_snapshot`, `with_recovered_region_snapshot`,
+   `repair_object_homes`) serve the adopted retained cohort
+   (`persist/pending_recovery.rs`), the test opener and the in-process
+   snapshots of GC and recovery checks. A new region needs both: a branch in
+   those constructors and the trait members (M02 2.4).
+5. Pin the backing with `StorageBackingPin` and route every mutation through the
    native mutation guard so execution ownership is enforced.
 
 ---
@@ -1480,8 +1504,8 @@ that keeps the tree compiling. `T/` is `transaction/` (relative to
 `crates/wasmtime/src/runtime/`). Addressing is selected by one boolean
 feature (`transaction-address-offset`), and the mode fixes the reference ABI
 of generated code, so a third mode also reaches the compiler crates and must
-review the remaining `transaction-address-offset` gates (260 non-test gates,
-M00 0.2). Steps marked *optional* are needed only for the reason given. The
+review the remaining `transaction-address-offset` gates (262 non-test gates
+on 2026-11-25, M00 0.2). Steps marked *optional* are needed only for the reason given. The
 contract of each item is in its `///` docs (`Addressing` and its
 sub-traits).
 
@@ -1508,9 +1532,16 @@ sub-traits).
    objects inherits the provided `cached_identity`,
    `persistent_reference_for_object` and `live_ref_value`; a word with them
    must implement those hooks, or the build fails at the call with the
-   provided body's assertion. Beside the `impl Addressing`, add
-   `const _: () = assert_complete_addressing::<NewMode>();`: the checklist
-   trait `CompleteAddressing` then reports a missing sub-trait as
+   provided body's assertion. `MutatorAddressing` has two required
+   `#[cfg(test)]` hooks, `mutator_segment_active_for_test` and
+   `mutator_handoffs_for_test`: a mode that leaves them out builds, but its
+   test build does not. Beside the `impl Addressing`, add the two per-mode
+   asserts that every mode has: `const _: () =
+   assert_complete_addressing::<NewMode>();` and the word's size
+   (`const _: () = assert!(size_of::<NewRef>() == size_of::<the ABI word>())`,
+   as `TableRef` has in `T/addressing.rs` and `OffsetRef` in
+   `T/addressing/offset.rs`). The checklist trait `CompleteAddressing` then
+   reports a missing sub-trait as
    "`NewMode` is not a complete addressing mode", with a note naming the
    trait and this step. A call to `ObjectAccessAddressing` on a mode that
    does not implement it reports "… has no object reads and writes
@@ -1526,14 +1557,21 @@ sub-traits).
    that defines `SelectedAddressing` (with the mode's `mod` and `use`
    lines). First match wins, so a third mode also adds a first arm that
    rejects two mode features with `compile_error!`, beside the `build.rs`
-   check of step 6. The const asserts after it pin `KIND` to
-   `TransactionBuildComponents::compiled().addressing`, each fact to its
-   mirror, the checklist with `ObjectAccessAddressing`
-   (`assert_selected_addressing`), the word's `Bits` to `TransactionRefBits`
-   (`assert_reference_abi`), `OUT_OF_PLACE_HISTORY_IN_RECORDS == GC_CHAIN_MEMBERS`,
-   `GC_WITNESSES_SURVIVORS || GC_COPIES_SURVIVORS` and the exception-payload
-   fact to the codegen mirror: extend the `KIND` match.
-   `SELECTED_IS_OFFSET` names the offset mode; shared code branches on it.
+   check of step 6. Each arm pins the selected type's `KIND` to the mode its
+   feature names (`const _: () = assert!(matches!(<SelectedAddressing as
+   Addressing>::KIND, TransactionAddressingMode::NewMode))`): this per-arm pin
+   is what ties `KIND` to the cargo feature, since
+   `TransactionBuildComponents::compiled().addressing` only reports `KIND`
+   and cannot check it. The const asserts after the `cfg_select!` check the
+   checklist with `ObjectAccessAddressing` (`assert_selected_addressing`),
+   the word's `Bits` against `TransactionRefBits` (`assert_reference_abi`)
+   and its size, each fact against its `TransactionAddressingMode` mirror
+   (step 4), `OUT_OF_PLACE_HISTORY_IN_RECORDS == GC_CHAIN_MEMBERS`,
+   `GC_WITNESSES_SURVIVORS || GC_COPIES_SURVIVORS`, and the exception-payload
+   fact against the codegen mirror (for the selected mode, and for
+   `ObjectTableAddressing`, which every build compiles). They need no edit.
+   `SELECTED_IS_OFFSET` is `KIND == PersistentOffset`; shared code branches
+   on it (step 7).
 4. **Public identity.** `T/components.rs`: a `TransactionAddressingMode`
    variant and its arms in `mutable_homes`, `out_of_place_history_in_records`,
    `gc_witnesses_survivors`, `gc_moving_epoch` (read from the mode's GC
@@ -1557,9 +1595,23 @@ sub-traits).
    *Required for a third mode:* a mutual-exclusion check in
    `crates/wasmtime/build.rs` (`check_transaction_component_selection`
    checks no addressing feature today).
-7. **Const-assert pins.** `OFFSET_FEATURE` and the pins of
-   `T/components/derived.rs`; `RECLAIM_NEEDS_QUIESCENCE` (`T/gc_step.rs`);
-   the addressing pin of `T/components/tests.rs` (`identity_pins`).
+7. **Const-assert pins and two-valued mode tests.** `OFFSET_FEATURE` and the
+   pins of `T/components/derived.rs`; `RECLAIM_NEEDS_QUIESCENCE` (`T/gc_step.rs`);
+   the addressing pin of `T/components/tests.rs` (`identity_pins`). Review
+   every derived constant pinned to a feature expression: each pin
+   (`T/components/derived.rs`, `T/version_store.rs`, `T/concurrency/mod.rs`)
+   names the features of today's variants, so a new mode either extends the
+   expression or fails the build there; decide which value the constant
+   must take for the new mode, not only which expression compiles. Then
+   review every two-valued addressing test, because each one sends a third
+   mode silently into one branch: `SELECTED_IS_OFFSET` (95 lines in 20
+   non-test files on 2026-11-25, from
+   `grep -rn SELECTED_IS_OFFSET crates --include='*.rs'` without test
+   files), the `KIND == TransactionAddressingMode::PersistentOffset`
+   comparisons (`vm/libcalls.rs`, `T/persist/gc_control.rs` wire class 11,
+   `values.rs`, `T/read_cost_snapshot.rs`) and `is_object_table` in
+   `T/collector.rs`, where every mode that is not the object table takes the
+   offsets' recovery codes (`manifest_code`, step 8).
 8. **Durable formats.** A GC record format type in
    `T/addressing/gc_format.rs` (`GcRecordFormat`, named as the mode's
    `Addressing::Gc`) whose identifiers (`GC_SELECTION_MAGIC`,
