@@ -224,10 +224,10 @@ pub fn component_kernel(name: &str, iterations: u64) -> Result<(u64, u64)> {
 }
 
 // Standalone diagnostic supplement; absent from non-MVCC/non-offset builds.
-#[cfg(feature = "transaction-mvcc")]
+#[cfg(all(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
 #[path = "read_cost_snapshot.rs"]
 mod snapshot;
-#[cfg(feature = "transaction-mvcc")]
+#[cfg(all(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
 pub use snapshot::{
     SnapshotReadBatch, SnapshotReadInfo, SnapshotReadProbe, SnapshotReadSelection,
     SnapshotReadSession,
