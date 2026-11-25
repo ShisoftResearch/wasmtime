@@ -366,6 +366,7 @@ const _: () = assert!(
         ))
 );
 
+#[cfg(test)]
 fn is_younger(requester: TransactionId, owner: TransactionId) -> bool {
     timestamp_for_transaction(requester) > timestamp_for_transaction(owner)
 }
@@ -626,18 +627,6 @@ pub(crate) trait ConcurrencyControl {
     /// timestamps of timestamp ordering) may stay.
     fn release_transaction(&mut self, transaction: TransactionId);
 
-    /// `release_transaction`, for callers that propagate a failure: the local
-    /// (unshared) lock domain at the end of a transaction
-    /// (`TransactionState`'s release of its local domain, `state.rs`). The
-    /// default releases and returns `Ok`; a policy whose release can fail
-    /// reports it here, after it has released whatever it could. No policy's
-    /// release fails today: the six overrides (all but timestamp ordering)
-    /// forward to an inherent method with the default's body.
-    fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        self.release_transaction(transaction);
-        Ok(())
-    }
-
     /// The exclusive owner (writer) of `granule`, if any.
     ///
     /// The shared runtime uses it to refuse (or, for waiting policies, wait
@@ -686,17 +675,12 @@ pub(crate) trait ConcurrencyControl {
     /// every granule `validate_read` would check.
     fn read_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId>;
 
-    /// The granules `transaction` holds write permission for in this
-    /// instance (owned granules, or recorded write versions for ownerless
-    /// policies). Read only by tests (directly and through the lock
+    /// Test hook: the granules `transaction` holds write permission for in
+    /// this instance (owned granules, or recorded write versions for
+    /// ownerless policies). Read only by tests (directly and through the lock
     /// authority's test footprint); commit validation iterates the state's
-    /// own write set. Not `#[cfg(test)]`: removing the never-called impl
-    /// bodies repartitions the release (CGU 16) build and changes Zero
-    /// machine code; gated together with two storage-tier members
-    /// (`TxDurableLogGcCopy::validate_gc_object_ref`,
-    /// `MappedRegionSource::store_rebuildable_forward_cell`) it slowed Zero
-    /// warm reads by up to 4% on Selene (A/B of 2026-11-21), and again by up
-    /// to 6.4% (table cold transactions) when retried on 2026-11-22.
+    /// own write set.
+    #[cfg(test)]
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId>;
 
     /// Note that `transaction` committed, before it is released.
@@ -776,9 +760,9 @@ pub(crate) struct ConcurrencyControlStateG<C> {
 }
 
 /// The lock domain of the build's policy: `ConcurrencyControlStateG` of
-/// `SelectedConcurrencyControl`. It implements `ConcurrencyControl` by
-/// forwarding to the policy, and adds the domain's timestamp registry and
-/// certification authority.
+/// `SelectedConcurrencyControl`. It forwards to the policy (and, in test
+/// builds, implements `ConcurrencyControl` the same way), and adds the
+/// domain's timestamp registry and certification authority.
 ///
 /// **Selected by:** `SelectedConcurrencyControl` (exactly one
 /// `transaction-cc-*` feature); one facade serves every policy. The
@@ -788,12 +772,11 @@ pub(crate) struct ConcurrencyControlStateG<C> {
 /// `sharing_certification` from one template.
 ///
 /// **Compared with siblings:** not a policy and without siblings: it decides
-/// nothing. Its trait impl states the policy's constants and forwards every
-/// required member. It keeps the default `attach_transaction_timestamps`
-/// (the policy got the registry at construction) and the default test hooks
-/// (callers reach the inherent forwards of the same names instead). Only the
-/// contract test (`tests.rs`, `assert_contract`) calls it through the trait;
-/// production code calls the inherent forwards.
+/// nothing. Its trait impl is `#[cfg(test)]`: only the contract test
+/// (`tests.rs`, `assert_contract`) calls it through the trait, and there it
+/// states the policy's constants and forwards every member, test hooks and
+/// `attach_transaction_timestamps` included. Production code calls the
+/// inherent forwards.
 ///
 /// **State:** a local domain owns its policy, registry and authority. The
 /// shards of one lock authority each own a policy (each sees only its own
@@ -877,18 +860,6 @@ impl ConcurrencyControlState {
             .acquire_granule_write(transaction, granule, current_version)
     }
 
-    /// The MVCC tests' name for `acquire_granule_write` (the same call).
-    #[cfg(all(test, feature = "transaction-mvcc"))]
-    pub(crate) fn acquire_mvcc_granule_write(
-        &mut self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) -> Result<TransactionConflictAction> {
-        self.policy
-            .acquire_granule_write(transaction, granule, current_version)
-    }
-
     pub(crate) fn validate_read(
         &self,
         transaction: TransactionId,
@@ -921,10 +892,6 @@ impl ConcurrencyControlState {
 
     pub(crate) fn release_transaction(&mut self, transaction: TransactionId) {
         self.policy.release_transaction(transaction);
-    }
-
-    pub(crate) fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        self.policy.release_transaction_result(transaction)
     }
 
     pub(crate) fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
@@ -1006,6 +973,11 @@ impl ConcurrencyControlState {
     }
 }
 
+/// The facade as a `ConcurrencyControl` itself, for the contract test
+/// (`tests.rs`, `assert_contract`), the only code that reaches it; production
+/// code calls the facade's inherent methods. It forwards every member to the
+/// policy, so the facade answers the contract exactly as its policy does.
+#[cfg(test)]
 impl ConcurrencyControl for ConcurrencyControlState {
     const KIND: TransactionConcurrencyPolicy = <SelectedConcurrencyControl as ConcurrencyControl>::KIND;
     const WAITS: bool = <SelectedConcurrencyControl as ConcurrencyControl>::WAITS;
@@ -1074,10 +1046,6 @@ impl ConcurrencyControl for ConcurrencyControlState {
         self.policy.release_transaction(transaction);
     }
 
-    fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        self.policy.release_transaction_result(transaction)
-    }
-
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
         self.policy.owner_for_granule(granule)
     }
@@ -1102,5 +1070,34 @@ impl ConcurrencyControl for ConcurrencyControlState {
 
     fn commit_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
         self.policy.commit_transaction_result(transaction)
+    }
+
+    /// The domain's registry becomes `timestamps`, for the facade and its
+    /// policy alike (the facade attaches its own at construction).
+    fn attach_transaction_timestamps(&mut self, timestamps: Arc<TransactionTimestamps>) {
+        self.policy
+            .attach_transaction_timestamps(timestamps.clone());
+        self.timestamps = timestamps;
+    }
+
+    fn remove_owner_for_granule_for_test(&mut self, granule: GranuleId) -> Option<TransactionId> {
+        self.policy.remove_owner_for_granule_for_test(granule)
+    }
+
+    fn remove_write_version_for_test(
+        &mut self,
+        transaction: TransactionId,
+        granule: GranuleId,
+    ) -> bool {
+        self.policy
+            .remove_write_version_for_test(transaction, granule)
+    }
+
+    fn committed_transactions_for_test(&self) -> Option<BTreeSet<TransactionId>> {
+        ConcurrencyControl::committed_transactions_for_test(&self.policy)
+    }
+
+    fn fail_commit_transaction_once_for_test(&mut self) {
+        self.policy.fail_commit_transaction_once_for_test();
     }
 }

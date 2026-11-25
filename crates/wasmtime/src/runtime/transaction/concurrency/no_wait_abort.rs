@@ -128,11 +128,6 @@ impl NoWaitAbort {
             .retain(|(reader, _), _| *reader != transaction);
     }
 
-    pub(crate) fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        self.release_transaction(transaction);
-        Ok(())
-    }
-
     pub(crate) fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
         self.owners.get(&granule).copied()
     }
@@ -366,10 +361,6 @@ impl ConcurrencyControl for NoWaitAbort {
         NoWaitAbort::release_transaction(self, transaction);
     }
 
-    fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        NoWaitAbort::release_transaction_result(self, transaction)
-    }
-
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
         NoWaitAbort::owner_for_granule(self, granule)
     }
@@ -381,6 +372,7 @@ impl ConcurrencyControl for NoWaitAbort {
             .collect()
     }
 
+    #[cfg(test)]
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
         self.owners
             .iter()

@@ -183,11 +183,6 @@ impl WoundWait {
         }
     }
 
-    pub(crate) fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        self.release_transaction(transaction);
-        Ok(())
-    }
-
     pub(crate) fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
         self.locks.owners.get(&granule).copied()
     }
@@ -444,15 +439,6 @@ impl WoundWait {
         self.validate_read(transaction, granule, current_version)
     }
 
-    pub(crate) fn validate_read_result_for_test(
-        &self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) -> core::result::Result<(), WoundWaitConflictKindForTest> {
-        self.validate_read_typed(transaction, granule, current_version)
-    }
-
     pub(crate) fn abort_for_test(&mut self, transaction: TransactionId) {
         self.release_transaction(transaction);
     }
@@ -536,10 +522,6 @@ impl ConcurrencyControl for WoundWait {
         WoundWait::release_transaction(self, transaction);
     }
 
-    fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        WoundWait::release_transaction_result(self, transaction)
-    }
-
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
         WoundWait::owner_for_granule(self, granule)
     }
@@ -564,6 +546,7 @@ impl ConcurrencyControl for WoundWait {
         self.locks.read_granules(transaction)
     }
 
+    #[cfg(test)]
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
         self.locks.write_granules(transaction)
     }

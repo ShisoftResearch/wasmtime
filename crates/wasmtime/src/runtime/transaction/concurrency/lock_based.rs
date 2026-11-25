@@ -135,25 +135,6 @@ impl LockBased {
         Self::map_conflict_result(self.validate_write_typed(transaction, granule))
     }
 
-    pub(crate) fn validate_transaction_reads<F>(
-        &self,
-        transaction: TransactionId,
-        mut current_version_fn: F,
-    ) -> Result<()>
-    where
-        F: FnMut(GranuleId) -> Result<u64>,
-    {
-        for ((reader, granule), _) in self.read_versions.iter() {
-            if *reader != transaction {
-                continue;
-            }
-            let current_version = current_version_fn(*granule)?;
-            self.validate_read(transaction, *granule, current_version)?;
-        }
-
-        Ok(())
-    }
-
     pub(crate) fn refresh_read_version(
         &mut self,
         transaction: TransactionId,
@@ -169,11 +150,6 @@ impl LockBased {
         self.owners.retain(|_, owner| *owner != transaction);
         self.read_versions
             .retain(|(reader, _), _| *reader != transaction);
-    }
-
-    pub(crate) fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        self.release_transaction(transaction);
-        Ok(())
     }
 
     pub(crate) fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
@@ -368,15 +344,6 @@ impl LockBased {
         Ok(())
     }
 
-    pub(crate) fn validate_read_for_test(
-        &self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) -> Result<()> {
-        self.validate_read(transaction, granule, current_version)
-    }
-
     pub(crate) fn record_read_result_for_test(
         &mut self,
         transaction: TransactionId,
@@ -482,10 +449,6 @@ impl ConcurrencyControl for LockBased {
         LockBased::release_transaction(self, transaction);
     }
 
-    fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
-        LockBased::release_transaction_result(self, transaction)
-    }
-
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
         LockBased::owner_for_granule(self, granule)
     }
@@ -497,6 +460,7 @@ impl ConcurrencyControl for LockBased {
             .collect()
     }
 
+    #[cfg(test)]
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
         self.owners
             .iter()

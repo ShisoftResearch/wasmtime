@@ -188,6 +188,7 @@ impl MvccRuntime {
         Arc::new(CoordinatorHorizon(self.snapshot_horizon()))
     }
 
+    #[cfg(test)]
     pub(crate) fn in_place_store(&self) -> Option<&Arc<SelectedHomeStore>> {
         self.in_place.get()
     }

@@ -125,16 +125,15 @@ pub(crate) trait ConcurrencyControl {
     fn refresh_read_version(&mut self, transaction: TransactionId, granule: GranuleId,
         current_version: u64);
     fn release_transaction(&mut self, transaction: TransactionId);
-    fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()>; // default: release, Ok
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId>;
     fn conflicting_holders(&self, transaction: TransactionId, granule: GranuleId,
         is_write: bool) -> Vec<TransactionId>;            // default: the foreign owner
     fn attach_transaction_timestamps(&mut self, timestamps: Arc<TransactionTimestamps>); // default: ignore
     fn read_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId>;
-    fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId>;
     fn commit_transaction_result(&mut self, _transaction: TransactionId) -> Result<()>; // default: Ok
-    // #[cfg(test)] hooks: remove_owner_for_granule_for_test, remove_write_version_for_test,
-    // committed_transactions_for_test, fail_commit_transaction_once_for_test
+    // #[cfg(test)] members: write_granules_for_transaction (required), and the hooks
+    // remove_owner_for_granule_for_test, remove_write_version_for_test,
+    // committed_transactions_for_test, fail_commit_transaction_once_for_test (defaulted)
 }
 ```
 
@@ -149,12 +148,12 @@ Contracts, as the seven implementations and their callers use them:
 | `validate_read` | Same, read-only. | Called at commit for each read granule. Fails if another transaction owns the granule (owner-based policies) or the recorded read version differs from `current_version`. A granule with no recorded version passes. |
 | `validate_write` | Same, read-only. | Called at commit for each written granule. Owner-based policies require ownership. Ownerless policies require the recorded write version to equal `current_version`. |
 | `refresh_read_version` | No result. | Overwrites an *existing* recorded read version. Never creates one. Called after a wound so the requester's record matches the version after the victim's cleanup. |
-| `release_transaction[_result]` | — | Drops every owner, reader and version entry of the transaction. Called on commit, abort and wound, by the lock authority on every shard the transaction touched, and by a wounding policy on its victim. Must be idempotent and must not fail. The `_result` form is the one the local (unshared) domain calls at the end of a transaction (`TransactionState::release_transaction_authority`, `state.rs`); its default releases and returns `Ok`. |
+| `release_transaction` | — | Drops every owner, reader and version entry of the transaction. Called on commit, abort and wound: by the local (unshared) domain at the end of a transaction (`TransactionState::release_transaction_authority`, `state.rs`), by the lock authority on every shard the transaction touched, and by a wounding policy on its victim. Must be idempotent and must not fail. (A fallible `release_transaction_result` form, with a default every policy matched, was removed on 2026-11-24: no policy's release can fail.) |
 | `owner_for_granule` | Current exclusive owner, if any. | Ownerless policies return `None`. The shared runtime reads it in `check_terminal_owner_conflict` (`region_runtime.rs`) to refuse a requester whose owner has begun its terminal commit (non-waiting policies), and through the default `conflicting_holders`. |
 | `conflicting_holders` | Every other transaction whose lock conflicts with reading (`is_write == false`) or writing the granule. Default: the foreign owner from `owner_for_granule`. | The shared runtime takes the one-shard fast path only when it is empty (`acquire_granule_with`, `region_runtime.rs`), and the waiting policies use it to wait for a holder that has begun its terminal commit instead of wounding it (`check_terminal_owner_conflict`). |
 | `attach_transaction_timestamps` | The domain's shared `TransactionTimestamps`. Default: ignore. | Called by the facade when it builds a policy (`Default`, `sharing_certification`), so every shard of a domain sees one registry. Only the waiting policies keep it. |
 | `read_granules_for_transaction` | Footprint. | Read by the local (non-shared) path to list the reads to validate at commit (`TransactionState::active_read_granules`, `state.rs`), and by tests. The shared runtime and MVCC keep footprints in `TransactionState::read_granules`/`write_granules` instead, because each shard has its own policy instance. |
-| `write_granules_for_transaction` | Footprint. | Read only by tests (directly and through the lock authority's `#[cfg(test)]` footprint, `region_runtime/lock_authority.rs`). Commit validation iterates the state's own write set (`TransactionState::active_write_granules`). Deliberately not `#[cfg(test)]`: gating it changes the release (CGU 16) build's code partitioning and so Zero machine code; gated together with two storage-tier members (`TxDurableLogGcCopy::validate_gc_object_ref`, `MappedRegionSource::store_rebuildable_forward_cell`, also test-only and ungated for the same reason) it slowed Zero warm reads by up to 4% (Selene A/B, 2026-11-21); retried on top of `refactor/review-pass-2026-11-22`, it slowed Zero table cold transactions by 6.4% and MVCC warm `scalar_cast` by 5.2% against a base-vs-base control within 0.7% (Selene A/B, 2026-11-22; the attempt is on `experiment/review-pass-14-2026-11-22`). The facade's inherent forward is `#[cfg(test)]`; its trait forward is not. |
+| `write_granules_for_transaction` (`#[cfg(test)]`) | Footprint. | Read only by tests (directly, through the contract test, and through the lock authority's `#[cfg(test)]` footprint, `region_runtime/lock_authority.rs`). Commit validation iterates the state's own write set (`TransactionState::active_write_granules`). Gated on 2026-11-24, with its seven implementations and the lock table's `write_granules`; it was kept ungated until then only because gating it moved Zero machine code between codegen units and was measured slower on Selene (A/Bs of 2026-11-21 and 2026-11-22, `experiment/review-pass-14-2026-11-22`). The author now accepts code-layout shifts. |
 | `commit_transaction_result` | — | Called once per lock domain after the commit is applied and its versions bumped, before `release_transaction` (`TransactionState::commit_transaction_authority`, `state.rs`; in a shared runtime once per touched shard, `region_runtime.rs`). Default: `Ok`. Only `TimestampOrdering` uses it in production (it raises each written granule's write timestamp); `LockBased` overrides it only to serve the test hooks `committed_transactions_for_test` and `fail_commit_transaction_once_for_test`. |
 
 All conflict errors are created with `bail!(kind.message())`. Each policy has a private `*ConflictKind` enum with a test alias (for example `concurrency/lock_based.rs`).
@@ -190,7 +189,7 @@ impl ConcurrencyControlState {
     pub(crate) fn for_config(policy: TransactionConcurrencyPolicy) -> Result<Self>;
     pub(crate) fn sharing_certification(&self) -> Self;
     // acquire_granule_read/_write, validate_read/_write, refresh_read_version,
-    // release_transaction[_result], owner_for_granule, conflicting_holders,
+    // release_transaction, owner_for_granule, conflicting_holders,
     // read_granules_for_transaction, commit_transaction_result:
     // forwarded to the policy (write_granules_for_transaction too, #[cfg(test)])
     pub(crate) fn acquire_optimistic_certification(&self, transaction: TransactionId,
@@ -198,8 +197,6 @@ impl ConcurrencyControlState {
         -> Result<OptimisticCertificationPermit>;
     pub(super) fn optimistic_certification_authority(&self)
         -> Arc<OptimisticCertificationAuthority>;
-    #[cfg(all(test, feature = "transaction-mvcc"))]
-    pub(crate) fn acquire_mvcc_granule_write(..) -> Result<TransactionConflictAction>;
     #[cfg(feature = "transaction-mvcc")]
     pub(crate) fn acquire_mvcc_certification(..) -> Result<MvccCertificationPermit>;
     // #[cfg(test)]: remove_owner_for_granule_for_test, remove_write_version_for_test,
@@ -218,9 +215,9 @@ impl ConcurrencyControlState {
 - `for_config` (`#[cfg(test)]`, as is the facade's `write_granules_for_transaction`) calls `ensure_compiled_for_build` and returns the default state.
 - `sharing_certification` returns an empty policy that shares the same timestamp registry (attached to the new policy) and the same certification authority. The lock authority builds its 64 granule shards this way from one default template, and keeps the template's `timestamps()` and `optimistic_certification_authority()` (`LockAuthority::default`, `region_runtime/lock_authority.rs`). So policy state is **per shard**, and timestamps and certification are **per runtime**.
 - `timestamps()` is the registry in which the transaction state registers and unregisters attempts on the local path when the policy `WAITS` (`state.rs`).
-- The facade also implements the trait by delegation (`concurrency/mod.rs`): the stated facts and every required method go to the policy, as do the inherent methods and test hooks above. The trait impl keeps the default `attach_transaction_timestamps` (the facade attaches at construction) and the default test hooks; callers reach the forwarding test hooks as inherent methods. Reached only by the contract test (`tests.rs`, `assert_contract`). Both ways of tightening it were tried on 2026-11-22 and changed Zero machine code (the release build's codegen partitioning) without any change on the hot path: `#[cfg(test)]` on the impl (`experiment/review-pass-F4-gated-2026-11-22`), and forwarding every member including `attach_transaction_timestamps` and the test hooks (`experiment/review-pass-F4-2026-11-22`, which failed the Selene A/B with the other code-changing steps). It stays as it was.
-- The facade's inherent forwards are written `self.policy.<name>(..)`, so where the policy type has an inherent method of the same name Rust calls that, not the trait method: every policy has inherent `validate_read`, `validate_write`, `refresh_read_version`, `release_transaction`, `release_transaction_result` and `owner_for_granule` (and timestamp ordering `commit_transaction_result`). The other forwards (`acquire_granule_read`/`_write`, `conflicting_holders`, `read_granules_for_transaction`, the remaining `commit_transaction_result`s) resolve to the trait methods, statically. Each policy's trait impl forwards to the same inherent methods, so both paths run the same code; the trait is the contract, but these calls do not go through it.
-- `acquire_mvcc_granule_write` is test-only (the MVCC tests' name, `tests/mvcc/`) and calls the same `acquire_granule_write` as the single-version path. The MVCC write path itself calls `acquire_granule_write`.
+- In test builds the facade also implements the trait by delegation (`#[cfg(test)] impl ConcurrencyControl for ConcurrencyControlState`, `concurrency/mod.rs`): the stated facts and every member go to the policy, `attach_transaction_timestamps` (which also replaces the facade's own registry, so the facade and its policy share one) and the four test hooks included, so the facade answers the contract as its policy does. Only the contract test (`tests.rs`, `assert_contract`) reaches it; production code calls the inherent forwards, so a non-test build has no such impl. Both ways of tightening it were tried on 2026-11-22 and left out then because they moved Zero machine code between codegen units (`experiment/review-pass-F4-gated-2026-11-22`, `experiment/review-pass-F4-2026-11-22`); on 2026-11-24 the author accepted code-layout shifts, and both were applied.
+- The facade's inherent forwards are written `self.policy.<name>(..)`, so where the policy type has an inherent method of the same name Rust calls that, not the trait method: every policy has inherent `validate_read`, `validate_write`, `refresh_read_version`, `release_transaction` and `owner_for_granule` (and timestamp ordering `commit_transaction_result`). The other forwards (`acquire_granule_read`/`_write`, `conflicting_holders`, `read_granules_for_transaction`, the remaining `commit_transaction_result`s) resolve to the trait methods, statically. Each policy's trait impl forwards to the same inherent methods, so both paths run the same code; the trait is the contract, but these calls do not go through it.
+- The MVCC write path calls `acquire_granule_write`, as the single-version path does. The MVCC tests' name for it, `acquire_mvcc_granule_write` (`#[cfg(test)]`, `tests/mvcc/`), is on the region runtime (`region_runtime.rs`); the facade's copy, which no test called, was removed on 2026-11-24.
 
 ---
 
@@ -292,8 +289,8 @@ Exactly one policy is compiled.
 | `LockBased` (`lock_based.rs`) | `owners: granule→tx`, `read_versions: (tx,granule)→u64` | Foreign owner: if requester is older, wound the owner (`AbortOther`); else fail. Record version. | Same resolution, then become owner. | Older wins by wounding; younger fails. | No |
 | `NoWaitAbort` (`no_wait_abort.rs`) | `owners`, `read_versions` | Any foreign owner → fail. | Any foreign owner → fail. | Requester always fails. | No |
 | `StrictTwoPhaseLocking` (`strict_2pl.rs`) | `readers: granule→{tx}`, `writers: granule→tx`, `read_versions` | Foreign writer → fail. Add to readers. | Foreign writer → fail. Any other reader → fail (`WriteReadLockedByOther`). Upgrade only for the sole reader. | Requester fails (no-wait 2PL). | No |
-| `WoundWait` (`wound_wait.rs`) | shared read and exclusive write locks (`LockTable`, `lock_table.rs`), read versions | Requester older than a conflicting holder wounds it (`AbortOther`); younger → `WouldWait`. | Same, against the writer and every reader. | Older wins; younger waits. | Yes (`WAITS`) |
-| `WaitDie` (`wait_die.rs`) | `LockTable`, read versions | Requester older than every conflicting holder → `WouldWait`; younger → fail ("dies", restarts with its timestamp). | Same. | Older waits; younger dies. | Yes (`WAITS`) |
+| `WoundWait` (`wound_wait.rs`) | shared read and exclusive write locks (`LockTable`, `lock_table.rs`), read versions, wait queue `queued: granule→{tx→writes?}` | Requester older than a conflicting holder wounds it (`AbortOther`); younger → `WouldWait`. Behind an older queued request it conflicts with → `WouldWait(waiter)`. An ungranted request is queued. | Same, against the writer and every reader. | Older wins; younger waits (also behind older queued requests). | Yes (`WAITS`) |
+| `WaitDie` (`wait_die.rs`) | `LockTable`, read versions, wait queue `queued` | Requester older than every conflicting holder → `WouldWait` (queued); younger → fail ("dies", restarts with its timestamp). Younger than an older queued request it conflicts with → fail too. | Same. | Older waits; younger dies. | Yes (`WAITS`) |
 | `OptimisticValidation` (`optimistic_validation.rs`) | `read_versions`, `write_versions` | Record version; mismatch with own record → fail. | Record version; mismatch → fail. No owner. | Detected at commit by version validation under certification latches. | Only at certification |
 | `TimestampOrdering` (`timestamp_ordering.rs`) | `read_timestamps: granule→ts`, `write_timestamps: granule→ts`, `read_versions`, `write_versions` | Fail if `ts < write_ts(g)`. Raise `read_ts(g)` to `max`. Record version. | Fail if `ts < read_ts(g)` or `ts < write_ts(g)`. Record version. No owner. | Requester fails. `write_ts` advances only in `commit_transaction_result`. | Only at certification |
 
@@ -301,6 +298,7 @@ Notes on the table:
 
 - Every policy except the two ownerless ones (`OptimisticValidation`, `TimestampOrdering`) validates at commit that it still owns its writes. All policies validate recorded read versions at commit.
 - `LockBased` keeps owners only and never waits: an older requester wounds the younger owner, a younger one fails. Wound-wait instead waits when younger and holds read locks.
+- **Wait queues (wait-die, wound-wait).** Each waiting policy keeps, per granule, the requests it has not granted: under wait-die the ones that returned `WouldWait`, under wound-wait also a wounder that still has holders left (`AbortOther` without the lock; it retries at once). Two requests conflict when either writes. A requester younger than a queued request it conflicts with is held back by it: wait-die refuses it (`ReadQueuedBehindOlder` / `WriteQueuedBehindOlder`, "an older transaction waits ..."), wound-wait returns `WouldWait(that waiter)` and queues it as well, so it neither takes the lock nor wounds for it. An older requester ignores younger queued requests, and a request that only repeats a lock the requester already holds is not held back (granule acquisition is idempotent). A grant, a death, a wound of the waiter and `release_transaction` dequeue. The queue adds no wait from older to younger under wound-wait and makes requesters die, never wait, under wait-die, so the waits-for graph stays acyclic. Without it, younger transactions kept re-taking read locks between the oldest transaction's wake-up and its retry, and the oldest never got the lock: a livelock on the file-backed hot-key benchmark under wait-die (16 workers, Selene: 0 commits), found in principle for wound-wait too. With it, both are starvation-free by construction: the TLA+ model `tests/transaction_gc_tla/wait_die_shared_lock_liveness` checks `Termination` under weak fairness (cases `wd_queued`, `ww_queued`; the unqueued cases violate it). The runtime needs no change: both the one-shard fast path and the all-shards path run the policy, and every shard where a request was queued is in the transaction's touched set, so release reaches it. Cost: one lookup in the (usually empty) queue per acquisition; wound-wait's file-backed hot-key throughput at 4 workers fell by about 45% (Selene, median 1627 → 896 ops/s; unchanged at 16 workers), because a younger transaction now blocks behind the queued older writer until it commits. That is the price of starvation freedom by construction. Design and evidence: `docs/shisoft/2026-11-23-wait-die-liveness.md`.
 - In the shared runtime an older requester never wounds an owner that has started its terminal commit. `check_terminal_owner_conflict` (`region_runtime.rs`) fails the requester instead. Ownerless policies return `Continue` in that case (test `shared_region_runtime_terminal_owner_cannot_be_preempted`, `tests.rs`).
 
 ### How conflicts surface
@@ -547,9 +545,14 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
    struct and `impl ConcurrencyControl` for it: `KIND`,
    `READS_EXCLUDE_COMMITTER`, `CERTIFIES_COMMITS` (and
    `READS_REFUSE_OLDER_WRITERS` if reads refuse older writers); every
-   required method; the test hooks that fit (`remove_owner_for_granule_for_test`
+   required method, the `#[cfg(test)]` one (`write_granules_for_transaction`)
+   included; the test hooks that fit (`remove_owner_for_granule_for_test`
    for an owner-based policy, `remove_write_version_for_test` for an
-   ownerless one). Follow the existing pattern: a private `*ConflictKind`
+   ownerless one). `HOLDS_WRITES_THROUGH_PUBLISH`
+   (`READS_EXCLUDE_COMMITTER || CERTIFIES_COMMITS`) and
+   `VALIDATES_READ_VERSIONS` (`!READS_EXCLUDE_COMMITTER`) are derived by the
+   trait's defaults; override one only if the policy really differs, and
+   then change its mirror too (step 4). Follow the existing pattern: a private `*ConflictKind`
    enum whose `message()` starts with `"transaction read conflict"` or
    `"transaction write conflict"` (else `transaction_error_is_conflict` in
    `mod.rs` treats the refusal as a hard failure), `*_typed` functions,
@@ -571,7 +574,12 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
    variant (with a doc line) and its arms in the fact mirrors
    `reads_exclude_committer`, `certifies_commits` and
    `reads_refuse_older_writers` (exhaustive matches, so the compiler lists
-   them). `default_for_build` and `ensure_compiled_for_build` read `KIND`: no
+   them). The mirrors `holds_writes_through_publish` and
+   `validates_read_versions` are derived like the trait's defaults, so they
+   need no edit unless the impl overrides `HOLDS_WRITES_THROUGH_PUBLISH` or
+   `VALIDATES_READ_VERSIONS` (step 1): then the mirror needs an arm for the
+   variant, or the const assert in `concurrency/mod.rs` fails for that build.
+   `default_for_build` and `ensure_compiled_for_build` read `KIND`: no
    edit.
 5. **Cargo features.** `crates/wasmtime/Cargo.toml`:
    `transaction-cc-<name> = ["transaction"]`; root `Cargo.toml`: the
@@ -588,7 +596,13 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
    `SELECTED_POLICY_VALIDATES_READ_VERSIONS`, `SINGLE_VERSION_CERTIFICATION`,
    `CERTIFICATION_AUTHORITY` (`concurrency/mod.rs`); `VALIDATED_HOME_READS`
    and `HOME_OVERLAY` (`version_store.rs`, when reads do not exclude a
-   committer). `components/tests.rs` (`identity_pins`): add
+   committer). A policy that does not certify (`CERTIFIES_COMMITS = false`,
+   as strict 2PL) also extends the `cfg`s that stand for
+   `CERTIFICATION_AUTHORITY` in test code: the test-only re-export of
+   `CertificationMode` (`concurrency/mod.rs`,
+   `all(test, any(not(feature = "transaction-cc-strict-2pl"), feature = "transaction-mvcc"))`;
+   only the certification tests read it) and `mod certification`
+   (`tests/single_version.rs`, `not(feature = "transaction-cc-strict-2pl")`). `components/tests.rs` (`identity_pins`): add
    `matches!(CC, Cc::<Name>) == cfg!(feature = …)`, add the feature to the
    `not(any(…))` list of the `LockBased` pin, and to the
    `SELECTED_POLICY_WAITS` pin if it waits.
@@ -730,10 +744,10 @@ and `region_runtime.rs`.
 | Coordinator | `mvcc/coordinator.rs` |
 | Lock-based reference model | `model_lock_based_*` (`tests.rs`) |
 | Logging combinations | `logging/tests.rs` |
-| TLA+ | `tests/transaction_gc_tla/certification_shards/` (`CertificationShards.tla`, `check.py`, `evidence/`). It checks `LatchesExclusive`, `HeldReserved`, `NoStrandedWaiter`, `WaitersCounted`, with three negative controls and two witnesses. Safety only; quarantine and poisoning are not modelled. |
+| TLA+ | `tests/transaction_gc_tla/certification_shards/` (`CertificationShards.tla`, `check.py`, `evidence/`). It checks `LatchesExclusive`, `HeldReserved`, `NoStrandedWaiter`, `WaitersCounted`, with three negative controls and two witnesses. Safety only; quarantine and poisoning are not modelled. The waiting policies: `tests/transaction_gc_tla/textbook_wait_die_wound_wait/` (safety: who may kill or wait for whom, restart timestamps; exclusive locks only) and `tests/transaction_gc_tla/wait_die_shared_lock_liveness/` (`Termination` under weak fairness with shared read locks and the wait queues; the unqueued cases are its negative controls). |
 | Build matrix | `scripts/transaction-component-modules-check.py`: 7 policies × 2 visibilities = 14 profiles. Checks dependency files so only the selected policy and visibility files are linked, runs `runtime::transaction::` tests per profile, and checks the two build-script selection messages (`crates/wasmtime/build.rs`). |
 
-No TLA+ model in `tests/transaction_gc_tla/` covers the seven policies' decision rules or MVCC snapshot visibility. MVCC appears in several GC/offset models only as part of GC and visibility interaction (for example `offset_mutator_view/Visibility.tla`).
+Apart from the two waiting-policy models above, no TLA+ model in `tests/transaction_gc_tla/` covers the policies' decision rules, and none covers MVCC snapshot visibility. MVCC appears in several GC/offset models only as part of GC and visibility interaction (for example `offset_mutator_view/Visibility.tla`).
 
 ---
 
@@ -751,6 +765,7 @@ No TLA+ model in `tests/transaction_gc_tla/` covers the seven policies' decision
 10. **Per-shard policy instances.** A policy instance sees only the granules of its shard. Policies that need a global view of a transaction cannot be written against one instance.
 11. **Wound cleanup is partial on remote victims.** `discard_conflict_aborted_transaction` (`state.rs`) bumps versions only for a victim suspended in the same `TransactionState`. Other victims clean up at their own next terminal step.
 12. **Timestamp ordering can starve a writer (accepted).** Every read raises the granule's read timestamp, and a writer older than the newest reader is refused (`READS_REFUSE_OLDER_WRITERS`). Basic timestamp ordering has no aging, and a restarted writer keeps no priority (it is not a waiting policy), so a writer whose begin-to-write window is longer than the spacing of other transactions' reads of the same granule can be refused on every restart. This is a liveness limit, never a safety one: no torn or uncommitted value is read. Seen on persistent offsets with in-place homes (Undo, Redo), where a guest write resolves the word and refreshes the object from the shared directory before the write is admitted: a writer against three host readers that re-read the object every 60–85 µs took thousands of restarts per commit or never committed (design 2026-11-20, Phase 3 notes). The object-table builds, with a shorter window, need a few dozen. Applications that need writer progress under read-heavy contention choose another policy; `in_place_occ_tests::concurrent_readers_never_commit_a_torn_or_uncommitted_home` spaces its readers by 1 ms under this fact and still bounds each writer round at 100,000 conflicts.
+13. **Wait-die and wound-wait are starvation-free only through their wait queues** (1.4, "Wait queues"). The oldest live transaction is eventually granted: no queued request holds it back, younger requesters cannot overtake it, and restarts keep their timestamp (item 3). This holds within item 2's bounds (a 30 s wait still ends as a conflict) and needs restarts to go through `note_conflict_restart` (the runtime's abort paths do; the cc benchmark harness did not until 2026-11-23). The queue costs wound-wait throughput at moderate contention (about 45% at 4 workers on the file-backed hot key). `LockBased` makes no such claim: it reads no registry, so a restart gets a new, younger id.
 
 ---
 
