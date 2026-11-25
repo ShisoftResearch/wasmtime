@@ -1105,20 +1105,26 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     }
     /// Whether any undo or redo image chunk is still live in the region.
     /// After reopen every live one is a leftover of an interrupted
-    /// retirement: the region runtime's reopen then records it
-    /// (`note_leftover_image_chunks`), which the image-log retirement of
-    /// later commits consults. `DurableRegionLog<R>` answers true when it
-    /// cannot take its lock (conservative); others say false.
+    /// retirement, which the region runtime records
+    /// (`note_leftover_image_chunks`) for the image-log retirement of later
+    /// commits; the Store's reopen asks the region directly
+    /// (`has_live_image_chunks` of the block region), so this member serves
+    /// tests only. `DurableRegionLog<R>` answers true when it cannot take its
+    /// lock (conservative); others say false.
     #[cfg(test)]
     fn has_live_image_chunks(&self) -> bool {
         false
     }
     /// Undo/Redo logging: write the object home repairs `recovered` found
     /// (images of homes a crashed transaction was overwriting) and return
-    /// how many were applied. Called once on open, before anything reads
-    /// object bodies (`TxDurableLog::repair_object_homes`, the region
-    /// runtime's recovery). Backends without in-place homes have none to
-    /// write and return 0.
+    /// how many were applied. Called once, before anything reads object
+    /// bodies, through `TxDurableLog::repair_object_homes`: when a retained
+    /// cohort is adopted (`persist/pending_recovery.rs`) and by the test
+    /// opener (`TransactionRegionRuntime::open_file_backed_for_test`). The
+    /// Store's reopen of one file-backed or DAX region calls the free
+    /// function `repair_object_homes` on the region instead (the same
+    /// repairs; manual M02 2.4). Backends without in-place homes have none
+    /// to write and return 0.
     fn repair_object_homes(
         &mut self,
         _recovered: &crate::runtime::vm::RecoveredRegion,
@@ -1524,10 +1530,15 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
 
     /// The recovered region's metadata (streams and winners, object
     /// metadata, type layouts, GC records, the selected control seal);
-    /// `None` for a backend without durable recovery. Read on Store open
-    /// and reopen (before home repair and any body read), by `vm/libcalls.rs`
-    /// recovery and by GC tests; a region set returns the merged snapshot.
-    /// The default is `None`.
+    /// `None` for a backend without durable recovery. Read when a retained
+    /// cohort is adopted (`persist/pending_recovery.rs`, before home repair
+    /// and any body read), by the control capture's linear-memory
+    /// reconciliation (`persist/control_linear.rs`), by the default
+    /// `with_recovered_region_snapshot`, and by the test opener and tests; a
+    /// region set returns the merged snapshot. The Store's reopen of one
+    /// file-backed or DAX region does not call it: it calls the region's
+    /// `recover_*_region_snapshot` function directly (manual M02 2.4). The
+    /// default is `None`.
     fn recover_region_snapshot(&self) -> Result<Option<crate::runtime::vm::RecoveredRegion>> {
         Ok(None)
     }
@@ -2650,7 +2661,9 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
     // (their `recover_*_region_snapshot` entry points in
     // `vm/memory/tmemory/block_region.rs`) and the test `RecordingRegion`
     // (unimplemented recovery). Called by `DurableRegionLog<R>`'s
-    // `TxDurableLogBackend` recovery members under the storage lock (manual M02
+    // `TxDurableLogBackend` recovery members under the storage lock; the
+    // Store's reopen of one region calls the same `recover_*_region_snapshot`
+    // functions directly, not through this trait (manual M02
     // 2.4).
     //
     // # Implementing

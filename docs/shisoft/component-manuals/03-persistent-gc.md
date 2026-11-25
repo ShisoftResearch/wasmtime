@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the logging-scheme restrictions (3.2.5) describe `6d34ebf0b3`; 3.2.5 and 3.2.6 (`MOVING`) describe `refactor/review-pass-2026-11-22`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the logging-scheme restrictions (3.2.5) describe `6d34ebf0b3`; 3.2.5 and 3.2.6 (`MOVING`) describe `refactor/review-pass-2026-11-22`; 3.2.6 (the folded tracing members) and 3.2.7 describe the interface reduction (M00 0.8); names, counts and file references throughout were rechecked against `5460f25b17` (2026-11-25).
 
 # 3. Persistent garbage collection and collectors
 
@@ -205,6 +205,41 @@ unavailable in this build" (`validate_gc` refuses it first). Shared
 machinery (admission, capture, `PagedDurableGc`, retirement, cleaner, control
 capture, schedule, `GcGraph`, `GcPageStore`) is outside the trait.
 `TransactionState` has no collector type parameter.
+
+### 3.2.7 The exclusive collection policy: `TransactionPersistentGc`
+
+The second trait of the GC component is not a collector. It is the policy
+behind the exclusive (uncoordinated) object-table collections of a
+transaction state (`T/object_gc.rs`): volatile collection, the in-memory
+persistent mark-sweep and its incremental steps, and explicit object
+compaction. The state and the region runtime hold it as
+`Arc<dyn TransactionPersistentGc>` (M00 0.1.2); every build uses
+`CurrentStatePersistentGc`, and tests install a recording policy
+(`set_persistent_gc_policy_for_test`). There is no `Selected*` alias.
+
+```rust
+pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
+    fn mvcc_mode(&self) -> GcMvccMode;               // CurrentStateOnly | MvccCompliant
+    fn collect_volatile_objects(&self, mvcc: Option<&MvccGcMetadata>,
+        objects: &mut ObjectTable, roots: BTreeSet<ObjectId>)
+        -> Result<TransactionGcReport>;              // provided; Store::transaction_gc
+    #[cfg(test)] fn persistent_mark_sweep_collect(...);
+    #[cfg(test)] fn persistent_gc_maintenance_step(...);
+    #[cfg(test)] fn finish_persistent_gc_cycle_and_sweep(...);
+    #[cfg(test)] fn compact_persistent_object_chunks(...);
+}
+```
+
+Each member runs inside `with_persistent_gc_admission(..,
+GcAdmissionMode::Exclusive, ..)` (M01 1.7). The MVCC argument is the
+concrete `MvccGcMetadata` (`T/object_gc.rs`): `Some` only for an
+`MvccCompliant` policy under the full barrier, after the rebase. Production
+reaches only `collect_volatile_objects`, from `Store::transaction_gc`; the
+four other members are `#[cfg(test)]` and serve the `*_for_test` wrappers
+and the test-only benchmark. The durable paged cycle of this section
+(`Store::transaction_persistent_gc` and the automatic schedule) takes the
+same admission, but its operation ignores the policy and the metadata.
+Until 2026-11-24 the metadata was a `TransactionMvccGcView` trait object.
 
 ## 3.3 Public API
 

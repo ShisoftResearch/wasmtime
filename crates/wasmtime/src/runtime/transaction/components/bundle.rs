@@ -33,8 +33,9 @@ use super::super::{Addressing, MutatorAddressing, SelectedAddressing};
 /// through the bundle is static: it is a type, never a value.
 ///
 /// The bundle decides nothing itself; it names which addressing mode,
-/// visibility, concurrency-control policy and logging scheme one
-/// `TransactionStateG<K>` is built from. The one implementation is
+/// visibility and concurrency-control policy one `TransactionStateG<K>` is
+/// built from (the logging scheme is not in the bundle: the state names
+/// `SelectedLoggingScheme`). The one implementation is
 /// [`BuildComponents<A>`]; [`SelectedComponents`] is the bundle of this build
 /// (`BuildComponents<SelectedAddressing>`), and `TransactionState` is
 /// `TransactionStateG<SelectedComponents>`. Its readers are the state

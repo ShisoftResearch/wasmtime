@@ -420,7 +420,7 @@ Then load it with the host API in 5.6. The tests do exactly this
 
 ### Tests
 
-- `crates/transaction-tools/tests/rewrite_tmemory.rs` (28 tests): scalar and
+- `crates/transaction-tools/tests/rewrite_tmemory.rs` (30 tests on 2026-11-25): scalar and
   narrow lowering, mixed `memory.copy`, taint through spills, out-params,
   branchy helpers, returns, the import and indirect-call escape rejections,
   unknown intrinsics, clone routing for `return_call`.

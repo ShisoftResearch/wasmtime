@@ -134,7 +134,7 @@ GROUPS = [
      "<code>transaction-gc-offset-moving</code> (offset builds)", None, None,
      ["GcMovingEpoch", "MovingControlRecords", "CaptureMoves"]),
     ("gc", "Persistent collector",
-     "Reclaims persistent objects without read or write barriers. The build compiles a set of collectors; each store's configuration picks one at run time.",
+     "Reclaims persistent objects without read or write barriers. The build compiles a set of collectors; each store's configuration picks one at run time. <code>TransactionPersistentGc</code> is not a collector: it is the policy of the exclusive object-table collections (<code>Store::transaction_gc</code>), held as a trait object as a test seam; the durable cycle ignores it (manual M03 3.2.7).",
      "<code>transaction-gc-*</code> features, then the store's configuration", "03-persistent-gc.md", "collector",
      ["PersistentCollector", "TransactionPersistentGc"]),
     ("store", "Storage backend",

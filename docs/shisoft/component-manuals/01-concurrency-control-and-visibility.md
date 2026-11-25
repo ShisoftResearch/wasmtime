@@ -366,12 +366,18 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
         -> Result<Option<ObjectReadResult>>;
 
     // Home version store (M06), single-version defaults:
+    fn read_home_version<T>(&self, snapshot: CommitTimestamp, object: ObjectId,
+        image: impl FnOnce(&[u8]) -> Result<T>, current: impl FnOnce() -> Result<T>)
+        -> Result<Option<T>>;                                                  // current
+    fn read_object_history(&self, snapshot: CommitTimestamp, object: ObjectId,
+        request: ObjectRead) -> Result<Option<ObjectReadResult>>;             // None
     fn home_version_snapshot_pin(&self) -> Option<Arc<dyn SnapshotPinSource>>;  // None
     fn attach_home_version_store(&self, store: Arc<HomeVersionStore>) -> Result<()>; // no-op
     fn release_collapsed_home_chains(&self, store: &HomeVersionStore) -> usize;  // release all
     // Persistent GC beside snapshots (step 7, `gc_step.rs`), full-barrier defaults:
     fn gc_cut_timestamp(&self) -> Result<CommitTimestamp>;                      // BASELINE_TIMESTAMP
     fn gc_need_met(&self, need: GcVisibilityNeed) -> Result<bool>;              // true
+    fn gc_barrier_available(&self) -> Result<bool>;                             // true
     fn forget_collected_object(&self, object: ObjectId) -> Result<()>;           // no-op
     fn note_gc_trace_slices(&self, slices: u64);                                 // no-op
 }
@@ -510,6 +516,8 @@ Both files define `TransactionState::with_persistent_gc_admission(objects, mode,
 | MVCC metadata and rebase | Always `None`. | Full barrier: full rebase (`rebase_mvcc_history`; skipped while a GC E pin is held), then `Some(&metadata)` (`MvccGcMetadata`, `object_gc.rs`: the coordinator's timestamps and quiescence) for a `GcMvccMode::MvccCompliant` policy; the store is drained where `DRAINED_AT_FULL_REBASE` (Undo). Trace admission: no rebase, no metadata (`TransactionState::gc_call_traced`). |
 
 A step that may not run under the trace admission defers the call with its cycle intact; a later call continues.
+
+The metadata goes to the `TransactionPersistentGc` policy of the exclusive object-table collections (`Store::transaction_gc`, M03 3.2.7). The durable paged cycle (`Store::transaction_persistent_gc` and the automatic schedule) takes the same admission, but its operation ignores the policy and the metadata.
 
 ---
 
@@ -650,8 +658,8 @@ its `///` docs (`ConcurrencyControl`, `Visibility`).
 
 Visibility is selected by one boolean feature (`transaction-mvcc`), so a
 third mode is the largest change of any component: besides the
-registration below, every remaining `transaction-mvcc` gate (238 non-test
-gates, M00 0.2) must be reviewed, chiefly the MVCC-only snapshot variants
+registration below, every remaining `transaction-mvcc` gate (226 non-test
+gates on 2026-11-25, M00 0.2) must be reviewed, chiefly the MVCC-only snapshot variants
 and their match arms in `state.rs` and `crates/wasmtime/src/runtime/vm/libcalls.rs`,
 and `region_runtime.rs`.
 
@@ -662,10 +670,18 @@ and `region_runtime.rs`.
    `VisibilityState` (MVCC: `MvccState<A>`, `state/mvcc_commit.rs`;
    zero-sized if the mode keeps nothing) and `ReadBackoff` implementing
    `ReadBackoff` (`bool` when reads carry witnesses, a zero-sized type
-   otherwise). Override the home-version-store and GC hooks if the mode has
-   snapshots (`home_version_snapshot_pin`, `attach_home_version_store`,
-   `release_collapsed_home_chains`, `gc_cut_timestamp`, `gc_need_met`,
-   `gc_barrier_available`, `forget_collected_object`, `note_gc_trace_slices`).
+   otherwise). Required: `KIND`, the three types, the snapshot hooks
+   (`begin_snapshot`, `snapshot_timestamp`, `finish_snapshot`), the typed
+   reads (`read_memory`, `read_memory_size`, `read_global`, `read_table`,
+   `read_table_size`, `read_object_request`) and, in test builds only,
+   `read_object` (`#[cfg(test)]`, no default: a mode without it builds, but
+   its test build does not). Override the provided hooks if the mode has
+   snapshots: `global_version_is_identity`, the home-version-store hooks
+   (`read_home_version`, `read_object_history`, `home_version_snapshot_pin`,
+   `attach_home_version_store`, `release_collapsed_home_chains`) and the GC
+   hooks (`gc_cut_timestamp`, `gc_need_met`, `gc_barrier_available`,
+   `forget_collected_object`, `note_gc_trace_slices`); MVCC overrides all
+   of them.
 2. **Selection.** `visibility.rs`: an arm per mode in the `cfg_select!`
    that defines `SelectedVisibility` (first match wins, so a third mode
    also adds a first arm rejecting two modes) and the `mod single_version`
