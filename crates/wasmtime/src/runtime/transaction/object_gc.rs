@@ -365,6 +365,7 @@ pub(crate) struct DanglingObjectRef {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[cfg(test)]
 pub(crate) struct PersistentObjectMarkReport {
     pub(crate) reachable: BTreeSet<ObjectId>,
     pub(crate) unreachable_persistent: BTreeSet<ObjectId>,
@@ -373,12 +374,14 @@ pub(crate) struct PersistentObjectMarkReport {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[cfg(test)]
 pub(crate) struct PersistentVolatileSweepReport {
     pub(crate) removed_objects: Vec<ObjectId>,
     pub(crate) retained_objects: Vec<ObjectId>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[cfg(test)]
 pub(crate) struct PersistentMarkSweepReport {
     pub(crate) mark: PersistentObjectMarkReport,
     pub(crate) sweep: PersistentVolatileSweepReport,
@@ -401,6 +404,7 @@ pub(crate) struct PersistentRecoveredRecordLocation {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[cfg(test)]
 pub(crate) struct PersistentRecoveryGcReport {
     pub(crate) mark: PersistentObjectMarkReport,
     pub(crate) installed_winners: Vec<u64>,
@@ -448,6 +452,7 @@ pub(crate) struct PersistentGcState {
     invalid_roots: Vec<PersistentRootError>,
 }
 
+#[cfg(test)]
 impl PersistentObjectMarkReport {
     pub(crate) fn has_integrity_diagnostics(&self) -> bool {
         !self.invalid_roots.is_empty() || !self.dangling_refs.is_empty()
@@ -545,6 +550,7 @@ impl PersistentGcState {
         Ok(report)
     }
 
+    #[cfg(test)]
     pub(crate) fn is_complete(&self) -> bool {
         self.grey.is_empty()
     }
@@ -562,6 +568,7 @@ impl PersistentGcState {
         self.grey.len()
     }
 
+    #[cfg(test)]
     pub(crate) fn into_report(self, objects: &ObjectTable) -> Result<PersistentObjectMarkReport> {
         ensure_marker_inactive()?;
         ensure!(
@@ -617,8 +624,10 @@ fn ensure_marker_inactive() -> Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
 pub(super) struct PersistentObjectMarker;
 
+#[cfg(test)]
 impl PersistentObjectMarker {
     pub(super) fn mark<I>(objects: &mut ObjectTable, roots: I) -> Result<PersistentObjectMarkReport>
     where
