@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the fallback rule (2.2), the guard table (2.5.4), the scheme comparison (2.6) and known limits (2.9) describe `6d34ebf0b3`; the trait listing (2.2) and 2.7 describe `refactor/review-pass-2026-11-22`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the fallback rule (2.2), the guard table (2.5.4), the scheme comparison (2.6) and known limits (2.9) describe `6d34ebf0b3`; the trait listing (2.2) and 2.7 describe `refactor/review-pass-2026-11-22`; the commit order (2.3), the recovery paths (2.4) and 2.7 were rechecked against `5460f25b17` (2026-11-25), and names, counts and file references throughout.
 
 # 2. Durability logging schemes and transaction publication
 
@@ -152,9 +152,12 @@ Contracts:
   (`ACCEPTS_REDO_RECORDS`, as `REDO_FORMAT` in `vm/memory/tmemory/durable_log.rs`),
   the manifest bits, the build report (`KIND`) and the benchmark label (`NAME`, `#[cfg(test)]`:
   the benchmark is a test module).
-  No shared code branches on the logging features: the 10 remaining non-test
-  gates are the selection (alias, and the build-script exclusion check) and the const-assert
-  pins of `version_store.rs` (audit Appendix A count). Scheme-specific steps
+  No shared code branches on the logging features. The 35 non-test gates
+  (2026-11-25, M00 0.2) are the selection (3, `logging/mod.rs`), the
+  const-assert pins (13 in `version_store.rs`, 2 in `components/derived.rs`,
+  2 in `gc_step.rs`) and declarations of test modules and test helpers
+  (11 in `transaction/mod.rs`, 3 in `vm/libcalls.rs`, 1 in
+  `region_runtime.rs`). Scheme-specific steps
   are hooks (`CommitSequence`, `MvccCommitSequence`, `VersionStore`); shared
   code otherwise reads the constants above and the version-store facts.
 - `stage_object_payloads` produces new-version publications (Zero) or home
@@ -190,6 +193,7 @@ the compiled one (reading a manifest, tests):
 ```rust
 pub const fn compiled() -> Self                              // SelectedLoggingScheme::KIND
 pub(crate) const fn in_place_objects(self) -> bool           // the variant's IN_PLACE_OBJECTS
+pub(crate) const fn gc_control_capture(self) -> bool         // the variant's GC_CONTROL_CAPTURE (rule 5)
 #[cfg(test)]
 pub(crate) const fn homes_after_commit(self) -> bool         // the variant's HOMES_AFTER_COMMIT
 #[cfg(test)]
@@ -251,7 +255,7 @@ for the requested build), `CheckedModule::with_storage_backend`
 is true only for a non-volatile backend whose `TxDurableLogBackend` says so.
 `DurableRegionLog<R>` (single-region native log, file-backed or DAX) returns
 true (`transaction/persist.rs`). The trait default is false
-(). When it is false, `commit_object_payloads_into_with_homes`
+(`TxDurableLogBackend::supports_in_place_object_homes`). When it is false, `commit_object_payloads_into_with_homes`
 (`transaction/state.rs`) produces no home updates, and objects are
 published as new versions, as in Zero. Tmemory still uses the compiled scheme.
 This is a silent fallback, not a setup error, except under offsets
@@ -267,11 +271,12 @@ The scheme-specific steps are the hooks of `LoggingScheme`, `CommitSequence`
 and `MvccCommitSequence` (2.2). The drivers call them through
 `SelectedLoggingScheme`; they contain no scheme branches.
 
-- `transaction_commit_single_version_certified` (`vm/libcalls.rs`): the
-  single-version commit. Order: tmemory images
-  (`commit_staged_tmemory_records`, using `prepare_tmemory_image` /
-  `publish_tmemory_image`); `stage_object_payloads`; new-version
-  publications; one `publish_object_image` per home update;
+- `transaction_commit_single_version_certified`
+  (`vm/libcalls/single_version_commit.rs`): the single-version commit.
+  Order: tmemory images (`commit_staged_tmemory_records`, using
+  `prepare_tmemory_image` / `publish_tmemory_image`); `stage_object_payloads`;
+  new-version publications; `HomeAddressing::finalize_home_updates`; one
+  `publish_object_image` per home update;
   `install_homes_before_commit`; `before_commit_point`; **the shared commit
   point** (`publish_transaction_commit_authority`); `at_commit_point`;
   `finish_after_commit`. On an error, `CommitRollback::finish_on_error` calls
@@ -279,7 +284,7 @@ and `MvccCommitSequence` (2.2). The drivers call them through
 - `commit_tmemory_owned_inner` (`transaction/state.rs`, `#[cfg(test)]`: used
   by tests and the benchmark kernels): a linear-memory-only commit. It uses the tmemory hooks
   and orders the home writes by `HOMES_AFTER_COMMIT`.
-- The MVCC terminal commit (`vm/libcalls.rs`) runs under every scheme and
+- The MVCC terminal commit (`vm/libcalls/mvcc_commit.rs`) runs under every scheme and
   calls the in-place steps of `vm/libcalls/mvcc_commit/mvcc_commit_sequence.rs` in every
   MVCC build; they are no-ops unless the commit registered an object in the
   home version store, which happens only where `SNAPSHOT_PINS_VERSION_STORE`
@@ -392,7 +397,7 @@ same logical id, home version, role `TObjectPub` and length; that the block is
 a live `ObjectData` chunk; and that the object header bytes are unchanged.
 Then it writes only the record, flushes it and fences. `ObjectHomeUpdate`
 (`transaction/object_table.rs`) is built by `object_home_update`
-(). It re-encodes the new values with the home's own version, so the
+(`object_table.rs`). It re-encodes the new values with the home's own version, so the
 header, length and original log entry stay valid, and it requires the record
 size to stay the same.
 
@@ -407,8 +412,11 @@ Zero-style publication of objects, roots and size records (in every scheme,
 new objects, roots and sizes are publications). Marks the publication
 uncommitted and `records_published`, persists needed type layouts, then
 (`transaction/persist.rs`): append all data records, `flush_data`,
-`fence`, append one `TObjectPub` log entry per record, `flush_log`. Returns a
-marker per record. Under offset addressing a failure quarantines the
+`fence`, append one `TObjectPub` log entry per record, `flush_log`, then
+`fence` unless the sink's `flush_orders_writes()` is true (file-backed: the
+flush is a synchronous `msync`, already ordered). The fence keeps the commit
+bit the LP sets in the last entry from reaching DAX or CXL media before the
+other entries. Returns a marker per record. Under offset addressing a failure quarantines the
 publication.
 
 ```rust
@@ -461,13 +469,13 @@ transaction. Used for any failure whose outcome RAM rollback cannot express.
 
 ### 2.3.3 Driver order (single-version commit)
 
-`transaction_commit_single_version_certified` (`vm/libcalls.rs`):
+`transaction_commit_single_version_certified` (`vm/libcalls/single_version_commit.rs`):
 
-1. Validate reads and writes. A commit with nothing durable ends without a
+1. Validate the staging's pending commit (`CommitStaging::validate_pending_commit`), then reads and writes. A commit with nothing durable ends without a
    publication.
 2. `durable_publication_ids()` prepares the publication.
 3. `rollback.mark_install_started()`; apply memory sizes.
-4. `commit_staged_tmemory_records` (, body). Zero/Undo: log
+4. `commit_staged_tmemory_records` (`single_version_commit.rs`). Zero/Undo: log
    every undo image, then write every home with `commit_range` (write, flush,
    fence per granule; durable backend at `vm/memory/tmemory.rs`). Redo:
    log every redo image; homes are returned as `RedoTMemoryInstalls`. Volatile
@@ -475,10 +483,15 @@ transaction. Used for any failure whose outcome RAM rollback cannot express.
 5. Apply other staged records (globals, tables) in RAM.
 6. Collect object work. Undo/Redo: `commit_object_payloads_into_with_homes`
    splits committed persistent objects into `home_updates` and new objects
-   into publications. Zero: all become publications. Roots and tmemory sizes
-   are appended as publications.
+   into publications. Zero: all become publications. The staging validates
+   the commit (`CommitStaging::validate_commit`). Roots and tmemory sizes are
+   appended as publications.
 7. `publish_object_publications_before_commit_with_markers`.
-8. One object image per home update. These come after the
+8. `HomeAddressing::finalize_home_updates` turns the home updates into the
+   addressing's durable home images, now that the publications of step 7
+   have their records (offsets encode the words of the records this commit
+   published; the object table has nothing to do). Then one object image per
+   home update (`publish_object_image_before_commit`). These come after the
    publications, so the last image carries the commit point.
 9. `install_homes_before_commit`. Undo: register the pre-images in the
    version store, `mark_irreversible_install()`, then `write_object_home` for
@@ -508,7 +521,7 @@ LP = commit bit + flush + fence.
 
 | Scheme | Prepare | Commit point | Finish |
 |---|---|---|---|
-| Zero, objects | all D; F(data); Fe; all L (`TObjectPub`); F(log) | LP | object-table install; nothing durable |
+| Zero, objects | all D; F(data); Fe; all L (`TObjectPub`); F(log); Fe unless the flush orders writes (`flush_orders_writes()`: file-backed) | LP | object-table install; nothing durable |
 | Zero/Undo, tmemory | per granule: D (undo); F; Fe; L (`TMemoryUndo`); F; Fe. Then per granule: home write; F; Fe | LP | defer and retire `LinearUndo` chunks; retire older image-only log blocks |
 | Undo, objects | per object: D (before-image); F; Fe; L; F; Fe. Then per object: validated home write; F; Fe | LP | as tmemory undo |
 | Redo, tmemory and objects | per image: D (after-image, `RedoLog` chunk); F; Fe; L (`RedoImage`); F; Fe | LP | object homes write; F; Fe; tmemory homes write; F; Fe; then retire `RedoLog` chunks |
@@ -520,7 +533,7 @@ Flushes write back only dirty 64-byte lines per backing file
 ### 2.3.5 RAM rollback: `CommitRollback`
 
 `CommitRollback<S = SelectedLoggingScheme>` (`vm/libcalls/single_version_commit.rs`)
-is a RAM journal captured before the commit (`vm/libcalls.rs`). It saves the
+is a RAM journal captured before the commit (`CommitRollback::capture`, `single_version_commit.rs`). It saves the
 old values of staged globals, tables, tmemory granules (`read_committed`) and
 volatile objects, notes growth, and holds the scheme's `S::HomeCommit` (the
 version-store entries the commit registered, and whether the commit point was
@@ -565,7 +578,7 @@ and the Store keeps running. Test:
 
 ### 2.3.6 The MVCC terminal commit
 
-`drive_mvcc_terminal_commit` (`vm/libcalls.rs`) runs under every scheme. The
+`drive_mvcc_terminal_commit` (`vm/libcalls/mvcc_commit.rs`) runs under every scheme. The
 in-place part, `MvccInPlaceHomes` (`transaction/state/mvcc_in_place.rs`), is
 empty unless the build's snapshots read the version store
 (`SNAPSHOT_PINS_VERSION_STORE`) and the commit registers an object. Steps:
@@ -638,7 +651,7 @@ committed only if its last entry has the commit bit
 (`vm/memory/tmemory/recovery.rs`). Undo images of uncommitted runs
 become *loose* undo entries; committed ones become committed undo entries
 (they set a per-granule *committed floor*). Redo images likewise
-(). They feed `UndoMetadata`
+(`recovery.rs`). They feed `UndoMetadata`
 (`vm/memory/tmemory/recovery/undo_recovery.rs`) through `note_pending`,
 `note_committed`, `note_redo_pending`, `note_redo_committed`
 (`recovery.rs`; control activation at
@@ -653,10 +666,29 @@ become *loose* undo entries; committed ones become committed undo entries
 | Redo replay (tmemory) | `tmemory_redo_replays`, `recovery.rs`; `materialize_redo_region` / `materialize_redo_backends`, `undo_recovery.rs` | For each granule, take the newest committed redo image. Replay it only if its body is still live. A retired newest body means it was already installed; an older image is never replayed over it. Two committed images with one version is an error. |
 | Object home repair (Undo and Redo) | `UndoMetadata::object_home_repairs`, `undo_recovery.rs`; `RecoveredRegion::object_home_repairs`, `recovery.rs`; `repair_object_homes`, `transaction/persist.rs` | Undo: per object, write the oldest uncommitted image above the committed floor over the home. Redo: write the newest committed image if its body is live. Both kinds in one store is an error. Each repair uses the same validated overwrite as a commit. |
 
-Home repair runs before any object body is read, on every reopen path:
-file-backed store (`transaction/persist.rs`), native PMEM
-(), pending recovery (`transaction/persist/pending_recovery.rs`)
-and the test opener (`transaction/region_runtime.rs`).
+Home repair runs before any object body is read, on every reopen path.
+Two paths reach it, and the contract is the first:
+
+- **The Store's reopen** of one file-backed or DAX region
+  (`TxDurableLog::open_persistent_transition_for_runtime`,
+  `open_file_backed_transition_for_runtime`, `transaction/persist.rs`) calls
+  concrete functions under the region's operation lock:
+  `recover_file_backed_region_snapshot` or `recover_dax_pmem_region_snapshot`
+  (`vm/memory/tmemory/block_region.rs`), then the free function
+  `repair_object_homes` on the region, then `has_live_image_chunks`. It
+  calls no `TxDurableLogBackend` recovery member.
+- **The trait members** (`TxDurableLogBackend::recover_region_snapshot`,
+  `with_recovered_region_snapshot`, `repair_object_homes`) serve the
+  adopted-log path: a retained cohort adopted from pending native regions
+  (`from_pending_native_regions`, `transaction/persist/pending_recovery.rs`),
+  which may be a region set. They also serve the test opener
+  (`TransactionRegionRuntime::open_file_backed_for_test`,
+  `transaction/region_runtime.rs`) and in-process snapshots taken by GC and
+  recovery checks. `DurableRegionLog<R>` implements them with the same
+  region functions, so both paths repair the same homes.
+
+A new region type is reached by a branch of the first path; implementing
+the trait members alone does not make the Store reopen it (M04 4.7, case B).
 
 Reopen also:
 - seeds granule versions and the object image clock above every logged undo
@@ -742,7 +774,7 @@ Fresh names come from a monotonic issuer and are never reused
 `TransactionState::held_log_segment: Option<DurableLogSegmentLease>`
 (`transaction/state.rs`) keeps a clean lease for the Store's next
 transaction. The next publication takes it in `held_or_fresh_log_segment`
-() if it belongs to the same runtime, and binds it like a fresh name.
+(`state.rs`) if it belongs to the same runtime, and binds it like a fresh name.
 This keeps successive transactions in one stream and one data chunk instead of
 a fresh 512 KiB chunk and log block each (fix `f97a44e03f`).
 
@@ -931,8 +963,11 @@ is in its `///` docs (`LoggingScheme`, `CommitSequence`,
 1. **Scheme type.** `transaction/logging/mod.rs`: a unit type and
    `impl LoggingScheme` for it: `KIND`, `NAME` (`#[cfg(test)]`), `MANIFEST_BITS`,
    `IN_PLACE_OBJECTS`, `HOMES_AFTER_COMMIT`, `ACCEPTS_REDO_RECORDS`, the
-   `VersionStore` type, `TMemoryImage`, `IMAGE_LOG` and the prepare hooks
-   (the `undo_image_hooks!` macro gives the undo-image ones). Override a
+   `VersionStore` type, and the four required hooks `stage_object_payloads`,
+   `publish_object_image`, `prepare_tmemory_image` and
+   `publish_tmemory_image` with `TMemoryImage` and `IMAGE_LOG` (the
+   `undo_image_hooks!` macro gives all but `stage_object_payloads` for an
+   undo-image scheme). Override a
    derived constant (`IMAGE_RETIREMENT_NEEDS_FLOORS`, `CERTIFIED_COPY_ALLOWED`,
    `GC_CONTROL_CAPTURE`) only where it really differs. In
    `transaction/logging/mvcc.rs` (MVCC builds), `impl MvccLoggingScheme`
@@ -947,11 +982,15 @@ is in its `///` docs (`LoggingScheme`, `CommitSequence`,
    `gc_control_capture`, `homes_after_commit`, `manifest_bits`,
    `version_store` and `from_manifest_bits`. Code 3 (`0x30`) is the only free
    value of bits 4-5; extend the round trip in `transaction/logging/tests.rs`.
-4. **Commit sequences.** `impl CommitSequence` with its `HomeCommit` type in
+4. **Commit sequences.** `impl CommitSequence` with its `HomeCommit` type (its
+   only required member; the five hooks `install_homes_before_commit`,
+   `before_commit_point`, `at_commit_point`, `finish_after_commit` and
+   `abort_homes` have no-op defaults) in
    `vm/libcalls/single_version_commit/commit_sequence/<name>.rs` (declared in
    `commit_sequence.rs`), and `impl MvccCommitSequence` in
    `vm/libcalls/mvcc_commit/mvcc_commit_sequence/<name>.rs` (declared in
-   `mvcc_commit_sequence.rs`). Zero takes every default.
+   `mvcc_commit_sequence.rs`; both hooks, `write_homes_before_commit` and
+   `publish_homes`, are provided). Zero takes every default.
 5. **Cargo feature.** `crates/wasmtime/Cargo.toml`:
    `transaction-logging-<name> = ["transaction", …]`; decide whether it
    enables `transaction-gc-reference` (Undo and Redo do: the default
@@ -965,10 +1004,20 @@ is in its `///` docs (`LoggingScheme`, `CommitSequence`,
 7. **Version store.** Name an existing store or add one (M06 6.9). The
    const assert at the end of `transaction/version_store.rs` maps each scheme
    to its store kind: extend it.
-8. **Const-assert pins.** Derived constants pinned to the logging features:
-   `IN_PLACE_FEATURES` and the pins in `transaction/components/derived.rs`;
-   every pin in `transaction/version_store.rs`; `RECLAIM_NEEDS_QUIESCENCE`
-   (`transaction/gc_step.rs`).
+8. **Const-assert pins and two-valued tests.** Derived constants pinned to
+   the logging features: `IN_PLACE_FEATURES` and the pins in
+   `transaction/components/derived.rs`; every pin in
+   `transaction/version_store.rs`; `RECLAIM_NEEDS_QUIESCENCE`
+   (`transaction/gc_step.rs`). Review each pinned constant, in those files
+   and in `transaction/concurrency/mod.rs`: a pin names today's features, so
+   a new scheme either extends the expression or fails the build there;
+   decide which value the constant must take for the new scheme, not only
+   which expression compiles. Several constants combine the scheme's facts
+   with the addressing (`HOMES_NEED_IN_PLACE_LOG`, `IN_PLACE_COMPACTION`,
+   `CONTROL_CAPTURE_RUNS`, `GC_CERTIFIES_PAYLOAD`, `OFFSET_CACHED_READS`):
+   check their offset arm too, and the two-valued addressing tests a scheme's
+   paths meet (`SELECTED_IS_OFFSET`, `KIND == PersistentOffset`,
+   `is_object_table` in `transaction/collector.rs`; M04 4.10, step 7).
 9. **`TransactionBuildComponents`.** `compiled()` reads `KIND` and
    `validate()` compares it (`transaction/components.rs`): no edit. Extend the
    scheme list of `requirements_reject_other_builds_without_silent_substitution`
