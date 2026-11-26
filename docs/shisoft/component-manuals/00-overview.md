@@ -603,10 +603,17 @@ the wounder's record applies only to a first access
 (`refresh_first_read_version_after_wound`). It is safe because writes are
 staged until the terminal commit and a terminal commit is never wounded, so a
 wounded transaction changed nothing readable (M01 1.4, "Wound cleanup"; 1.11
-items 11 and 13). No trait member was added, removed or changed in signature:
+items 11 and 13). The narrower refresh also closes a lost update of
+`LockBased`, the default policy, that the work on N2 found: the refresh
+after a wound overwrote the record of a read the wounder had already made,
+so a commit that slipped in between the wounder's version sample and its
+acquisition went unnoticed and was overwritten (file-backed hot-key
+benchmark, 16 workers: "counter value 609 does not equal expected value
+612" on `fe0da9005e`; a build with only the bump removed loses more; the
+fixed build loses none). No trait member was added, removed or changed in signature:
 the rule is the runtime's cleanup, the same for every policy, and no policy
 decides it. The doc comment of `ConcurrencyControl::refresh_read_version`
-states the narrower call. Tests `tests/cc/wound_cleanup.rs` (four, in every
+states the narrower call. Tests `tests/cc/wound_cleanup.rs` (five, in every
 build); TLA+ model `tests/transaction_gc_tla/wound_cleanup_versions`. Gates
 unchanged (1237, 827); the reference stays at 42 traits, 444 members,
 documented 100%.
