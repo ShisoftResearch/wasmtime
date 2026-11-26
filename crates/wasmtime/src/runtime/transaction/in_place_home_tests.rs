@@ -362,6 +362,39 @@ pub(super) const GC_PROGRAM: &str = r#"(module
 
 /// Persistent GC around in-place updates. Garbage shares chunks with the
 /// live root (a Store keeps one stream and data chunk across transactions).
+/// A build that runs no control capture (Undo and Redo on the object table)
+/// reports its post-mark steps under their own phase: none of their time is a
+/// control preparation.
+#[test]
+fn persistent_gc_report_times_no_control_capture_that_never_runs() -> Result<()> {
+    if crate::runtime::transaction::components::derived::CONTROL_CAPTURE_RUNS {
+        return Ok(());
+    }
+    use crate::TransactionPersistentGcConfig;
+    let mut config = Config::new();
+    config.wasm_gc(true).retain_wasm_bytecode(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, GC_PROGRAM)?;
+    let directory = tempfile::tempdir()?;
+    let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+    call(&mut store, &instance, "seed", 41)?;
+    for round in 0..3 {
+        call(&mut store, &instance, "fill", round)?;
+    }
+    call(&mut store, &instance, "prune", 0)?;
+    let report = store.transaction_persistent_gc(TransactionPersistentGcConfig::default())?;
+    ensure!(report.complete, "collection did not complete");
+    ensure!(
+        !report.reclaimed_chunks.is_empty(),
+        "collection reclaimed nothing"
+    );
+    assert_eq!(report.control_prepare_calls, 0);
+    assert_eq!(report.control_prepare_nanos, 0);
+    assert_eq!(report.control_finalize_calls, 0);
+    assert!(report.whole_dead_nanos > 0, "{report:?}");
+    Ok(())
+}
+
 /// Whole dead chunks are retired. Under Undo/Redo the mixed chunk is compacted
 /// in one quiescent step: the root object is copied to a new home, and later
 /// updates go in place at the new home. The old chunk is not retired: it also

@@ -8191,6 +8191,9 @@ impl TransactionState {
                         cycle.control,
                         Some(control_capture::ControlCaptureCycle::Initializing(_))
                     ) || (cycle.control.is_none()
+                        // A build that runs no control capture never creates
+                        // one: its steps are timed by their own phase.
+                        && components::derived::CONTROL_CAPTURE_RUNS
                         && !matches!(
                             phase,
                             PagedPostmark::ControlRetire
