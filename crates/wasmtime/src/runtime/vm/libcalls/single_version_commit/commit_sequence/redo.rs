@@ -19,9 +19,6 @@ pub(in crate::runtime::vm::libcalls) struct DelayedInstallCommit {
     /// once no pin needs the current versions. `None` without in-place homes
     /// or a version store.
     registered: Option<AfterImageEntries>,
-    /// The commit point publication was attempted: whether it is durable is
-    /// unknown, so recovery (not this process) must decide the homes.
-    lp_attempted: bool,
 }
 
 /// The after-image entries one Redo commit registered in the region's home
@@ -121,8 +118,7 @@ impl DelayedInstallCommit {
 }
 
 impl CommitSequence for RedoLogging {
-    /// The registered after-images (with their install group) and whether
-    /// the commit point was attempted.
+    /// The registered after-images (with their install group).
     type HomeCommit = DelayedInstallCommit;
 
     /// Registers each after-image as a pending, invisible entry sharing one
@@ -142,12 +138,6 @@ impl CommitSequence for RedoLogging {
         // After-images are durable. Register them (pending, invisible) before
         // the commit point; no home is touched until after it.
         rollback.homes.register(store, home_updates)
-    }
-
-    /// Sets `lp_attempted`, after which `abort_homes` leaves the pending
-    /// entries to recovery.
-    fn before_commit_point(homes: &mut DelayedInstallCommit) {
-        homes.lp_attempted = true;
     }
 
     /// Stamp the commit, which makes the registered images visible to the
@@ -227,9 +217,6 @@ impl CommitSequence for RedoLogging {
     /// The commit is certainly not durable and nothing was written to any
     /// home, so dropping the pending entries is the whole abort.
     fn abort_homes(_store: &mut dyn VMStore, homes: &mut DelayedInstallCommit) {
-        if homes.lp_attempted {
-            return;
-        }
         let Some(registered) = homes.registered.take() else {
             return;
         };

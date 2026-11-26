@@ -16,9 +16,6 @@ pub(in crate::runtime::vm::libcalls) struct PreImageCommit {
     /// published after the commit point or aborted (home restored, entry
     /// flipped) before it. `None` without in-place homes or a version store.
     registered: Option<PreImageEntries>,
-    /// The commit point publication was attempted: whether it is durable is
-    /// unknown, so recovery (not this process) must decide the homes.
-    lp_attempted: bool,
 }
 
 /// The pre-image entries one Undo commit registered in the region's home
@@ -123,7 +120,7 @@ impl PreImageCommit {
 }
 
 impl CommitSequence for UndoLogging {
-    /// The registered pre-images and whether the commit point was attempted.
+    /// The registered pre-images.
     type HomeCommit = PreImageCommit;
 
     /// Registers every pre-image first (a refusal removes those registered
@@ -158,12 +155,6 @@ impl CommitSequence for UndoLogging {
         Ok(())
     }
 
-    /// Sets `lp_attempted`, after which `abort_homes` leaves every home and
-    /// entry to recovery.
-    fn before_commit_point(homes: &mut PreImageCommit) {
-        homes.lp_attempted = true;
-    }
-
     /// Stamp the commit, then publish and advance the objects it wrote. With
     /// no pin the pre-images are dropped right here and the chains released,
     /// so the store holds nothing.
@@ -187,9 +178,6 @@ impl CommitSequence for UndoLogging {
     /// pending entry: the Store is quarantined next and recovery rolls it back
     /// from the undo image.
     fn abort_homes(store: &mut dyn VMStore, homes: &mut PreImageCommit) {
-        if homes.lp_attempted {
-            return;
-        }
         let Some(registered) = homes.registered.take() else {
             return;
         };

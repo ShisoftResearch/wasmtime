@@ -216,7 +216,16 @@ impl<S: CommitSequence> CommitRollback<S> {
         let Err(error) = result else {
             return Ok(());
         };
-        S::abort_homes(store, &mut self.homes);
+        // The scheme's homes are undone here only while the commit is
+        // certainly not durable. The publication's phase is the authority:
+        // it leaves `Prepared`/`EffectsStarted` only when the durable commit
+        // operation is entered, after every fallible step that precedes it.
+        let state = store.store_opaque().transaction_state();
+        let commit_point_attempted =
+            state.publication_requires_recovery() || state.publication_commit_acknowledged();
+        if !commit_point_attempted {
+            S::abort_homes(store, &mut self.homes);
+        }
         let state = store.store_opaque_mut().transaction_state_mut();
         if state.active_transaction().is_none() {
             return Err(error);
@@ -601,7 +610,6 @@ fn transaction_commit_single_version_certified(
             bail!("transaction test failure before commit LP");
         }
         crash_before_commit_lp_for_test();
-        <SelectedLoggingScheme as CommitSequence>::before_commit_point(&mut rollback.homes);
         publish_transaction_commit_authority(
             store,
             stream_id,

@@ -686,6 +686,12 @@ pub(crate) struct TransactionStateG<K: TransactionComponents> {
     #[cfg(test)]
     pub(super) pause_next_commit_before_lp_for_test:
         Option<alloc::sync::Arc<super::region_runtime::TransactionTestGate>>,
+    /// Tests: the next commit fails on entering its commit-point publication
+    /// (`publish_transaction_commit_authority`), after every commit-sequence
+    /// hook that precedes the commit point and before the durable commit
+    /// operation is entered.
+    #[cfg(test)]
+    pub(super) fail_next_commit_entering_lp_for_test: bool,
     pub(super) persistent_gc_state: Option<PersistentGcState>,
     pub(super) paged_gc: Option<Box<RuntimePagedGc>>,
     pub(super) gc_capture: Option<RuntimeGcCapture>,
@@ -1040,6 +1046,8 @@ impl<K: TransactionComponents> Default for TransactionStateG<K> {
             fail_next_commit_before_lp_for_test: false,
             #[cfg(test)]
             pause_next_commit_before_lp_for_test: None,
+            #[cfg(test)]
+            fail_next_commit_entering_lp_for_test: false,
             persistent_gc_state: None,
             paged_gc: None,
             gc_capture: None,
@@ -1955,6 +1963,16 @@ impl TransactionState {
 
     pub(crate) fn take_fail_next_commit_before_lp_for_test(&mut self) -> bool {
         mem::take(&mut self.fail_next_commit_before_lp_for_test)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fail_next_commit_entering_lp_for_test(&mut self) {
+        self.fail_next_commit_entering_lp_for_test = true;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn take_fail_next_commit_entering_lp_for_test(&mut self) -> bool {
+        mem::take(&mut self.fail_next_commit_entering_lp_for_test)
     }
 
     #[cfg(test)]

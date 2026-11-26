@@ -8,10 +8,9 @@
 //! | Step | Hook | Zero | Undo | Redo |
 //! |---|---|---|---|---|
 //! | images durable, before the commit point | `install_homes_before_commit` | - | register pre-images, write homes | register after-images (pending) |
-//! | publishing the commit point | `before_commit_point` | - | LP attempted | LP attempted |
 //! | right after the commit point | `at_commit_point` | - | stamp, publish entries | stamp (images visible) |
 //! | after the commit point | `finish_after_commit` | - | - | install homes and linear memory |
-//! | error before the commit point | `abort_homes` | - | restore homes, flip entries | drop pending entries |
+//! | error before the commit point is attempted | `abort_homes` | - | restore homes, flip entries | drop pending entries |
 //!
 //! The per-commit state of the hooks is the scheme's `HomeCommit`, kept in the
 //! commit's [`CommitRollback`]. Every impl is compiled in every single-version
@@ -36,13 +35,19 @@ mod undo;
 ///
 /// The only caller is the single-version commit driver
 /// (`vm/libcalls/single_version_commit.rs`, M02 2.3.3 steps 9-11), in this
-/// order: `install_homes_before_commit` once every image is durable;
-/// `before_commit_point` and, once the commit point is published,
-/// `at_commit_point`; then `finish_after_commit`. The last three run only
-/// when the commit logged something (a commit point exists); the driver
-/// asserts that no image was logged without one. On any error the journal's
-/// `finish_on_error` calls `abort_homes`. The version store takes its own
-/// shard locks inside each hook.
+/// order: `install_homes_before_commit` once every image is durable; once
+/// the commit point is published, `at_commit_point`; then
+/// `finish_after_commit`. The last two run only when the commit logged
+/// something (a commit point exists); the driver asserts that no image was
+/// logged without one. On an error the journal's `finish_on_error` calls
+/// `abort_homes`, unless the commit point was attempted: the journal reads
+/// that from the publication's phase (`TransactionState::
+/// publication_requires_recovery`, `publication_commit_acknowledged`), which
+/// changes only when the durable commit operation is entered, so a failure
+/// of the fallible steps between the last hook and the commit point
+/// (staging validation, relocation targets, the stream binding) is still
+/// undone here. The version store takes its own shard locks inside each
+/// hook.
 ///
 /// # Implementing
 ///
@@ -50,8 +55,8 @@ mod undo;
 /// `single_version_commit/commit_sequence/<name>.rs` (Zero in this file).
 /// Name `HomeCommit` (`()` for a scheme without in-place homes) and override
 /// the hooks a scheme with in-place homes needs (`install_homes_before_commit`,
-/// `before_commit_point`, `at_commit_point`, `finish_after_commit`,
-/// `abort_homes`). Zero takes every default. A hook that writes durable state
+/// `at_commit_point`, `finish_after_commit`, `abort_homes`). Zero takes
+/// every default. A hook that writes durable state
 /// the journal cannot restore before the commit point must call
 /// `CommitRollback::mark_irreversible_install` first (M02 2.7 step 15).
 /// Checklist: component manual M02 2.7 step 4.
@@ -59,7 +64,7 @@ pub(super) trait CommitSequence: LoggingScheme + Sized {
     /// The scheme's part of the commit's rollback state, kept in
     /// `CommitRollback::homes` from capture to the end of the commit: the
     /// in-place home entries the commit registered in the region's version
-    /// store, and whether the commit point was attempted. Bound: `Default`
+    /// store. Bound: `Default`
     /// (the journal starts empty). `()` for Zero, `PreImageCommit` for Undo,
     /// `DelayedInstallCommit` for Redo.
     type HomeCommit: Default;
@@ -85,13 +90,6 @@ pub(super) trait CommitSequence: LoggingScheme + Sized {
     ) -> Result<()> {
         Ok(())
     }
-
-    /// Right before the commit point is published: from now on whether the
-    /// commit is durable is unknown, so recovery, not this process, decides
-    /// the homes. Undo and Redo record it (`lp_attempted`), which makes a
-    /// later `abort_homes` leave the homes and the version store alone.
-    /// Default (Zero): nothing. Infallible.
-    fn before_commit_point(_homes: &mut Self::HomeCommit) {}
 
     /// Right after the commit point is published: stamp the commit's record
     /// in the version store (`next_stamp`), which makes the registered entries
@@ -129,17 +127,19 @@ pub(super) trait CommitSequence: LoggingScheme + Sized {
         Ok(())
     }
 
-    /// The commit failed: called by `CommitRollback::finish_on_error` on
-    /// every error of the commit, before the journal restores RAM. If the
-    /// commit point was not attempted (`before_commit_point` was not
-    /// called), undo what `install_homes_before_commit` did: Undo restores
+    /// The commit failed and its commit point was not attempted, so it is
+    /// certainly not durable: called by `CommitRollback::finish_on_error`
+    /// before the journal restores RAM. Not called once the durable commit
+    /// operation was entered: whether the commit is durable is then unknown
+    /// or known, and recovery, not this process, decides the homes (the
+    /// journal quarantines the Store). Undo what
+    /// `install_homes_before_commit` did: Undo restores
     /// every home whose write began, newest first, with the durable overwrite
     /// recovery would use, and only then aborts its pre-image entry; Redo
     /// drops its pending entries (no home was written). An entry that cannot
     /// be resolved stays pending and the commit record is left unaborted;
     /// under Undo the journal then quarantines the Store (the install was
-    /// irreversible). Once the commit point was attempted it must do nothing.
-    /// Infallible; default (Zero): nothing.
+    /// irreversible). Infallible; default (Zero): nothing.
     fn abort_homes(_store: &mut dyn VMStore, _homes: &mut Self::HomeCommit) {}
 }
 

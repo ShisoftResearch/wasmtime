@@ -1335,6 +1335,17 @@ fn publish_transaction_commit_authority(
     markers: &[crate::runtime::transaction::persist::PendingCommitLogEntry],
     prepared: &<SelectedCommitStaging as CommitStaging>::Prepared,
 ) -> Result<()> {
+    // The steps from here to the durable commit operation
+    // (`publish_commit_lp_authority`) can fail with the commit certainly not
+    // durable; the test fault stands for such a failure.
+    #[cfg(test)]
+    if store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .take_fail_next_commit_entering_lp_for_test()
+    {
+        bail!("transaction test failure entering the commit LP");
+    }
     SelectedCommitStaging::validate_commit(
         prepared,
         store.store_opaque().transaction_state(),

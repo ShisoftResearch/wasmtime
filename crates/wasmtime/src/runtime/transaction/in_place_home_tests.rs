@@ -824,6 +824,43 @@ mod undo_home_store {
         Ok(())
     }
 
+    /// A failure of the fallible steps between the last commit-sequence
+    /// hook and the durable commit operation is certainly not durable: the
+    /// home is put back and the entry removed, as for any earlier failure.
+    #[test]
+    fn commit_failing_on_entering_the_commit_point_restores_the_home() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        call(&mut store, &instance, "seed", 10)?;
+        call(&mut store, &instance, "set", 11)?;
+        let before = counters(&store)?;
+
+        store
+            .transaction_state_mut()
+            .fail_next_commit_entering_lp_for_test();
+        let failed = call(&mut store, &instance, "set", 12);
+        assert!(failed.is_err(), "the injected commit failure is reported");
+        assert_eq!(
+            read_home_pair(&store)?,
+            (11, 11),
+            "the home was not restored"
+        );
+        let after = counters(&store)?;
+        assert_eq!(after.preimage_registered, before.preimage_registered + 1);
+        assert_eq!(
+            after.preimage_dropped_at_publish,
+            before.preimage_dropped_at_publish
+        );
+        assert_eq!(after.chains_resident, RESIDENT_AFTER_COMMIT);
+        assert_eq!(
+            after.preimage_entries, 0,
+            "the pre-image entry stayed pending"
+        );
+        assert_eq!(after.preimage_bytes_held, 0);
+        Ok(())
+    }
+
     #[test]
     fn a_gc_pin_retains_the_pre_image_until_it_is_released() -> Result<()> {
         let (engine, module) = module()?;
@@ -1057,6 +1094,42 @@ mod redo_home_store {
         assert_eq!(after.installs, before.installs);
         assert_eq!(after.chains_resident, 0);
         assert_eq!(after.preimage_entries, 0);
+        assert_eq!(after.preimage_bytes_held, 0);
+        assert_eq!(get(&mut store, &instance)?, (11, 11));
+        call(&mut store, &instance, "set", 13)?;
+        assert_eq!(get(&mut store, &instance)?, (13, 13));
+        assert_eq!(read_home_pair(&store)?, (13, 13));
+        Ok(())
+    }
+
+    /// A failure of the fallible steps between the last commit-sequence
+    /// hook and the durable commit operation is a plain abort: the pending
+    /// after-image goes, so a later commit of the object is not refused
+    /// ("after-image over a pending head").
+    #[test]
+    fn commit_failing_on_entering_the_commit_point_leaves_no_pending_entry() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        call(&mut store, &instance, "seed", 10)?;
+        call(&mut store, &instance, "set", 11)?;
+        let before = counters(&store);
+        store
+            .transaction_state_mut()
+            .fail_next_commit_entering_lp_for_test();
+        assert!(call(&mut store, &instance, "set", 12).is_err());
+        assert_eq!(
+            read_home_pair(&store)?,
+            (11, 11),
+            "nothing reaches the home"
+        );
+        let after = counters(&store);
+        assert_eq!(after.installs, before.installs);
+        assert_eq!(after.chains_resident, 0);
+        assert_eq!(
+            after.preimage_entries, 0,
+            "the after-image entry stayed pending"
+        );
         assert_eq!(after.preimage_bytes_held, 0);
         assert_eq!(get(&mut store, &instance)?, (11, 11));
         call(&mut store, &instance, "set", 13)?;
