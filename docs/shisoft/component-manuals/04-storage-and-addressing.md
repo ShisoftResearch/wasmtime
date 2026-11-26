@@ -135,12 +135,49 @@ Contracts, as implemented:
 |---|---|---|---|
 | `write` | Copies bytes into the mapping. Visible to readers. **Not durable.** Marks the touched lines dirty. Bounds-checked. Takes the native mutation guard, which enforces execution ownership. | `copy_nonoverlapping` into the `MAP_SHARED` mapping (`br.rs`). | Same copy, through the wrapped mapping, into a `MAP_SHARED_VALIDATE \| MAP_SYNC` mapping. |
 | `store_atomic_word` | One naturally aligned 8-byte `AtomicU64` store with `Release` ordering (`br.rs`). Unaligned offsets are rejected. Used for the TRG5 metadata gate. Not durable until flushed and fenced. | Same. | Same. |
-| `flush` | Initiates write-back of `[offset, offset+len)`. Durable only after a later `fence`. | `msync(MS_SYNC)` over the page-aligned range (`br.rs`). Dirty-line set is consumed; on error it is re-marked so a retry still writes back. | CLWB of every **dirty** 64-byte line in the range, not every line (`br.rs`). Clean lines are skipped. |
-| `fence` | Orders and completes all earlier flushes. After it returns, flushed bytes are durable under the backend's persistence model. | `File::sync_data` (fdatasync) (`br.rs`). | `SFENCE` (`br.rs`). |
+| `flush` | Initiates write-back of `[offset, offset+len)`. Durable only after a later `fence`. | `msync(MS_SYNC)` over the page-aligned range (`br.rs`). Dirty-line set is consumed; on error it is re-marked so a retry still writes back. | CLWB of every 64-byte line in the range that is **dirty** or **in flight for another thread** (taken by that thread's flush and not yet fenced by it), not every line (`br.rs`). Other clean lines are skipped. The dirty lines are taken and stay in flight until this thread's `fence`. |
+| `fence` | Orders and completes all earlier flushes. After it returns, flushed bytes are durable under the backend's persistence model. | `File::sync_data` (fdatasync) (`br.rs`). | `SFENCE` (`br.rs`), which orders only the calling thread's CLWBs; the lines this thread took are then no longer in flight. |
 | `remap_len` | Grows the backing file and remaps. Shrinking a fixed window is refused. Invalidates every handle's allocator image. | `set_len`, remap, unmap old, then `sync_all` (`br.rs`). | Same, plus explicit zero-fill and `sync_data` of the new range (`prezero_sync_dax_range`, `br.rs`), then re-check the DAX inode attribute (`br.rs`). |
 
 `FileBackedMapping` also has `fence_all` (`sync_all`, `br.rs`). It is used
 after file creation and remap, where file-size metadata must be durable.
+
+**Write-back ownership (DAX).** The dirty-line set is shared by every thread
+that stores into a backing, and a DAX write-back is two steps on one thread:
+CLWB, then SFENCE, and SFENCE orders only the CLWBs of the thread that
+issues it. A flush that takes a dirty line therefore owes that line a CLWB
+and a fence. Until its thread has fenced, the line is clean in the set but
+not durable: it is *in flight*. The rule is that a flush never relies on a
+write-back another thread has not fenced:
+
+- `DaxPmemMapping::flush` and `DaxPmemBlockRegion::flush_for_capture` take
+  their lines with `NativeExclusion::take_dirty_for_write_back`
+  (`tm/block_region/dirty_lines.rs`). It removes the dirty lines of the
+  range and records them as in flight for the calling thread, and it also
+  returns the lines of the range that another thread holds in flight. The
+  flush writes back both.
+- `PersistEngine::fence` advances the calling thread's fence count after the
+  SFENCE (`dirty_lines::thread_fenced`). An in-flight entry taken before that
+  fence is durable; the next flush that searches its shard drops it.
+- So after a thread's `flush` and `fence` of a range return, every line of
+  the range that was stored to before the flush was written back by a CLWB
+  that the thread's own fence, or a completed fence of another thread,
+  ordered.
+
+Without the rule (before 2026-11-26) a thread could lose a committed write
+under Undo or Redo. Store T overwrites an object home in a data chunk that
+store W appends to; W's `flush_data_chunk` takes T's dirty line before T's
+flush; T's flush finds the line clean, T fences and acknowledges; a power
+cut before W's CLWB leaves a committed transaction with an old or torn
+home, which recovery does not repair. The same holds for any two flushes
+whose ranges share a line. The file-backed flush is not affected: its
+`msync` covers its whole range whatever the marks say and is synchronous.
+A line in flight for a thread that never fences again stays in flight, and
+later flushes of it by other threads write it back again; that costs one
+CLWB per such line and is always safe. Test:
+`dax_flush_writes_back_lines_another_thread_took_and_has_not_fenced`
+(`br.rs`), `taken_lines_stay_in_flight_until_the_taker_fences`
+(`tm/block_region/dirty_lines.rs`).
 
 `PersistEngine::for_mode` (`br.rs`) maps a mode to a flush kind:
 
@@ -675,7 +712,7 @@ workers, removed in `63841d5063`; the last tree with them is
 | OS / arch | any | Unix mmap | any (temp file) | Linux, x86_64 | Linux, x86_64 | Linux, x86_64 |
 | Log type | `InMemoryTxDurableLog` | `FileBackedMemoryBlockRegion` | `DaxPmemBlockRegion` | `DaxPmemBlockRegion` | `DaxPmemBlockRegion` | `DaxPmemBlockRegion` |
 | Mapping | anon | `MAP_SHARED` | `MAP_SHARED` temp | `MAP_SHARED_VALIDATE\|MAP_SYNC` | same | same |
-| `flush` / `fence` | — | `msync` / `fdatasync` | no-op / no-op | CLWB dirty lines / SFENCE | same | same |
+| `flush` / `fence` | — | `msync` / `fdatasync` | no-op / no-op | CLWB dirty and in-flight lines / SFENCE | same | same |
 | Media check | — | regular file, no symlink | none | DAX inode attribute | + NFIT topology, Intel vendor | + CXL region, memory-controller domain |
 | Recovery identity in manifest | — | empty | — | — | empty | namespace UUID + per-device serial and shutdown count |
 | Manifest tag | — | 0 | — | — | 1 | 2 |
@@ -1440,7 +1477,10 @@ media policy differs. The file-by-file checklist is 4.11; in outline:
 
 1. Implement `DurableMappedBytes` with the contracts in §4.1. `store_atomic_word`
    must be a single aligned 8-byte store; `flush` plus `fence` must make data
-   durable; a failed flush must leave the range dirty.
+   durable; a failed flush must leave the range dirty. If `flush` skips
+   clean lines and its write-back completes only at `fence`, it must not rely
+   on a write-back another thread has not fenced (§4.1, write-back
+   ownership).
 2. Build a region on it that keeps the TRG5 image and rules (§4.2). The safest
    route is to reuse `DaxPmemBlockRegion` by wrapping the new mapping.
 3. Otherwise implement `BlockRegionBackend`, `PersistentGcRegion` and

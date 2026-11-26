@@ -172,6 +172,18 @@ impl NativeExclusion {
         let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_dirty_take");
         self.dirty.take(offset, len)
     }
+    /// The lines of `offset..offset + len` a DAX flush on this thread must
+    /// write back itself: the dirty ones, removed and kept in flight until
+    /// this thread's next fence, and the ones another thread took and has not
+    /// fenced (`dirty_lines`, "Whose write-back a clean line may rely on").
+    pub(in super::super) fn take_dirty_for_write_back(
+        &self,
+        offset: usize,
+        len: usize,
+    ) -> Result<super::super::dirty_lines::TakenLines> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_dirty_take");
+        self.dirty.take_for_write_back(offset, len)
+    }
     /// Byte-access exclusion is separate from admission and operation locks.
     /// Acquire it before a mapping's pointer lock, and retain both for the
     /// complete slice callback or copy. No admission mutex is held while waiting.
@@ -1126,11 +1138,12 @@ impl DaxPmemBlockRegion {
                 .is_some_and(|end| end <= self.mapping.mapping.len()),
             "capture flush range exceeds mapping"
         );
-        // Only lines stored to since their last flush need write-back. A
-        // failure re-marks the unflushed lines, as `DaxPmemMapping::flush`.
+        // Only lines stored to since their last flush, or taken by another
+        // thread that has not fenced, need write-back. A failure re-marks the
+        // unflushed lines, as `DaxPmemMapping::flush`.
         let mapping_len = self.mapping.mapping.len();
         let native = &self.mapping.mapping.inner.native_exclusion;
-        let dirty = native.take_dirty(offset, len)?;
+        let dirty = native.take_dirty_for_write_back(offset, len)?;
         for (index, range) in dirty.iter().enumerate() {
             let range_len = range.end.min(mapping_len) - range.start;
             let written = self

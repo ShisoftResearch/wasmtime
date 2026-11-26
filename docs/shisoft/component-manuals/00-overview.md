@@ -591,3 +591,37 @@ A review of the code and the manuals before the freeze. It changed:
 
 The interface reference regenerated from this branch: 42 traits, 444
 members, documented 100%, coverage missing 0. Gates unchanged (1237, 827).
+
+**DAX write-back ownership, 2026-11-26** (`fix/pmem-flush-ownership-2026-11-26`,
+on `fe0da9005e`; review finding N1, found by reading, not reproduced on
+hardware). On DAX media the dirty-line set is shared by every thread of a
+backing, and `DaxPmemMapping::flush` wrote back only the lines it took from
+it. A thread's flush could therefore find its own line already taken by
+another thread's flush that had not yet issued its CLWB, write nothing
+back, fence and acknowledge. SFENCE orders only the issuing thread's
+CLWBs, so a power cut in that window lost an acknowledged write. The
+concrete case is Undo and Redo with two stores in one region: store T
+overwrites an object home (`overwrite_object_home_in_region`: write,
+flush, fence, under the home block's arena lock) in a chunk whose owner W
+runs `flush_data_chunk` (no arena lock, whole chunk) between T's store and
+T's flush. Recovery does not repair the home: the Undo pre-image belongs to
+a committed transaction and the Redo image chunk is retired. The
+file-backed flush (`msync` of its whole range, synchronous) is not
+affected. No Zero path was found that shares a line between two threads'
+flushes without a common lock, but this was not proven for every writer.
+
+The rule now: a DAX flush never relies on a write-back another thread has
+not fenced (M04 4.1, write-back ownership). A taken line stays in flight
+for its taker until that thread's fence; a flush writes back the dirty
+lines of its range and the lines in flight for other threads. It is
+enforced in the two places that issue CLWB (`DaxPmemMapping::flush`,
+`DaxPmemBlockRegion::flush_for_capture`) and in `PersistEngine::fence`, so
+every caller is covered: home writes, log appends and commit markers,
+stream links, block-table and control records, GC copies. The alternative,
+an unconditional CLWB in the home write and the log append, was not taken:
+a home write is not line-aligned, so its unconditional flush would still
+take the marks of the neighbouring bytes on its first and last line, which
+may be the chunk owner's unflushed tail, and every other flush call site
+would need its own argument. No trait member changed
+(`DurableMappedBytes::flush` and `fence` keep their signatures; their
+documentation states the rule). Gates unchanged (1237).

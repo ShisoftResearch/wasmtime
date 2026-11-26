@@ -2910,16 +2910,22 @@ pub(crate) trait DurableMappedBytes: core::fmt::Debug {
     fn store_atomic_word(&mut self, offset: usize, bytes: [u8; 8]) -> Result<()>;
     /// Start write-back of `[offset, offset + len)`: file-backed `msync` of
     /// the whole range, DAX CLWB of only the lines stored to since their last
-    /// flush. Durable only after a later `fence`. Both consume the range's
-    /// dirty-line marks and put back the ones not written back when they
-    /// fail, so a retry still writes them back: `FileBackedMapping` re-marks
+    /// flush. Durable only after a later `fence` on the same thread. An
+    /// implementation that skips clean lines must not rely on a write-back
+    /// another thread has started and not fenced: `DaxPmemMapping` also
+    /// writes back the lines another thread's flush took and has not fenced
+    /// (`dirty_lines`), since its fence orders only the calling thread's
+    /// write-backs. Both consume the range's dirty-line marks and put back
+    /// the ones not written back when they fail, so a retry still writes
+    /// them back: `FileBackedMapping` re-marks
     /// the dirty lines it took when `msync` fails; `DaxPmemMapping` re-marks the
     /// range whose write-back failed and every later one (on x86_64 CLWB
     /// itself cannot fail; elsewhere every PMEM flush fails).
     fn flush(&self, offset: usize, len: usize) -> Result<()>;
-    /// Complete and order every earlier `flush`: after it returns, flushed
-    /// bytes are durable under the medium's persistence model (file-backed
-    /// `fdatasync`, DAX `SFENCE`). In the research pretend mode
+    /// Complete and order every earlier `flush` of the calling thread: after
+    /// it returns, the bytes that thread flushed are durable under the
+    /// medium's persistence model (file-backed `fdatasync`, DAX `SFENCE`).
+    /// Call it on the thread that flushed. In the research pretend mode
     /// (`PersistenceMode::ResearchPretendDaxPmem`) both DAX `flush` and
     /// `fence` are no-ops.
     fn fence(&self) -> Result<()>;
@@ -3224,7 +3230,9 @@ impl MappedRegionSource for FileBackedMapping {
 /// and media qualification differ. A flush writes back just the 64-byte lines
 /// stored to since their last flush (CLWB), where the file-backed flush syncs
 /// whole pages through the kernel; durability needs a following `fence`
-/// (SFENCE), so its region does not report `flush_is_synchronous`. The cost:
+/// (SFENCE) on the flushing thread, so its region does not report
+/// `flush_is_synchronous`, and a flush also writes back the lines another
+/// thread's flush took and has not fenced (`dirty_lines`). The cost:
 /// it needs fsdax, `MAP_SYNC`, Linux and an x86_64 CPU with CLWB
 /// (`PersistEngine::for_mode` refuses otherwise). Optane and CXL differ here
 /// only in the mode tag and the policy checks; both flush with CLWB.
@@ -3235,13 +3243,16 @@ impl MappedRegionSource for FileBackedMapping {
 /// use and is kept on drop.
 ///
 /// **Hot path:** a `write` is `FileBackedMapping::write` (see there). A persist
-/// costs, per `flush`, the mutation guard, one `take_dirty` on the backing's
-/// sharded dirty set, then per dirty range a mapped borrow (the remap lock;
-/// under `transaction-address-offset` also `mapping_bytes` in write mode) and
-/// one CLWB per 64-byte line, with no system call; per `fence`, the mutation
-/// guard and one SFENCE. In `ResearchPretendDaxPmem` mode both are no-ops apart
-/// from the guard and the dirty-set take. This is the persistence of the Zero
-/// path on the Optane benchmark storage (the benchmark default).
+/// costs, per `flush`, the mutation guard, one `take_dirty_for_write_back` on
+/// the backing's sharded dirty set (the dirty lines, kept in flight until this
+/// thread fences, and the lines other threads hold in flight), then per range
+/// a mapped borrow (the remap lock; under `transaction-address-offset` also
+/// `mapping_bytes` in write mode) and one CLWB per 64-byte line, with no
+/// system call; per `fence`, the mutation guard, one SFENCE and one store to
+/// the thread's fence count. In `ResearchPretendDaxPmem` mode both are no-ops
+/// apart from the guard, the dirty-set take and the fence count. This is the
+/// persistence of the Zero path on the Optane benchmark storage (the
+/// benchmark default).
 ///
 /// Manual: M04 4.1 (Storage backend component; media qualification).
 #[derive(Debug)]
@@ -3564,10 +3575,12 @@ impl DurableMappedBytes for DaxPmemMapping {
         self.mapping.store_atomic_word(offset, bytes)
     }
 
-    /// CLWB of only the lines in the range recorded dirty since their last
-    /// flush (`take_dirty`), one mapped borrow per dirty range, under the
-    /// mutation guard. A failed range and every later one are re-marked
-    /// dirty (`remark_unflushed_dirty`); earlier ones stay clean.
+    /// CLWB of the lines in the range recorded dirty since their last flush
+    /// and of the lines another thread took and has not fenced
+    /// (`take_dirty_for_write_back`), one mapped borrow per range, under the
+    /// mutation guard. The taken lines stay in flight until this thread
+    /// fences. A failed range and every later one are re-marked dirty
+    /// (`remark_unflushed_dirty`); earlier ones stay clean.
     fn flush(&self, offset: usize, len: usize) -> Result<()> {
         let _timed = wait_timer::Timed::new("io_flush");
         let _mutation = self.mapping.native_mutation_guard()?;
@@ -3578,13 +3591,17 @@ impl DurableMappedBytes for DaxPmemMapping {
             end <= self.mapping.len(),
             "DAX PMEM mapping flush range out of bounds"
         );
-        // Write back only lines stored to since they were last flushed. A
-        // clean line needs no write-back, and CLWB costs ~29 ns per line even
-        // when clean (see `dirty_lines`). A failed write-back re-marks its
-        // range and every later one dirty, so a retry still writes them back;
-        // the ranges before it were written back and stay clean.
+        // Write back only lines stored to since they were last flushed, and
+        // lines another thread took for its own flush and has not fenced yet:
+        // this thread's fence orders only its own CLWBs, so it must not count
+        // on that thread's (see `dirty_lines`). Any other clean line needs no
+        // write-back, and CLWB costs ~29 ns per line even when clean. A failed
+        // write-back re-marks its range and every later one dirty, so a retry
+        // still writes them back; the ranges before it were written back.
         let native = &self.mapping.inner.native_exclusion;
-        let dirty = native.take_dirty(offset, len)?;
+        let dirty = native.take_dirty_for_write_back(offset, len)?;
+        #[cfg(test)]
+        dax_flush_pause_for_test::after_take();
         for (index, range) in dirty.iter().enumerate() {
             let range_len = range.end.min(self.mapping.len()) - range.start;
             io_trace::record(b'F', self.trace_id(), range.start, range_len);
@@ -3601,7 +3618,9 @@ impl DurableMappedBytes for DaxPmemMapping {
     }
 
     /// One SFENCE under the mutation guard (no-op in research mode). Orders
-    /// every earlier CLWB of this thread, not only this mapping's.
+    /// every earlier CLWB of this thread, not only this mapping's, and no
+    /// other thread's; the lines this thread took are in flight no longer
+    /// (`PersistEngine::fence`).
     fn fence(&self) -> Result<()> {
         let _timed = wait_timer::Timed::new("io_fence");
         io_trace::record(b'S', self.trace_id(), 0, 0);
@@ -4675,6 +4694,29 @@ pub(crate) mod pmem_flush_counters_for_test {
     }
 }
 
+/// Unit-test interleaving of two DAX flushes: the armed thread's next
+/// `DaxPmemMapping::flush` stops after it took its lines and before it writes
+/// any of them back.
+#[cfg(test)]
+pub(crate) mod dax_flush_pause_for_test {
+    use core::cell::RefCell;
+    use std::sync::mpsc::{Receiver, Sender};
+    std::thread_local! {
+        static PAUSE: RefCell<Option<(Sender<()>, Receiver<()>)>> = const { RefCell::new(None) };
+    }
+    /// Arm this thread: its next DAX flush sends on `taken` once it holds its
+    /// lines, then waits for `resume` before the first CLWB.
+    pub(crate) fn pause_next_flush(taken: Sender<()>, resume: Receiver<()>) {
+        PAUSE.with(|pause| *pause.borrow_mut() = Some((taken, resume)));
+    }
+    pub(super) fn after_take() {
+        if let Some((taken, resume)) = PAUSE.with(|pause| pause.borrow_mut().take()) {
+            taken.send(()).unwrap();
+            resume.recv().unwrap();
+        }
+    }
+}
+
 /// Unit-test PMEM flush failures, per thread: the pretend mode's flush never
 /// fails, and on x86_64 neither does CLWB, so the failure paths of its
 /// callers are reached only through this.
@@ -4760,11 +4802,16 @@ impl PersistEngine {
         }
     }
 
+    /// SFENCE (nothing in research mode), then advance the calling thread's
+    /// fence clock: the lines its flushes took are durable and no longer in
+    /// flight for other threads' flushes (`dirty_lines`).
     pub(crate) fn fence(&self) -> Result<()> {
         match self.flush_kind {
-            PersistFlushKind::NoopResearch => Ok(()),
-            PersistFlushKind::X86Clwb => unsafe { sfence() },
+            PersistFlushKind::NoopResearch => {}
+            PersistFlushKind::X86Clwb => unsafe { sfence()? },
         }
+        dirty_lines::thread_fenced();
+        Ok(())
     }
 
     #[cfg(target_arch = "x86_64")]
@@ -13101,6 +13148,67 @@ mod tests {
         assert_eq!(flushes::snapshot(), (calls + 3, bytes + 3 * 64));
         assert!(native.take_dirty(0, 4096).unwrap().is_empty());
         mapping.fence().unwrap();
+    }
+
+    /// A DAX flush never relies on another thread's unfenced write-back
+    /// (`dirty_lines`): thread W takes a line that this thread stored, as an
+    /// owner's whole-chunk flush takes the line of another store's home
+    /// write, and stops before its CLWB. This thread's flush of the line then
+    /// finds it clean, and must still write it back itself, because its fence
+    /// orders only its own CLWBs. Once W has fenced, the line is durable and
+    /// a further flush writes nothing back.
+    #[test]
+    #[cfg(unix)]
+    fn dax_flush_writes_back_lines_another_thread_took_and_has_not_fenced() {
+        use pmem_flush_counters_for_test as flushes;
+        use std::sync::mpsc::channel;
+        let mut mapping = DaxPmemMapping::new_research_temp(8192).unwrap();
+        // This thread's store: one line in the second block.
+        mapping.write(4096 + 256, &[7; 8]).unwrap();
+        let mapping = &mapping;
+        let (taken_tx, taken_rx) = channel();
+        let (resume_tx, resume_rx) = channel();
+        let (fenced_tx, fenced_rx) = channel();
+        std::thread::scope(|scope| {
+            let other = scope.spawn(move || {
+                let before = flushes::snapshot();
+                dax_flush_pause_for_test::pause_next_flush(taken_tx, resume_rx);
+                // Takes the line, then waits before its CLWB.
+                mapping.flush(0, 8192).unwrap();
+                let after_flush = flushes::snapshot();
+                mapping.fence().unwrap();
+                fenced_tx.send(()).unwrap();
+                (before, after_flush)
+            });
+            taken_rx.recv().unwrap();
+            // The line is no longer dirty and the other thread has not
+            // written it back: this flush must. (Checked after the other
+            // thread is released, so a failure does not leave it waiting.)
+            let start = flushes::snapshot();
+            let first = mapping.flush(4096 + 256, 8).map(|()| flushes::snapshot());
+            let first_fence = mapping.fence();
+            // Still in flight for the other thread: flushed again, written
+            // back again.
+            let second = mapping.flush(4096 + 256, 8).map(|()| flushes::snapshot());
+            resume_tx.send(()).unwrap();
+            fenced_rx.recv().unwrap();
+            // The taker fenced: the line is durable, nothing to write back.
+            let third = mapping.flush(0, 8192).map(|()| flushes::snapshot());
+            let third_fence = mapping.fence();
+            let (other_before, other_after) = other.join().unwrap();
+            let (calls, bytes) = start;
+            assert_eq!(
+                first.unwrap(),
+                (calls + 1, bytes + 64),
+                "the flush relied on a write-back another thread had not issued"
+            );
+            first_fence.unwrap();
+            assert_eq!(second.unwrap(), (calls + 2, bytes + 128));
+            assert_eq!(third.unwrap(), (calls + 2, bytes + 128));
+            third_fence.unwrap();
+            // The taker wrote its line back once, as before.
+            assert_eq!(other_after, (other_before.0 + 1, other_before.1 + 64));
+        });
     }
 
     #[cfg(all(test, target_os = "linux"))]
