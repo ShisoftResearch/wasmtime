@@ -792,6 +792,12 @@ pub(crate) struct TransactionStateG<K: TransactionComponents> {
     pub(super) direct_bootstrap_checked: bool,
     #[cfg(test)]
     pub(super) single_version_post_lp_fault: u8,
+    /// Test hook: a granule whose shared version the next acquisition bumps
+    /// between sampling the version and asking the policy, as a commit that
+    /// finishes in that window does
+    /// (`commit_granule_after_version_sample_for_test`).
+    #[cfg(test)]
+    pub(super) commit_after_version_sample: Option<GranuleId>,
     #[cfg(test)]
     pub(super) publication_runtime_for_test: Option<TransactionRegionRuntime>,
     pub(super) uncommitted_publication_streams: BTreeSet<u32>,
@@ -1114,6 +1120,8 @@ impl<K: TransactionComponents> Default for TransactionStateG<K> {
             direct_bootstrap_checked: false,
             #[cfg(test)]
             single_version_post_lp_fault: 0,
+            #[cfg(test)]
+            commit_after_version_sample: None,
             #[cfg(test)]
             publication_runtime_for_test: None,
             uncommitted_publication_streams: BTreeSet::new(),
@@ -3459,7 +3467,20 @@ impl TransactionState {
             return self.acquire_granule_authority_waiting(transaction, granule, hint_version, kind);
         }
         let current_version = self.current_version_for_granule(granule, hint_version)?;
+        #[cfg(test)]
+        if let Some(committed) = self.commit_after_version_sample.take() {
+            self.bump_versioned_granules([committed])?;
+        }
         self.acquire_granule_authority_once(transaction, granule, current_version, kind)
+    }
+
+    /// Test hook: the next acquisition of a non-waiting policy behaves as if
+    /// another transaction's commit of `granule` finished after the
+    /// acquisition sampled the granule's version and before the policy ran
+    /// (the two take the shard lock separately).
+    #[cfg(test)]
+    pub(crate) fn commit_granule_after_version_sample_for_test(&mut self, granule: GranuleId) {
+        self.commit_after_version_sample = Some(granule);
     }
 
     fn acquire_granule_authority_once(

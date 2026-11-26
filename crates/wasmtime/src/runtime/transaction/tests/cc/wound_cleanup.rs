@@ -182,6 +182,69 @@ fn older_wounder_keeps_earlier_reads_of_the_victims_write_set() -> Result<()> {
     Ok(())
 }
 
+/// A lost update the post-wound refresh allowed until 2026-11-26 (`LockBased`;
+/// seen as "counter value 199 does not equal expected value 200" in the
+/// file-backed hot-key benchmark at 16 workers). The older transaction has
+/// read the granule. Its write acquisition samples the version; before the
+/// policy runs, another transaction's commit of the granule finishes and a
+/// younger transaction takes the write lock. The acquisition then wounds that
+/// younger owner, and the refresh that followed every wound overwrote the
+/// older transaction's read record with the new version, although it had read
+/// the old value: its commit validated and overwrote the other commit. The
+/// record of an earlier read must survive the wound, so that the commit is
+/// refused.
+#[test]
+fn wound_does_not_refresh_the_record_of_an_earlier_read() -> Result<()> {
+    if !matches!(KIND, TransactionConcurrencyPolicy::LockBased) {
+        return Ok(());
+    }
+    let (older, younger) = (TransactionId::from_raw(1), TransactionId::from_raw(2));
+    let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+    let runtime = TransactionRegionRuntime::new_for_test();
+    let counter = granule(6);
+
+    // The older transaction reads the counter at version 0.
+    let mut reader = shared_state(&runtime);
+    reader.enter_transaction(older)?;
+    reader.acquire_granule_read(counter, 0)?;
+    reader.restore_transaction(None)?;
+
+    // A younger transaction holds the write lock when the policy runs.
+    let mut owner = shared_state(&runtime);
+    owner.enter_transaction(younger)?;
+    owner.acquire_granule_write(counter, 0)?;
+    owner.restore_transaction(None)?;
+
+    // The reader's write acquisition: a commit of the counter lands after it
+    // sampled version 0. It still wounds the younger owner and gets the lock.
+    reader.restore_transaction(Some(older))?;
+    reader.commit_granule_after_version_sample_for_test(counter);
+    reader.acquire_granule_write(counter, 0)?;
+    assert!(reader.owns_granule_write(counter));
+    assert_eq!(runtime.versioned_granule_version(counter)?, 1);
+
+    // It read version 0, so it must not commit over version 1.
+    let error = reader.validate_active_read(counter, 0).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("transaction read conflict: optimistic read version changed"),
+        "{error:?}"
+    );
+    let error = reader.commit().unwrap_err();
+    assert!(
+        format!("{error:#}").contains("optimistic read version changed"),
+        "{error:#}"
+    );
+    if reader.active_transaction().is_some() {
+        reader.abort()?;
+    }
+    assert_eq!(current_thread_transaction_for_test(), None);
+
+    clean_up_victim(&mut owner, younger, VictimCleanup::TerminalCommit)?;
+    Ok(())
+}
+
 /// No dirty read: the wounder reads the committed value of the object it
 /// took from the victim, never the value the victim staged, both before and
 /// after the victim's cleanup; and its read set validates.
