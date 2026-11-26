@@ -1,0 +1,144 @@
+{
+  "java": "openjdk version \"25.0.5.1\" 2026-11-17\nOpenJDK Runtime Environment (build 25.0.5.1+2-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.1+2-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "WoundCleanupVersions.tla": "f9c001a278a1449b0c67b06c0f8b10c555524603f9a271a1741f782d03d1579c",
+    "check.py": "dab55db51f299d6232ed24139c40b2f1c1784098734adcd5f561a6d7db553f98",
+    "README.md": "b0bd93000876cc09de3bd477e5d63780c8f9dbb3aa1984d70a534bbdf3dd254a",
+    "lb_bump_wounded.cfg": "e9dec37d452e4aa0b8aba95ef967b47a64cb30609facde5ffc49a8cdc102d920",
+    "lb_early_install_bump.cfg": "97a8124a50c82e8b51391412f1deacd7817c5ca80571b68ec0a2af135748f5bd",
+    "lb_safe.cfg": "27974f4c02efef42f79f91feaa0ebf034e47844604a50a7985e224338826062a",
+    "lb_wounder_wins_witness.cfg": "9dbaee5cf8925c0fdb560d16f4a423771b2bc8cc50b578450fab86b928e85323",
+    "ww_bump_wounded.cfg": "5ec94c5fefc61051176d8e4b89bddfe616873b8d8523ef9b2e6cd4193d808016",
+    "ww_bump_wounded_oldest.cfg": "c1b6de8f399afbf1169427876a3cb30248573d81162d31cc9e6811ac76ddf7d4",
+    "ww_early_install.cfg": "f0599b75b8700d05a9e5a1e8f571202d1b976e87cabffa27b61eb2dd564c2e87",
+    "ww_early_install_bump.cfg": "ae48c1e04596192bd3a92caf2a0b33221ea20f09cfc2d12188d4fe42a12748fc",
+    "ww_safe.cfg": "6ae7315586e028ea6b1e031af3b41801e72004efd79684a253d11a2108797564",
+    "ww_wound_terminal.cfg": "9173e92d945270801e4bf1f9cd5b34fe9f5aebcbaee9d983826ff208ded42808",
+    "ww_wounder_wins_witness.cfg": "c8524126d1c2f62a8d4eedb99dc7d395689a17db903c7ae634ca4ffef7b97061"
+  },
+  "results": [
+    {
+      "case": "ww_safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 18051,
+        "distinct": 10243,
+        "queued": 0
+      }
+    },
+    {
+      "case": "lb_safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 19475,
+        "distinct": 9501,
+        "queued": 0
+      }
+    },
+    {
+      "case": "ww_bump_wounded",
+      "expected_invariant": "NoSpuriousConflict",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 473,
+        "distinct": 321,
+        "queued": 204
+      }
+    },
+    {
+      "case": "ww_bump_wounded_oldest",
+      "expected_invariant": "OldestNeverAborts",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 390,
+        "distinct": 271,
+        "queued": 179
+      }
+    },
+    {
+      "case": "lb_bump_wounded",
+      "expected_invariant": "NoSpuriousConflict",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 927,
+        "distinct": 526,
+        "queued": 336
+      }
+    },
+    {
+      "case": "ww_early_install",
+      "expected_invariant": "NoDirtyRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 401,
+        "distinct": 282,
+        "queued": 186
+      }
+    },
+    {
+      "case": "ww_early_install_bump",
+      "expected_invariant": "NoDirtyRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 424,
+        "distinct": 306,
+        "queued": 201
+      }
+    },
+    {
+      "case": "lb_early_install_bump",
+      "expected_invariant": "NoDirtyRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1175,
+        "distinct": 698,
+        "queued": 455
+      }
+    },
+    {
+      "case": "ww_wound_terminal",
+      "expected_invariant": "NoDirtyRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 3522,
+        "distinct": 1430,
+        "queued": 750
+      }
+    },
+    {
+      "case": "ww_wounder_wins_witness",
+      "expected_invariant": "NoWounderWin",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 414,
+        "distinct": 281,
+        "queued": 180
+      }
+    },
+    {
+      "case": "lb_wounder_wins_witness",
+      "expected_invariant": "NoWounderWin",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 840,
+        "distinct": 470,
+        "queued": 301
+      }
+    }
+  ]
+}

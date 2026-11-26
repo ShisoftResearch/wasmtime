@@ -1,0 +1,99 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 49 and seed 1432897482167173552 with 4 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 588567] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/n2-woundwait-2026-11-26/tests/transaction_gc_tla/wound_cleanup_versions/WoundCleanupVersions.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WoundCleanupVersions
+Starting... (2026-11-26 15:57:18)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-26 15:57:18.
+Error: Invariant NoDirtyRead is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ hasSeen = <<FALSE, FALSE, FALSE>>
+/\ recAt = <<0, 0, 0>>
+/\ rv = <<0, 0, 0>>
+/\ seen = <<0, 0, 0>>
+/\ owner = 0
+/\ bad = [dirty |-> FALSE, spurious |-> FALSE, wounder_won |-> FALSE]
+/\ readers = {}
+/\ committed = 0
+/\ pc = <<"run", "run", "run">>
+/\ ver = 0
+/\ commits = 0
+/\ writes = <<FALSE, FALSE, FALSE>>
+/\ woundedBy = <<0, 0, 0>>
+/\ home = 0
+
+State 2: <AcquireWrite line 126, col 5 to line 146, col 28 of module WoundCleanupVersions>
+/\ hasSeen = <<FALSE, FALSE, FALSE>>
+/\ recAt = <<0, 0, 0>>
+/\ rv = <<0, 1, 0>>
+/\ seen = <<0, 0, 0>>
+/\ owner = 2
+/\ bad = [dirty |-> FALSE, spurious |-> FALSE, wounder_won |-> FALSE]
+/\ readers = {}
+/\ committed = 0
+/\ pc = <<"run", "run", "run">>
+/\ ver = 0
+/\ commits = 0
+/\ writes = <<FALSE, TRUE, FALSE>>
+/\ woundedBy = <<0, 0, 0>>
+/\ home = 2
+
+State 3: <AcquireRead line 105, col 5 to line 120, col 23 of module WoundCleanupVersions>
+/\ hasSeen = <<FALSE, FALSE, FALSE>>
+/\ recAt = <<0, 0, 0>>
+/\ rv = <<1, 1, 0>>
+/\ seen = <<0, 0, 0>>
+/\ owner = 0
+/\ bad = [dirty |-> FALSE, spurious |-> FALSE, wounder_won |-> FALSE]
+/\ readers = {}
+/\ committed = 0
+/\ pc = <<"run", "wounded", "run">>
+/\ ver = 0
+/\ commits = 0
+/\ writes = <<FALSE, TRUE, FALSE>>
+/\ woundedBy = <<0, 1, 0>>
+/\ home = 2
+
+State 4: <ReadValue line 151, col 5 to line 159, col 52 of module WoundCleanupVersions>
+/\ hasSeen = <<TRUE, FALSE, FALSE>>
+/\ recAt = <<0, 0, 0>>
+/\ rv = <<1, 1, 0>>
+/\ seen = <<2, 0, 0>>
+/\ owner = 0
+/\ bad = [dirty |-> FALSE, spurious |-> FALSE, wounder_won |-> FALSE]
+/\ readers = {}
+/\ committed = 0
+/\ pc = <<"run", "wounded", "run">>
+/\ ver = 0
+/\ commits = 0
+/\ writes = <<FALSE, TRUE, FALSE>>
+/\ woundedBy = <<0, 1, 0>>
+/\ home = 2
+
+State 5: <BeginTerminal line 164, col 5 to line 176, col 58 of module WoundCleanupVersions>
+/\ hasSeen = <<TRUE, FALSE, FALSE>>
+/\ recAt = <<0, 0, 0>>
+/\ rv = <<1, 1, 0>>
+/\ seen = <<2, 0, 0>>
+/\ owner = 0
+/\ bad = [dirty |-> TRUE, spurious |-> FALSE, wounder_won |-> FALSE]
+/\ readers = {}
+/\ committed = 0
+/\ pc = <<"terminal", "wounded", "run">>
+/\ ver = 0
+/\ commits = 0
+/\ writes = <<FALSE, TRUE, FALSE>>
+/\ woundedBy = <<0, 1, 0>>
+/\ home = 2
+
+1175 states generated, 698 distinct states found, 455 states left on queue.
+The depth of the complete state graph search is 7.
+The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 6 and the 95th percentile is 5).
+Finished in 00s at (2026-11-26 15:57:18)
