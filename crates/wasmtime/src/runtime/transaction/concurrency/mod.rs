@@ -617,11 +617,14 @@ pub(crate) trait ConcurrencyControl {
     /// `current_version`.
     ///
     /// Called after an acquisition that wounded another transaction
-    /// (`AbortOther`), once the victim's cleanup may have bumped the
-    /// granule's version (`TransactionState::acquire_granule_read`/`_write`
-    /// and the waiting retry loop), so the
-    /// requester's record matches what it reads next. Must change an existing
-    /// record only and never create one.
+    /// (`AbortOther`) and is the requester's first access to the granule
+    /// (`TransactionState::refresh_first_read_version_after_wound`, from
+    /// `acquire_granule_read`/`_write` and the waiting retry loop), with the
+    /// version sampled after the wound, so the requester's record matches
+    /// what it reads next. A wounded transaction's own cleanup does not
+    /// change versions (`TransactionState::bump_aborted_write_granules`),
+    /// and a record of an earlier read is never refreshed. Must change an
+    /// existing record only and never create one.
     fn refresh_read_version(
         &mut self,
         transaction: TransactionId,

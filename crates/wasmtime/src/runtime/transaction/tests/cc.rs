@@ -16,3 +16,5 @@ mod timestamp_ordering;
 mod wait_die;
 #[cfg(feature = "transaction-cc-wound-wait")]
 mod wound_wait;
+// Every build: the tests return at once under a policy that never wounds.
+mod wound_cleanup;
