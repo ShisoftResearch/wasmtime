@@ -16,7 +16,9 @@ concurrency-control files and their test imports, two test-only MVCC
 readers and one control-registration constructor. M00, M01 and the M04
 sections its first line names were brought forward to `63e339de08`, and
 the gate counts (0.2) are recounted there. Any other section was last
-checked in detail against the commit its manual's first line names.
+checked in detail against the commit its manual's first line names. The
+freeze review of 2026-11-26 (`fix/fable-qa-2026-11-26`, on `e0a5b0ae86`)
+then corrected the passages listed at the end of 0.8.
 
 History. The manuals were written against `9da5ed8d16` (2026-11-20, after
 phases A and B of the consolidation,
@@ -548,3 +550,44 @@ the review fix `63e339de08`, committed on the main line.
 The interface reference was regenerated from `63e339de08` plus the
 documentation follow-up of 2026-11-25: 42 traits, 445 members, documented
 100%, coverage missing 0.
+
+**Freeze review, 2026-11-26** (`fix/fable-qa-2026-11-26`, on `e0a5b0ae86`).
+A review of the code and the manuals before the freeze. It changed:
+
+- `CommitSequence::before_commit_point` is gone (members 445 to 444). The
+  hook recorded "commit point attempted" in the scheme's journal before
+  `publish_transaction_commit_authority`, whose first steps (staging
+  validation, relocation targets, the stream binding and sink) can still
+  fail with the commit certainly not durable. After such a failure
+  `abort_homes` did nothing: Redo left its pending after-images in the
+  region's version store, so every later commit of those objects was
+  refused, and Undo left the written homes and its pending pre-images to
+  the quarantine. `CommitRollback::finish_on_error` now reads the
+  publication's phase instead, which changes only when the durable commit
+  operation is entered, and calls `abort_homes` unless the commit point
+  was attempted (M02 2.2, 2.3.3, 2.3.5). Tests
+  `commit_failing_on_entering_the_commit_point_*`
+  (`transaction/in_place_home_tests.rs`).
+- A GC report of a build that runs no control capture (Undo and Redo on
+  the object table) counted its whole-dead and in-place-compaction steps
+  as control preparation (`control_prepare_calls`, `control_prepare_nanos`),
+  and `whole_dead_nanos` stayed 0. The steps are now timed under their own
+  phase (`advance_paged_gc_cycle`; test
+  `persistent_gc_report_times_no_control_capture_that_never_runs`).
+- `Visibility::read_object` (`#[cfg(test)]`) has a provided body,
+  `read_object_request` with `ObjectRead::Payload`, so a new visibility's
+  test build no longer fails without it (M01 1.9.2). The two
+  `#[cfg(test)]` hooks of `MutatorAddressing` stay required: a default
+  ("no segment", zero hand-offs) would let the safepoint tests of a new
+  mode pass without testing it (M04 4.10 step 1).
+- Manual and comment corrections: M01 (what a policy may record on
+  `WouldWait`, `AbortOther` under wound-wait, the terminal-owner check of
+  the waiting policies, the certification authority's quarantine members,
+  `begin_prepare`), M02 (`after_commit_lp` can fail after acknowledgement),
+  M03 (`InPlaceCompact` in the post-mark listing, `ALL`, `report.slices`),
+  M04 (`MUTABLE_HOMES` is true for both modes, the generation is in
+  `entry_meta`, log entries and cache lines, the file-backed grow), M06
+  (the Undo restore, the install service points).
+
+The interface reference regenerated from this branch: 42 traits, 444
+members, documented 100%, coverage missing 0. Gates unchanged (1237, 827).

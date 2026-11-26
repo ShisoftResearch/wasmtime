@@ -73,7 +73,7 @@ impl TransactionConflictAction {
 | Variant | Meaning | What the runtime does |
 | --- | --- | --- |
 | `Continue` | Access granted. | Nothing more. |
-| `AbortOther(t)` | Access granted. The policy has already released `t`'s policy state ("wounded" it). | Marks `t` conflict-aborted in every shard (`region_runtime.rs`). Refreshes the caller's read version (`state.rs`). `t` fails at its next terminal step with `"transaction was conflict-aborted by another transaction"` (`state.rs`). |
+| `AbortOther(t)` | Access granted, except under wound-wait while another conflicting holder is left: the caller then retries the acquisition. The policy has already released `t`'s policy state ("wounded" it). | Marks `t` conflict-aborted in every shard (`region_runtime.rs`). Refreshes the caller's read version (`state.rs`). `t` fails at its next terminal step with `"transaction was conflict-aborted by another transaction"` (`state.rs`). |
 | `WouldWait(owner)` | Access not granted. The policy would block on `owner`. | With a waiting policy (`WAITS`: wait-die, wound-wait) on a shared runtime, `TransactionState::acquire_granule_authority_waiting` (`state.rs`, reached only when `WAITS`) blocks in `TransactionRegionRuntime::wait_for_conflict_holder` until a release, wound or end of a terminal commit bumps the release epoch, then retries (safety timeout 30 s, `CONFLICT_WAIT_TIMEOUT`). A waiter that shares its thread with another live transaction aborts instead. Otherwise `handle_conflict_action` (`state.rs`) turns it into the error `"transaction conflict would wait for transaction N"`. Design: `docs/shisoft/2026-11-18-textbook-wait-die-wound-wait.md`. |
 
 A refusal is not an action. It is an `Err` whose message starts with `"transaction read conflict"` or `"transaction write conflict"`.
@@ -146,7 +146,7 @@ Contracts, as the seven implementations and their callers use them:
 
 | Method | Inputs / outputs | Contract |
 | --- | --- | --- |
-| `acquire_granule_read` | Requester, granule, the granule's current version. Returns an action or a conflict error. | Called on first read of a granule in the transaction (single-version), or on reads of unversioned granules (MVCC). Must be idempotent for repeat calls with the same version. If a version is already recorded for `(transaction, granule)` and differs, it must fail with a read-version-mismatch error. Must not record state when it returns `WouldWait` or an error. |
+| `acquire_granule_read` | Requester, granule, the granule's current version. Returns an action or a conflict error. | Called on first read of a granule in the transaction (single-version), or on reads of unversioned granules (MVCC). Must be idempotent for repeat calls with the same version. If a version is already recorded for `(transaction, granule)` and differs, it must fail with a read-version-mismatch error. Must not record a lock, owner or version when it returns `WouldWait` or an error; a waiting policy may queue the request (1.9.1 step 2), and `release_transaction` drops it. |
 | `acquire_granule_write` | Same. | Called before the first write. Rule: a changed read version of the granule must be refused, here or by `validate_read` at commit. The owner and lock policies (`LockBased`, `NoWaitAbort`, `StrictTwoPhaseLocking`, `WaitDie`, `WoundWait`) must fail if the transaction recorded a different read version for this granule. The ownerless policies (`OptimisticValidation`, `TimestampOrdering`) defer that check to commit, where `validate_read` refuses the changed read. On success the policy must be able to answer `validate_write` for this pair. |
 | `validate_read` | Same, read-only. | Called at commit for each read granule. Fails if another transaction owns the granule (owner-based policies) or the recorded read version differs from `current_version`. A granule with no recorded version passes. |
 | `validate_write` | Same, read-only. | Called at commit for each written granule. Owner-based policies require ownership. Ownerless policies require the recorded write version to equal `current_version`. |
@@ -243,9 +243,8 @@ impl OptimisticCertificationAuthority {
     pub(crate) fn acquire(self: &Arc<Self>, transaction: TransactionId,
         reads: &BTreeSet<GranuleId>, writes: &BTreeSet<GranuleId>)
         -> Result<OptimisticCertificationPermit>;
-    #[cfg(feature = "transaction-address-offset")]
+    // Compiled in every build; `acquire` refuses a quarantined authority in offset builds only.
     pub(crate) fn quarantine_for_recovery(&self) -> Result<()>;
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn reset_after_validated_recovery(&self) -> Result<()>;
 }
 pub(crate) struct OptimisticCertificationPermit { .. }
@@ -269,7 +268,7 @@ Wait time is recorded under the `w_cc_certify` and `w_cc_certify_release` wait t
 | --- | --- |
 | Single-version, `CERTIFIES_COMMITS` (every policy but strict 2PL) | `TransactionState::acquire_single_version_certification` (`state.rs`), which returns `None` when `SINGLE_VERSION_CERTIFICATION` is false, around read/write validation and apply (`state.rs`, `crates/wasmtime/src/runtime/vm/libcalls.rs`). |
 | Single-version, strict 2PL | None. The held 2PL locks already exclude conflicting commits. The authority is compiled but unused. |
-| MVCC, any policy | `acquire_active_mvcc_certification` (`state.rs`, shared form `region_runtime.rs`). After latching, each granule in `reads ∪ writes` must have `latest_committed_timestamp(granule) <= snapshot`. Otherwise `"transaction MVCC certification conflict on …"`. |
+| MVCC, any policy | `acquire_active_mvcc_certification` (`state/mvcc_commit.rs`, shared form `region_runtime.rs`). After latching, each granule in `reads ∪ writes` must have `latest_committed_timestamp(granule) <= snapshot`. Otherwise `"transaction MVCC certification conflict on …"`. |
 
 ---
 
@@ -304,7 +303,7 @@ Notes on the table:
 - Every policy except the two ownerless ones (`OptimisticValidation`, `TimestampOrdering`) validates at commit that it still owns its writes. All policies validate recorded read versions at commit.
 - `LockBased` keeps owners only and never waits: an older requester wounds the younger owner, a younger one fails. Wound-wait instead waits when younger and holds read locks.
 - **Wait queues (wait-die, wound-wait).** Each waiting policy keeps, per granule, the requests it has not granted: under wait-die the ones that returned `WouldWait`, under wound-wait also a wounder that still has holders left (`AbortOther` without the lock; it retries at once). Two requests conflict when either writes. A requester younger than a queued request it conflicts with is held back by it: wait-die refuses it (`ReadQueuedBehindOlder` / `WriteQueuedBehindOlder`, "an older transaction waits ..."), wound-wait returns `WouldWait(that waiter)` and queues it as well, so it neither takes the lock nor wounds for it. An older requester ignores younger queued requests, and a request that only repeats a lock the requester already holds is not held back (granule acquisition is idempotent). A grant, a death, a wound of the waiter and `release_transaction` dequeue. The queue adds no wait from older to younger under wound-wait and makes requesters die, never wait, under wait-die, so the waits-for graph stays acyclic. Without it, younger transactions kept re-taking read locks between the oldest transaction's wake-up and its retry, and the oldest never got the lock: a livelock on the file-backed hot-key benchmark under wait-die (16 workers, Selene: 0 commits), found in principle for wound-wait too. With it, both are starvation-free by construction: the TLA+ model `tests/transaction_gc_tla/wait_die_shared_lock_liveness` checks `Termination` under weak fairness (cases `wd_queued`, `ww_queued`; the unqueued cases violate it). The runtime needs no change: both the one-shard fast path and the all-shards path run the policy, and every shard where a request was queued is in the transaction's touched set, so release reaches it. Cost: one lookup in the (usually empty) queue per acquisition; wound-wait's file-backed hot-key throughput at 4 workers fell by about 45% (Selene, median 1627 → 896 ops/s; unchanged at 16 workers), because a younger transaction now blocks behind the queued older writer until it commits. That is the price of starvation freedom by construction. Design and evidence: `docs/shisoft/2026-11-23-wait-die-liveness.md`.
-- In the shared runtime an older requester never wounds an owner that has started its terminal commit. `check_terminal_owner_conflict` (`region_runtime.rs`) fails the requester instead. Ownerless policies return `Continue` in that case (test `shared_region_runtime_terminal_owner_cannot_be_preempted`, `tests.rs`).
+- In the shared runtime an older requester never wounds an owner that has started its terminal commit. `check_terminal_owner_conflict` (`region_runtime.rs`) fails the requester instead (non-waiting policies) or makes it wait for the holder (wait-die, wound-wait: `WouldWait`). Ownerless policies return `Continue` in that case (test `shared_region_runtime_terminal_owner_cannot_be_preempted`, `tests.rs`).
 
 ### How conflicts surface
 
@@ -363,7 +362,7 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
         granule: GranuleId, current: F) -> Result<TableGranuleSnapshot>;
     fn read_table_size<F: FnOnce() -> Result<u64>>(&self, snapshot: CommitTimestamp,
         granule: GranuleId, current: F) -> Result<u64>;
-    #[cfg(test)] // the canonical and offset reads use read_object_request
+    #[cfg(test)] // provided: read_object_request with ObjectRead::Payload, which the canonical and offset reads call
     fn read_object<F: FnOnce() -> Result<Option<ObjectPayload>>>(&self, snapshot: CommitTimestamp,
         object: ObjectId, current: F) -> Result<Option<ObjectPayload>>;
     fn read_object_request<F: FnOnce() -> Result<Option<ObjectReadResult>>>(&self,
@@ -377,8 +376,8 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     fn read_object_history(&self, snapshot: CommitTimestamp, object: ObjectId,
         request: ObjectRead) -> Result<Option<ObjectReadResult>>;             // None
     fn home_version_snapshot_pin(&self) -> Option<Arc<dyn SnapshotPinSource>>;  // None
-    fn attach_home_version_store(&self, store: Arc<HomeVersionStore>) -> Result<()>; // no-op
-    fn release_collapsed_home_chains(&self, store: &HomeVersionStore) -> usize;  // release all
+    fn attach_home_version_store(&self, store: Arc<SelectedHomeStore>) -> Result<()>; // no-op
+    fn release_collapsed_home_chains(&self, store: &SelectedHomeStore) -> usize;  // release all
     // Persistent GC beside snapshots (step 7, `gc_step.rs`), full-barrier defaults:
     fn gc_cut_timestamp(&self) -> Result<CommitTimestamp>;                      // BASELINE_TIMESTAMP
     fn gc_need_met(&self, need: GcVisibilityNeed) -> Result<bool>;              // true
@@ -479,11 +478,11 @@ trait: recorded future work (a commit-driver interface).
 - `CommitRecord` (`commit_record.rs`) is one atomic `u64`: 0 = pending, `u64::MAX` = aborted, otherwise the commit timestamp. Every version written by one commit shares one record. Publishing the record makes all of them visible at once.
 - `read_visible(snapshot)` returns the newest version with `Committed(ts)` and `ts <= snapshot`.
 - `MvccDomainState` (`mvcc/domains.rs`) has one table per domain: memories, memory sizes, globals, tables, table sizes, objects. `TData`, `TElem` and `VolatileObject` have no chains.
-- A chain is created lazily on first write. `begin_prepare` (`mvcc/domains.rs`) captures the committed predecessor as a baseline version, so older snapshots still see it. `append_prepared_values` appends the pending versions, and removes them all if any step fails.
+- A chain is created lazily on first write. `begin_prepare` (`mvcc/domains.rs`) takes the domains lock and builds the baseline commit record; the prepare of each granule (`prepare_typed`, `prepare_object`) then captures the committed predecessor as a baseline version, so older snapshots still see it. `append_prepared_values` appends the pending versions, and removes them all if any step fails.
 
 ### Snapshots and the clock
 
-`MvccCoordinator` (`mvcc/coordinator.rs`) holds `CoordinatorState`: `visible_timestamp`, `baseline_timestamp`, `active_snapshots` (timestamp → count), `pending_commits`, `gc_active` and, in offset builds, `reserved_timestamp` and `recovery_required`.
+`MvccCoordinator` (`mvcc/coordinator.rs`) holds `CoordinatorState`: `visible_timestamp`, `baseline_timestamp`, `active_snapshots` (timestamp → count), `pending_commits`, `gc_active`, `gc_trace_active`, `reserved_timestamp` and `recovery_required` (the last two are used in offset builds only).
 
 | Operation | Location | Effect |
 | --- | --- | --- |
@@ -717,9 +716,9 @@ and `region_runtime.rs`.
    otherwise). Required: `KIND`, the three types, the snapshot hooks
    (`begin_snapshot`, `snapshot_timestamp`, `finish_snapshot`), the typed
    reads (`read_memory`, `read_memory_size`, `read_global`, `read_table`,
-   `read_table_size`, `read_object_request`) and, in test builds only,
-   `read_object` (`#[cfg(test)]`, no default: a mode without it builds, but
-   its test build does not). Override the provided hooks if the mode has
+   `read_table_size`, `read_object_request`). `read_object` is
+   `#[cfg(test)]` and provided: its body is `read_object_request` with
+   `ObjectRead::Payload`. Override the provided hooks if the mode has
    snapshots: `global_version_is_identity`, the home-version-store hooks
    (`read_home_version`, `read_object_history`, `home_version_snapshot_pin`,
    `attach_home_version_store`, `release_collapsed_home_chains`) and the GC

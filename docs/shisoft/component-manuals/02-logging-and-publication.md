@@ -121,12 +121,11 @@ trait CommitSequence: LoggingScheme + Sized {
     fn install_homes_before_commit(store: &mut dyn VMStore, stream_id: u32, txid: u32,
         home_updates: &[ObjectHomeUpdate], rollback: &mut CommitRollback<Self>) -> Result<()>;
                                 // Undo: register pre-images, write homes; Redo: register after-images
-    fn before_commit_point(homes: &mut Self::HomeCommit);              // mark the commit point attempted
     fn at_commit_point(homes: &mut Self::HomeCommit) -> Result<()>;    // stamp the version store
     fn finish_after_commit(store: &mut dyn VMStore, stream_id: u32, txid: u32,
         redo_installs: RedoTMemoryInstalls, home_updates: &[ObjectHomeUpdate],
         homes: &mut Self::HomeCommit) -> Result<()>;                   // Redo: install homes and memory
-    fn abort_homes(store: &mut dyn VMStore, homes: &mut Self::HomeCommit); // before the commit point
+    fn abort_homes(store: &mut dyn VMStore, homes: &mut Self::HomeCommit); // the commit point was not attempted
 }
 
 // vm/libcalls/mvcc_commit/mvcc_commit_sequence.rs (MVCC builds). The in-place state,
@@ -172,10 +171,13 @@ Contracts:
   the commit point. Undo registers each pre-image in the version store first,
   marks the install irreversible in `CommitRollback`, then writes the homes;
   Redo registers its after-images (pending, invisible).
-- `before_commit_point` and `at_commit_point` run around the commit-point
-  publication: from `before_commit_point` on, recovery, not this process,
-  decides the homes; `at_commit_point` stamps the commit in the version store
-  (Undo also drops the pre-images no pin needs).
+- `at_commit_point` runs right after the commit-point publication and
+  stamps the commit in the version store (Undo also drops the pre-images no
+  pin needs). There is no hook before the publication: whether the commit
+  point was attempted is read from the publication's phase, which changes
+  only when the durable commit operation is entered
+  (`publish_commit_lp_authority`, 2.3.2). From then on recovery, not this
+  process, decides the homes.
 - `finish_after_commit` runs only after a durable commit point. Redo installs
   the object homes through the version store (as the pins allow) and the
   linear memory, then retires or parks the image chunks; the others have
@@ -277,10 +279,11 @@ and `MvccCommitSequence` (2.2). The drivers call them through
   `prepare_tmemory_image` / `publish_tmemory_image`); `stage_object_payloads`;
   new-version publications; `HomeAddressing::finalize_home_updates`; one
   `publish_object_image` per home update;
-  `install_homes_before_commit`; `before_commit_point`; **the shared commit
+  `install_homes_before_commit`; **the shared commit
   point** (`publish_transaction_commit_authority`); `at_commit_point`;
   `finish_after_commit`. On an error, `CommitRollback::finish_on_error` calls
-  `abort_homes` and then restores the RAM state.
+  `abort_homes` unless the commit point was attempted, and then restores the
+  RAM state.
 - `commit_tmemory_owned_inner` (`transaction/state.rs`, `#[cfg(test)]`: used
   by tests and the benchmark kernels): a linear-memory-only commit. It uses the tmemory hooks
   and orders the home writes by `HOMES_AFTER_COMMIT`.
@@ -443,7 +446,11 @@ error the sink quarantines the uncertain commit, the phase becomes
 is marked `PendingCleanup` or `Reusable`, the phase becomes
 `CommitAcknowledged`, the stream leaves `uncommitted_publication_streams`, and
 the LP's log block is recorded in `committed_image_log_blocks`. After
-acknowledgement only infallible bookkeeping runs.
+acknowledgement that bookkeeping is infallible; the last step,
+`CommitStaging::after_commit_lp`, is not (offsets commit the direct
+publication the commit owns; the object table does nothing). Its error
+leaves the phase `CommitAcknowledged`, so the single-version journal
+quarantines the Store (2.3.5).
 
 `finish_commit_lp_cleanup` is infallible. It hands the stream's undo chunks to
 the runtime's claimed deferred cleanup (or keeps them in
@@ -496,9 +503,12 @@ transaction. Used for any failure whose outcome RAM rollback cannot express.
 9. `install_homes_before_commit`. Undo: register the pre-images in the
    version store, `mark_irreversible_install()`, then `write_object_home` for
    every update. Redo: register the after-images, pending.
-10. `before_commit_point`; LP: `publish_transaction_commit_authority`;
-    `at_commit_point` (stamp the version store's commit record). Test crash
-    hooks sit just before and after the LP.
+10. LP: `publish_transaction_commit_authority`; `at_commit_point` (stamp
+    the version store's commit record). Test crash hooks sit just before and
+    after the LP. The steps of `publish_transaction_commit_authority` that
+    precede the durable commit operation (staging validation, relocation
+    targets, the stream binding and sink) can still fail; such a failure is
+    certainly not durable and is undone like any earlier one (2.3.5).
 11. `finish_after_commit`. Redo: object homes through the version store (or
     directly without one), then tmemory homes, then
     `finish_tmemory_redo_install` or, while a pin holds an image,
@@ -536,12 +546,12 @@ Flushes write back only dirty 64-byte lines per backing file
 is a RAM journal captured before the commit (`CommitRollback::capture`, `single_version_commit.rs`). It saves the
 old values of staged globals, tables, tmemory granules (`read_committed`) and
 volatile objects, notes growth, and holds the scheme's `S::HomeCommit` (the
-version-store entries the commit registered, and whether the commit point was
-attempted).
+version-store entries the commit registered).
 
 `finish_on_error` (`single_version_commit.rs`) first calls the scheme's
-`abort_homes` (a no-op once the commit point was attempted), then decides the
-outcome of a failed commit:
+`abort_homes`, unless the commit point was attempted (the publication
+requires recovery or its commit was acknowledged: the phase of 2.3.2, not a
+flag of the journal), then decides the outcome of a failed commit:
 
 | Condition | Result |
 |---|---|
@@ -984,8 +994,8 @@ is in its `///` docs (`LoggingScheme`, `CommitSequence`,
    `version_store` and `from_manifest_bits`. Code 3 (`0x30`) is the only free
    value of bits 4-5; extend the round trip in `transaction/logging/tests.rs`.
 4. **Commit sequences.** `impl CommitSequence` with its `HomeCommit` type (its
-   only required member; the five hooks `install_homes_before_commit`,
-   `before_commit_point`, `at_commit_point`, `finish_after_commit` and
+   only required member; the four hooks `install_homes_before_commit`,
+   `at_commit_point`, `finish_after_commit` and
    `abort_homes` have no-op defaults) in
    `vm/libcalls/single_version_commit/commit_sequence/<name>.rs` (declared in
    `commit_sequence.rs`), and `impl MvccCommitSequence` in

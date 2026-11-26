@@ -42,12 +42,12 @@ store says what it does; Zero takes the defaults, which are never reached.
 
 | Hook | Called from | `PreImageStore` | `DelayedInstallStore` |
 | --- | --- | --- | --- |
-| `advance(store, budget)` | snapshot finish (`MvccRuntime::advance_in_place`), `MvccRuntime::drain_in_place` | drop the pre-images no pin needs (`advance_all`, `drain_pre_images`) | request the install service if an image is held |
+| `advance(store, budget)` | snapshot finish (`MvccRuntime::advance_in_place`), `MvccRuntime::drain_in_place`, the moving epoch's drain (`state/direct_moving_gc.rs`) | drop the pre-images no pin needs (`advance_all`, `drain_pre_images`) | request the install service if an image is held |
 | `advance_collected_object` | `forget_collected_object` (GC) | drop the object's unneeded pre-images | – |
 | `drain_after_gc_unpin` | `drain_home_versions_after_unpin` (GC E pin ended) | drain; collapsed chains may be released | request the install service; chains stay |
 | `snapshot_visible` | `InPlaceStore::select` (MVCC snapshot read) | `visible_entry` | `visible_entry_reading_home` (the home's version too, read under the shard lock) |
-| `current_uninstalled_image` | the object heap's current read (`HomeOverlay`) | – | the newest committed image not yet in its home |
-| `current_read` | the object heap's mapped read under `VALIDATED_HOME_READS` | default: `read_current_validated` (6.4) | default: `read_current_validated` |
+| `current_uninstalled_image` | the object heap's current read (`HomeOverlay`), the offset chain read (`state/direct_chain_read.rs`) | – | the newest committed image not yet in its home |
+| `current_read` | the object heap's mapped read and the offset chain read under `VALIDATED_HOME_READS` | default: `read_current_validated` (6.4) | default: `read_current_validated` |
 
 **Derived facts** (version store × visibility), each pinned by a const assert
 to the feature expression it replaced:
@@ -117,14 +117,18 @@ from capture until the replacement authority is durable). An entry is dropped
 (Undo) or installed (Redo) only when no pin needs it.
 
 **Writes go through a Store's sink.** The region has no durable writer of its
-own (`RegionHomeIo::write_home` fails): the Undo restore, the Redo install and
-the install service pass the committing Store's sink to the `*_with` methods
-(`publish_object_with`, `advance_all_with`, …).
+own (`RegionHomeIo::write_home` fails): the Redo install and the install
+service pass the calling Store's sink to the `*_with` methods
+(`publish_object_with`, `advance_all_with`, …), and the Undo restore of a
+failed commit writes the home through the committing Store
+(`TransactionState::restore_object_home`) before it aborts the entry
+(`abort_pre_image`, `abort_in_place`).
 
 **Install service (Redo).** Sites without a sink (a snapshot finish, a GC pin
 ending, a rebase) only `request_install_service`. Service points install what
 the pins allow and retire finished image chunks: the end of a Store
-transaction (`clear_active`, when a request is pending), the MVCC commit's
+transaction (`clear_active`, when a request is pending), a single-version
+Redo commit that registered images (`finish_after_commit`), the MVCC commit's
 publish step, every GC call (`store/gc.rs`), in-place compaction, and the
 end of a `NonMoving` cycle (`service_installs_after_finalized`).
 `InstallPolicy::Lazy` is test-only (`#[cfg(test)]`): production stores

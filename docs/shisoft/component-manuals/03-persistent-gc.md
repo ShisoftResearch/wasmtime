@@ -58,6 +58,9 @@ pub(crate) fn validate(self) -> Result<()>;                  // errors if !is_av
 pub(crate) fn validate_gc(self, config: TransactionPersistentGcConfig) -> Result<()>;
 pub(crate) const fn recovery_format(self) -> u8;            // C::RECOVERY_FORMAT
 pub(crate) const fn context_marker(self) -> u8;             // C::CONTEXT_MARKER
+pub(crate) fn from_context_marker(marker: u8) -> Option<Self>; // the collector a durable context names
+pub(crate) const fn supports_offset_relocation(self) -> bool; // C::OFFSET_RELOCATION
+pub(crate) const fn runs_moving_epoch(self) -> bool;        // C::MOVING_EPOCH
 ```
 
 `validate_gc` (`PersistentCollector::validate_gc`, a provided method) checks, in order:
@@ -380,7 +383,7 @@ Behaviour:
 
 ### 3.4.1 Cycle state
 
-`RuntimePagedGc` (`T/state.rs`) is the per-cycle state held in `TransactionState::paged_gc`. Key fields: `collector: PagedDurableGc`, `parallel_trace`, `retained_view: Option<RetainedGraphView>`, `interleave`, `finalized`, `closing: Option<RetainedClosing>`, resident cleanup cursors, `retirement: GcObjectRetirementCursor`, `cleaner: MixedChunkCleaner`, `control: Option<ControlCaptureCycle>`, `retirement_control`, `forget_barrier`, `forget_control`, `anchor`, `cleanup_done`, `postmark: PagedPostmark`.
+`RuntimePagedGc` (`T/state.rs`) is the per-cycle state held in `TransactionState::paged_gc`. Key fields: `collector: PagedDurableGc`, `parallel_trace`, `retained_view: Option<RetainedGraphView>`, `interleave`, `finalized`, `closing: Option<RetainedClosing>`, resident cleanup cursors, `retirement: GcObjectRetirementCursor`, `cleaner: MixedChunkCleaner`, `control: Option<ControlCaptureCycle>`, `retirement_control`, `forget_barrier`, `forget_control`, `anchor`, `cleanup_done`, `postmark: PagedPostmark`, `reclamation` (the cycle's durable mode, 3.3.2) and `history` (the cursor of the `PgcHistory` step).
 
 Other GC fields on `TransactionState` (`T/state.rs`): `gc_capture: Option<RuntimeGcCapture>`, `gc_maintenance_replay: bool`, `gc_epoch_floor: u64`, `durable_gc_recovery_retraced: bool`.
 
@@ -495,7 +498,7 @@ After the mark is complete (and finalized, if interleaved):
 `advance_paged_postmark` (`T/state.rs`). Requires `ensure_quiescent_cleaner_admission`, a complete mark, and finished resident cleanup. `PagedPostmark` (`T/state.rs`):
 
 ```text
-WholeDead, Mixed, Control, ControlRetire, ForgetControl, PgcHistory, Complete
+WholeDead, InPlaceCompact, Mixed, Control, ControlRetire, ForgetControl, PgcHistory, Complete
 ```
 
 Order by configuration:
@@ -612,7 +615,7 @@ are needed only for the reason given. The contract of each item is in its
 
 1. **Public identity.** `T/collector.rs`: a `TransactionPersistentCollector`
    variant (with a doc line), an arm in `dispatch_collector!`, an entry in
-   `ALL` (stored-code order), and an arm in `manifest_code` with a recovery
+   `ALL` (declaration order; it carries no meaning), and an arm in `manifest_code` with a recovery
    code per addressing profile. Codes 1-8 are taken and durable; never reuse
    one (bits 0-3 of the manifest byte; bits 4-5 are the logging scheme).
    Decide where the collector sits in `impl Default`.
@@ -637,7 +640,9 @@ are needed only for the reason given. The contract of each item is in its
    `PagedDurableGc`: `slice` (`T/durable_gc/paged/retained.rs`) or
    `import_completed_mark` + `finish_completed_import`
    (`T/durable_gc/paged/completed_import.rs`). If compiled out, the
-   provided `advance_trace` reports the collector unavailable. A new
+   provided `advance_trace` reports the collector unavailable. Increment
+   `report.slices` once per step that did work: the cycle loop's
+   `max_slices` bound reads only that counter. A new
    `TraceStep` outcome is a variant under the feature and an arm in the
    cycle loop (`advance_paged_gc_cycle`). With `OFFSET_RELOCATION`, override
    `quiesce_for_relocation` (also under the feature) if the marker reads E
