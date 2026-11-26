@@ -591,3 +591,22 @@ A review of the code and the manuals before the freeze. It changed:
 
 The interface reference regenerated from this branch: 42 traits, 444
 members, documented 100%, coverage missing 0. Gates unchanged (1237, 827).
+
+**Wound cleanup, 2026-11-26** (`fix/wound-wait-older-wins-2026-11-26`, on
+`fe0da9005e`; review finding N2). Under the two policies that wound
+(`WoundWait`, `LockBased`) the older transaction took the lock from a younger
+writer and then failed its own read validation, because the victim's abort
+advanced the versions of its write set after the wounder had recorded them.
+A wounded transaction's cleanup now leaves versions alone
+(`TransactionState::bump_aborted_write_granules`); the post-wound refresh of
+the wounder's record applies only to a first access
+(`refresh_first_read_version_after_wound`). It is safe because writes are
+staged until the terminal commit and a terminal commit is never wounded, so a
+wounded transaction changed nothing readable (M01 1.4, "Wound cleanup"; 1.11
+items 11 and 13). No trait member was added, removed or changed in signature:
+the rule is the runtime's cleanup, the same for every policy, and no policy
+decides it. The doc comment of `ConcurrencyControl::refresh_read_version`
+states the narrower call. Tests `tests/cc/wound_cleanup.rs` (four, in every
+build); TLA+ model `tests/transaction_gc_tla/wound_cleanup_versions`. Gates
+unchanged (1237, 827); the reference stays at 42 traits, 444 members,
+documented 100%.
