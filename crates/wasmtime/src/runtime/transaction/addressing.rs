@@ -842,7 +842,8 @@ pub(crate) trait MutatorAddressing: Addressing {
     /// Re-enter the segment left at a safepoint, before Wasm resumes: re-admit
     /// a user region permit if the mutator is enabled, not suppressed and a
     /// transaction (not a terminal commit) is active; otherwise leave the
-    /// mutator empty. An error (admission refused) makes the poll disable the
+    /// mutator empty. The object table re-admits only if the preceding
+    /// `suspend_mutator_segment` dropped a segment. An error (admission refused) makes the poll disable the
     /// mutator and trap. Called only by `transaction_mutator_poll`.
     fn resume_mutator_segment(state: &TransactionStateG<Self::Components>) -> Result<()>;
     /// Drop cached facts and the admitted segment without changing the

@@ -402,7 +402,8 @@ impl DataChunkHeader {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 // Keep this entry exactly one half cache line. Promotion metadata must live in
 // object data records or type-layout records, not in the fixed transaction log
-// entry, so two entries can share one 64-byte cache line.
+// entry. Entries follow the 20-byte `LogBlockHeader`, so every second entry
+// straddles two 64-byte cache lines; the commit bit is one byte in one line.
 pub(crate) struct TxLogEntry {
     pub(crate) logical_id: u64,
     pub(crate) version: u32,

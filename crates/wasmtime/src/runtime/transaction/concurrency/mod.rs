@@ -458,7 +458,7 @@ fn action_from_aborted_transaction(aborted: Option<TransactionId>) -> Transactio
 ///
 /// # Implementing
 ///
-/// Provide a `Default + Debug` unit-like struct in its own
+/// Provide a `Default + Debug` struct in its own
 /// `concurrency/<name>.rs`, declared once under its `transaction-cc-<name>`
 /// feature and named by `SelectedConcurrencyControl`; add a
 /// `TransactionConcurrencyPolicy` variant for `KIND`. State
@@ -524,7 +524,9 @@ pub(crate) trait ConcurrencyControl {
     /// then comes from the region's shared counter and every committed granule
     /// bumps it; the lock-based policies leave tmemory to the local version.
     const VALIDATES_READ_VERSIONS: bool = !Self::READS_EXCLUDE_COMMITTER;
-    /// A read records a read timestamp on the granule, and a later write by
+    /// A read the policy sees (every first read under single-version; under
+    /// MVCC only reads of unversioned granules, the others are served by the
+    /// snapshot) records a read timestamp on the granule, and a later write by
     /// a transaction older than the newest reader is refused (basic
     /// timestamp ordering's write rule). The policy has no aging: a writer
     /// whose begin-to-write window is longer than the spacing of other
@@ -548,7 +550,9 @@ pub(crate) trait ConcurrencyControl {
     /// releases it everywhere; a non-waiting policy must have granted the
     /// read as well, since the caller does not retry it. `Ok(WouldWait(holder))`
     /// (waiting policies only, `WAITS`) asks the caller to wait for `holder`
-    /// and retry. On `WouldWait` or `Err` nothing may be recorded.
+    /// and retry. On `WouldWait` or `Err` no lock, owner or version may be
+    /// recorded; a waiting policy may queue the request (so that a younger
+    /// requester does not overtake it), and `release_transaction` drops it.
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,

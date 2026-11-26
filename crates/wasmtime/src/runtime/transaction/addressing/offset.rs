@@ -182,7 +182,8 @@ impl HomeAddressing for PersistentOffset {
 /// `PreparedDirectCommit` (mode `Volatile`, `NativeNoMove` or
 /// `NativeGraph`; the log's plan identity; the transaction; whether local
 /// handles are rewritten), `DirectChainPublicationGuard`, the targets map
-/// (object to new record offset) and `DirectPublicationPlan`.
+/// (object to the reference word of its new record) and
+/// `DirectPublicationPlan`.
 ///
 /// **Hot path:** on every Zero offset commit. A volatile-log or no-graph
 /// commit takes no admission and no plan. A `NativeGraph` commit does one

@@ -413,11 +413,12 @@ pub(crate) enum TraceStep {
     /// returns with the cycle intact.
     #[cfg(feature = "transaction-gc-parallel")]
     Waiting,
-    /// The step only prepared the trace source (retained graph); it does
-    /// not count as a slice.
+    /// The step only prepared the trace source (retained graph). It counts
+    /// toward `max_slices` (`report.slices`) but not toward the flush
+    /// cadence `slices_per_batch`.
     #[cfg(feature = "transaction-gc-retained")]
     PreparedSource,
-    /// The step published marking work; it counts as a slice.
+    /// The step published marking work; it counts toward both.
     Marked,
 }
 
@@ -2583,10 +2584,12 @@ impl TransactionState {
     /// so the last installer may not own this state. Retirement needs the
     /// owner's stream, lease and sink, so the last installer only completes
     /// the shared [`InstallGroup`] and the owner retires on its next
-    /// `poll_redo_retirements` (every redo commit, every GC call, every
-    /// `service_home_installs`). A Store that never polls again leaves the
-    /// chunks to recovery, which replays only the newest committed image per
-    /// object and so stays correct.
+    /// `poll_redo_retirements`, which every `service_home_installs` runs (a
+    /// single-version redo commit that registered images, every GC call,
+    /// the end of a transaction while an install request is pending). A
+    /// Store that never polls again leaves the chunks to recovery, which
+    /// replays only the newest committed image per object and so stays
+    /// correct.
     pub(crate) fn defer_redo_retirement(
         &mut self,
         stream_id: u32,
@@ -2852,8 +2855,11 @@ impl TransactionState {
     }
 
     /// The durable authority boundary. After acknowledgement this performs
-    /// only infallible scalar/bookkeeping updates. Offset callers must install
-    /// every prepared reference fixup before invoking deferred cleanup.
+    /// infallible scalar/bookkeeping updates and then the addressing's
+    /// `after_commit_lp`, the one step that can still fail: its error leaves
+    /// the phase `CommitAcknowledged`, which the caller must treat as a
+    /// committed transaction. Offset callers must install every prepared
+    /// reference fixup before invoking deferred cleanup.
     pub(crate) fn publish_commit_lp_authority(
         &mut self,
         stream_id: u32,
