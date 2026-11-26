@@ -741,6 +741,12 @@ fn rust_lane_workers_allocate_from_separate_chunks() -> Result<()> {
         // which read its own header at the old version, then fails validation
         // once ("read version changed") and retries. The same doomed-claim
         // interference, seen as a version change instead of an owned granule.
+        // When the owner's push is among the first in the chunk, its node
+        // shares the first payload granule with the claimer's node, and the
+        // owner writes that granule twice (`next`, then `value`). An abort
+        // landing between the two refuses the second write, staged when the
+        // next tmemory access flushes it, as "write version changed"; that
+        // retries once too.
         if cfg!(feature = "transaction-mvcc") {
             if let Some(conflict) = &stats.other_conflict {
                 ensure!(
@@ -751,7 +757,8 @@ fn rust_lane_workers_allocate_from_separate_chunks() -> Result<()> {
         } else if !compiled_cc_reads_exclude_committer() {
             if let Some(conflict) = &stats.other_conflict {
                 ensure!(
-                    conflict.contains("read version changed"),
+                    conflict.contains("read version changed")
+                        || conflict.contains("write version changed"),
                     "lane {lane}: unexpected conflict while bumping its own chunk: {conflict}"
                 );
             }
