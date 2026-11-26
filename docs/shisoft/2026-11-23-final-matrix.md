@@ -314,6 +314,8 @@ round (base 51.9, c2 47.1, c1f 50.0 µs there).
 
 ### 3. CC benchmark (record only)
 
+Superseded rows: the wait-die, wound-wait, mvcc-wait-die and mvcc-wound-wait rows below were measured with benchmark restarts that took fresh timestamps (not the textbook schemes), and wait-die livelocked; the rows of record are in `2026-11-25-final-matrix.md` (CC benchmark). The numbers here are unchanged.
+
 `scripts/transaction-cc-bench.py` on tip, quick profile (100 ms warmup,
 500 ms measurement, one repetition), 14 builds × {vmemory, file-backed} ×
 {read-only, disjoint-writes, hot-key, write-skew} × {1, 2, 4, 8, 16}
