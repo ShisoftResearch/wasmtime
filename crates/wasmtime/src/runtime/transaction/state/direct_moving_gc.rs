@@ -325,6 +325,7 @@ use super::super::persist::direct_move::{
     DirectMoveRecord, DirectMoveSourceAuthority, MOVE_CURRENT, MOVE_RETAINED_E,
 };
 use super::super::persist::direct_move_graph::{self, DirectMoveGraphSource};
+use super::super::persist::read_gc_object_ref_in_view;
 use crate::runtime::vm::block_region::ValidatedControlBundle;
 
 /// All fallible graph preparation is owned before the stopped-root publication

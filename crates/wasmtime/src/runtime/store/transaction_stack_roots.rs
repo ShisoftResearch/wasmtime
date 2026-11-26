@@ -139,6 +139,11 @@ impl StoreOpaque {
     /// its separately prepared ObjectTable mapping plan, but must not change
     /// root storage or remove/complete workspaces. Cleanup and resumption follow
     /// this method; the caller retains its admission permit throughout.
+    ///
+    /// Only the offset moving epoch (`store/transaction_direct_gc.rs`) and
+    /// tests call it, so an offset build without it compiles it unused; the
+    /// allow avoids a new feature gate.
+    #[allow(dead_code)]
     pub(crate) fn publish_direct_reference_transform_admitted<R>(
         &mut self,
         mut relocate: impl FnMut(u64) -> Result<u64>,

@@ -7,11 +7,12 @@
 
 use super::object_heap::PreparedDirectMoveHeap;
 use super::object_table::PreparedDirectMoveObjects;
+use super::persist::GcObjectRecordRef;
 use super::persist::direct_move::PreparedMovingEpoch;
 use super::region_runtime::PreparedDirectMoveDirectory;
 use super::{
-    GcObjectRecordRef, ObjectKind, ObjectTable, PersistentObjectRecordLocation,
-    PersistentObjectRecordSource, TransactionRegionRuntime,
+    ObjectKind, ObjectTable, PersistentObjectRecordLocation, PersistentObjectRecordSource,
+    TransactionRegionRuntime,
 };
 use crate::prelude::*;
 use crate::runtime::vm::TxDataRecordHeader;

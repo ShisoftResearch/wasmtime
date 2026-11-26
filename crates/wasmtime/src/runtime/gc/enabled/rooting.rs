@@ -505,7 +505,9 @@ struct TransactionHostRoot {
 
 /// All replacements and the rebuilt scope map are allocated before publication.
 /// The registry must remain unchanged after validation until unsafe application.
+// Built only by `prepare_transaction_root_fixups` (offset addressing).
 #[cfg(feature = "transaction")]
+#[allow(dead_code)]
 pub(crate) struct PreparedTransactionRootFixups {
     owner: Arc<()>,
     epoch: u64,
@@ -572,14 +574,18 @@ impl PreparedTransactionRootFixups {
 /// A physical root slot disclosed under an exclusive Store safepoint.
 /// Raw array/segment slots use ValRaw's little-endian ABI; globals and table
 /// storage use native-endian selected-width words.
+// Built only by `prepare_transaction_root_fixups` (offset addressing).
 #[cfg(feature = "transaction")]
 #[derive(Clone, Copy)]
+#[allow(dead_code)]
 pub(crate) enum TransactionRootSlot {
     Native(SendSyncPtr<TransactionRefBits>),
     Raw(SendSyncPtr<ValRaw>),
 }
 
+// Used only through `prepare_transaction_root_fixups` (offset addressing).
 #[cfg(feature = "transaction")]
+#[allow(dead_code)]
 impl TransactionRootSlot {
     fn address(self) -> usize {
         match self {
@@ -965,7 +971,12 @@ impl RootSet {
 
     /// Prepare all host cells, dynamic raw buffers and the scope dedup map.
     /// This leaves every source unchanged on resolver failure or plan drop.
+    ///
+    /// Only offset addressing calls it (`store/transaction_host_roots.rs`), so
+    /// an object-table build compiles it unused; the allow avoids a new
+    /// feature gate on the whole fixup plan.
     #[cfg(feature = "transaction")]
+    #[allow(dead_code)]
     pub(crate) fn prepare_transaction_root_fixups(
         &self,
         mut resolve: impl FnMut(TransactionRefBits) -> Result<TransactionRefBits>,

@@ -94,7 +94,7 @@ impl ObjectHeap {
     pub(in crate::runtime::transaction) fn prepare_direct_move_heap(
         &self,
         mappings: &[super::super::direct_move_install::DirectMoveMapping],
-        resident: &BTreeMap<super::super::GcObjectRecordRef, TxRecordHandle>,
+        resident: &BTreeMap<super::super::persist::GcObjectRecordRef, TxRecordHandle>,
         current: &alloc::collections::BTreeSet<TxRecordHandle>,
     ) -> Result<PreparedDirectMoveHeap> {
         let obsolete = self
@@ -178,7 +178,7 @@ impl ObjectHeap {
     /// separate from the object-table format's mapped reader; there is no
     /// fallback which treats an old logical-ID slot as a physical reference.
     fn prepare_direct_mapped_record(
-        reference: super::super::GcObjectRecordRef,
+        reference: super::super::persist::GcObjectRecordRef,
         kind: ObjectKind,
         source: &super::super::PersistentObjectRecordSource,
     ) -> Result<ObjectRecord> {

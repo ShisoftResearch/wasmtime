@@ -741,7 +741,7 @@ fn append_raw_object(
     stream_id: u32,
     bytes: &[u8],
     logged: bool,
-) -> crate::runtime::transaction::GcObjectRecordRef {
+) -> crate::runtime::transaction::persist::GcObjectRecordRef {
     let stream = region.stream_cursor(stream_id);
     let location = region.append_data_record(stream, bytes).unwrap();
     let header = TxDataRecordHeader::from_bytes(&bytes[..24]).unwrap();
@@ -760,7 +760,7 @@ fn append_raw_object(
         entry.seal_crc32();
         region.append_log_entry(stream, entry).unwrap();
     }
-    crate::runtime::transaction::GcObjectRecordRef {
+    crate::runtime::transaction::persist::GcObjectRecordRef {
         incarnation_high: incarnation.high,
         incarnation_low: incarnation.low,
         region: 0,
