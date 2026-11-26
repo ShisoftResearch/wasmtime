@@ -829,7 +829,6 @@ fn next_timestamp(state: &CoordinatorState) -> Result<CommitTimestamp> {
         .ok_or_else(|| crate::format_err!("MVCC commit timestamp overflow"))
 }
 
-/// Keeps the persistent-GC begin barrier active for its lifetime.
 /// A persistent-GC call's trace admission (`begin_gc_admission`). Dropping
 /// it lets commits register again.
 #[derive(Debug)]
@@ -847,6 +846,7 @@ impl Drop for MvccGcTracePermit {
     }
 }
 
+/// Keeps the persistent-GC begin barrier active for its lifetime.
 #[derive(Debug)]
 pub(crate) struct MvccGcBarrierPermit {
     state: Option<Arc<Mutex<CoordinatorState>>>,

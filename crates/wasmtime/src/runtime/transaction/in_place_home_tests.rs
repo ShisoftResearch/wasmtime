@@ -362,6 +362,39 @@ pub(super) const GC_PROGRAM: &str = r#"(module
 
 /// Persistent GC around in-place updates. Garbage shares chunks with the
 /// live root (a Store keeps one stream and data chunk across transactions).
+/// A build that runs no control capture (Undo and Redo on the object table)
+/// reports its post-mark steps under their own phase: none of their time is a
+/// control preparation.
+#[test]
+fn persistent_gc_report_times_no_control_capture_that_never_runs() -> Result<()> {
+    if crate::runtime::transaction::components::derived::CONTROL_CAPTURE_RUNS {
+        return Ok(());
+    }
+    use crate::TransactionPersistentGcConfig;
+    let mut config = Config::new();
+    config.wasm_gc(true).retain_wasm_bytecode(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, GC_PROGRAM)?;
+    let directory = tempfile::tempdir()?;
+    let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+    call(&mut store, &instance, "seed", 41)?;
+    for round in 0..3 {
+        call(&mut store, &instance, "fill", round)?;
+    }
+    call(&mut store, &instance, "prune", 0)?;
+    let report = store.transaction_persistent_gc(TransactionPersistentGcConfig::default())?;
+    ensure!(report.complete, "collection did not complete");
+    ensure!(
+        !report.reclaimed_chunks.is_empty(),
+        "collection reclaimed nothing"
+    );
+    assert_eq!(report.control_prepare_calls, 0);
+    assert_eq!(report.control_prepare_nanos, 0);
+    assert_eq!(report.control_finalize_calls, 0);
+    assert!(report.whole_dead_nanos > 0, "{report:?}");
+    Ok(())
+}
+
 /// Whole dead chunks are retired. Under Undo/Redo the mixed chunk is compacted
 /// in one quiescent step: the root object is copied to a new home, and later
 /// updates go in place at the new home. The old chunk is not retired: it also
@@ -824,6 +857,43 @@ mod undo_home_store {
         Ok(())
     }
 
+    /// A failure of the fallible steps between the last commit-sequence
+    /// hook and the durable commit operation is certainly not durable: the
+    /// home is put back and the entry removed, as for any earlier failure.
+    #[test]
+    fn commit_failing_on_entering_the_commit_point_restores_the_home() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        call(&mut store, &instance, "seed", 10)?;
+        call(&mut store, &instance, "set", 11)?;
+        let before = counters(&store)?;
+
+        store
+            .transaction_state_mut()
+            .fail_next_commit_entering_lp_for_test();
+        let failed = call(&mut store, &instance, "set", 12);
+        assert!(failed.is_err(), "the injected commit failure is reported");
+        assert_eq!(
+            read_home_pair(&store)?,
+            (11, 11),
+            "the home was not restored"
+        );
+        let after = counters(&store)?;
+        assert_eq!(after.preimage_registered, before.preimage_registered + 1);
+        assert_eq!(
+            after.preimage_dropped_at_publish,
+            before.preimage_dropped_at_publish
+        );
+        assert_eq!(after.chains_resident, RESIDENT_AFTER_COMMIT);
+        assert_eq!(
+            after.preimage_entries, 0,
+            "the pre-image entry stayed pending"
+        );
+        assert_eq!(after.preimage_bytes_held, 0);
+        Ok(())
+    }
+
     #[test]
     fn a_gc_pin_retains_the_pre_image_until_it_is_released() -> Result<()> {
         let (engine, module) = module()?;
@@ -1057,6 +1127,42 @@ mod redo_home_store {
         assert_eq!(after.installs, before.installs);
         assert_eq!(after.chains_resident, 0);
         assert_eq!(after.preimage_entries, 0);
+        assert_eq!(after.preimage_bytes_held, 0);
+        assert_eq!(get(&mut store, &instance)?, (11, 11));
+        call(&mut store, &instance, "set", 13)?;
+        assert_eq!(get(&mut store, &instance)?, (13, 13));
+        assert_eq!(read_home_pair(&store)?, (13, 13));
+        Ok(())
+    }
+
+    /// A failure of the fallible steps between the last commit-sequence
+    /// hook and the durable commit operation is a plain abort: the pending
+    /// after-image goes, so a later commit of the object is not refused
+    /// ("after-image over a pending head").
+    #[test]
+    fn commit_failing_on_entering_the_commit_point_leaves_no_pending_entry() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        call(&mut store, &instance, "seed", 10)?;
+        call(&mut store, &instance, "set", 11)?;
+        let before = counters(&store);
+        store
+            .transaction_state_mut()
+            .fail_next_commit_entering_lp_for_test();
+        assert!(call(&mut store, &instance, "set", 12).is_err());
+        assert_eq!(
+            read_home_pair(&store)?,
+            (11, 11),
+            "nothing reaches the home"
+        );
+        let after = counters(&store);
+        assert_eq!(after.installs, before.installs);
+        assert_eq!(after.chains_resident, 0);
+        assert_eq!(
+            after.preimage_entries, 0,
+            "the after-image entry stayed pending"
+        );
         assert_eq!(after.preimage_bytes_held, 0);
         assert_eq!(get(&mut store, &instance)?, (11, 11));
         call(&mut store, &instance, "set", 13)?;

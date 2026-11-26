@@ -120,8 +120,6 @@ impl NativeExclusion {
         );
         Ok(state)
     }
-    /// Record a completed store. Call after the bytes are in the mapping, so a
-    /// concurrent flush that misses the record leaves it for the next flush.
     /// The end of the block-table area, which dirty-line tracking cuts finer.
     pub(in super::super) fn set_dirty_fine_limit(&self, limit: usize) -> Result<()> {
         self.dirty.set_fine_limit(limit)
@@ -132,6 +130,8 @@ impl NativeExclusion {
     }
 
     /// A new store (not a re-mark after a failed flush): dirty and counted.
+    /// Call after the bytes are in the mapping, so a concurrent flush that
+    /// misses the record leaves it for the next flush.
     pub(in super::super) fn record_store(&self, offset: usize, len: usize) -> Result<()> {
         self.mark_dirty(offset, len)?;
         self.stores.increment(super::super::arenas::StripedCounter::stripe());

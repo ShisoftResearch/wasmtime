@@ -292,7 +292,7 @@ impl TransactionState {
 
     /// The durable side of an MVCC commit's objects: out-of-place
     /// publications (new objects, and every object under Zero), the volatile
-    /// objects, and, under Undo, the in-place home updates of committed
+    /// objects, and, under Undo and Redo, the in-place home updates of committed
     /// persistent objects (chosen exactly as the single-version commit does).
     pub(crate) fn prepare_mvcc_object_payload_publications(
         &mut self,

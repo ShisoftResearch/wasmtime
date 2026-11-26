@@ -1,5 +1,3 @@
-#[cfg(test)]
-use super::ObjectPayload;
 use super::{
     BASELINE_TIMESTAMP, CommitTimestamp, GlobalSnapshot, GranuleId, ObjectId, ObjectRead,
     ObjectReadResult, TableGranuleSnapshot, Visibility, VisibilityState,
@@ -152,19 +150,6 @@ impl Visibility for SingleVersionVisibility {
     ) -> Result<u64>
     where
         F: FnOnce() -> Result<u64>,
-    {
-        current()
-    }
-
-    #[cfg(test)]
-    fn read_object<F>(
-        &self,
-        _snapshot: CommitTimestamp,
-        _object: ObjectId,
-        current: F,
-    ) -> Result<Option<ObjectPayload>>
-    where
-        F: FnOnce() -> Result<Option<ObjectPayload>>,
     {
         current()
     }

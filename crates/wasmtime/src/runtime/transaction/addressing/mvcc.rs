@@ -49,7 +49,8 @@ pub(crate) trait MvccCommitStaging: CommitStaging {
     /// (`markers`, one per publication). Called once the commit is decided
     /// (`force_complete_mvcc_commit`, after the commit point or a markerless
     /// irreversible decision), before the table granules are installed.
-    /// `NoCommitStaging`: `()`; offsets: the map from object to record offset
+    /// `NoCommitStaging`: `()`; offsets: the map from object to the reference
+    /// word of its new record, offset and block generation
     /// (`direct_publication_targets`). An error fails the install after the
     /// commit point.
     fn committed_targets(
@@ -231,8 +232,8 @@ mod offset_hooks {
             state.direct_publication_targets(publications, markers)
         }
         /// Rebuilds the granule: each `PersistentObjectRef` with a target
-        /// becomes a `TxnRef` holding its new record offset; every other
-        /// element is kept.
+        /// becomes a `TxnRef` holding the reference word of its new record;
+        /// every other element is kept.
         fn rewrite_committed_table_value(
             targets: &Self::Targets,
             value: TableGranuleSnapshot,

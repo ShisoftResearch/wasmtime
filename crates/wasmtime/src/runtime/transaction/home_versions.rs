@@ -46,7 +46,8 @@
 //!
 //! Decoding record bytes into object payloads is
 //! `object_heap::decode_record_bytes`; the commit-path wiring is in
-//! `vm/libcalls` (`CommitSequence for UndoLogging`) and the runtime owner in
+//! `vm/libcalls` (`CommitSequence` and `MvccCommitSequence` for `UndoLogging`
+//! and `RedoLogging`) and the runtime owner in
 //! `region_runtime/home_store.rs`.
 
 use crate::prelude::*;
@@ -176,8 +177,9 @@ pub(crate) trait HomeKey:
     /// the store's 64 shards (`SHARDS`; the store indexes its shard vector
     /// with it). Called on every keyed access, so it must be cheap and must
     /// spread keys: `ObjectId` takes the object index modulo 64,
-    /// `DirectHomeKey` the record offset shifted by 3 (records are at least
-    /// 4-byte aligned) modulo 64.
+    /// `DirectHomeKey` the record offset shifted right by 3 (records are at
+    /// least 4-byte aligned and tens of bytes long, so neighbouring records
+    /// still differ) modulo 64.
     fn shard(&self) -> usize;
 }
 
@@ -254,8 +256,9 @@ impl HomeKey for DirectHomeKey {
     fn from_identity(_object: ObjectId) -> Option<Self> {
         None
     }
-    /// `(data_record_offset >> 3) % 64`: drops the alignment bits so that
-    /// neighbouring records land in different shards.
+    /// `(data_record_offset >> 3) % 64`: drops the low bits, which
+    /// alignment keeps (nearly) constant, so that neighbouring records land
+    /// in different shards.
     #[inline(always)]
     fn shard(&self) -> usize {
         // Records are at least 4-byte aligned and tens of bytes long.
@@ -536,7 +539,8 @@ impl InstallGroup {
 /// a newer installed image (recovery replays only the newest committed image,
 /// so a superseded one is dead). Step 3 uses these for `InstallGroup` chunk
 /// retirement: when `group_complete` is true, retire the transaction's chunks
-/// (after the home write, which is durable by `HomeIo::write_home`).
+/// (after the home write, which the install writer makes durable: a Store's
+/// sink in production, `HomeIo::write_home` in the store's own tests).
 #[derive(Debug)]
 pub(crate) struct InstalledVersion {
     pub(crate) id: ObjectId,

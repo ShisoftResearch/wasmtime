@@ -2963,8 +2963,11 @@ impl ObjectTable {
         if self.shared_region_runtime.is_some() {
             return Ok(());
         }
-        // Only explicit tombstones are reusable. Unmaterialized gaps below the
-        // high-water mark are not allocated into a max-ID-sized free list.
+        // Only explicit tombstones (`None` entries) are reusable. Unmaterialized
+        // gaps below the high-water mark are not allocated into a max-ID-sized
+        // free list; `clear_live_slot_for_volatile_gc` removes a freed slot's
+        // entry and leaves no tombstone, so the ids `free` pushed before this
+        // rebuild are not reused after it.
         for (index, slot) in self.slots.indexed() {
             if slot.is_none() {
                 self.free_list.push(ObjectId {

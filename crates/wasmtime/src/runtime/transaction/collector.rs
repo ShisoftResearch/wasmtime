@@ -120,7 +120,8 @@ impl Default for TransactionPersistentCollector {
 }
 
 impl TransactionPersistentCollector {
-    /// Every collector, in stored-code order.
+    /// Every collector, in declaration order (the order carries no meaning:
+    /// the stored codes are `CONTEXT_MARKER` and `RECOVERY_FORMAT`).
     pub(crate) const ALL: [Self; 3] = [Self::Reference, Self::RetainedGraph, Self::ParallelSnapshot];
 
     /// Whether the collector is available in this build and addressing profile.
@@ -438,7 +439,9 @@ pub(crate) trait PersistentCollector: 'static {
     /// complete when `cycle.collector` says so, not by a return value.
     /// Bounded by `config.slice_work` where the collector is incremental; a
     /// synchronous collector traces everything in one step. Add the step's
-    /// measurements to `report`. An `Err` fails the GC call; whatever the
+    /// measurements to `report`, and increment `report.slices` once for each
+    /// step that did work: the loop's `max_slices` bound reads only that
+    /// counter. An `Err` fails the GC call; whatever the
     /// step made durable must be safe to repeat or resume.
     ///
     /// The default is the body of a collector compiled out of the build: it

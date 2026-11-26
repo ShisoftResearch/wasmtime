@@ -413,11 +413,12 @@ pub(crate) enum TraceStep {
     /// returns with the cycle intact.
     #[cfg(feature = "transaction-gc-parallel")]
     Waiting,
-    /// The step only prepared the trace source (retained graph); it does
-    /// not count as a slice.
+    /// The step only prepared the trace source (retained graph). It counts
+    /// toward `max_slices` (`report.slices`) but not toward the flush
+    /// cadence `slices_per_batch`.
     #[cfg(feature = "transaction-gc-retained")]
     PreparedSource,
-    /// The step published marking work; it counts as a slice.
+    /// The step published marking work; it counts toward both.
     Marked,
 }
 
@@ -686,6 +687,12 @@ pub(crate) struct TransactionStateG<K: TransactionComponents> {
     #[cfg(test)]
     pub(super) pause_next_commit_before_lp_for_test:
         Option<alloc::sync::Arc<super::region_runtime::TransactionTestGate>>,
+    /// Tests: the next commit fails on entering its commit-point publication
+    /// (`publish_transaction_commit_authority`), after every commit-sequence
+    /// hook that precedes the commit point and before the durable commit
+    /// operation is entered.
+    #[cfg(test)]
+    pub(super) fail_next_commit_entering_lp_for_test: bool,
     pub(super) persistent_gc_state: Option<PersistentGcState>,
     pub(super) paged_gc: Option<Box<RuntimePagedGc>>,
     pub(super) gc_capture: Option<RuntimeGcCapture>,
@@ -1040,6 +1047,8 @@ impl<K: TransactionComponents> Default for TransactionStateG<K> {
             fail_next_commit_before_lp_for_test: false,
             #[cfg(test)]
             pause_next_commit_before_lp_for_test: None,
+            #[cfg(test)]
+            fail_next_commit_entering_lp_for_test: false,
             persistent_gc_state: None,
             paged_gc: None,
             gc_capture: None,
@@ -1958,6 +1967,16 @@ impl TransactionState {
     }
 
     #[cfg(test)]
+    pub(crate) fn fail_next_commit_entering_lp_for_test(&mut self) {
+        self.fail_next_commit_entering_lp_for_test = true;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn take_fail_next_commit_entering_lp_for_test(&mut self) -> bool {
+        mem::take(&mut self.fail_next_commit_entering_lp_for_test)
+    }
+
+    #[cfg(test)]
     pub(crate) fn pause_next_commit_before_lp_for_test(
         &mut self,
         gate: alloc::sync::Arc<super::region_runtime::TransactionTestGate>,
@@ -2565,10 +2584,12 @@ impl TransactionState {
     /// so the last installer may not own this state. Retirement needs the
     /// owner's stream, lease and sink, so the last installer only completes
     /// the shared [`InstallGroup`] and the owner retires on its next
-    /// `poll_redo_retirements` (every redo commit, every GC call, every
-    /// `service_home_installs`). A Store that never polls again leaves the
-    /// chunks to recovery, which replays only the newest committed image per
-    /// object and so stays correct.
+    /// `poll_redo_retirements`, which every `service_home_installs` runs (a
+    /// single-version redo commit that registered images, every GC call,
+    /// the end of a transaction while an install request is pending). A
+    /// Store that never polls again leaves the chunks to recovery, which
+    /// replays only the newest committed image per object and so stays
+    /// correct.
     pub(crate) fn defer_redo_retirement(
         &mut self,
         stream_id: u32,
@@ -2834,8 +2855,11 @@ impl TransactionState {
     }
 
     /// The durable authority boundary. After acknowledgement this performs
-    /// only infallible scalar/bookkeeping updates. Offset callers must install
-    /// every prepared reference fixup before invoking deferred cleanup.
+    /// infallible scalar/bookkeeping updates and then the addressing's
+    /// `after_commit_lp`, the one step that can still fail: its error leaves
+    /// the phase `CommitAcknowledged`, which the caller must treat as a
+    /// committed transaction. Offset callers must install every prepared
+    /// reference fixup before invoking deferred cleanup.
     pub(crate) fn publish_commit_lp_authority(
         &mut self,
         stream_id: u32,
@@ -8173,6 +8197,9 @@ impl TransactionState {
                         cycle.control,
                         Some(control_capture::ControlCaptureCycle::Initializing(_))
                     ) || (cycle.control.is_none()
+                        // A build that runs no control capture never creates
+                        // one: its steps are timed by their own phase.
+                        && components::derived::CONTROL_CAPTURE_RUNS
                         && !matches!(
                             phase,
                             PagedPostmark::ControlRetire

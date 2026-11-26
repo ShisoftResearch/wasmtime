@@ -303,12 +303,21 @@ fn automatic_gc_pressure_large_postcollection_refresh_prevents_repeated_collecti
         .supports_incremental_collection()
         .then_some(100_000);
     store.set_transaction_persistent_gc_schedule(Some(config))?;
-    let started = Instant::now();
+    // Load slows each poll, not their number: bound the maintenance calls and
+    // guard only against a poll loop that stops making progress. A bound on
+    // total elapsed time failed this test on a loaded host although the
+    // scheduler was progressing (the pressured cycle is one long poll).
+    let mut last_progress = Instant::now();
     let mut pending_maintenance = None;
     let mut saw_refresh = false;
     loop {
         let before = store.transaction_persistent_gc_status();
         let status = store.poll_transaction_persistent_gc()?;
+        if (status.maintenance_calls, status.sampled_blocks)
+            != (before.maintenance_calls, before.sampled_blocks)
+        {
+            last_progress = Instant::now();
+        }
         ensure!(status.last_error.is_none(), "{status:?}");
         assert_eq!(status.application_calls, 0);
         assert!(status.completed_cycles <= 1, "{status:?}");
@@ -334,8 +343,12 @@ fn automatic_gc_pressure_large_postcollection_refresh_prevents_repeated_collecti
             break;
         }
         ensure!(
-            started.elapsed().as_secs() < 60,
-            "refresh timed out: {status:?}"
+            status.maintenance_calls <= 4096,
+            "refresh did not converge: {status:?}"
+        );
+        ensure!(
+            last_progress.elapsed().as_secs() < 300,
+            "refresh stalled: {status:?}"
         );
         std::thread::yield_now();
     }

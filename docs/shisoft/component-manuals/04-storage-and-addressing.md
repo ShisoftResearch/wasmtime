@@ -433,8 +433,9 @@ span: it is never wrapped or reset (`br.rs`).
 | `TxLogEntry` (32 B, align 32) | `durable_log.rs` | `logical_id`, `version`, `tx_meta`, `data_block`, `data_offset`, `crc32`, `entry_meta` |
 
 - A **log block** is a one-block chunk of kind `Log`. Fixed 32-byte
-  `TxLogEntry` records follow the header. Two entries share one 64-byte cache
-  line.
+  `TxLogEntry` records follow the 20-byte header, at `20 + 32 * i`: an
+  entry is half a cache line long, but the header offsets the array, so
+  every second entry straddles two 64-byte lines.
 - A **data chunk** is a multi-block chunk of kind `ObjectData`, `LinearUndo` or
   `RedoLog`. Variable-length data records follow the header. The tail is
   `(tail_block_delta, tail_in_block)`.
@@ -442,7 +443,8 @@ span: it is never wrapped or reset (`br.rs`).
   `next_block` with increasing `block_seq`, data chunks via `next_chunk` with
   increasing `chunk_seq`. `NO_NEXT_BLOCK = u32::MAX` ends a chain.
 - Log entries point to records by `(data_block, data_offset)` and carry the
-  data block's generation in `tx_meta`. Recovery uses the generation to reject
+  data block's generation in `entry_meta` (`TxEntryMeta`, bits 2–31; `tx_meta`
+  is the txid and the commit bit). Recovery uses the generation to reject
   entries that point into a reused chunk.
 
 Commit points, roles and recovery are covered in the logging and recovery
@@ -554,7 +556,7 @@ record version overflow" instead of wrapping.
 |---|---|---|
 | Transaction log growth | `store.rs` | Not automatic. Capacity is fixed by `tx_log_blocks` at creation. |
 | `DaxPmemBlockRegion::grow_to_blocks` | `br.rs` | Remaps, writes Free gates for new blocks, rewrites the header, flushes, fences. Refused if the block table, descriptor or type-layout blocks would move. |
-| `FileBackedMemoryBlockRegion::grow_to_blocks` | `br.rs` | Same steps on the file-backed region. |
+| `FileBackedMemoryBlockRegion::grow_to_blocks` | `br.rs` | The same refusals. Remaps (the new file length is durable first), writes Free gates for the new blocks and rewrites the whole header, then flushes both under one fence. The DAX path instead fences the gates and then publishes the block count as one atomic word. |
 | `DaxPmemBlockRegion::grow_linear_payload_to_blocks` | `br.rs` | Crash-safe live growth of a DAX linear payload from N to M blocks, each step ending with a fence: extend and zero the file; stage blocks `[N, M)` as Active payload blocks recording M; publish the header's block count (one atomic word); commit by storing the first payload block's `chunk_blocks` (one atomic word); then finish the old blocks' `chunk_blocks`. |
 | Recovery of an interrupted growth | `br.rs` (`repair_interrupted_linear_payload_growth`, `existing_image_block_count`) | Open trusts the header's block count over a longer file; the payload load completes a committed growth or undoes an uncommitted one. Design: `docs/shisoft/2026-11-18-dax-live-growth.md`. |
 | File-backed linear memory | `tm/linear_region.rs` | `remap_len` on the raw file; no region metadata. |
@@ -721,8 +723,8 @@ reference ABI (`Cargo.toml`).
 ```rust
 pub(crate) trait Addressing: 'static + Sized + Send + Sync + Debug {
     const KIND: TransactionAddressingMode;
-    const MUTABLE_HOMES: bool;         // records may be overwritten in place (object table only);
-                                       // read by the compatibility matrix for Undo/Redo
+    const MUTABLE_HOMES: bool;         // records may be overwritten in place (true for both modes);
+                                       // read by the compatibility matrix for Undo/Redo (rule 2)
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool; // an out-of-place version keeps the old one as a
                                        // superseded record snapshots read (offset; equals GC_CHAIN_MEMBERS)
     const ROOT_SLOT_BYTES: usize;      // 8 table, 16 offset
@@ -853,8 +855,9 @@ pub(crate) trait ExternAddressing: Addressing {
     // word arguments and results are Self::Ref
 }
 pub(crate) trait MutatorAddressing: Addressing {
-    // set_mutator_enabled, suspend/resume/retain segment,
-    // invalidate / reset / bump workspace, read backoff
+    // set_mutator_enabled, suppress_mutator, suspend/resume/retain segment,
+    // invalidate / reset / bump workspace, read backoff,
+    // and two #[cfg(test)] hooks (4.10 step 1)
     //   (take/restore_read_backoff carry ReadBackoffOf<Self::Components>:
     //   the visibility's flag type, M01 1.5)
 }
@@ -1126,7 +1129,9 @@ deliberately not done.
 608 `transaction-address-offset` cfg sites remain in `crates/wasmtime` at
 `9da5ed8d16`, 207 of them outside tests, most in that alias-typed state code
 (attributes and `cfg!` sites, one multi-line attribute counted once, by the
-interface audit's Appendix A script).
+interface audit's Appendix A script). That count is historical and uses the
+audit's method; the current gate count (262 non-test lines on 2026-11-25) and
+its method are in M00 0.2.
 
 ### Object table (default)
 

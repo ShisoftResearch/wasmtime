@@ -6,21 +6,22 @@
 //! | Primary | Objects | Linear memory | Commit point |
 //! |---|---|---|---|
 //! | `Zero` (default) | out-of-place versions: the data is the log | undo, in place | commit bit on the transaction's last log entry |
-//! | `Undo` | in-place homes, before-images logged | undo, in place | the Undo commit sequence |
-//! | `Redo` | in-place homes, after-images logged | redo, installed after commit | the Redo commit sequence |
+//! | `Undo` | in-place homes, before-images logged | undo, in place | the same commit bit |
+//! | `Redo` | in-place homes, after-images logged | redo, installed after commit | the same commit bit |
 //!
 //! Under `Zero`, linear memory keeps the undo path it has always used, so the
 //! commit bit on the last entry commits objects and memory together. Under
-//! `Undo` and `Redo` both domains use that scheme's own commit sequence, so a
-//! transaction never mixes commit mechanisms.
+//! `Undo` and `Redo` both domains follow that scheme's own commit sequence
+//! (when images are logged and homes written around the shared commit
+//! point), so a transaction never mixes commit mechanisms.
 //!
 //! Each scheme owns its commit sequence through the same three steps:
 //!
 //! | Scheme | `prepare` (before the commit point) | `commit` | `finish` (after it) |
 //! |---|---|---|---|
 //! | Zero | write all data records, make them durable, write one log entry per record | set the commit bit on the last entry | update the object table |
-//! | Undo | log before-images and make them durable, then write homes in place and make them durable | mark the transaction committed | retire the before-images |
-//! | Redo | log after-images and make them durable | mark the transaction committed | install the homes, make them durable, retire the after-images |
+//! | Undo | log before-images and make them durable, then write homes in place and make them durable | set the commit bit on the last entry | retire the before-images |
+//! | Redo | log after-images and make them durable | set the commit bit on the last entry | install the homes, make them durable, retire the after-images |
 //!
 //! Each scheme is a type implementing [`LoggingScheme`]; the build selects one
 //! through [`SelectedLoggingScheme`], as it selects the concurrency-control

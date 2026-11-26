@@ -2913,7 +2913,7 @@ pub(crate) trait DurableMappedBytes: core::fmt::Debug {
     /// flush. Durable only after a later `fence`. Both consume the range's
     /// dirty-line marks and put back the ones not written back when they
     /// fail, so a retry still writes them back: `FileBackedMapping` re-marks
-    /// the whole range when `msync` fails; `DaxPmemMapping` re-marks the
+    /// the dirty lines it took when `msync` fails; `DaxPmemMapping` re-marks the
     /// range whose write-back failed and every later one (on x86_64 CLWB
     /// itself cannot fail; elsewhere every PMEM flush fails).
     fn flush(&self, offset: usize, len: usize) -> Result<()>;

@@ -126,7 +126,9 @@ pub(crate) struct MvccGcMetadata {
 /// # Implementing
 ///
 /// Return the policy's `GcMvccMode` from `mvcc_mode`. A `CurrentStateOnly`
-/// policy always receives `mvcc == None` and must refuse metadata; an
+/// policy always receives `mvcc == None`, and its `#[cfg(test)]` persistent
+/// methods must refuse metadata (the provided `collect_volatile_objects`
+/// accepts quiescent metadata); an
 /// `MvccCompliant` one receives the rebased `MvccGcMetadata` under a full
 /// MVCC admission. Delegate the work to the state's `*_uncoordinated`
 /// methods (or do equivalent work): the admission is already taken, so a

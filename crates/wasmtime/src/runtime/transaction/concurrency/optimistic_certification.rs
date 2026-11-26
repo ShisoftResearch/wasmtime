@@ -155,6 +155,8 @@ impl OptimisticCertificationAuthority {
     }
 
     /// Wake and reject waiters without releasing the uncertain owner's latches.
+    /// Waiters are rejected in offset builds, where `acquire` checks the
+    /// quarantine; in other builds a woken waiter waits again.
     pub(crate) fn quarantine_for_recovery(&self) -> Result<()> {
         let all = self.lock_all();
         self.recovery_required.store(true, Ordering::Release);

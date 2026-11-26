@@ -344,8 +344,8 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     /// turns that into "object is not visible at transaction snapshot". MVCC
     /// never falls back to `current` for an object whose chain has no
     /// visible version. Equivalent to `read_object_request` with
-    /// `ObjectRead::Payload`. Test-only: the canonical read and the offset
-    /// direct reads use `read_object_request`.
+    /// `ObjectRead::Payload`, which is the provided body. Test-only: the
+    /// canonical read and the offset direct reads use `read_object_request`.
     #[cfg(test)]
     fn read_object<F>(
         &self,
@@ -354,7 +354,14 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
         current: F,
     ) -> Result<Option<ObjectPayload>>
     where
-        F: FnOnce() -> Result<Option<ObjectPayload>>;
+        F: FnOnce() -> Result<Option<ObjectPayload>>,
+    {
+        self.read_object_request(snapshot, object, ObjectRead::Payload, || {
+            Ok(current()?.map(ObjectReadResult::Payload))
+        })?
+        .map(ObjectReadResult::into_payload)
+        .transpose()
+    }
 
     /// One projection of `object` (`request`: the payload, a struct field, an
     /// array element or the array length) visible at `snapshot`; `current`
