@@ -798,6 +798,12 @@ pub(crate) struct TransactionStateG<K: TransactionComponents> {
     /// (`commit_granule_after_version_sample_for_test`).
     #[cfg(test)]
     pub(super) commit_after_version_sample: Option<GranuleId>,
+    /// Test hook: the next TMemory write staging waits on this gate after its
+    /// snapshot was taken and before its write acquisition
+    /// (`pause_before_next_tmemory_write_acquisition_for_test`).
+    #[cfg(test)]
+    pub(super) pause_before_tmemory_write_acquisition:
+        Option<Arc<region_runtime::TransactionTestGate>>,
     #[cfg(test)]
     pub(super) publication_runtime_for_test: Option<TransactionRegionRuntime>,
     pub(super) uncommitted_publication_streams: BTreeSet<u32>,
@@ -1122,6 +1128,8 @@ impl<K: TransactionComponents> Default for TransactionStateG<K> {
             single_version_post_lp_fault: 0,
             #[cfg(test)]
             commit_after_version_sample: None,
+            #[cfg(test)]
+            pause_before_tmemory_write_acquisition: None,
             #[cfg(test)]
             publication_runtime_for_test: None,
             uncommitted_publication_streams: BTreeSet::new(),
@@ -3485,6 +3493,18 @@ impl TransactionState {
         self.commit_after_version_sample = Some(granule);
     }
 
+    /// Test hook: the next TMemory write staging
+    /// (`stage_tmemory_write_owned_from_snapshot`) waits on `gate` between
+    /// its snapshot of the granule and its write acquisition, so that another
+    /// Store can commit the granule in that window.
+    #[cfg(test)]
+    pub(crate) fn pause_before_next_tmemory_write_acquisition_for_test(
+        &mut self,
+        gate: Arc<region_runtime::TransactionTestGate>,
+    ) {
+        self.pause_before_tmemory_write_acquisition = Some(gate);
+    }
+
     fn acquire_granule_authority_once(
         &mut self,
         transaction: TransactionId,
@@ -4919,6 +4939,10 @@ impl TransactionState {
                 .checked_add(chunk_len)
                 .context("tmemory write offset overflow")?;
 
+            #[cfg(test)]
+            if let Some(gate) = self.pause_before_tmemory_write_acquisition.take() {
+                gate.wait()?;
+            }
             self.acquire_granule_write(key, granule.version)?;
             {
                 let staged = self

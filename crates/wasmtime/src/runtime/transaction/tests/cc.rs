@@ -12,6 +12,8 @@ mod strict_2pl;
 mod textbook_waiting;
 #[cfg(feature = "transaction-cc-timestamp-ordering")]
 mod timestamp_ordering;
+// Every build: a partial TMemory write against another Store's commit.
+mod tmemory_partial_write;
 #[cfg(feature = "transaction-cc-wait-die")]
 mod wait_die;
 #[cfg(feature = "transaction-cc-wound-wait")]
