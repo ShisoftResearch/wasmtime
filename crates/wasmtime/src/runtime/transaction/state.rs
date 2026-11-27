@@ -3480,10 +3480,11 @@ impl TransactionState {
         self.acquire_granule_authority_once(transaction, granule, current_version, kind)
     }
 
-    /// Test hook: the next acquisition of a non-waiting policy behaves as if
-    /// another transaction's commit of `granule` finished after the
-    /// acquisition sampled the granule's version and before the policy ran
-    /// (the two take the shard lock separately).
+    /// Test hook: the next acquisition behaves as if another transaction's
+    /// commit of `granule` finished after the acquisition sampled the
+    /// granule's version and before the policy ran (the two take the shard
+    /// lock separately). Under a waiting policy it applies to the first
+    /// attempt.
     #[cfg(test)]
     pub(crate) fn commit_granule_after_version_sample_for_test(&mut self, granule: GranuleId) {
         self.commit_after_version_sample = Some(granule);
@@ -3524,6 +3525,10 @@ impl TransactionState {
                 .as_ref()
                 .map(|runtime| runtime.conflict_wait_epoch());
             let current_version = self.current_version_for_granule(granule, hint_version)?;
+            #[cfg(test)]
+            if let Some(committed) = self.commit_after_version_sample.take() {
+                self.bump_versioned_granules([committed])?;
+            }
             let action =
                 self.acquire_granule_authority_once(transaction, granule, current_version, kind)?;
             match action {

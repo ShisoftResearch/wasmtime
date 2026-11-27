@@ -16,5 +16,7 @@ mod timestamp_ordering;
 mod wait_die;
 #[cfg(feature = "transaction-cc-wound-wait")]
 mod wound_wait;
+// Every build: the blind-write contract of `acquire_granule_write`.
+mod blind_write;
 // Every build: the tests return at once under a policy that never wounds.
 mod wound_cleanup;
