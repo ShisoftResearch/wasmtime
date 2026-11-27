@@ -10,6 +10,24 @@
 //! (`write_bytes`, `store_atomic_word` and the forward-cell atomics) do that.
 //! The persistence simulator samples only these ranges, so its crash tests
 //! fail if a store is ever left unrecorded.
+//!
+//! # Whose write-back a clean line may rely on
+//!
+//! The set is shared by every thread storing into the backing, and a DAX
+//! write-back is two steps on one thread: CLWB, then SFENCE, which orders only
+//! the issuing thread's CLWBs. A flush that takes a dirty line therefore owes
+//! that line a CLWB and a fence, and until its thread has fenced, the line is
+//! not durable although it is no longer dirty. Such a line is *in flight*.
+//! `take_for_write_back` (the DAX flushes) keeps every line it takes in
+//! flight, tagged with the taking thread's `FenceClock`, and also returns the
+//! lines of its range that another thread holds in flight. The caller writes
+//! those back itself, so its own fence covers every line of its range: a
+//! flush never relies on a write-back that another thread has not yet fenced.
+//! A thread's fence (`thread_fenced`, called by `PersistEngine::fence`)
+//! advances its clock; entries taken before it are then durable and are
+//! dropped the next time their shard is searched. The plain `take` (the
+//! file-backed flush, whose `msync` covers its whole range whatever the
+//! marks say) neither records nor consults in-flight lines.
 
 use crate::prelude::*;
 use smallvec::SmallVec;
@@ -28,6 +46,48 @@ pub(crate) type TakenLines = SmallVec<[Range<usize>; 4]>;
 #[derive(Debug, Default)]
 pub(crate) struct DirtyLines {
     ranges: Vec<(usize, usize)>,
+    /// Lines taken for a DAX write-back whose thread has not fenced since
+    /// (module docs). Unsorted and few: fenced entries are dropped by the
+    /// next `take_for_write_back` on this set.
+    in_flight: Vec<InFlight>,
+}
+
+/// One thread's count of completed fences. A line taken when the count was
+/// `n` is durable once the count exceeds `n`: the taker's CLWB ran before its
+/// flush returned, and that fence came after it.
+#[derive(Debug, Default)]
+pub(crate) struct FenceClock(core::sync::atomic::AtomicU64);
+
+std::thread_local! {
+    static THREAD_FENCES: std::sync::Arc<FenceClock> = Default::default();
+}
+
+/// This thread completed a fence that orders its earlier write-backs (DAX
+/// SFENCE): every line it holds in flight is durable from here on. Call after
+/// the fence instruction, never before.
+pub(crate) fn thread_fenced() {
+    use core::sync::atomic::Ordering;
+    // Only this thread stores to its clock. During thread teardown the clock
+    // may be gone; its entries then stay in flight, which is the safe side.
+    let _ = THREAD_FENCES.try_with(|clock| clock.0.fetch_add(1, Ordering::AcqRel));
+}
+
+/// The calling thread's clock, or a clock that never advances when the
+/// thread is being torn down (its takes then stay in flight).
+fn thread_clock() -> std::sync::Arc<FenceClock> {
+    THREAD_FENCES
+        .try_with(std::sync::Arc::clone)
+        .unwrap_or_default()
+}
+
+/// Lines `start..end`, taken by the thread of `taker` when it had completed
+/// `fences` fences.
+#[derive(Debug)]
+struct InFlight {
+    start: usize,
+    end: usize,
+    taker: std::sync::Arc<FenceClock>,
+    fences: u64,
 }
 
 fn line_range(offset: usize, len: usize) -> Option<Range<usize>> {
@@ -86,6 +146,50 @@ impl DirtyLines {
         let keep_right = (right > request.end).then_some((request.end, right));
         self.ranges
             .splice(first..last, keep_left.into_iter().chain(keep_right));
+    }
+
+    /// The lines of `offset..offset + len` the calling flush must write back
+    /// itself, passed to `write_back`: the dirty ones, which are removed
+    /// (`take_each`) and kept in flight for `taker`, then the ones another
+    /// thread took and has not fenced since. The two groups may overlap.
+    /// Entries whose taker has fenced are dropped on the way.
+    fn take_for_write_back(
+        &mut self,
+        offset: usize,
+        len: usize,
+        taker: &std::sync::Arc<FenceClock>,
+        mut write_back: impl FnMut(Range<usize>),
+    ) {
+        use core::sync::atomic::Ordering;
+        let Some(request) = line_range(offset, len) else {
+            return;
+        };
+        let fences = taker.0.load(Ordering::Acquire);
+        let mut taken = TakenLines::new();
+        self.take_each(offset, len, |range| taken.push(range));
+        let mut foreign = TakenLines::new();
+        self.in_flight.retain(|entry| {
+            if entry.taker.0.load(Ordering::Acquire) > entry.fences {
+                return false;
+            }
+            if !std::sync::Arc::ptr_eq(&entry.taker, taker)
+                && entry.start < request.end
+                && request.start < entry.end
+            {
+                foreign.push(entry.start.max(request.start)..entry.end.min(request.end));
+            }
+            true
+        });
+        for range in taken {
+            self.in_flight.push(InFlight {
+                start: range.start,
+                end: range.end,
+                taker: taker.clone(),
+                fences,
+            });
+            write_back(range);
+        }
+        foreign.into_iter().for_each(write_back);
     }
 
     /// `take_each`, collected.
@@ -202,8 +306,10 @@ impl ShardedDirtyLines {
             return Ok(());
         }
         let mut all = Vec::new();
+        let mut in_flight = Vec::new();
         for lines in &mut shards {
             all.extend(lines.drain());
+            in_flight.append(&mut lines.in_flight);
         }
         self.fine_limit.store(limit, Ordering::Release);
         for range in all {
@@ -211,6 +317,20 @@ impl ShardedDirtyLines {
             while at < range.end {
                 let (shard, piece_end) = Self::piece(at, range.end, limit);
                 shards[shard].mark(at, piece_end - at);
+                at = piece_end;
+            }
+        }
+        // In-flight lines are looked up by piece too.
+        for entry in in_flight {
+            let mut at = entry.start;
+            while at < entry.end {
+                let (shard, piece_end) = Self::piece(at, entry.end, limit);
+                shards[shard].in_flight.push(InFlight {
+                    start: at,
+                    end: piece_end,
+                    taker: entry.taker.clone(),
+                    fences: entry.fences,
+                });
                 at = piece_end;
             }
         }
@@ -232,6 +352,23 @@ impl ShardedDirtyLines {
             })
         })?;
         Ok(taken)
+    }
+
+    /// The lines of `offset..offset + len` the calling thread must write
+    /// back itself before its fence makes the range durable: the dirty lines,
+    /// removed and kept in flight until this thread's next `thread_fenced`,
+    /// and the lines another thread holds in flight (module docs). Ranges
+    /// that meet are joined; a line may be returned twice.
+    pub(crate) fn take_for_write_back(&self, offset: usize, len: usize) -> Result<TakenLines> {
+        let taker = thread_clock();
+        let mut lines = TakenLines::new();
+        self.for_each_piece(offset, len, |dirty, offset, len| {
+            dirty.take_for_write_back(offset, len, &taker, |range| match lines.last_mut() {
+                Some(last) if last.end == range.start => last.end = range.end,
+                _ => lines.push(range),
+            })
+        })?;
+        Ok(lines)
     }
 
     #[cfg(test)]
@@ -316,6 +453,57 @@ mod tests {
         dirty.mark(10, 4000)?;
         dirty.set_fine_limit(0)?;
         assert_eq!(dirty.take(0, 8192)?.to_vec(), vec![0..4032]);
+        Ok(())
+    }
+
+    /// A line taken for write-back stays in flight for other threads until
+    /// its taker fences, also across a re-cut of the shards.
+    #[test]
+    fn taken_lines_stay_in_flight_until_the_taker_fences() -> Result<()> {
+        let dirty = ShardedDirtyLines::default();
+        let span = ShardedDirtyLines::FINE_SPAN;
+        dirty.mark(span - 64, 128)?;
+        assert_eq!(
+            dirty.take_for_write_back(0, 2 * span)?.to_vec(),
+            vec![span - 64..span + 64]
+        );
+        // The taker itself owes nothing more.
+        assert!(dirty.take_for_write_back(0, 2 * span)?.is_empty());
+        std::thread::scope(|scope| {
+            scope
+                .spawn(|| -> Result<()> {
+                    // Another thread must write the overlap back itself.
+                    assert_eq!(
+                        dirty.take_for_write_back(span, 64)?.to_vec(),
+                        vec![span..span + 64]
+                    );
+                    dirty.set_fine_limit(64 * span)?;
+                    assert_eq!(
+                        dirty.take_for_write_back(0, 2 * span)?.to_vec(),
+                        vec![span - 64..span + 64]
+                    );
+                    // Its own fence does not release the first thread's lines.
+                    thread_fenced();
+                    assert_eq!(
+                        dirty.take_for_write_back(0, span)?.to_vec(),
+                        vec![span - 64..span]
+                    );
+                    Ok(())
+                })
+                .join()
+                .unwrap()
+        })?;
+        thread_fenced();
+        std::thread::scope(|scope| {
+            scope
+                .spawn(|| -> Result<()> {
+                    assert!(dirty.take_for_write_back(0, 2 * span)?.is_empty());
+                    Ok(())
+                })
+                .join()
+                .unwrap()
+        })?;
+        assert!(dirty.ranges()?.is_empty());
         Ok(())
     }
 
