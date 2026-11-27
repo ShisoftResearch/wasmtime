@@ -180,6 +180,11 @@ pub(crate) struct TxArrayHeader {
     pub(crate) length: u32,
 }
 
+// The on-media object headers (M04 4.2, "Object records"): records are
+// written and read at these sizes, so a layout change is a format change.
+const _: () = assert!(size_of::<TxObjectHeader>() == 32);
+const _: () = assert!(size_of::<TxArrayHeader>() == 40);
+
 #[cfg(test)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum TraceValueKind {

@@ -144,6 +144,20 @@ Contracts, as implemented:
 `FileBackedMapping` also has `fence_all` (`sync_all`, `br.rs`). It is used
 after file creation and remap, where file-size metadata must be durable.
 
+**What the file-backed commit path calls.** `FileBackedMemoryBlockRegion`
+calls `FileBackedMapping`'s inherent methods, not the trait:
+`FileBackedMemoryBlockRegion::flush` checks the range and calls the inherent
+`FileBackedMapping::flush`, and `fence` calls the inherent
+`FileBackedMapping::fence_data` (`br.rs`), so the commit path's
+`flush_data_chunk`, `flush_log_block` and `fence` reach `msync` and
+`fdatasync` without the trait. `impl DurableMappedBytes for
+FileBackedMapping` forwards each member to the same inherent method
+(`flush` to `flush`, `fence` to `fence_data`), so the behaviour is the
+table's either way; the trait is what the generic TRG5 helpers
+(`stage_block_meta_body`, `prepare_retired_reuse`,
+`write_persistent_block_meta`) and the shared growth helpers
+(`existing_image_block_count`, `publish_region_block_count`) take.
+
 **Write-back ownership (DAX).** The dirty-line set is shared by every thread
 that stores into a backing, and a DAX write-back is two steps on one thread:
 CLWB, then SFENCE, and SFENCE orders only the CLWBs of the thread that
@@ -517,6 +531,12 @@ role and type layout, and its `payload_len` against `record_len` (`:855`).
 | `TxArrayHeader` (40 B, arrays only) | `T/object_heap.rs:178` | 0–31 the `TxObjectHeader`, 32 `length` u32, 36–39 zero |
 | value slot (20 B each) | `T/object_heap.rs:37`, `:1963` | 0 `tag` u32, 4 `low` u64, 12 `high` u64 |
 
+- The three on-media sizes are compile-time asserts:
+  `size_of::<TxObjectHeader>() == 32` and `size_of::<TxArrayHeader>() == 40`
+  (`T/object_heap.rs`, after `TxArrayHeader`), and
+  `size_of::<TxDataRecordHeader>() == 24` with `BYTE_LEN == 24`
+  (`tm/durable_log.rs`). A layout change fails the build instead of
+  changing the format.
 - `TxObjectHeader::as_bytes` (`T/object_heap.rs:149`) writes 28 bytes of
   fields into a buffer of `size_of::<TxObjectHeader>()`, which is 32
   (`repr(C)`, 8-byte alignment), so bytes 28–31 are zero.
@@ -1466,7 +1486,11 @@ media policy differs. The file-by-file checklist is 4.11; in outline:
    error), `validate_mapping` (the actual opened FD) and `recovery_identity`
    (health or identity evidence, compared byte for byte on reopen; empty if
    the medium has none). Its feature gates the `mod` line, and a
-   `Selected<Name>` alias names the type or `!`.
+   `Selected<Name>` alias names the type or `!`. Only a medium whose arm of
+   `create_recovery_identity` (step 2) calls its policy has an identity:
+   today only CXL's does. Optane's arm returns an empty identity without
+   asking `OptanePmem::recovery_identity` (also empty, never called), so a
+   new medium with evidence must route its arm to its policy.
 2. A `PersistentStorageBackend` variant (`storage/mod.rs`) with a new
    `tag()` (never reuse a tag; the manifest stores it) and its arms in
    `validate_available`, `preflight_path`, `validate_mapping`,
@@ -1520,6 +1544,15 @@ media policy differs. The file-by-file checklist is 4.11; in outline:
    those constructors and the trait members (M02 2.4).
 5. Pin the backing with `StorageBackingPin` and route every mutation through the
    native mutation guard so execution ownership is enforced.
+6. Return the region's mapped source from
+   `BlockRegionBackend::mapped_region_source` (the native regions return a
+   `metadata_clone` of their `FileBackedMapping`, with a native backing
+   identity and the forward-cell atomics). The default `None` is correct but
+   slow: every caller that reads outside the region's lock
+   (`BlockRegionBackendView::mapped_region_source`, the durable log's
+   `cloned_mapped_region_source`, GC copy, direct moves, publication
+   binding) then takes its locked fallback, and the GC reader
+   (`MappedGcReadBackend::from_view`) refuses the region.
 
 ---
 
@@ -1808,7 +1841,9 @@ must be named:
 
 1. **Policy.** `transaction/storage/<name>.rs`: a unit type implementing
    `PmemPolicy` (`AVAILABLE = true`, `preflight_path`, `validate_mapping`,
-   `recovery_identity`), declared in `transaction/storage/mod.rs` under
+   `recovery_identity`; the last is called only if step 2's
+   `create_recovery_identity` arm asks for it, which today only CXL's does,
+   Optane's returning an empty identity), declared in `transaction/storage/mod.rs` under
    `transaction-storage-<name>`, with a `Selected<Name>` alias in its own
    `cfg_select!` (the type, or `!` in the `_` arm). *Optional:* add the
    feature to the `cxl_topology` `mod` gate if the policy reads sysfs
@@ -1817,7 +1852,9 @@ must be named:
    `PersistentStorageBackend` variant and its arms in `tag()` (a new value,
    never reused: the checked manifest stores it), `validate_available`,
    `preflight_path`, `validate_mapping`, `create_recovery_identity` (an
-   identity is compared byte for byte on reopen) and `persistence_mode`.
+   identity is compared byte for byte on reopen; dispatch to the policy's
+   `recovery_identity` here, as the CXL arm does, or the medium has none)
+   and `persistence_mode`.
 3. **Persistence mode.** *Optional, if flush or fence differ:* a
    `PersistenceMode` variant (`br.rs`) and its arm in
    `PersistEngine::for_mode`.
