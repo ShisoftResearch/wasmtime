@@ -6405,12 +6405,11 @@ fn chunk_contains_retained_records(
     Ok(false)
 }
 
-fn next_chunk_generation(generation: u32) -> Result<u32> {
-    ensure!(
-        generation < TxEntryMeta::MAX_DATA_BLOCK_GENERATION,
-        "durable block generation exhausted for chunk reuse"
-    );
-    Ok(generation + 1)
+/// The generation a Retired span is reused at, or `None` once its generation
+/// is the last a log entry can encode (`TxEntryMeta::MAX_DATA_BLOCK_GENERATION`):
+/// the span can then never be reused, and allocators skip it.
+fn next_chunk_generation(generation: u32) -> Option<u32> {
+    (generation < TxEntryMeta::MAX_DATA_BLOCK_GENERATION).then(|| generation + 1)
 }
 
 // TRG5 metadata persistence. The first aligned word is the only authority
@@ -6500,6 +6499,10 @@ fn write_persistent_block_meta(
     Ok(())
 }
 
+/// The generation a chunk over blocks `start..start + block_count` would be
+/// allocated at, or `None` when the span is not reusable as one chunk: a live
+/// block, mixed Free/Retired states or generations, a Retired extent of
+/// another shape, or an exhausted generation (skipped, never an error).
 fn reusable_chunk_generation(
     block_metas: &[BlockMeta],
     start: usize,
@@ -6531,7 +6534,9 @@ fn reusable_chunk_generation(
         // Offset references have a smaller generation field than native LPs.
         // Exhaustion is permanent in the existing Free/Retired metadata: never
         // wrap, reset, or publish an unencodable allocation. Every native and
-        // control-reservation allocator uses this pre-mutation eligibility check.
+        // control-reservation allocator uses this pre-mutation eligibility check,
+        // and skips an exhausted span in every build (the log entry's limit
+        // below, the reference word's here).
         #[cfg(feature = "transaction-address-offset")]
         {
             let limit = crate::runtime::transaction::direct_address::MAX_DIRECT_GENERATION;
@@ -6547,7 +6552,10 @@ fn reusable_chunk_generation(
                 if meta.chunk_start != chunk_start || meta.chunk_blocks != chunk_blocks {
                     return Ok(None);
                 }
-                next_chunk_generation(meta.generation)?
+                let Some(next) = next_chunk_generation(meta.generation) else {
+                    return Ok(None);
+                };
+                next
             }
             BlockState::Active | BlockState::Sealed => unreachable!(),
         };

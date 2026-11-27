@@ -459,7 +459,10 @@ them.
 Generation limits. `TxEntryMeta` stores a 30-bit data block generation
 (`MAX_DATA_BLOCK_GENERATION`, `durable_log.rs`). In offset builds the
 limit is 13 bits (`MAX_DIRECT_GENERATION`). Exhaustion is permanent for that
-span: it is never wrapped or reset (`br.rs`).
+span: it is never wrapped or reset, and every allocator's first-fit scan
+skips a Retired span at the last generation in both builds
+(`reusable_chunk_generation`, `br.rs`; until 2026-11-27 an object-table
+build failed the allocation instead).
 
 ### Log blocks, data chunks, and stream chains
 
