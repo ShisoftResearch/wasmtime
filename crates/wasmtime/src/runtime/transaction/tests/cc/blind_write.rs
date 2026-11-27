@@ -115,7 +115,11 @@ fn a_blind_writer_commits_and_an_overtaken_sample_follows_the_policy() -> Result
         if writer.active_transaction().is_some() {
             writer.abort()?;
         }
-        assert_eq!(runtime.versioned_granule_version(overtaken)?, 1);
+        // The refused writer installed nothing, but it aborted by itself (it
+        // was not wounded), so its abort advances its write set's versions as
+        // every such abort does (`bump_aborted_write_granules`; pinned by
+        // `wound_cleanup::unwounded_aborts_still_advance_their_write_versions`).
+        assert_eq!(runtime.versioned_granule_version(overtaken)?, 2);
     } else {
         result.with_context(|| format!("{KIND:?}: the blind writer read nothing"))?;
         assert_eq!(runtime.versioned_granule_version(overtaken)?, 2);
