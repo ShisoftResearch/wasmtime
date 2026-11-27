@@ -5,11 +5,31 @@
 //! 512 KiB per call, about 240 µs of CLWB on Optane even when the lines are
 //! clean. A flush now writes back only the lines stored to since the last
 //! flush that covered them. Writing back a clean line has no durability
-//! effect, so this is exact provided every store into the mapping is recorded
-//! here after it completes. The mutating primitives of `FileBackedMapping`
-//! (`write_bytes`, `store_atomic_word` and the forward-cell atomics) do that.
-//! The persistence simulator samples only these ranges, so its crash tests
-//! fail if a store is ever left unrecorded.
+//! effect, so this is exact provided every store that must become durable is
+//! recorded here after it completes. The mutating primitives of
+//! `FileBackedMapping` (`write_bytes`, `store_atomic_word`) do that. The
+//! persistence simulator samples only these ranges, so its crash tests fail
+//! if such a store is ever left unrecorded.
+//!
+//! # Keeping the set bounded
+//!
+//! A recorded line stays until a flush covers it, so every recorded store
+//! must be covered by some later flush. Two kinds of store land in a block
+//! no later flush of its stream covers, and are handled where they are
+//! written:
+//!
+//! - A stream link (`next_block` of a log block, `next_chunk` of a data
+//!   chunk), stored into the previous tail when a stream rolls over: the
+//!   native regions flush that header line at once (`append_log_entry`,
+//!   `append_data_record`). The link is a hint that needs no durability
+//!   (recovery orders a stream by sequence numbers), and the next fence
+//!   orders it.
+//! - A rebuildable forward cell (persistent offsets): counted as a store,
+//!   never marked (`FileBackedMapping::record_rebuildable_store`). Every
+//!   open rebuilds the cells from the durable chains, so a cell needs no
+//!   write-back.
+//!
+//! Test: `dirty_bound_tests.rs`.
 //!
 //! # Whose write-back a clean line may rely on
 //!

@@ -134,8 +134,13 @@ impl NativeExclusion {
     /// misses the record leaves it for the next flush.
     pub(in super::super) fn record_store(&self, offset: usize, len: usize) -> Result<()> {
         self.mark_dirty(offset, len)?;
-        self.stores.increment(super::super::arenas::StripedCounter::stripe());
+        self.count_store();
         Ok(())
+    }
+    /// Count a store without marking it dirty: a store that never needs a
+    /// write-back (`FileBackedMapping::record_rebuildable_store`).
+    pub(in super::super) fn count_store(&self) {
+        self.stores.increment(super::super::arenas::StripedCounter::stripe());
     }
     pub(in super::super) fn count_layout_change(&self) {
         self.stores.increment(super::super::arenas::StripedCounter::stripe());

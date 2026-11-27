@@ -82,6 +82,8 @@ mod allocation_repair;
 #[cfg(test)]
 mod allocation_repair_image_tests;
 #[cfg(test)]
+mod dirty_bound_tests;
+#[cfg(test)]
 mod gc_retirement_recovery_tests;
 mod retirement_repair;
 #[cfg(test)]
@@ -2568,6 +2570,15 @@ impl FileBackedMapping {
         self.own_stores.fetch_add(1, AtomicOrdering::AcqRel);
         self.inner.native_exclusion.record_store(offset, len)
     }
+    /// Count a completed rebuildable forward-cell store without marking its
+    /// line dirty. No cell needs a write-back: every open of persistent
+    /// storage rebuilds the cells from the durable chains
+    /// (`DirectRecoveryStaging`), and a cell lies in an older record whose
+    /// chunk no later flush covers, so a mark would stay in the set for good.
+    fn record_rebuildable_store(&self) {
+        self.own_stores.fetch_add(1, AtomicOrdering::AcqRel);
+        self.inner.native_exclusion.count_store();
+    }
     fn own_store_count(&self) -> u64 {
         self.own_stores.load(AtomicOrdering::Acquire)
     }
@@ -3034,7 +3045,7 @@ impl FileBackedMapping {
             .is_ok()
         })?;
         if changed {
-            self.record_store(offset, 8)?;
+            self.record_rebuildable_store();
         }
         #[cfg(test)]
         if changed {
@@ -3062,7 +3073,7 @@ impl FileBackedMapping {
         self.with_atomic_forward_cell(offset, |cell| {
             cell.store(value.to_le(), AtomicOrdering::Release);
         })?;
-        self.record_store(offset, 8)?;
+        self.record_rebuildable_store();
         #[cfg(test)]
         measurement.success(0);
         Ok(())
@@ -5097,9 +5108,9 @@ pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
     /// and validate that this range is exactly a cell outside immutable checksums
     /// and the captured application graph. This does not grant write authority
     /// for arbitrary offsets or make the cell durable authority. There is no
-    /// flush/fence, append LP or version increment; `FileBackedMapping` still
-    /// records the store (dirty lines, store count), so a later flush of the
-    /// range writes it back.
+    /// flush/fence, append LP or version increment. `FileBackedMapping`
+    /// counts the store but does not mark its line dirty: a cell never needs
+    /// a write-back, since every open rebuilds the cells (`dirty_lines`).
     ///
     /// Aligned addresses use a Release atomic store under shared backing-byte
     /// exclusion. Canonical live append uses CAS instead; this unconditional
@@ -8497,6 +8508,14 @@ impl DaxPmemBlockRegion {
                 let mut previous = header;
                 previous.next_chunk = next_chunk_start;
                 self.write_data_chunk_header(start_block, previous)?;
+                // The link is a hint (recovery orders a stream by its
+                // sequence numbers) in a chunk no later flush of this
+                // stream covers: write its line back here, so the dirty
+                // set stays bounded. The next fence orders it.
+                self.flush(
+                    self.block_offset(start_block)?,
+                    size_of::<DataChunkHeader>(),
+                )?;
                 state.next_data_chunk_seq = state
                     .next_data_chunk_seq
                     .checked_add(1)
@@ -8592,6 +8611,8 @@ impl DaxPmemBlockRegion {
                 let mut previous = header;
                 previous.next_block = next_block;
                 self.write_log_block_header(start_block, previous)?;
+                // As for a data chunk link (`append_data_record`).
+                self.flush(self.block_offset(start_block)?, size_of::<LogBlockHeader>())?;
                 state.next_log_block_seq = state
                     .next_log_block_seq
                     .checked_add(1)
@@ -10404,6 +10425,14 @@ impl FileBackedMemoryBlockRegion {
                 let mut previous = header;
                 previous.next_chunk = next_chunk_start;
                 self.write_data_chunk_header(start_block, previous)?;
+                // The link is a hint (recovery orders a stream by its
+                // sequence numbers) in a chunk no later flush of this
+                // stream covers: write its line back here, so the dirty
+                // set stays bounded. The next fence orders it.
+                self.flush(
+                    self.block_offset(start_block)?,
+                    size_of::<DataChunkHeader>(),
+                )?;
                 state.next_data_chunk_seq = state
                     .next_data_chunk_seq
                     .checked_add(1)
@@ -10501,6 +10530,8 @@ impl FileBackedMemoryBlockRegion {
                 let mut previous = header;
                 previous.next_block = next_block;
                 self.write_log_block_header(start_block, previous)?;
+                // As for a data chunk link (`append_data_record`).
+                self.flush(self.block_offset(start_block)?, size_of::<LogBlockHeader>())?;
                 state.next_log_block_seq = state
                     .next_log_block_seq
                     .checked_add(1)

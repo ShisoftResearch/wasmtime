@@ -135,7 +135,7 @@ Contracts, as implemented:
 
 | Method | Contract | File-backed (`br.rs`) | DAX (`br.rs`) |
 |---|---|---|---|
-| `write` | Copies bytes into the mapping. Visible to readers. **Not durable.** Marks the touched lines dirty. Bounds-checked. Takes the native mutation guard, which enforces execution ownership. | `copy_nonoverlapping` into the `MAP_SHARED` mapping (`br.rs`). | Same copy, through the wrapped mapping, into a `MAP_SHARED_VALIDATE \| MAP_SYNC` mapping. |
+| `write` | Copies bytes into the mapping. Visible to readers. **Not durable.** Marks the touched lines dirty (so does `store_atomic_word`; the rebuildable forward-cell stores of persistent offsets count as stores but mark nothing, since every open rebuilds the cells). Bounds-checked. Takes the native mutation guard, which enforces execution ownership. | `copy_nonoverlapping` into the `MAP_SHARED` mapping (`br.rs`). | Same copy, through the wrapped mapping, into a `MAP_SHARED_VALIDATE \| MAP_SYNC` mapping. |
 | `store_atomic_word` | One naturally aligned 8-byte `AtomicU64` store with `Release` ordering (`br.rs`). Unaligned offsets are rejected. Used for the TRG5 metadata gate. Not durable until flushed and fenced. | Same. | Same. |
 | `flush` | Initiates write-back of `[offset, offset+len)`. Durable only after a later `fence`. | `msync(MS_SYNC)` over the page-aligned range (`br.rs`). Dirty-line set is consumed; on error it is re-marked so a retry still writes back. | CLWB of every 64-byte line in the range that is **dirty** or **in flight for another thread** (taken by that thread's flush and not yet fenced by it), not every line (`br.rs`). Other clean lines are skipped. The dirty lines are taken and stay in flight until this thread's `fence`. |
 | `fence` | Orders and completes all earlier flushes. After it returns, flushed bytes are durable under the backend's persistence model. | `File::sync_data` (fdatasync) (`br.rs`). | `SFENCE` (`br.rs`), which orders only the calling thread's CLWBs; the lines this thread took are then no longer in flight. |
@@ -483,7 +483,13 @@ build failed the allocation instead).
   `(tail_block_delta, tail_in_block)`.
 - A **stream** is a singly linked chain per `stream_id`: log blocks via
   `next_block` with increasing `block_seq`, data chunks via `next_chunk` with
-  increasing `chunk_seq`. `NO_NEXT_BLOCK = u32::MAX` ends a chain.
+  increasing `chunk_seq`. `NO_NEXT_BLOCK = u32::MAX` ends a chain. The links
+  are hints: recovery orders a stream by sequence numbers. A link is stored
+  into the previous tail when the stream rolls over, and the native regions
+  flush that header line at once (no fence of its own), since no later
+  flush of the stream covers the old tail; otherwise its dirty line would
+  stay in the dirty-line set for good (`tm/block_region/dirty_lines.rs`,
+  "Keeping the set bounded"; test `tm/block_region/dirty_bound_tests.rs`).
 - Log entries point to records by `(data_block, data_offset)` and carry the
   data block's generation in `entry_meta` (`TxEntryMeta`, bits 2–31; `tx_meta`
   is the txid and the commit bit). Recovery uses the generation to reject
