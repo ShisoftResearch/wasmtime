@@ -616,4 +616,13 @@ decides it. The doc comment of `ConcurrencyControl::refresh_read_version`
 states the narrower call. Tests `tests/cc/wound_cleanup.rs` (five, in every
 build); TLA+ model `tests/transaction_gc_tla/wound_cleanup_versions`. Gates
 unchanged (1237, 827); the reference stays at 42 traits, 444 members,
-documented 100%.
+documented 100%. Zero A/B on Selene against `fe0da9005e` (the protocol of
+`docs/shisoft/2026-11-23-small-correctness-fixes.md`, five runs pooled, A/A
+control within 0.5%): 13 of 14 cases within 3% (object table, the default
+build: cold transactions +1.5%, scalar read +2.0%; offsets: −1.1% to +1.2%;
+MVCC cold transactions −2.6%), and MVCC `array_scalar` +3.4% [+2.6, +4.9].
+No read path changed; the three new helpers are kept out of line
+(`#[cold]` / `#[inline(never)]`) because without that the default build's
+cold transactions cost 5% more. A layout control, the base with a
+semantic no-op on the abort path, moved single cases by −4.3% to +3.2% in
+the same harness, so shifts of this size are code placement.
