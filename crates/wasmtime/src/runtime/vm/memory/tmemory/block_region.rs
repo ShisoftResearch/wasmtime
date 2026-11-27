@@ -407,9 +407,11 @@ impl StorageBackingPin {
 /// **Compared with siblings:** `DaxPmemMapping` reuses these bytes and locks
 /// and replaces only the persistence: there `flush` is CLWB of the dirty lines
 /// and `fence` SFENCE; here `flush` is `msync(MS_SYNC)` and `fence` is
-/// `fdatasync`. A synchronous `msync` makes the flushed range durable on
-/// return, which is why `FileBackedMemoryBlockRegion` reports
-/// `flush_is_synchronous`; the price is a system call per flush and per fence.
+/// `fdatasync`. On Linux a synchronous `msync` makes the flushed range durable
+/// on return, which is why `FileBackedMemoryBlockRegion` reports
+/// `flush_is_synchronous` there (only there: elsewhere POSIX `MS_SYNC` need not
+/// pass a volatile device cache); the price is a system call per flush and per
+/// fence.
 /// Among the `MappedRegionSource` implementations it is the only production
 /// one with a native backing identity (`storage_coordination_key`,
 /// `backing_lifetime_pin`) and forwarding-cell atomics;

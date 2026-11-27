@@ -105,7 +105,9 @@ sections. The two native regions share theirs: `native_region_storage!`
 inherent method, and differs per region only in its arguments (the
 `ControlReservationRegion`/`ControlRegionWriter` variant, the preparation
 binder, the recovery function, and `flush_is_synchronous` for the
-file-backed region). The log traits were split into 13 chained supertraits
+file-backed region: `cfg!(target_os = "linux")`, since only Linux's
+`msync(MS_SYNC)` is the range's `fdatasync`; elsewhere the commit path keeps
+its fence after the log flush). The log traits were split into 13 chained supertraits
 each until 2026-11-24; the flat traits have the same members, defaults and
 overrides.
 
