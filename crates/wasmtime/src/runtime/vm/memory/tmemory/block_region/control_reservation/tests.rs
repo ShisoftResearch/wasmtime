@@ -282,30 +282,64 @@ fn control_reservation_geometry_generation_exhaustion_cannot_wrap() {
     let plan = publication(&region, 1);
     let before = region.read(0, region.view().bytes_len()).unwrap();
     no_io(|| {
-        #[cfg(not(feature = "transaction-address-offset"))]
-        {
-            let error = prepare(&region, &plan).unwrap_err();
-            assert!(error.to_string().contains("generation exhausted"));
-        }
-        #[cfg(feature = "transaction-address-offset")]
-        {
-            // An unencodable retired extent is permanently ineligible; spare
-            // eligible extents must still allow the whole reservation to fit.
-            let geometry = prepare(&region, &plan).unwrap();
-            assert_eq!(geometry.claimed_blocks(), 4);
-            for claim in geometry.claims() {
-                assert!(
-                    (block as u32) < claim.start()
-                        || (block as u32) >= claim.start() + claim.blocks()
-                );
-                assert!(
-                    claim.generation()
-                        <= crate::runtime::transaction::direct_address::MAX_DIRECT_GENERATION
-                );
-            }
+        // An unencodable retired extent is permanently ineligible in every
+        // build (the log entry's generation limit, and with offsets also the
+        // reference word's); spare eligible extents must still allow the
+        // whole reservation to fit.
+        let geometry = prepare(&region, &plan).unwrap();
+        assert_eq!(geometry.claimed_blocks(), 4);
+        for claim in geometry.claims() {
+            assert!(
+                (block as u32) < claim.start() || (block as u32) >= claim.start() + claim.blocks()
+            );
         }
     });
     assert_eq!(region.read(0, region.view().bytes_len()).unwrap(), before);
+}
+
+/// The first-fit scan skips a Retired span at the last encodable generation
+/// in every build: it can never be reused, so it is not an allocation error.
+#[test]
+fn reusable_chunk_generation_skips_an_exhausted_retired_span() {
+    let max = TxEntryMeta::MAX_DATA_BLOCK_GENERATION;
+    let retired = |generation| BlockMeta {
+        state: BlockState::Retired as u8,
+        ..BlockMeta::active(BlockKind::ObjectData, generation, 3, 0, 1)
+    };
+    assert_eq!(
+        reusable_chunk_generation(&[retired(max)], 0, 1).unwrap(),
+        None
+    );
+    // Below the limit the span is reused at the next generation, unless the
+    // offset reference word cannot encode that.
+    let below = reusable_chunk_generation(&[retired(max - 1)], 0, 1).unwrap();
+    assert!(below.is_none_or(|generation| generation == max));
+}
+
+/// The native allocator skips the exhausted span and allocates elsewhere.
+#[test]
+fn native_chunk_allocation_skips_an_exhausted_retired_span() {
+    let (_directory, mut region) = fixture();
+    let block = region
+        .block_metas
+        .iter()
+        .position(|m| m.state().unwrap() == BlockState::Free)
+        .unwrap();
+    let mut retired = BlockMeta::active(
+        BlockKind::ObjectData,
+        TxEntryMeta::MAX_DATA_BLOCK_GENERATION,
+        3,
+        block as u32,
+        1,
+    );
+    retired.state = BlockState::Retired as u8;
+    region.write_block_meta(block, retired).unwrap();
+    region.flush_block_meta_range(block, 1).unwrap();
+    region.fence().unwrap();
+    region.refresh_from_image().unwrap();
+    let chunk = region.alloc_chunk(1).unwrap();
+    assert_ne!(chunk.start_block(), block);
+    assert_eq!(region.block_metas[block], retired);
 }
 
 #[test]

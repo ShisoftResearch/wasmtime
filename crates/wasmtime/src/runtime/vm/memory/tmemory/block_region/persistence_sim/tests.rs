@@ -20,7 +20,7 @@ fn shadow_aliases_partial_words_and_no_snapshot_resurrection() -> Result<()> {
     alias.flush(0, 1)?;
     sim.drain_word(8)?; // newer snapshot first
     sim.drain_word(0)?; // stale snapshot cannot resurrect value 1
-    assert!(mapping.remap_len(8192).is_err());
+    assert!(mapping.remap_len(2048).is_err()); // shrinking is not modelled
     assert!(sim.restore().is_err());
     drop(mapping);
     assert!(sim.restore().is_err());
@@ -160,5 +160,91 @@ fn metadata_reuse_word_cuts_preserve_generation_across_two_recoveries() -> Resul
             }
         }
     }
+    Ok(())
+}
+
+/// File-backed region growth is crash-atomic. Every cut of the growth's
+/// persistence events, before or after the event, with any of four subsets of
+/// the write-backs still pending drained (none, all, only the header words,
+/// all but the header words), reopens with the old or the new block count,
+/// never fails to open, and counts a new block only with a durable Free
+/// descriptor. The recovered image then completes the growth.
+#[test]
+fn file_backed_growth_cuts_reopen_at_the_old_or_the_new_block_count() -> Result<()> {
+    const OLD: u32 = 16;
+    const NEW: usize = 24;
+    let header = size_of::<RegionHeader>();
+    let create = |path: &Path| -> Result<()> {
+        FileBackedMemoryBlockRegion::create_for_test(path, OLD)?;
+        Ok(())
+    };
+    // The growth's persistence events, counted on an uncut run.
+    let events = {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("grow");
+        create(&path)?;
+        let sim = unsafe { Controller::attach(&path)? };
+        let mut region = FileBackedMemoryBlockRegion::open_for_test(&path)?;
+        sim.arm(usize::MAX, Failure::Before);
+        region.grow_to_blocks(NEW)?;
+        sim.events()
+    };
+    assert!(events >= 2, "growth has no persistence events");
+    let mut outcomes = BTreeSet::new();
+    for event in 1..=events {
+        for failure in [Failure::Before, Failure::After] {
+            for drain in 0..4 {
+                let case = format!("event {event} {failure:?} drain {drain}");
+                let dir = tempfile::tempdir()?;
+                let path = dir.path().join("grow");
+                create(&path)?;
+                let sim = unsafe { Controller::attach(&path)? };
+                {
+                    let mut region = FileBackedMemoryBlockRegion::open_for_test(&path)?;
+                    sim.arm(event, failure);
+                    assert!(
+                        region.grow_to_blocks(NEW).is_err(),
+                        "{case}: cut not reached"
+                    );
+                    let mut registry = registry().lock().unwrap();
+                    let s = registry.get_mut(&sim.key).unwrap();
+                    let selected = |offset: usize| match drain {
+                        1 => true,
+                        2 => offset < header,
+                        3 => offset >= header,
+                        _ => false,
+                    };
+                    while let Some(index) = s.pending.iter().position(|w| selected(w.offset)) {
+                        s.drain(index)?;
+                    }
+                }
+                sim.restore()?;
+                drop(sim);
+                let mut region = FileBackedMemoryBlockRegion::open_for_test(&path)
+                    .with_context(|| format!("{case}: reopen"))?;
+                let blocks = region.num_blocks();
+                assert!(
+                    blocks == OLD as usize || blocks == NEW,
+                    "{case}: {blocks} blocks"
+                );
+                for block in OLD as usize..blocks {
+                    let meta = region.block_metas[block];
+                    assert_eq!(meta.state()?, BlockState::Free, "{case}: block {block}");
+                    assert_eq!(meta.generation, 0, "{case}: block {block}");
+                }
+                outcomes.insert(blocks);
+                region.grow_to_blocks(NEW)?;
+                drop(region);
+                let region = FileBackedMemoryBlockRegion::open_for_test(&path)
+                    .with_context(|| format!("{case}: reopen after regrowth"))?;
+                assert_eq!(region.num_blocks(), NEW, "{case}");
+            }
+        }
+    }
+    assert_eq!(
+        outcomes,
+        BTreeSet::from([OLD as usize, NEW]),
+        "cuts never produced both outcomes"
+    );
     Ok(())
 }

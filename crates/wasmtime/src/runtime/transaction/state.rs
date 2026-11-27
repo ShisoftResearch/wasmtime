@@ -665,6 +665,9 @@ pub(super) struct DeferredRedoRetirement {
     stream_id: u32,
     group: Arc<super::home_versions::InstallGroup>,
     chunks: BTreeSet<persist::LinearUndoChunkId>,
+    /// The home store's reset count when the retirement was counted in
+    /// `redo_groups_retained` (`HomeVersionStore::retain_redo_group`), if it was.
+    retained_at_reset: Option<u64>,
 }
 
 /// Transaction state built from one component bundle
@@ -792,6 +795,11 @@ pub(crate) struct TransactionStateG<K: TransactionComponents> {
     pub(super) direct_bootstrap_checked: bool,
     #[cfg(test)]
     pub(super) single_version_post_lp_fault: u8,
+    /// Test hook: the next `publish_commit_lp_authority` fails after the
+    /// commit point is acknowledged, as an `after_commit_lp` error would
+    /// (`fail_next_after_commit_lp_for_test`).
+    #[cfg(test)]
+    pub(super) after_commit_lp_fault: bool,
     /// Test hook: a granule whose shared version the next acquisition bumps
     /// between sampling the version and asking the policy, as a commit that
     /// finishes in that window does
@@ -1126,6 +1134,8 @@ impl<K: TransactionComponents> Default for TransactionStateG<K> {
             direct_bootstrap_checked: false,
             #[cfg(test)]
             single_version_post_lp_fault: 0,
+            #[cfg(test)]
+            after_commit_lp_fault: false,
             #[cfg(test)]
             commit_after_version_sample: None,
             #[cfg(test)]
@@ -2612,32 +2622,28 @@ impl TransactionState {
         group: Arc<super::home_versions::InstallGroup>,
     ) {
         let chunks = self.pending_redo_chunks.remove(&stream_id).unwrap_or_default();
+        let retained_at_reset = self
+            .shared_region_runtime
+            .as_ref()
+            .and_then(|runtime| runtime.home_versions())
+            .map(|store| {
+                let epoch = store.retain_redo_group();
+                // The committed image-log blocks this Store keeps (this
+                // commit's block always, older ones while a retirement is
+                // outstanding, see `retire_committed_image_logs`) are what the
+                // wait holds back.
+                store.counters().redo_log_blocks_retained_peak.fetch_max(
+                    self.retirable_image_logs.len() as u64,
+                    core::sync::atomic::Ordering::Relaxed,
+                );
+                epoch
+            });
         self.deferred_redo_retirements.push(DeferredRedoRetirement {
             stream_id,
             group,
             chunks,
+            retained_at_reset,
         });
-        if let Some(store) = self
-            .shared_region_runtime
-            .as_ref()
-            .and_then(|runtime| runtime.home_versions())
-        {
-            let counters = store.counters();
-            let now = counters
-                .redo_groups_retained
-                .fetch_add(1, core::sync::atomic::Ordering::AcqRel)
-                + 1;
-            counters
-                .redo_groups_retained_peak
-                .fetch_max(now, core::sync::atomic::Ordering::Relaxed);
-            // The committed image-log blocks this Store keeps (this commit's
-            // block always, older ones while a retirement is outstanding, see
-            // `retire_committed_image_logs`) are what the wait holds back.
-            counters.redo_log_blocks_retained_peak.fetch_max(
-                self.retirable_image_logs.len() as u64,
-                core::sync::atomic::Ordering::Relaxed,
-            );
-        }
     }
 
     /// Retire the chunks of every deferred commit whose images are all
@@ -2655,15 +2661,13 @@ impl TransactionState {
             }
             let done = self.deferred_redo_retirements.remove(at);
             self.retire_redo_chunks(done.stream_id, done.chunks);
-            if let Some(store) = self
-                .shared_region_runtime
-                .as_ref()
-                .and_then(|runtime| runtime.home_versions())
-            {
-                store
-                    .counters()
-                    .redo_groups_retained
-                    .fetch_sub(1, core::sync::atomic::Ordering::AcqRel);
+            if let (Some(epoch), Some(store)) = (
+                done.retained_at_reset,
+                self.shared_region_runtime
+                    .as_ref()
+                    .and_then(|runtime| runtime.home_versions()),
+            ) {
+                store.release_redo_group(epoch);
             }
             retired += 1;
         }
@@ -2917,6 +2921,10 @@ impl TransactionState {
         self.uncommitted_publication_streams.remove(&stream_id);
         if let Some(block) = lp_block {
             self.committed_image_log_blocks.insert(stream_id, block);
+        }
+        #[cfg(test)]
+        if core::mem::take(&mut self.after_commit_lp_fault) {
+            bail!("injected failure after the acknowledged commit point");
         }
         SelectedCommitStaging::after_commit_lp(self)?;
         Ok(())
@@ -3895,6 +3903,14 @@ impl TransactionState {
             );
         }
         result
+    }
+
+    /// The next `publish_commit_lp_authority` fails once the commit point is
+    /// acknowledged (phase `CommitAcknowledged`), where `after_commit_lp` can
+    /// fail: the commit is durable, and the driver must not roll it back.
+    #[cfg(test)]
+    pub(crate) fn fail_next_after_commit_lp_for_test(&mut self) {
+        self.after_commit_lp_fault = true;
     }
 
     #[cfg(test)]

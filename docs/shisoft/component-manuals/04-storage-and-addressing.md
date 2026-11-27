@@ -105,7 +105,9 @@ sections. The two native regions share theirs: `native_region_storage!`
 inherent method, and differs per region only in its arguments (the
 `ControlReservationRegion`/`ControlRegionWriter` variant, the preparation
 binder, the recovery function, and `flush_is_synchronous` for the
-file-backed region). The log traits were split into 13 chained supertraits
+file-backed region: `cfg!(target_os = "linux")`, since only Linux's
+`msync(MS_SYNC)` is the range's `fdatasync`; elsewhere the commit path keeps
+its fence after the log flush). The log traits were split into 13 chained supertraits
 each until 2026-11-24; the flat traits have the same members, defaults and
 overrides.
 
@@ -133,7 +135,7 @@ Contracts, as implemented:
 
 | Method | Contract | File-backed (`br.rs`) | DAX (`br.rs`) |
 |---|---|---|---|
-| `write` | Copies bytes into the mapping. Visible to readers. **Not durable.** Marks the touched lines dirty. Bounds-checked. Takes the native mutation guard, which enforces execution ownership. | `copy_nonoverlapping` into the `MAP_SHARED` mapping (`br.rs`). | Same copy, through the wrapped mapping, into a `MAP_SHARED_VALIDATE \| MAP_SYNC` mapping. |
+| `write` | Copies bytes into the mapping. Visible to readers. **Not durable.** Marks the touched lines dirty (so does `store_atomic_word`; the rebuildable forward-cell stores of persistent offsets count as stores but mark nothing, since every open rebuilds the cells). Bounds-checked. Takes the native mutation guard, which enforces execution ownership. | `copy_nonoverlapping` into the `MAP_SHARED` mapping (`br.rs`). | Same copy, through the wrapped mapping, into a `MAP_SHARED_VALIDATE \| MAP_SYNC` mapping. |
 | `store_atomic_word` | One naturally aligned 8-byte `AtomicU64` store with `Release` ordering (`br.rs`). Unaligned offsets are rejected. Used for the TRG5 metadata gate. Not durable until flushed and fenced. | Same. | Same. |
 | `flush` | Initiates write-back of `[offset, offset+len)`. Durable only after a later `fence`. | `msync(MS_SYNC)` over the page-aligned range (`br.rs`). Dirty-line set is consumed; on error it is re-marked so a retry still writes back. | CLWB of every 64-byte line in the range that is **dirty** or **in flight for another thread** (taken by that thread's flush and not yet fenced by it), not every line (`br.rs`). Other clean lines are skipped. The dirty lines are taken and stay in flight until this thread's `fence`. |
 | `fence` | Orders and completes all earlier flushes. After it returns, flushed bytes are durable under the backend's persistence model. | `File::sync_data` (fdatasync) (`br.rs`). | `SFENCE` (`br.rs`), which orders only the calling thread's CLWBs; the lines this thread took are then no longer in flight. |
@@ -141,6 +143,20 @@ Contracts, as implemented:
 
 `FileBackedMapping` also has `fence_all` (`sync_all`, `br.rs`). It is used
 after file creation and remap, where file-size metadata must be durable.
+
+**What the file-backed commit path calls.** `FileBackedMemoryBlockRegion`
+calls `FileBackedMapping`'s inherent methods, not the trait:
+`FileBackedMemoryBlockRegion::flush` checks the range and calls the inherent
+`FileBackedMapping::flush`, and `fence` calls the inherent
+`FileBackedMapping::fence_data` (`br.rs`), so the commit path's
+`flush_data_chunk`, `flush_log_block` and `fence` reach `msync` and
+`fdatasync` without the trait. `impl DurableMappedBytes for
+FileBackedMapping` forwards each member to the same inherent method
+(`flush` to `flush`, `fence` to `fence_data`), so the behaviour is the
+table's either way; the trait is what the generic TRG5 helpers
+(`stage_block_meta_body`, `prepare_retired_reuse`,
+`write_persistent_block_meta`) and the shared growth helpers
+(`existing_image_block_count`, `publish_region_block_count`) take.
 
 **Write-back ownership (DAX).** The dirty-line set is shared by every thread
 that stores into a backing, and a DAX write-back is two steps on one thread:
@@ -459,7 +475,10 @@ them.
 Generation limits. `TxEntryMeta` stores a 30-bit data block generation
 (`MAX_DATA_BLOCK_GENERATION`, `durable_log.rs`). In offset builds the
 limit is 13 bits (`MAX_DIRECT_GENERATION`). Exhaustion is permanent for that
-span: it is never wrapped or reset (`br.rs`).
+span: it is never wrapped or reset, and every allocator's first-fit scan
+skips a Retired span at the last generation in both builds
+(`reusable_chunk_generation`, `br.rs`; until 2026-11-27 an object-table
+build failed the allocation instead).
 
 ### Log blocks, data chunks, and stream chains
 
@@ -478,7 +497,13 @@ span: it is never wrapped or reset (`br.rs`).
   `(tail_block_delta, tail_in_block)`.
 - A **stream** is a singly linked chain per `stream_id`: log blocks via
   `next_block` with increasing `block_seq`, data chunks via `next_chunk` with
-  increasing `chunk_seq`. `NO_NEXT_BLOCK = u32::MAX` ends a chain.
+  increasing `chunk_seq`. `NO_NEXT_BLOCK = u32::MAX` ends a chain. The links
+  are hints: recovery orders a stream by sequence numbers. A link is stored
+  into the previous tail when the stream rolls over, and the native regions
+  flush that header line at once (no fence of its own), since no later
+  flush of the stream covers the old tail; otherwise its dirty line would
+  stay in the dirty-line set for good (`tm/block_region/dirty_lines.rs`,
+  "Keeping the set bounded"; test `tm/block_region/dirty_bound_tests.rs`).
 - Log entries point to records by `(data_block, data_offset)` and carry the
   data block's generation in `entry_meta` (`TxEntryMeta`, bits 2–31; `tx_meta`
   is the txid and the commit bit). Recovery uses the generation to reject
@@ -506,6 +531,12 @@ role and type layout, and its `payload_len` against `record_len` (`:855`).
 | `TxArrayHeader` (40 B, arrays only) | `T/object_heap.rs:178` | 0–31 the `TxObjectHeader`, 32 `length` u32, 36–39 zero |
 | value slot (20 B each) | `T/object_heap.rs:37`, `:1963` | 0 `tag` u32, 4 `low` u64, 12 `high` u64 |
 
+- The three on-media sizes are compile-time asserts:
+  `size_of::<TxObjectHeader>() == 32` and `size_of::<TxArrayHeader>() == 40`
+  (`T/object_heap.rs`, after `TxArrayHeader`), and
+  `size_of::<TxDataRecordHeader>() == 24` with `BYTE_LEN == 24`
+  (`tm/durable_log.rs`). A layout change fails the build instead of
+  changing the format.
 - `TxObjectHeader::as_bytes` (`T/object_heap.rs:149`) writes 28 bytes of
   fields into a buffer of `size_of::<TxObjectHeader>()`, which is 32
   (`repr(C)`, 8-byte alignment), so bytes 28–31 are zero.
@@ -593,9 +624,9 @@ record version overflow" instead of wrapping.
 |---|---|---|
 | Transaction log growth | `store.rs` | Not automatic. Capacity is fixed by `tx_log_blocks` at creation. |
 | `DaxPmemBlockRegion::grow_to_blocks` | `br.rs` | Remaps, writes Free gates for new blocks, rewrites the header, flushes, fences. Refused if the block table, descriptor or type-layout blocks would move. |
-| `FileBackedMemoryBlockRegion::grow_to_blocks` | `br.rs` | The same refusals. Remaps (the new file length is durable first), writes Free gates for the new blocks and rewrites the whole header, then flushes both under one fence. The DAX path instead fences the gates and then publishes the block count as one atomic word. |
+| `FileBackedMemoryBlockRegion::grow_to_blocks` | `br.rs` | The same refusals and the same protocol as DAX (since 2026-11-27): remaps unless the file is already long enough (the new file length is durable first), writes Free gates for the new blocks, flushes and fences them, then publishes the block count as one atomic header word (`publish_region_block_count`, shared), flushes and fences. Open takes the header's count over a longer file (`existing_image_block_count`, shared), so a cut anywhere reopens at the old or the new count. Before, the gates and a whole-header rewrite shared one fence, and open required the file length to equal the header's count: a cut after the remap left an image that failed to open. Test: `file_backed_growth_cuts_reopen_at_the_old_or_the_new_block_count` (`tm/block_region/persistence_sim/tests.rs`; the simulator models a growth as durable at once). |
 | `DaxPmemBlockRegion::grow_linear_payload_to_blocks` | `br.rs` | Crash-safe live growth of a DAX linear payload from N to M blocks, each step ending with a fence: extend and zero the file; stage blocks `[N, M)` as Active payload blocks recording M; publish the header's block count (one atomic word); commit by storing the first payload block's `chunk_blocks` (one atomic word); then finish the old blocks' `chunk_blocks`. |
-| Recovery of an interrupted growth | `br.rs` (`repair_interrupted_linear_payload_growth`, `existing_image_block_count`) | Open trusts the header's block count over a longer file; the payload load completes a committed growth or undoes an uncommitted one. Design: `docs/shisoft/2026-11-18-dax-live-growth.md`. |
+| Recovery of an interrupted growth | `br.rs` (`repair_interrupted_linear_payload_growth`, `existing_image_block_count`) | Open trusts the header's block count over a longer file (both native regions); the DAX payload load completes a committed growth or undoes an uncommitted one. Design: `docs/shisoft/2026-11-18-dax-live-growth.md`. |
 | File-backed linear memory | `tm/linear_region.rs` | `remap_len` on the raw file; no region metadata. |
 
 ---
@@ -1455,7 +1486,11 @@ media policy differs. The file-by-file checklist is 4.11; in outline:
    error), `validate_mapping` (the actual opened FD) and `recovery_identity`
    (health or identity evidence, compared byte for byte on reopen; empty if
    the medium has none). Its feature gates the `mod` line, and a
-   `Selected<Name>` alias names the type or `!`.
+   `Selected<Name>` alias names the type or `!`. Only a medium whose arm of
+   `create_recovery_identity` (step 2) calls its policy has an identity:
+   today only CXL's does. Optane's arm returns an empty identity without
+   asking `OptanePmem::recovery_identity` (also empty, never called), so a
+   new medium with evidence must route its arm to its policy.
 2. A `PersistentStorageBackend` variant (`storage/mod.rs`) with a new
    `tag()` (never reuse a tag; the manifest stores it) and its arms in
    `validate_available`, `preflight_path`, `validate_mapping`,
@@ -1509,6 +1544,15 @@ media policy differs. The file-by-file checklist is 4.11; in outline:
    those constructors and the trait members (M02 2.4).
 5. Pin the backing with `StorageBackingPin` and route every mutation through the
    native mutation guard so execution ownership is enforced.
+6. Return the region's mapped source from
+   `BlockRegionBackend::mapped_region_source` (the native regions return a
+   `metadata_clone` of their `FileBackedMapping`, with a native backing
+   identity and the forward-cell atomics). The default `None` is correct but
+   slow: every caller that reads outside the region's lock
+   (`BlockRegionBackendView::mapped_region_source`, the durable log's
+   `cloned_mapped_region_source`, GC copy, direct moves, publication
+   binding) then takes its locked fallback, and the GC reader
+   (`MappedGcReadBackend::from_view`) refuses the region.
 
 ---
 
@@ -1797,7 +1841,9 @@ must be named:
 
 1. **Policy.** `transaction/storage/<name>.rs`: a unit type implementing
    `PmemPolicy` (`AVAILABLE = true`, `preflight_path`, `validate_mapping`,
-   `recovery_identity`), declared in `transaction/storage/mod.rs` under
+   `recovery_identity`; the last is called only if step 2's
+   `create_recovery_identity` arm asks for it, which today only CXL's does,
+   Optane's returning an empty identity), declared in `transaction/storage/mod.rs` under
    `transaction-storage-<name>`, with a `Selected<Name>` alias in its own
    `cfg_select!` (the type, or `!` in the `_` arm). *Optional:* add the
    feature to the `cxl_topology` `mod` gate if the policy reads sysfs
@@ -1806,7 +1852,9 @@ must be named:
    `PersistentStorageBackend` variant and its arms in `tag()` (a new value,
    never reused: the checked manifest stores it), `validate_available`,
    `preflight_path`, `validate_mapping`, `create_recovery_identity` (an
-   identity is compared byte for byte on reopen) and `persistence_mode`.
+   identity is compared byte for byte on reopen; dispatch to the policy's
+   `recovery_identity` here, as the CXL arm does, or the medium has none)
+   and `persistence_mode`.
 3. **Persistence mode.** *Optional, if flush or fence differ:* a
    `PersistenceMode` variant (`br.rs`) and its arm in
    `PersistEngine::for_mode`.

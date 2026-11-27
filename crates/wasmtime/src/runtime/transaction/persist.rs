@@ -1040,7 +1040,7 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     // commits.
 
     /// The backend's flushes are synchronous: `flush_*` returns only after
-    /// the flushed bytes are durable (file-backed `msync(MS_SYNC)`), so no
+    /// the flushed bytes are durable (file-backed `msync(MS_SYNC)` on Linux), so no
     /// fence is needed to order them before a later write. False on DAX/CXL,
     /// where a flush only starts write-back, and by default. The same fact as
     /// `DurableRegionStorage::flush_is_synchronous`, which `DurableRegionLog`
@@ -2088,7 +2088,7 @@ pub(crate) struct MultiRegionRecoveryTimingForTest {
 ///
 /// Implemented by `FileBackedMemoryBlockRegion` and `DaxPmemBlockRegion`
 /// (identical but for `flush_is_synchronous`, true only for the file-backed
-/// region, and their recovery and preparation entry points) and by the test
+/// region on Linux, and their recovery and preparation entry points) and by the test
 /// region `RecordingRegion` (`persist_region_set.rs`). Called only by
 /// `DurableRegionLog<R>` and the GC helpers generic over
 /// `R: DurableRegionStorage` (`persist/gc_copy.rs`, `persist/gc_retirement.rs`,
@@ -2158,12 +2158,12 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
     // must follow the media's rules (manual M04 4.1, `DurableMappedBytes`).
 
     /// The region's flushes are synchronous: `flush_*` returns only after the
-    /// flushed bytes are durable (file-backed `msync(MS_SYNC)`), so no fence
-    /// is needed to order them before a later write. False on DAX/CXL, where
-    /// a flush only starts write-back, and by default. The fact
+    /// flushed bytes are durable (file-backed `msync(MS_SYNC)` on Linux), so
+    /// no fence is needed to order them before a later write. False on
+    /// DAX/CXL, where a flush only starts write-back, and by default. The fact
     /// `TxDurableLogBackend::flush_orders_writes` and
     /// `DurableSink::flush_orders_writes` report for this region. True for
-    /// `FileBackedMemoryBlockRegion` only.
+    /// `FileBackedMemoryBlockRegion` on Linux only.
     fn flush_is_synchronous(&self) -> bool {
         false
     }
@@ -4174,16 +4174,27 @@ where
 /// impls differ only in the arguments: the region type, its
 /// `ControlReservationRegion`/`ControlRegionWriter` variant, the
 /// `DurableRegionPreparation` binder, the recovery function, and the trailing
-/// `flush_is_synchronous` flag, which overrides that member with `true`
-/// (file-backed `msync(MS_SYNC)`); without it the region keeps the default
-/// (false, DAX).
+/// `flush_is_synchronous` flag, which overrides that member (file-backed
+/// `msync(MS_SYNC)`: true on Linux, see the member); without it the region
+/// keeps the default (false, DAX).
 macro_rules! native_region_storage {
     ($region:ident, $control:ident, $bind_primary:ident, $recover_snapshot:ident, flush_is_synchronous) => {
         native_region_storage!(@impl $region, $control, $bind_primary, $recover_snapshot, {
-            /// True: the region's `flush` is synchronous (file-backed
-            /// `msync(MS_SYNC)` over the range), durable on return.
+            /// Whether the file-backed `msync(MS_SYNC)` over the range is
+            /// durable on return; a compile-time constant per target.
+            ///
+            /// - **Linux: true.** `msync(MS_SYNC)` on a shared file mapping
+            ///   runs `vfs_fsync_range(file, start, end, 1)`, the range's
+            ///   `fdatasync`, device cache flush included, before it returns.
+            /// - **Other Unix: false.** POSIX `MS_SYNC` only waits for the
+            ///   writes to complete; it does not promise they passed a
+            ///   volatile device cache (macOS needs `F_FULLFSYNC` for that,
+            ///   which `File::sync_data`, the region's fence, issues there).
+            ///   The commit path then keeps its fence after the log flush.
+            /// - **Not Unix: false.** File-backed storage is unsupported and
+            ///   every flush fails.
             fn flush_is_synchronous(&self) -> bool {
-                true
+                cfg!(target_os = "linux")
             }
         });
     };
@@ -4724,8 +4735,8 @@ where
     R: DurableRegionStorage,
 {
     // ---- Flush ordering ----
-    /// Forwards `R::flush_is_synchronous`: true for `FileBackedMemoryBlockRegion`,
-    /// false for `DaxPmemBlockRegion`.
+    /// Forwards `R::flush_is_synchronous`: true for `FileBackedMemoryBlockRegion`
+    /// on Linux, false for `DaxPmemBlockRegion`.
     fn flush_orders_writes(&self) -> bool {
         self.region.flush_is_synchronous()
     }

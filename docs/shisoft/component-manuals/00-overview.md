@@ -666,3 +666,26 @@ cold transactions cost 5% more. A layout control, the base with a
 semantic no-op on the abort path, moved single cases by −4.3% to +3.2% in
 the same harness, so shifts of this size are code placement. The author accepted
 the `array_scalar` layout shift on 2026-11-27.
+
+**Storage and commit gaps, 2026-11-27** (`fix/gaps-storage-2026-11-27`, on
+`744a76a193`; the low-severity storage/commit findings of the review at
+`fe0da9005e`). Closed: (1) a generation-exhausted Retired span is skipped
+by the first-fit scan in object-table builds too, not an allocation error;
+(2) the linear-image retirement retry flushes and fences an already Retired
+chunk, as control retirement does; (3) file-backed growth is crash-atomic:
+gates durable, then the block count as one atomic header word, and open
+takes the header's count over a longer file (before, a cut after the remap
+left an image that failed to open); (4) the file-backed
+`flush_is_synchronous` is `cfg!(target_os = "linux")`; (5) stream links
+are flushed where they are stored and rebuildable forward cells are not
+marked dirty, so the dirty-line set returns to empty; (6)
+`redo_groups_retained` is coupled to home store resets and never wraps;
+(7) the MVCC pre-decision failure arm quarantines instead of rolling back
+an acknowledged commit; (8) M04 corrections (recovery identity, mapped
+source, file-backed flush path) and compile-time size asserts on the
+on-media object headers. Each fix has a regression test that fails on the
+base. No trait member was added, removed or changed in signature; four
+member doc comments changed (`flush_is_synchronous`,
+`flush_orders_writes`, `retire_linear_undo_chunk_generation`,
+`store_rebuildable_forward_cell`). Gates 1237 to 1235; the reference stays
+at 42 traits, 444 members, documented 100%.

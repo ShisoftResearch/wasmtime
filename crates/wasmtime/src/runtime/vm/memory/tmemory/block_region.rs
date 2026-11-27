@@ -82,6 +82,8 @@ mod allocation_repair;
 #[cfg(test)]
 mod allocation_repair_image_tests;
 #[cfg(test)]
+mod dirty_bound_tests;
+#[cfg(test)]
 mod gc_retirement_recovery_tests;
 mod retirement_repair;
 #[cfg(test)]
@@ -407,9 +409,11 @@ impl StorageBackingPin {
 /// **Compared with siblings:** `DaxPmemMapping` reuses these bytes and locks
 /// and replaces only the persistence: there `flush` is CLWB of the dirty lines
 /// and `fence` SFENCE; here `flush` is `msync(MS_SYNC)` and `fence` is
-/// `fdatasync`. A synchronous `msync` makes the flushed range durable on
-/// return, which is why `FileBackedMemoryBlockRegion` reports
-/// `flush_is_synchronous`; the price is a system call per flush and per fence.
+/// `fdatasync`. On Linux a synchronous `msync` makes the flushed range durable
+/// on return, which is why `FileBackedMemoryBlockRegion` reports
+/// `flush_is_synchronous` there (only there: elsewhere POSIX `MS_SYNC` need not
+/// pass a volatile device cache); the price is a system call per flush and per
+/// fence.
 /// Among the `MappedRegionSource` implementations it is the only production
 /// one with a native backing identity (`storage_coordination_key`,
 /// `backing_lifetime_pin`) and forwarding-cell atomics;
@@ -2566,6 +2570,15 @@ impl FileBackedMapping {
         self.own_stores.fetch_add(1, AtomicOrdering::AcqRel);
         self.inner.native_exclusion.record_store(offset, len)
     }
+    /// Count a completed rebuildable forward-cell store without marking its
+    /// line dirty. No cell needs a write-back: every open of persistent
+    /// storage rebuilds the cells from the durable chains
+    /// (`DirectRecoveryStaging`), and a cell lies in an older record whose
+    /// chunk no later flush covers, so a mark would stay in the set for good.
+    fn record_rebuildable_store(&self) {
+        self.own_stores.fetch_add(1, AtomicOrdering::AcqRel);
+        self.inner.native_exclusion.count_store();
+    }
     fn own_store_count(&self) -> u64 {
         self.own_stores.load(AtomicOrdering::Acquire)
     }
@@ -2742,7 +2755,7 @@ impl FileBackedMapping {
 
     pub(crate) fn remap_len(&mut self, new_len: usize) -> Result<()> {
         #[cfg(all(test, target_os = "linux"))]
-        persistence_sim::reject_resize(self)?;
+        persistence_sim::resize(self, new_len)?;
         let _mutation = self.native_mutation_guard()?;
         // A length change invalidates every handle's allocator image.
         self.inner.native_exclusion.count_layout_change();
@@ -3032,7 +3045,7 @@ impl FileBackedMapping {
             .is_ok()
         })?;
         if changed {
-            self.record_store(offset, 8)?;
+            self.record_rebuildable_store();
         }
         #[cfg(test)]
         if changed {
@@ -3060,7 +3073,7 @@ impl FileBackedMapping {
         self.with_atomic_forward_cell(offset, |cell| {
             cell.store(value.to_le(), AtomicOrdering::Release);
         })?;
-        self.record_store(offset, 8)?;
+        self.record_rebuildable_store();
         #[cfg(test)]
         measurement.success(0);
         Ok(())
@@ -5095,9 +5108,9 @@ pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
     /// and validate that this range is exactly a cell outside immutable checksums
     /// and the captured application graph. This does not grant write authority
     /// for arbitrary offsets or make the cell durable authority. There is no
-    /// flush/fence, append LP or version increment; `FileBackedMapping` still
-    /// records the store (dirty lines, store count), so a later flush of the
-    /// range writes it back.
+    /// flush/fence, append LP or version increment. `FileBackedMapping`
+    /// counts the store but does not mark its line dirty: a cell never needs
+    /// a write-back, since every open rebuilds the cells (`dirty_lines`).
     ///
     /// Aligned addresses use a Release atomic store under shared backing-byte
     /// exclusion. Canonical live append uses CAS instead; this unconditional
@@ -5942,10 +5955,11 @@ pub(crate) trait PersistentGcRegion {
     /// Retire one linear-memory image chunk (`LinearUndo` under Zero/Undo,
     /// `RedoLog` under Redo) if its kind and generation still match. Returns
     /// `true` once retired and fenced, also for a chunk already `Retired` at
-    /// that generation (an idempotent retry); `false` for a `Free` chunk, a
-    /// generation mismatch or another kind. Called after commit, through the
-    /// durable log's `retire_committed_linear_undo_chunk`, which treats
-    /// `false` as an error.
+    /// that generation (a retry, which flushes and fences the retired
+    /// metadata again, as `retire_control_extent` does); `false` for a `Free`
+    /// chunk, a generation mismatch or another kind. Called after commit,
+    /// through the durable log's `retire_committed_linear_undo_chunk`, which
+    /// treats `false` as an error.
     fn retire_linear_undo_chunk_generation(
         &mut self,
         chunk_start_block: u32,
@@ -5965,9 +5979,13 @@ pub(crate) trait PersistentGcRegion {
                 self.gc_fence()?;
                 Ok(true)
             }
-            // A retry after retirement reached persistence but before its
-            // caller acknowledged cleanup is successful and idempotent.
-            BlockState::Retired => Ok(true),
+            // A retry: the earlier attempt stored the Retired gates, but its
+            // flush or fence may have failed, leaving them only in the cache.
+            // Re-establish durability before reporting success.
+            BlockState::Retired => {
+                refence_retired_chunk(self, meta)?;
+                Ok(true)
+            }
             BlockState::Free => Ok(false),
         }
     }
@@ -6405,12 +6423,74 @@ fn chunk_contains_retained_records(
     Ok(false)
 }
 
-fn next_chunk_generation(generation: u32) -> Result<u32> {
+/// Block count of an existing region image, for both native regions. The
+/// header is authoritative, not the file length: growth extends the file
+/// (zero-filled, size durable) before it publishes the larger count in one
+/// atomic header word (`publish_region_block_count`), so a crash in between
+/// leaves a longer file whose tail is not yet part of the region. That tail
+/// is not truncated here; another process may still map it.
+fn existing_image_block_count(mapping: &impl DurableMappedBytes) -> Result<usize> {
     ensure!(
-        generation < TxEntryMeta::MAX_DATA_BLOCK_GENERATION,
-        "durable block generation exhausted for chunk reuse"
+        mapping.len() % BLOCK_SIZE == 0,
+        "transactional block region image length is not block-aligned"
     );
-    Ok(generation + 1)
+    let file_blocks = mapping.len() / BLOCK_SIZE;
+    if mapping.len() < size_of::<RegionHeader>() {
+        return Ok(file_blocks);
+    }
+    let header = RegionHeader::from_bytes(mapping.read(0, size_of::<RegionHeader>())?)?;
+    let header_blocks =
+        usize::try_from(header.num_blocks).context("transactional region block count overflow")?;
+    if header.magic == REGION_MAGIC && header_blocks > 0 && header_blocks < file_blocks {
+        return Ok(header_blocks);
+    }
+    // Equal, or malformed: header validation decides.
+    Ok(file_blocks)
+}
+
+/// Publish a grown region's block count, the last durable step of a growth
+/// (both native regions): one aligned atomic store of header bytes 8..16,
+/// after the new blocks' Free descriptors are durable. `current` and `next`
+/// may differ only there. The caller flushes the header and fences.
+fn publish_region_block_count(
+    mapping: &mut impl DurableMappedBytes,
+    current: RegionHeader,
+    next: RegionHeader,
+) -> Result<()> {
+    let (current, next) = (current.as_bytes(), next.as_bytes());
+    ensure!(
+        current[..8] == next[..8] && current[16..] == next[16..],
+        "region header grow would change more than its block count"
+    );
+    let mut word = [0u8; 8];
+    word.copy_from_slice(&next[8..16]);
+    mapping.store_atomic_word(8, word)
+}
+
+/// Flush and fence the metadata of the chunk `meta` (its start block's,
+/// already `Retired`) describes: the retry of
+/// `PersistentGcRegion::retire_linear_undo_chunk_generation`, which, like
+/// `control_retirement::retire`, must not report success on gates that may
+/// still be only in the cache. Cold and out of line.
+#[cold]
+#[inline(never)]
+fn refence_retired_chunk<R: PersistentGcRegion + ?Sized>(
+    region: &R,
+    meta: BlockMeta,
+) -> Result<()> {
+    let chunk_start = usize::try_from(meta.chunk_start)
+        .context("persistent GC retired chunk start block overflow")?;
+    let chunk_blocks = usize::try_from(meta.chunk_blocks)
+        .context("persistent GC retired chunk block count overflow")?;
+    region.gc_flush_block_meta_range(chunk_start, chunk_blocks)?;
+    region.gc_fence()
+}
+
+/// The generation a Retired span is reused at, or `None` once its generation
+/// is the last a log entry can encode (`TxEntryMeta::MAX_DATA_BLOCK_GENERATION`):
+/// the span can then never be reused, and allocators skip it.
+fn next_chunk_generation(generation: u32) -> Option<u32> {
+    (generation < TxEntryMeta::MAX_DATA_BLOCK_GENERATION).then(|| generation + 1)
 }
 
 // TRG5 metadata persistence. The first aligned word is the only authority
@@ -6500,6 +6580,10 @@ fn write_persistent_block_meta(
     Ok(())
 }
 
+/// The generation a chunk over blocks `start..start + block_count` would be
+/// allocated at, or `None` when the span is not reusable as one chunk: a live
+/// block, mixed Free/Retired states or generations, a Retired extent of
+/// another shape, or an exhausted generation (skipped, never an error).
 fn reusable_chunk_generation(
     block_metas: &[BlockMeta],
     start: usize,
@@ -6531,7 +6615,9 @@ fn reusable_chunk_generation(
         // Offset references have a smaller generation field than native LPs.
         // Exhaustion is permanent in the existing Free/Retired metadata: never
         // wrap, reset, or publish an unencodable allocation. Every native and
-        // control-reservation allocator uses this pre-mutation eligibility check.
+        // control-reservation allocator uses this pre-mutation eligibility check,
+        // and skips an exhausted span in every build (the log entry's limit
+        // below, the reference word's here).
         #[cfg(feature = "transaction-address-offset")]
         {
             let limit = crate::runtime::transaction::direct_address::MAX_DIRECT_GENERATION;
@@ -6547,7 +6633,10 @@ fn reusable_chunk_generation(
                 if meta.chunk_start != chunk_start || meta.chunk_blocks != chunk_blocks {
                     return Ok(None);
                 }
-                next_chunk_generation(meta.generation)?
+                let Some(next) = next_chunk_generation(meta.generation) else {
+                    return Ok(None);
+                };
+                next
             }
             BlockState::Active | BlockState::Sealed => unreachable!(),
         };
@@ -7884,7 +7973,7 @@ impl DaxPmemBlockRegion {
         backend: crate::runtime::transaction::storage::PersistentStorageBackend,
     ) -> Result<Self> {
         let mapping = DaxPmemMapping::open_qualified_pmem_path(path, owner, backend)?;
-        let count = Self::existing_image_block_count(&mapping)?;
+        let count = existing_image_block_count(&mapping)?;
         ensure!(
             count > reserved_metadata_blocks(count)?,
             "PMEM log has no data capacity"
@@ -7973,30 +8062,6 @@ impl DaxPmemBlockRegion {
     ) -> Result<Self> {
         bail!("{FIXED_WINDOW_TMEMORY_UNSUPPORTED_MESSAGE}")
     }
-    /// Block count of an existing image. The header is authoritative, not the
-    /// file length: growth extends the file (zero-filled, size durable) before
-    /// it publishes the larger count in one atomic header word, so a crash in
-    /// between leaves a longer file whose tail is not yet part of the region.
-    /// That tail is not truncated here; another process may still map it.
-    fn existing_image_block_count(mapping: &DaxPmemMapping) -> Result<usize> {
-        ensure!(
-            mapping.len() % BLOCK_SIZE == 0,
-            "transactional DAX PMEM block region image length is not block-aligned"
-        );
-        let file_blocks = mapping.len() / BLOCK_SIZE;
-        if mapping.len() < size_of::<RegionHeader>() {
-            return Ok(file_blocks);
-        }
-        let header = RegionHeader::from_bytes(mapping.read(0, size_of::<RegionHeader>())?)?;
-        let header_blocks = usize::try_from(header.num_blocks)
-            .context("transactional DAX PMEM region block count overflow")?;
-        if header.magic == REGION_MAGIC && header_blocks > 0 && header_blocks < file_blocks {
-            return Ok(header_blocks);
-        }
-        // Equal, or malformed: header validation decides.
-        Ok(file_blocks)
-    }
-
     fn with_mapping(mapping: DaxPmemMapping, num_blocks: usize) -> Result<Self> {
         let bytes_len = num_blocks
             .checked_mul(BLOCK_SIZE)
@@ -8104,7 +8169,7 @@ impl DaxPmemBlockRegion {
             owner.claim(vec![mapping.mapping.backing_lifetime_pin()?])?;
         }
         mapping.mapping = mapping.mapping.with_execution_owner(requested)?;
-        let num_blocks = Self::existing_image_block_count(&mapping)?;
+        let num_blocks = existing_image_block_count(&mapping)?;
         ensure!(
             num_blocks >= dax_pmem_region_blocks_for_payload(payload_blocks)?,
             "transactional DAX PMEM region image is smaller than requested capacity"
@@ -8130,7 +8195,7 @@ impl DaxPmemBlockRegion {
             owner.claim(vec![mapping.mapping.backing_lifetime_pin()?])?;
         }
         mapping.mapping = mapping.mapping.with_execution_owner(requested)?;
-        let num_blocks = Self::existing_image_block_count(&mapping)?;
+        let num_blocks = existing_image_block_count(&mapping)?;
         ensure!(
             num_blocks >= dax_pmem_region_blocks_for_payload(payload_blocks)?,
             "transactional DAX PMEM region image is smaller than requested capacity"
@@ -8166,7 +8231,7 @@ impl DaxPmemBlockRegion {
         payload_blocks: usize,
     ) -> Result<Self> {
         let mapping = DaxPmemMapping::research_path_for_test(path, None)?;
-        let num_blocks = Self::existing_image_block_count(&mapping)?;
+        let num_blocks = existing_image_block_count(&mapping)?;
         let mut region = Self::with_mapping(mapping, num_blocks)?;
         region.load_region_image_with_linear_payload(payload_blocks)?;
         Ok(region)
@@ -8179,7 +8244,7 @@ impl DaxPmemBlockRegion {
         linear_memory: bool,
     ) -> Result<Self> {
         let mapping = DaxPmemMapping::open_existing_fsdax_path(path)?;
-        let num_blocks = Self::existing_image_block_count(&mapping)?;
+        let num_blocks = existing_image_block_count(&mapping)?;
         let required_blocks = dax_pmem_region_blocks_for_payload(payload_blocks)?;
         ensure!(
             num_blocks >= required_blocks,
@@ -8213,7 +8278,7 @@ impl DaxPmemBlockRegion {
         linear_memory: bool,
     ) -> Result<Self> {
         let mapping = DaxPmemMapping::open_existing_fsdax_path_in_window(path, window)?;
-        let num_blocks = Self::existing_image_block_count(&mapping)?;
+        let num_blocks = existing_image_block_count(&mapping)?;
         let required_blocks = dax_pmem_region_blocks_for_payload(payload_blocks)?;
         ensure!(
             num_blocks >= required_blocks,
@@ -8443,6 +8508,14 @@ impl DaxPmemBlockRegion {
                 let mut previous = header;
                 previous.next_chunk = next_chunk_start;
                 self.write_data_chunk_header(start_block, previous)?;
+                // The link is a hint (recovery orders a stream by its
+                // sequence numbers) in a chunk no later flush of this
+                // stream covers: write its line back here, so the dirty
+                // set stays bounded. The next fence orders it.
+                self.flush(
+                    self.block_offset(start_block)?,
+                    size_of::<DataChunkHeader>(),
+                )?;
                 state.next_data_chunk_seq = state
                     .next_data_chunk_seq
                     .checked_add(1)
@@ -8538,6 +8611,8 @@ impl DaxPmemBlockRegion {
                 let mut previous = header;
                 previous.next_block = next_block;
                 self.write_log_block_header(start_block, previous)?;
+                // As for a data chunk link (`append_data_record`).
+                self.flush(self.block_offset(start_block)?, size_of::<LogBlockHeader>())?;
                 state.next_log_block_seq = state
                     .next_log_block_seq
                     .checked_add(1)
@@ -9051,15 +9126,9 @@ impl DaxPmemBlockRegion {
     /// Publish a new block count. Bytes 8..16 of the header hold `num_blocks`
     /// and `block_table_start_block`; every other field must be unchanged.
     fn publish_region_block_count(&mut self, num_blocks: usize) -> Result<()> {
-        let current = self.region_header()?.as_bytes();
-        let next = region_header_for_num_blocks(num_blocks, self.storage_incarnation()?)?.as_bytes();
-        ensure!(
-            current[..8] == next[..8] && current[16..] == next[16..],
-            "DAX PMEM region header grow would change more than its block count"
-        );
-        let mut word = [0u8; 8];
-        word.copy_from_slice(&next[8..16]);
-        self.mapping.store_atomic_word(8, word)
+        let current = self.region_header()?;
+        let next = region_header_for_num_blocks(num_blocks, self.storage_incarnation()?)?;
+        publish_region_block_count(&mut self.mapping, current, next)
     }
 
     /// Complete or roll back a linear payload growth cut by a crash (see
@@ -9985,7 +10054,9 @@ impl FileBackedMemoryBlockRegion {
     }
 
     pub(crate) fn bytes_len(&self) -> usize {
-        self.mapping.len()
+        // The header-authoritative region; a crash-interrupted growth can
+        // leave a longer file (`existing_image_block_count`).
+        self.num_blocks() * BLOCK_SIZE
     }
 
     pub(crate) fn create_for_execution_owner(
@@ -10132,12 +10203,9 @@ impl FileBackedMemoryBlockRegion {
             mapping.len() >= BLOCK_SIZE,
             "transactional file-backed region image is smaller than one block"
         );
-        ensure!(
-            mapping.len() % BLOCK_SIZE == 0,
-            "transactional file-backed region image length is not block-aligned"
-        );
-
-        let num_blocks = mapping.len() / BLOCK_SIZE;
+        // The header's count, not the file length: a crash in a growth can
+        // leave a longer file (`existing_image_block_count`).
+        let num_blocks = existing_image_block_count(&mapping)?;
         let mut region = Self::with_mapping(mapping, num_blocks)?;
         region.rebuild_from_image()?;
         Ok(region)
@@ -10357,6 +10425,14 @@ impl FileBackedMemoryBlockRegion {
                 let mut previous = header;
                 previous.next_chunk = next_chunk_start;
                 self.write_data_chunk_header(start_block, previous)?;
+                // The link is a hint (recovery orders a stream by its
+                // sequence numbers) in a chunk no later flush of this
+                // stream covers: write its line back here, so the dirty
+                // set stays bounded. The next fence orders it.
+                self.flush(
+                    self.block_offset(start_block)?,
+                    size_of::<DataChunkHeader>(),
+                )?;
                 state.next_data_chunk_seq = state
                     .next_data_chunk_seq
                     .checked_add(1)
@@ -10454,6 +10530,8 @@ impl FileBackedMemoryBlockRegion {
                 let mut previous = header;
                 previous.next_block = next_block;
                 self.write_log_block_header(start_block, previous)?;
+                // As for a data chunk link (`append_data_record`).
+                self.flush(self.block_offset(start_block)?, size_of::<LogBlockHeader>())?;
                 state.next_log_block_seq = state
                     .next_log_block_seq
                     .checked_add(1)
@@ -10731,7 +10809,11 @@ impl FileBackedMemoryBlockRegion {
         let bytes_len = new_block_count
             .checked_mul(BLOCK_SIZE)
             .context("transactional FileBackedMemory block region size overflow")?;
-        self.mapping.remap_len(bytes_len)?;
+        // A crash in an earlier growth can have left the file longer already;
+        // its zero tail is reused, never truncated.
+        if self.mapping.len() < bytes_len {
+            self.mapping.remap_len(bytes_len)?;
+        }
 
         let additional_blocks = new_block_count - old_block_count;
         self.block_entries
@@ -10752,12 +10834,15 @@ impl FileBackedMemoryBlockRegion {
                 mark: IMMIX_LINE_MARK_RESET_VALUE,
             },
         );
-        let storage_incarnation = self.storage_incarnation()?;
-        self.write_region_header(region_header_for_num_blocks(
-            new_block_count,
-            storage_incarnation,
-        )?)?;
+        // As on DAX: the new Free descriptors are durable before the larger
+        // block count is published in one atomic header word, so no crash
+        // image counts a block whose descriptor is not durable. Open trusts
+        // the header over the longer file (`existing_image_block_count`).
         self.flush_block_meta_range(old_block_count, additional_blocks)?;
+        self.fence()?;
+        let current = self.region_header()?;
+        let next = region_header_for_num_blocks(new_block_count, self.storage_incarnation()?)?;
+        publish_region_block_count(&mut self.mapping, current, next)?;
         self.flush(0, size_of::<RegionHeader>())?;
         self.fence()?;
 

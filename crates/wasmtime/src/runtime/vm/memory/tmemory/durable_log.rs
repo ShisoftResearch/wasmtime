@@ -717,6 +717,11 @@ pub(crate) struct TxDataRecordHeader {
     pub(crate) type_info: u32,
 }
 
+// On media (M04 4.2, "Object records"): `BYTE_LEN` bytes are written and
+// readers step over `size_of` bytes, so both must stay 24.
+const _: () = assert!(size_of::<TxDataRecordHeader>() == 24);
+const _: () = assert!(TxDataRecordHeader::BYTE_LEN == 24);
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum TxDataRecordRole {
     TObjectPub,

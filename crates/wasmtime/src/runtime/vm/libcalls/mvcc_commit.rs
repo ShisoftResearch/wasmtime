@@ -680,16 +680,22 @@ fn finish_mvcc_pre_decision_failure(
     mut terminal: SelectedMvccTerminalCommitState,
     original: String,
 ) -> Result<()> {
-    if store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .publication_requires_recovery()
-    {
+    // The rule of `CommitRollback::finish_on_error`
+    // (`single_version_commit.rs`): once the durable commit operation was
+    // entered the commit may be durable (`publication_requires_recovery`),
+    // and once acknowledged it is (`publication_commit_acknowledged`, left
+    // by an `after_commit_lp` failure). A rollback would then undo a durable
+    // commit in RAM only, so quarantine the Store for recovery instead.
+    let state = store.store_opaque_mut().transaction_state_mut();
+    let acknowledged = state.publication_commit_acknowledged();
+    if state.publication_requires_recovery() || acknowledged {
         terminal.completion_error = Some(original.clone());
-        store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .install_mvcc_terminal_commit(terminal)?;
+        // Retain the terminal while this thread still owns the transaction:
+        // the quarantine clears that ownership.
+        state.install_mvcc_terminal_commit(terminal)?;
+        if acknowledged {
+            state.quarantine_active_publication_for_recovery()?;
+        }
         bail!("{original}; durable publication outcome requires recovery, rollback not attempted");
     }
     terminal.decision = MvccTerminalDecision::Rollback;
