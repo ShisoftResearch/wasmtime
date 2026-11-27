@@ -157,6 +157,13 @@ fn logging_cost_object_commit_profile() -> Result<()> {
     if probe {
         cost_probe::enable();
     }
+    // `WASMTIME_TX_PROFILE_WAITS=1`: also time shared locks and persistence
+    // calls (`block_region::wait_timer`), as the multi-worker profile does.
+    let waits = std::env::var_os("WASMTIME_TX_PROFILE_WAITS").is_some();
+    if waits {
+        crate::runtime::vm::block_region::wait_timer::enable();
+    }
+    crate::runtime::vm::block_region::image_refresh_counter::measure_without_checks();
 
     let stores = (0..workers)
         .map(|_| attach(&engine, &module, &owner))
@@ -191,14 +198,26 @@ fn logging_cost_object_commit_profile() -> Result<()> {
                     }
                     barrier.wait();
                     let _ = cost_probe::take();
+                    let _ = crate::runtime::vm::block_region::wait_timer::take();
+                    let _ = crate::runtime::vm::block_region::image_refresh_counter::take();
+                    let _ = crate::runtime::vm::block_region::image_refresh_counter::take_costs();
                     let started = Instant::now();
                     for _ in 0..commits {
                         run(&mut store, Some(&mut latencies))?;
                     }
                     let wall = started.elapsed();
                     let (begun, steps, events) = cost_probe::take();
+                    let (skipped, rebuilt) =
+                        crate::runtime::vm::block_region::image_refresh_counter::take();
+                    let (rebuild_ns, scans, scan_ns) =
+                        crate::runtime::vm::block_region::image_refresh_counter::take_costs();
+                    let waits = crate::runtime::vm::block_region::wait_timer::take()
+                        .into_iter()
+                        .map(|(what, calls, nanos)| format!("\"{what}\":[{calls},{nanos}]"))
+                        .collect::<Vec<_>>()
+                        .join(",");
                     Ok(format!(
-                        "COSTJSON {{\"kind\":\"object\",{label},\"workers\":{workers},\"worker\":{worker},\"objects_per_commit\":{per_commit},\"commits\":{commits},\"wall_ns_per_commit\":{},{},\"probe\":{}}}",
+                        "COSTJSON {{\"kind\":\"object\",{label},\"workers\":{workers},\"worker\":{worker},\"objects_per_commit\":{per_commit},\"commits\":{commits},\"wall_ns_per_commit\":{},{},\"refresh\":{{\"skipped\":{skipped},\"rebuilt\":{rebuilt},\"rebuild_ns\":{rebuild_ns},\"unsealed_scans\":{scans},\"scan_ns\":{scan_ns}}},\"waits\":{{{waits}}},\"probe\":{}}}",
                         wall.as_nanos() / u128::from(commits.max(1)),
                         cost_probe::latency_json(&mut latencies),
                         if probe { cost_probe::json_steps(begun, &steps, &events) } else { "null".to_string() }
