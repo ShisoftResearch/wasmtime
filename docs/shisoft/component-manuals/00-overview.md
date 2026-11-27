@@ -695,3 +695,36 @@ mostly the roll-over branch of the appends, the forward-cell store and the
 retirement path); Zero A/B on Selene against `744a76a193` (3 × 20 cold,
 3 × 6 warm, A/A control within 0.8%): all 14 cases within 3%, worst MVCC
 cold transactions +2.4%, table cold transactions −3.5%.
+
+**Guest, GC and concurrency gaps, 2026-11-27**
+(`fix/gaps-guest-gc-2026-11-27`, on `744a76a193`; review finding N3 and the
+low-severity GC and concurrency findings of the review at `fe0da9005e`).
+Closed: (1) N3, every `tarray` constructor (`new`, `new_default`, the
+static, fixed, data and element variants) takes its values from
+`ObjectTable::reserve_array_values`, which admits the length against
+`ObjectHeapLimits::admit_array_record` (the persistent record limit,
+214,748,357 elements by default, and the volatile, owned-payload and
+transient limits) before allocating, then reserves fallibly; a refused length
+traps with "object heap array record limit reached" (M04 4.2, M00 0.5); (2)
+on offsets a native function pointer stored in a `tarray` filled from an
+element segment is left to the ordinary live-ref resolution instead of being
+refused as an invalid direct handle (`ReferenceAddressing::live_ref_value`
+contract); (3) the paged GC report keeps the cycle's `marked_objects` on a
+backpressure return and counts in-place compaction in `copied_bytes`; (4) a
+failed parallel trace is dropped on both the relocation join and the trace
+poll; (5) `GcRecordFormat::GC_SELECTION_MAGIC` / `GC_CERTIFICATE_MAGIC`
+are renamed `GC_SEAL_MAGIC` / `GC_CARRIER_MAGIC` (the second frames the
+carrier, not copy certificates), with a const assert on every format's byte
+values, and the derived facts `SNAPSHOT_HISTORY_IN_RECORDS` and
+`OFFSET_CACHED_READS`, which stated one fact, are merged as
+`IMMUTABLE_VERSION_RECORDS`; (6) the blind-write contract of
+`ConcurrencyControl::acquire_granule_write` is stated (a write grant may or
+may not record a read; both are serializable, the record only adds a
+conservative refusal when a commit lands between the version sample and the
+grant), with a contract test in every policy build. The renames are the only
+interface change (two associated constants renamed, one derived constant
+merged; no member added or removed); the author accepted them on
+2026-11-27. Gates unchanged; the reference stays at 42 traits, 444 members,
+documented 100%. Zero A/B on Selene against `744a76a193` (3 × 20 cold,
+3 × 6 warm, A/A control within 1.2%): all 14 cases within 3%, worst offset
+`scalar_precast` +2.9%, most cases faster (table `scalar_cast` −5.2%).
