@@ -927,6 +927,39 @@ impl<K: HomeKey> HomeVersionStore<K> {
         &self.counters
     }
 
+    /// Redo: count one transaction whose redo chunks now wait for a delayed
+    /// install (`redo_groups_retained`, and its peak). Returns the store's
+    /// reset count, which `release_redo_group` takes back: `reset` zeroes
+    /// the gauge, so a group counted before a reset is no longer in it.
+    pub(crate) fn retain_redo_group(&self) -> u64 {
+        let epoch = self.counters.store_resets.load(Ordering::Acquire);
+        let now = self
+            .counters
+            .redo_groups_retained
+            .fetch_add(1, Ordering::AcqRel)
+            + 1;
+        self.counters
+            .redo_groups_retained_peak
+            .fetch_max(now, Ordering::Relaxed);
+        epoch
+    }
+
+    /// Redo: the group `retain_redo_group` counted at reset count `epoch`
+    /// retired. Uncounted only if no reset came between; the gauge never
+    /// goes below zero (a plain decrement wrapped it to `u64::MAX` after a
+    /// reset, and `redo_installs_outstanding` then held image logs forever).
+    pub(crate) fn release_redo_group(&self, epoch: u64) {
+        if self.counters.store_resets.load(Ordering::Acquire) != epoch {
+            return;
+        }
+        let released = self.counters.redo_groups_retained.try_update(
+            Ordering::AcqRel,
+            Ordering::Acquire,
+            |retained| retained.checked_sub(1),
+        );
+        debug_assert!(released.is_ok(), "redo_groups_retained released below zero");
+    }
+
     pub(crate) fn snapshot(&self) -> HomeStoreCountersSnapshot {
         self.counters.snapshot()
     }
@@ -2389,8 +2422,10 @@ impl<K: HomeKey> HomeVersionStore<K> {
         self.install_service.store(false, Ordering::Release);
         // Deferred retirements of the old storage never complete; recovery
         // replays or discards their chunks.
+        // Count the reset first: a group retained from here on is in the new
+        // gauge (`retain_redo_group` reads the count before it adds).
+        self.counters.store_resets.fetch_add(1, Ordering::AcqRel);
         self.counters.redo_groups_retained.store(0, Ordering::Release);
-        self.counters.store_resets.fetch_add(1, Ordering::Relaxed);
     }
 
     // -- reads

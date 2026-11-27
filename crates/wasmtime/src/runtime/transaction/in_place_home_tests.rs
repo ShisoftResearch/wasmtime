@@ -1072,6 +1072,47 @@ mod redo_home_store {
         store.transaction_state().deferred_redo_retirements.len()
     }
 
+    /// A store reset (recovery admission) zeroes `redo_groups_retained`. A
+    /// retirement counted before the reset and retired after it must not
+    /// uncount a group of the new gauge: a plain decrement wrapped it to
+    /// `u64::MAX`, and `redo_installs_outstanding` then held image logs for
+    /// good. Groups counted after the reset still count and uncount.
+    #[test]
+    fn a_retirement_counted_before_a_store_reset_does_not_wrap_the_gauge() -> Result<()> {
+        use crate::runtime::transaction::home_versions::InstallGroup;
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        call(&mut store, &instance, "seed", 1)?;
+        let runtime = runtime(&store);
+        let home_store = runtime.home_versions().unwrap().clone();
+        // Its images are all installed: only the poll is outstanding.
+        let stream = 0x7fff_fff0;
+        store
+            .transaction_state_mut()
+            .defer_redo_retirement(stream, InstallGroup::new(0));
+        assert_eq!(counters(&store).redo_groups_retained, 1);
+        home_store.reset();
+        assert_eq!(counters(&store).redo_groups_retained, 0);
+        assert_eq!(store.transaction_state_mut().poll_redo_retirements(), 1);
+        assert_eq!(
+            counters(&store).redo_groups_retained,
+            0,
+            "the gauge wrapped"
+        );
+        assert!(!runtime.redo_installs_outstanding());
+        // After the reset the gauge counts as before.
+        store
+            .transaction_state_mut()
+            .defer_redo_retirement(stream, InstallGroup::new(0));
+        assert_eq!(counters(&store).redo_groups_retained, 1);
+        assert!(runtime.redo_installs_outstanding());
+        assert_eq!(store.transaction_state_mut().poll_redo_retirements(), 1);
+        assert_eq!(counters(&store).redo_groups_retained, 0);
+        assert_eq!(deferred(&store), 0);
+        Ok(())
+    }
+
     #[test]
     fn without_pins_the_install_happens_at_the_commit() -> Result<()> {
         let (engine, module) = module()?;

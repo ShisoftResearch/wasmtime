@@ -665,6 +665,9 @@ pub(super) struct DeferredRedoRetirement {
     stream_id: u32,
     group: Arc<super::home_versions::InstallGroup>,
     chunks: BTreeSet<persist::LinearUndoChunkId>,
+    /// The home store's reset count when the retirement was counted in
+    /// `redo_groups_retained` (`HomeVersionStore::retain_redo_group`), if it was.
+    retained_at_reset: Option<u64>,
 }
 
 /// Transaction state built from one component bundle
@@ -2604,32 +2607,28 @@ impl TransactionState {
         group: Arc<super::home_versions::InstallGroup>,
     ) {
         let chunks = self.pending_redo_chunks.remove(&stream_id).unwrap_or_default();
+        let retained_at_reset = self
+            .shared_region_runtime
+            .as_ref()
+            .and_then(|runtime| runtime.home_versions())
+            .map(|store| {
+                let epoch = store.retain_redo_group();
+                // The committed image-log blocks this Store keeps (this
+                // commit's block always, older ones while a retirement is
+                // outstanding, see `retire_committed_image_logs`) are what the
+                // wait holds back.
+                store.counters().redo_log_blocks_retained_peak.fetch_max(
+                    self.retirable_image_logs.len() as u64,
+                    core::sync::atomic::Ordering::Relaxed,
+                );
+                epoch
+            });
         self.deferred_redo_retirements.push(DeferredRedoRetirement {
             stream_id,
             group,
             chunks,
+            retained_at_reset,
         });
-        if let Some(store) = self
-            .shared_region_runtime
-            .as_ref()
-            .and_then(|runtime| runtime.home_versions())
-        {
-            let counters = store.counters();
-            let now = counters
-                .redo_groups_retained
-                .fetch_add(1, core::sync::atomic::Ordering::AcqRel)
-                + 1;
-            counters
-                .redo_groups_retained_peak
-                .fetch_max(now, core::sync::atomic::Ordering::Relaxed);
-            // The committed image-log blocks this Store keeps (this commit's
-            // block always, older ones while a retirement is outstanding, see
-            // `retire_committed_image_logs`) are what the wait holds back.
-            counters.redo_log_blocks_retained_peak.fetch_max(
-                self.retirable_image_logs.len() as u64,
-                core::sync::atomic::Ordering::Relaxed,
-            );
-        }
     }
 
     /// Retire the chunks of every deferred commit whose images are all
@@ -2647,15 +2646,13 @@ impl TransactionState {
             }
             let done = self.deferred_redo_retirements.remove(at);
             self.retire_redo_chunks(done.stream_id, done.chunks);
-            if let Some(store) = self
-                .shared_region_runtime
-                .as_ref()
-                .and_then(|runtime| runtime.home_versions())
-            {
-                store
-                    .counters()
-                    .redo_groups_retained
-                    .fetch_sub(1, core::sync::atomic::Ordering::AcqRel);
+            if let (Some(epoch), Some(store)) = (
+                done.retained_at_reset,
+                self.shared_region_runtime
+                    .as_ref()
+                    .and_then(|runtime| runtime.home_versions()),
+            ) {
+                store.release_redo_group(epoch);
             }
             retired += 1;
         }
