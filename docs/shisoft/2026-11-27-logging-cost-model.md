@@ -1,0 +1,512 @@
+# Logging schemes: inherent-cost model and commit profile
+
+Date: 2026-11-27. Branch `research/logging-cost-model-2026-11-27`, worktree
+`.worktrees/logging-cost-model-2026-11-27`, from the main line `e5541a4fb6`.
+Phase 1 of the Undo/Redo tuning round: the user asked to "tune undo and redo
+to a point that is fair for comparison, then we do a matrix comparison", with
+fairness defined as **inherent cost only** (each scheme pays only the
+persistence work its design requires; tuning stops when the measured cost is
+within a few percent of the model; Zero must not regress). This phase
+measures and analyses. It changes no production code: the instrumentation is
+`#[cfg(test)]` (commit `50dc0a03ce`, section 2).
+
+Paths are relative to `crates/wasmtime/src/runtime/` unless they start with
+`crates/`, `docs/` or `tests/`. Line numbers are those of `e5541a4fb6`.
+
+Status: complete. Model (section 3), Selene campaign of 435 runs on Optane
+fsdax (section 4: 48 count runs, 240 timing runs, 144 breakdown runs, 3
+`strace` runs), ranked gaps (section 5), harness recommendation (section 6).
+Every run completed (`runs.index`: 0 failures).
+
+## 1. Summary
+
+- **Model.** On the shared primitives (data record then entry, each flushed
+  and fenced, commit bit on the last entry), an object update needs 3 fences
+  under Zero, 4 under Undo (before-images, homes, commit point), and 3 plus 1
+  after the commit point under Redo (the home install). A linear-memory update
+  needs 4 under Zero and Undo (identical code) and 3 plus 1 under Redo. Nothing
+  else on the commit path is inherent; image retirement and chunk/log
+  allocation are amortisable.
+- **Measured persistence work** (1 worker, one object or granule per
+  commit): Undo and Redo objects, and **every scheme's linear memory**, take
+  **15 fences, 17 flushed lines and 10 stores** per commit; Zero objects take
+  4 fences (object table) or 11 (offsets). 11 of the 15 fences are not in the
+  model: every image-only commit takes a **fresh stream** (new log block and new
+  image chunk, about 9 fences) and **retires** its image chunk and the previous
+  log block (2 fences). Each further object costs 3 fences (Undo, Redo) where
+  the model has 0 (batching).
+- **Measured latency** (median of 5 reps, 2000 commits, probe off, object
+  table): single-version, 1 worker, Zero **33.2 µs**, Undo **47.6 µs** (+43 %),
+  Redo **48.9 µs** (+47 %); MVCC, 1 worker, Zero 26.2, Undo 42.4, Redo 44.5 µs;
+  MVCC, 8 workers, Zero 45.4, Undo 67.1, Redo 133.7 µs. Linear memory, 1
+  worker: 26.8-27.0 µs in all three schemes (single-version table).
+- **Where Undo and Redo lose.** At 1 worker, single-version table, their
+  scheme-specific steps take about 28 µs against an estimate of about 14 µs on
+  the model (Zero's measured record batch plus a home write); the fresh-stream
+  allocation (~8 µs) and the per-commit retirement (~5.5 µs) make up nearly all
+  of the difference. Fixing those two (G1, G2) predicts Undo and Redo near
+  34-35 µs, Zero plus the inherent home write, within the "few percent" target
+  of a model that charges Undo one fence and one home write more than Zero.
+- **Scheme-neutral costs dominate several cells** and must be fixed or held
+  constant before the phase-3 matrix: the single-version post-commit GC
+  observation (12 µs at 1 worker, 120-150 µs at 8 workers, every scheme,
+  N1), offset commit admission (35 µs at 1 worker, 2.4 ms at 8, N2), Zero
+  offset publication without GC (4 ms per commit after 2,000 commits, N3), and
+  the MVCC tmemory kernel's shared mutex (N4).
+- **Harness.** The CC benchmark is the right base for phase 3 but measures
+  only linear memory (where Zero and Undo are the same code) on the object
+  table; it needs an addressing axis and object workloads through the
+  production driver (section 6).
+
+## 2. Method
+
+### 2.1 The model
+
+Section 3 is derived from the code paths of the single-version driver
+(`transaction_commit_single_version_certified`,
+`vm/libcalls/single_version_commit.rs:448`), the MVCC terminal commit
+(`drive_mvcc_terminal_commit`, `vm/libcalls/mvcc_commit.rs`), the scheme hooks
+(`vm/libcalls/single_version_commit/commit_sequence/{undo,redo}.rs`,
+`vm/libcalls/mvcc_commit/mvcc_commit_sequence/{undo,redo}.rs`), the stream
+publisher (`transaction/persist.rs:5579-5947`) and the region primitives
+(`vm/memory/tmemory/block_region.rs`), and checked against the durable order
+of the design (`docs/shisoft/2026-11-14-logging-scheme-interface-design.md`
+section 3) and M02 2.3.
+
+Costs are counted in the units the hardware charges: stores to the mapped
+file (bytes), CLWB of a dirty 64-byte line (55-75 ns each on Selene) and
+SFENCE (about 30 ns, but it waits for every outstanding CLWB of the thread),
+measured on Selene by the 2026-11-16 replay (memory note
+`selene-optane-hardware-ceiling`): a replay of the whole persistence pattern
+of a one-granule commit (10 writes, 6 atomic words, 15 flushes, 15 fences)
+costs 6-6.7 µs on one thread and 8 µs on eight.
+
+### 2.2 Instrumentation (test builds only)
+
+Commit `50dc0a03ce`:
+
+- `transaction/cost_probe.rs`: a per-thread step profiler. `begin` at the
+  start of `CommitDriver::commit` (both visibilities) or of the benchmark's
+  tmemory commit, `mark(step)` at each step boundary, `end` at the end. The
+  time and the DAX persistence operations since the previous boundary are
+  charged to the step that ended, so nested marks never double count. Marks:
+  every driver step (`sv.*`, `mv.*`), the Undo/Redo hooks (`undo.*`, `redo.*`),
+  the commit point split into its durable part (`lp.authority`), the image
+  chunk cleanup (`lp.image_chunk_cleanup`) and the image-log retirement
+  (`lp.image_log_retire`), and the benchmark's tmemory kernel (`tm.*`). Events:
+  `stream.held` / `stream.fresh` (lease reuse, `held_or_fresh_log_segment`),
+  `alloc.log_block`, `alloc.data_chunk`, `retire.image_chunk`,
+  `retire.image_log_block`. Off unless a profile test enables it: one relaxed
+  load per hook.
+- `io_trace` (`vm/memory/tmemory/block_region.rs`) gained allocation-free
+  per-thread counters of DAX writes (and bytes), 8-byte atomic stores, flushed
+  dirty ranges and lines, and fences, read by the probe.
+- `logging_cost_object_commit_profile`
+  (`transaction/logging_cost_profile_tests.rs`): object read-modify-write
+  commits through the real commit driver on native Optane
+  (`TransactionStorageConfig::OptanePmem`). One Store creates the region and
+  seeds 64 two-field structs, one persistent root each; each worker attaches its
+  own Store to the region (`adopt_shared_runtime_for_test`) and commits
+  host-side transactions on its own `K` objects (no conflicts). Only the
+  commit call is timed. No persistent GC runs.
+- `logging_cost_tmemory_commit_profile` (`transaction/benchmark/storage.rs`):
+  the multi-worker tmemory profile (`optane_pmem_multi_worker_commit_profile`,
+  disjoint granules, one TMemory per worker on one fsdax storage) with warmup,
+  per-commit latencies and the step breakdown. It commits through the
+  benchmark kernel (`commit_tmemory_owned_inner`, `transaction/state.rs`),
+  whose durable order is the production driver's
+  (`commit_staged_tmemory_records`, `single_version_commit.rs:732`): log every
+  image, then write every home, then the commit point. Under MVCC it is the
+  benchmark's MVCC kernel, which shares one TMemory between workers.
+
+### 2.3 Campaign
+
+Twelve release test builds, one per cell (visibility `sv`/`mvcc` ×
+addressing `table`/`offset` × scheme `zero`/`undo`/`redo`), each with
+`transaction-storage-optane` and the default lock-based concurrency control,
+built on Selene (`lc27-build.sh`). The runner (`lc27-runs.sh`) waits until
+the final matrix is gone and the 1-minute load is below 1, then runs one job
+at a time on NUMA node 0 (CPU and memory), data on the Optane fsdax mount:
+
+| Phase | What | Runs |
+|---|---|---|
+| S | probe on, 1 worker, 300 commits after 200 warmup: object `K` = 1 and 4, tmemory `g` = 1 and 4 | 48 |
+| T | probe off, 2000 commits after 200 warmup, object and tmemory, 1 and 8 workers, 5 reps (cell order rotated per rep, idle check per rep) | 240 |
+| P | as T with the probe on, 3 reps | 144 |
+| X | `strace -f -c`, object, 1 worker, the three `sv.table` cells | 3 |
+
+Scripts and the summarizer are in
+`docs/shisoft/logging-cost-model-2026-11-27/scripts/`; raw logs stay on Selene
+in `/mnt/nvme-scratch/shisoft/logging-cost-20261127/evidence/`.
+
+## 3. Inherent-cost model
+
+### 3.1 The shared primitives
+
+All three schemes commit through the same primitives, and the model keeps
+them: changing them would change Zero too and is not part of making the
+schemes fair to each other (3.6 lists what a format change could save for
+all three).
+
+- **Durable image or record** (`StreamPublisher`, `transaction/persist.rs`):
+  append the data record, flush, fence; append the log entry (32 bytes,
+  `TxLogEntry`, `vm/memory/tmemory/durable_log.rs:407`), flush, fence. The
+  entry is made durable only after its body because recovery treats the body
+  of a required image as mandatory (M02 2.4, "A required image whose body is
+  missing is an error"). A batch of *m* records needs the two fences once,
+  not *m* times: Zero's `publish_object_publications_before_commit_with_markers`
+  (`persist.rs:5758`) appends every body, flushes and fences once, appends
+  every entry, flushes and fences once.
+- **Commit point** (`publish_commit_lp_deferred_retirement`,
+  `persist.rs:5927`): rewrite the last entry with bit 0 of `tx_meta` set
+  (`mark_last_log_entry_committed`), flush its line, fence. One per commit, in
+  every scheme.
+- **Home write** (`overwrite_object_home_in_region`, `persist.rs:4030`, for
+  objects; `commit_range`, `vm/memory/tmemory.rs:1351-1358`, for linear
+  memory): store the bytes, flush their lines, fence. *h* homes written
+  together need one fence.
+- **Record sizes** in the measured workloads: data record header 24 bytes
+  (`TxDataRecordHeader`), so a two-field struct record is 24 + 72 = 96 bytes
+  (object header 32 plus two 20-byte value slots), a one-granule undo or redo
+  record 24 + 64 = 88 bytes, a home write 72 bytes (object) or 64 bytes
+  (granule). Two 64-byte lines each when aligned, three otherwise.
+
+### 3.2 Object write commit, object table, single-version
+
+*n* committed objects updated, no new object. "Fences" counts SFENCEs on the
+commit path; lines are dirty lines flushed (about 2 per record, 1 per 2
+entries).
+
+| Scheme | Minimal sequence (what the design requires) | Fences to durability | After the commit point | Amortisable, not per commit | RAM work the design requires |
+|---|---|---|---|---|---|
+| Zero | *n* new version records; F; Fe; *n* entries; F; Fe; LP | 3 | none durable | chunk and log-block allocation (one 512 KiB chunk per ~5,400 records, one block per ~16k entries); **GC of the *n* superseded versions** (capture or witness, retire dead chunks), off the commit path | object-table install of *n* new locations |
+| Undo | *n* before-images; F; Fe; *n* entries; F; Fe; *n* home writes; F; Fe; LP | 4 | retire the image chunk and, once a later commit exists, the image-log block | image chunk and image-log block retirement: one per chunk or block filled, if images share a chunk across commits (3.5, G1/G2) | a pre-image only where a reader may see the home during the write: OCC/TO validated reads, MVCC snapshots, a concurrent GC marker reading E |
+| Redo | *n* after-images; F; Fe; *n* entries; F; Fe; LP | 3 | *n* home writes; F; Fe; then image chunk and log-block retirement | home installs can be batched across commits (one fence per batch); retirement as Undo | the committed after-image readable until the home is installed (none if the write set stays locked through the install, as single-version lock-based commits do) |
+
+Per commit, with *n* = 1: Zero 3 fences and about 4 lines; Undo 4 fences and
+about 6 lines; Redo 3 fences and about 4 lines before the acknowledgement,
+plus 1 fence and 2 lines after it. Undo is legitimately one fence and two
+lines slower than Zero; Redo's install is legitimately extra work, but it may
+leave the acknowledgement path.
+
+### 3.3 Linear-memory (tmemory) write commit
+
+*g* granules. Zero and Undo log linear memory the same way (undo, in place),
+so **Zero and Undo are identical by design**, and the same code runs for both
+(`undo_image_hooks!`, `transaction/logging/mod.rs:301`).
+
+| Scheme | Minimal sequence | Fences to durability | After the commit point | Amortisable |
+|---|---|---|---|---|
+| Zero = Undo | *g* before-images; F; Fe; *g* entries; F; Fe; *g* home writes; F; Fe; LP | 4 | retire the image chunk and log block | retirement (as 3.2) |
+| Redo | *g* after-images; F; Fe; *g* entries; F; Fe; LP | 3 | *g* home writes; F; Fe; retirement | home install batching; retirement |
+
+### 3.4 Addressing: persistent offsets
+
+- **Zero on offsets** publishes each new version as a version-chain record
+  linked to its predecessor (`direct_chain_format`, M04). The durable steps
+  are those of 3.2 (records and entries batched, LP), but a commit that
+  publishes objects takes the region's direct-chain publication gate, one
+  native-graph commit at a time per region runtime
+  (`transaction/addressing/offset.rs`, `OffsetCommitStaging`, "Hot path"),
+  plus per-object directory lookups and source pins, and relocates the
+  commit's local reference words after the LP. These are Zero's own inherent
+  offset costs; they serialize Zero's object commits, not Undo's or Redo's.
+- **Undo and Redo on offsets** keep one home record per object (design D1):
+  the same durable sequence as on the object table. The home write validates
+  the home frame (`validate_direct_home_frame`, `persist.rs:4082`: two or
+  three extra reads of mapped bytes), not a durable cost. A commit that
+  updates only homes publishes no chain record.
+
+### 3.5 Visibility: MVCC
+
+MVCC adds no durable step to any scheme: the commit record is a RAM stamp
+(`publish_mvcc_record_and_cleanup`). RAM work it requires:
+
+- Zero: a pending version per written object in the domains (all schemes do
+  this for objects published out of place).
+- Undo: the pre-image registered at prepare (snapshots read the store),
+  pruned at publish once no snapshot needs it.
+- Redo: the committed after-image in the store, installed into the home only
+  once no snapshot needs the home's current version
+  (`mvcc_commit_sequence/redo.rs:21`: "the committer's own snapshot is still
+  registered, so its own images wait for a later advance"). The home write,
+  its fence and the image retirement therefore move to a later commit or
+  drain; amortised, and inherent to Redo under MVCC.
+
+### 3.6 Below the shared primitives (for all schemes alike)
+
+If recovery accepted, in an uncommitted run, an entry whose body is not
+durable (skipping it: no home can have been written before the fence that
+follows both), body and entry could share one flush and one fence: Zero 2,
+Redo 2 (+1 after), Undo 3. And the commit bit could be written with the last
+entry when its predecessors are already fenced. These are format and recovery
+changes for every scheme; they are out of scope for fairness and listed only
+so the model's floor is explicit.
+
+### 3.7 What the code does today (code-derived)
+
+| Step | Zero (objects) | Undo (objects) | Redo (objects) | Zero = Undo (tmemory) | Redo (tmemory) | Source |
+|---|---|---|---|---|---|---|
+| Images | n/a | per object: D;F;Fe;L;F;Fe (2*n* fences) | same (2*n*) | per granule (2*g*) | per granule (2*g*) | `persist.rs:5597`, `:5644`, called once per update (`single_version_commit.rs:581`, `commit_staged_tmemory_records`) |
+| Records | batched (2 fences) | none (no new object) | none | none | none | `persist.rs:5758` |
+| Homes before LP | none | per object: validated overwrite; F; Fe (*n*) | none | per granule (*g*) | none | `undo.rs:133`, `persist.rs:4030`, `tmemory.rs:1351` |
+| LP | 1 | 1 | 1 | 1 | 1 | `persist.rs:5927` |
+| Homes after LP | none | none | per object (*n*) | none | per granule (*g*) | `redo.rs:168`, `state.rs:2684` |
+| Stream lease | kept (records published) | **released: image-only commit** | **released: image-only** | **released: image-only** | **released** | `release_keeping_clean_lease`, `state.rs:957` |
+| Next commit | same stream, same chunk and block | fresh stream: new log block (header; F; Fe), new image chunk | same | same | same | `held_or_fresh_log_segment`, `state.rs:2084`; `alloc_log_block`, `block_region.rs:1766` |
+| Image chunk retirement | none | at the LP, per commit (meta writes; F; Fe) | after install, per commit | per commit | per commit | `finish_commit_lp_cleanup`, `state.rs:2937`; `retire_linear_undo_chunk_generation`, `block_region.rs:5963` |
+| Image-log block retirement | none | the previous commit's block, per commit (meta; F; Fe) | same | same | same | `retire_committed_image_logs`, `state.rs:2982`; `block_region.rs:1491` |
+| Version store | none | register, publish, release per object (3 shard write locks, 2 `Arc` copies, a shared stamp counter) | register, publish-with-install, release | none | none | `undo.rs`, `redo.rs`, `home_versions.rs:969`, `:1270`, `:2712` |
+| Image version | granule version | `next_object_image_version`: region-wide **mutex** plus a shared atomic, per object | same | granule version | granule version | `region_runtime.rs:2247` |
+
+So the code-derived fence count of a one-object commit is Zero 3, Undo
+3*n*+1 plus about 4 (allocation and retirement), Redo 3*n*+1 plus about 4,
+against the model's 3, 4 and 3+1. Phase S (4.1) checks these counts.
+
+## 4. Measured profile (Selene, Optane fsdax)
+
+Raw logs: `/mnt/nvme-scratch/shisoft/logging-cost-20261127/evidence/runs/` on
+Selene. Summaries: `docs/shisoft/logging-cost-model-2026-11-27/summary.md`
+(every cell) and `summary.json`. Machine: Selene, Xeon Platinum 8276M, NUMA
+node 0, Optane fsdax (`/mnt/wasmtime-optane-gc`), idle (1-minute load below 1
+before every batch, `idle.log`), one timing batch at a time under the shared
+`TIMING.lock`. Release test builds (`binaries.md5`). The probe costs about 5 %
+(probe-on totals of phase P against phase T: Undo 50.1 against 47.6 µs, Zero
+35.1 against 33.2 µs), so latencies are phase T and step shares phase P.
+
+A harness artifact was found and fixed before the campaign: test builds
+verify every skipped allocator refresh with a full scan of the region, about
+12 ns per block twice per commit (~800 µs per object commit on a 16 GiB
+region). The tmemory profiles already switch the checks off
+(`image_refresh_counter::measure_without_checks`); the object profile now
+does too (`519c6a269f`). The first phase-S run with the checks on is kept on
+Selene as `runs-v1-invalid-object-timing/` (its counts match the final run).
+
+### 4.1 Persistence operations per commit (phase S, deterministic)
+
+1 worker, probe on, 300 commits after 200 warmup. `K` objects or granules per
+commit. "Model" is the fence count of section 3.
+
+| Cell | Kind | K=1 stores | K=1 lines | K=1 fences | model | K=4 fences | model | Events per commit |
+|---|---|---|---|---|---|---|---|---|
+| Zero, table, SV | object | 5 | 7.5 | **4** | 3 | 7 | 3 | stream held |
+| Zero, table, MVCC | object | 5 | 7.5 | **4** | 3 | 13 | 3 | stream held |
+| Zero, offset, SV and MVCC | object | 8 | 13 | **11** | 3 | 14 | 3 | stream held, data chunk allocated |
+| Undo, every addressing and visibility | object | 10 | 17 | **15** | 4 | 27 | 4 | fresh stream, log block and data chunk allocated, image chunk and log block retired |
+| Redo, every addressing and visibility | object | 10 | 17 | **15** | 3+1 | 27 | 3+1 | same as Undo |
+| Zero, Undo, Redo, every cell | tmemory | 10 | 16 | **15** | 4 (Redo 3+1) | 27 | 4 (3+1) | same as Undo |
+
+Where the 15 fences of a one-image commit go (identical in every image-only
+cell; `sv.table.undo`, object): the image step 11 (2 for the image, about 9
+for allocating the fresh stream's log block and image chunk: header and
+metadata writes, each flushed and fenced), the home write 1, the commit point
+1, image chunk retirement 1, retirement of the previous commit's log block 1.
+Redo moves the home write after the commit point and otherwise matches.
+Linear memory pays the same 15 in Zero too: its commits are image-only
+(M02 2.5.2), so the cost is the scheme-independent image path, not Undo.
+
+Zero's own excess (outside this round, listed for the model): 4 fences
+instead of 3 per object commit (one extra in the record batch), +1 per extra
+object in single-version and +3 per extra object under MVCC (its publication
+is not batched there), and on offsets a fresh data chunk per commit (11
+fences).
+
+### 4.2 Commit latency (phase T)
+
+Median over 5 repetitions of the per-repetition mean commit latency (mean
+over workers), with min..max; µs. One object or granule per commit, disjoint
+per worker, lock-based CC.
+
+| Cell | Object, 1 w | Object, 8 w | Tmemory, 1 w | Tmemory, 8 w |
+|---|---|---|---|---|
+| SV, table, Zero | 33.2 (32.9..33.7) | 192.7 (189.2..198.1) | 26.9 (26.8..27.5) | 51.4 (48.0..57.8) |
+| SV, table, Undo | 47.6 (47.4..48.0) | 179.7 (166.0..192.9) | 26.8 (26.5..27.1) | 50.0 (46.0..55.2) |
+| SV, table, Redo | 48.9 (48.5..51.9) | 186.7 (184.4..189.2) | 27.0 (26.7..27.1) | 51.4 (46.9..55.1) |
+| SV, offset, Zero | 3998 (3987..4046) | 272570 (230052..288077) | 28.3 (28.1..28.7) | 317.8 (302.4..338.7) |
+| SV, offset, Undo | 86.3 (85.5..87.1) | 2526 (2189..2707) | 28.4 (28.4..28.5) | 323.2 (301.6..333.8) |
+| SV, offset, Redo | 86.3 (86.1..87.2) | 2400 (2126..2707) | 27.8 (27.6..28.1) | 319.5 (311.5..328.6) |
+| MVCC, table, Zero | 26.2 (25.8..28.2) | 45.4 (44.9..46.7) | 29.1 (28.7..29.6) | 403.9 (387.7..427.6) |
+| MVCC, table, Undo | 42.4 (42.2..44.2) | 67.1 (66.4..69.6) | 28.6 (28.5..28.9) | 394.8 (381.5..401.1) |
+| MVCC, table, Redo | 44.5 (43.6..45.3) | 133.7 (124.8..137.9) | 29.1 (28.8..29.3) | 538.2 (525.6..542.7) |
+| MVCC, offset, Zero | 4003 (3964..4063) | 274392 (258957..289663) | 30.1 (30.0..30.3) | 463.4 (452.1..468.7) |
+| MVCC, offset, Undo | 81.0 (79.8..82.9) | 2486 (2428..2521) | 30.6 (30.4..30.7) | 463.8 (460.6..469.1) |
+| MVCC, offset, Redo | 83.3 (83.0..83.8) | 2729 (2400..2987) | 30.2 (29.9..30.6) | 567.4 (501.9..578.2) |
+
+p50 and p99 per cell are in `summary.md`. Per extra object (phase S, probe
+on, K=4 against K=1, single-version table): Zero +3.4 µs, Undo +7.2 µs, Redo
++8.4 µs; per extra granule +7.2 to +7.8 µs in every scheme.
+
+### 4.3 Step breakdown (phase P, median of 3 reps, µs per commit)
+
+Object, 1 worker. "Images" is `sv.object_images` (MVCC:
+`mv.home_images_and_writes`, which also holds Undo's home writes under MVCC);
+"retire" is `lp.image_chunk_cleanup` + `lp.image_log_retire` (under MVCC Redo
+it also holds the home install, which runs inside `publish_homes`); "vstore"
+is the version-store registration and stamp (`undo.register_pre_images`,
+`sv.install_homes_before_lp`, `sv.at_commit_point`).
+
+| Cell | Total (probe on) | Records | Images | Homes | LP | Retire | Vstore | GC observe | Admission |
+|---|---|---|---|---|---|---|---|---|---|
+| SV, table, Zero | 35.1 | 7.2 | - | - | 4.1 | 0.4 | 0.2 | 11.8 | 0.1 |
+| SV, table, Undo | 50.1 | - | 15.5 | 1.5 | 4.4 | 5.5 | 1.1 | 11.8 | 0.1 |
+| SV, table, Redo | 51.4 | - | 15.1 | 2.2 | 4.4 | 6.3 | 0.6 | 12.1 | 0.1 |
+| SV, offset, Zero | 4304 | 4216 | - | - | 7.6 | 1.3 | 0.5 | 18.7 | 34.9 |
+| SV, offset, Undo | 88.5 | - | 16.2 | 2.0 | 5.1 | 5.5 | 1.3 | 11.9 | 34.6 |
+| SV, offset, Redo | 88.9 | - | 15.6 | 2.9 | 5.0 | 5.6 | 0.7 | 12.0 | 34.9 |
+| MVCC, table, Zero | 27.6 | 7.7 | - | - | 4.2 | 0.5 | - | 0.2 | 0.1 |
+| MVCC, table, Undo | 45.3 | - | 17.9 | (in images) | 4.4 | 5.6 | - | 0.2 | 0.1 |
+| MVCC, table, Redo | 46.6 | - | 15.8 | (in retire) | 4.5 | 12.7 | - | 0.2 | 0.1 |
+| MVCC, offset, Undo | 82.9 | - | 18.6 | (in images) | 5.1 | 5.4 | - | 0.3 | 34.9 |
+| MVCC, offset, Redo | 86.8 | - | 16.6 | (in retire) | 5.1 | 13.9 | - | 0.3 | 35.7 |
+
+At 8 workers (object, table): single-version Zero, Undo and Redo spend
+151, 119 and 133 µs of their 189, 169 and 184 µs in `sv.gc_observe`; their
+logging steps barely change (Undo images 15.5 to 17.9 µs). Under MVCC the GC
+observation is cheap and the schemes separate: Zero 46.0 µs (records 11.0),
+Undo 65.7 (images 22.2, cleanup 9.6), Redo 131.1 (`lp.image_chunk_cleanup`
+44.1, which holds the redo install and retirement, images 28.7, prepare 11.9,
+certification 10.0). On offsets every scheme waits in `sv.admission` (Undo
+2,387 of 2,746 µs at 8 workers).
+
+Linear memory, 1 worker, single-version table: identical across schemes
+(Zero 27.7, Redo 28.0 µs probe on): `tm.log_images` 13.7-13.9 µs (11
+fences: the image plus the fresh stream), commit point 3.9, image chunk
+retirement 2.3-2.5, log block retirement 2.1, home write 0.9.
+
+### 4.4 System calls (phase X)
+
+`strace -f -c` of the single-version table object profile, 2,200 commits: no
+system call scales with commits in any scheme. 16,384 `pwrite64` calls (the
+region's creation zeroes 16 GiB in 1 MiB writes) and about 220 `futex` calls
+per run, the same for Zero, Undo and Redo (`X-sv.table.*-strace.txt`). The
+commit path on DAX is system-call free; the costs above are user-space work
+and CLWB/SFENCE.
+
+## 5. Gap list (ranked by expected gain)
+
+Gains are estimated from the step breakdown (phase P, single-version table,
+1 worker unless stated). "Zero path" says whether the fix changes code that
+Zero commits run.
+
+| # | Gap (Undo/Redo above the model) | Evidence | Proposed fix | Expected gain | Crash-consistency risk | Zero path |
+|---|---|---|---|---|---|---|
+| G1 | **Fresh stream per image-only commit**: every commit that logs only images (Undo/Redo object updates, all linear-memory commits) releases its lease (`release_keeping_clean_lease`, `state.rs:957`), so the next commit allocates a new log block and a new image chunk | 9 of the 15 fences; events `stream.fresh`, `alloc.log_block`, `alloc.data_chunk` once per commit; `sv.object_images` 15.5 µs against Zero's 7.2 µs record batch | keep the lease across image-only commits and keep appending images to the stream's current image chunk and log block; move the "retire once a later stream commits" rule to "retire a full block once the stream has a newer block" (block chaining, `block_seq > 0`) | ~8 µs per commit (about 17 % of Undo/Redo object commits, 30 % of linear-memory commits in every scheme) | medium: the image-log retirement guards (newest stream kept, `block_seq == 0`, no next block, M02 2.5.4) and the lease model change; re-run `docs/shisoft/logging-retirement-model` and extend `tests/transaction_gc_tla/worker_stream_lease` first | yes, Zero's linear-memory path (gain); not Zero object commits |
+| G2 | **Per-commit retirement**: the commit's image chunk is retired at the commit point and the previous commit's log block right after (`finish_commit_lp_cleanup`, `state.rs:2937`; `retire_linear_undo_chunk_generation`, `block_region.rs:5963`; `retire_committed_image_logs`, `state.rs:2982`) | 2 fences and 5.5-6.3 µs per commit (`lp.image_chunk_cleanup` + `lp.image_log_retire`) | retire a chunk when it is full and the stream moves on, and blocks in batches; with G1 one retirement per ~5,000 images instead of one per commit | ~5 µs per commit | medium: a committed image stays live longer. Undo: committed images are never rolled back (committed floor). Redo: recovery replays the newest committed image with a live body, which is idempotent once the home holds it; both need the retirement model re-checked, including Redo under MVCC (pinned images) | yes, Zero's linear memory (gain) |
+| G3 | **Per-image and per-home fences**: each image is D;F;Fe;L;F;Fe and each home write fences (`persist.rs:5597`, `:5644`, called per update, `single_version_commit.rs:581`; `commit_range` per granule) | +3 fences and +7.2 (Undo) / +8.4 (Redo) µs per extra object against Zero's +3.4 µs (batched records); +7.2-7.8 µs per extra granule in every scheme | batch: all images, one flush and fence, all entries, one flush and fence, all homes, one fence (the batched form of design section 3.2) | 0 at one object; ~4-5 µs per extra object or granule | low: same invariants (a home is overwritten only after its image and entry are durable); the persistence simulator's every-cut tests cover it | yes, Zero's linear memory (gain) |
+| G4 | **Redo under MVCC at 8 workers** | Redo 133.7 µs against Undo 67.1 and Zero 45.4; `lp.image_chunk_cleanup` 44 µs (install and retirement), images 28.7 µs, prepare 11.9 µs, certification 10.0 µs | attribute with the wait timers (`WASMTIME_TX_PROFILE_WAITS=1`, now printed by the object profile) first; likely the install service and redo-group retirement shared across Stores (`service_home_installs`, `poll_redo_retirements`, `retain_redo_group`) | ~60 µs at 8 workers (to Undo's level) | medium (deferred-install protocol, model `InPlaceMvcc`) | no |
+| G5 | **Region-wide mutex per object image**: `next_object_image_version` takes the shared storage-config `Mutex` for the version floor on every object image (`region_runtime.rs:2247`), plus a shared atomic; the home store's stamp is another shared counter (`home_versions.rs:969`) | images grow from 15.5 to 17.9 (Undo) and 28.7 (Redo, MVCC) µs at 8 workers | keep the floor in an atomic set at reopen; per-region counters on separate cache lines | small at 1 worker; part of the 8-worker growth | low | no |
+| G6 | **Home write validation**: `overwrite_object_home_in_region` (`persist.rs:4030`) reads the record header, the block metadata, the object header and (offsets) the frame, each into a fresh `Vec`, before a 72-byte store | `undo.write_homes` 1.5 µs, `redo.install_object_homes` 2.2 µs (offsets 2.0-2.9) for one store, one 2-line flush and one fence (well under 0.5 µs of hardware) | compare in place (borrowed reads), keep every check | ~1 µs per home | none (checks unchanged) | no |
+| G7 | **Version-store bookkeeping in single-version lock-based builds**: register, stamp, publish and release per object (three shard write locks, `Arc` copies) | 0.6-1.3 µs per commit | register only where a reader can see the home mid-write (OCC/TO validated reads, MVCC, an active GC pin) | ~1 µs | medium: the concurrent markers read E through the store; a pin starting mid-commit must still find the pre-image | no |
+
+Inherent, and so legitimately slower (keep in the fair comparison):
+
+- Undo writes each home before the commit point: one fence and one 72-byte
+  home write per commit more than Zero (measured 1.5 µs plus a fence).
+- Redo writes each home after the commit point (2.2 µs measured); with G1-G2
+  it is the only extra work, and it could leave the acknowledgement path
+  (deferred install, design section 3.3) if the comparison measures
+  acknowledgement latency rather than throughput.
+- Redo under MVCC keeps committed images in the store until no snapshot needs
+  the home's current version, so installs and retirements move to later
+  commits.
+- Zero pays for its out-of-place versions later: GC of superseded versions
+  (not measured here; GC was off) and, on offsets, growing version chains
+  (N3). A commit-only comparison favours Zero.
+
+Scheme-neutral costs found on the way (not logging gaps, but they decide
+several cells of a matrix and should be fixed or held constant first):
+
+| # | Cost | Evidence | Note |
+|---|---|---|---|
+| N1 | Single-version post-commit GC observation (`observe_persistent_gc_commit_delta_after_commit_best_effort`, `state.rs:6209`), with automatic GC off | 12 µs per commit at 1 worker, 119-151 µs at 8 workers, every scheme; it makes all three single-version 8-worker object cells ~180-190 µs | it advances or rebuilds the incremental marker state after every commit; in-place updates invalidate it explicitly (`invalidates_reachable_cache`, `single_version_commit.rs:549`), and it is rebuilt from the roots (64 here). Why Zero pays the same and what contends at 8 workers is not traced (wait timers next). MVCC builds spend 0.2 µs |
+| N2 | Offset commit admission (`sv.admission`, `mv.admission_prepare`) | 35 µs at 1 worker, 2.4 ms at 8 workers, Undo and Redo on offsets | serializes offset object commits; Zero's offset commits pay it too |
+| N3 | Zero on offsets without GC | `sv.publish_records` 4.2 ms per commit after ~2,000 commits of one object, 270 ms at 8 workers | version chains grow without collection; a fair offset comparison needs GC on or a bounded history |
+| N4 | MVCC linear-memory kernel shares one TMemory between workers (`worker_tmemory`, `transaction/benchmark/storage.rs:239`) | MVCC tmemory 395-567 µs at 8 workers against 50 µs single-version | a benchmark artifact |
+| N5 | Linear memory in offset builds at 8 workers | 318-323 µs against 50 µs on the table, every scheme | not investigated |
+| N6 | Test-build allocator verification | ~800 µs per object commit on a 16 GiB region until switched off | profiles must call `image_refresh_counter::measure_without_checks` |
+
+Suggested order for phase 2: G1 and G2 together (one retirement and lease
+change, checked once in the models; they remove 11 of the 15 fences and about
+13 µs, and also speed up Zero's linear memory), then G3, G6 and G5 (low
+risk), then G4 after its wait-timer attribution. G7 last, if at all. With G1
+and G2 the model predicts single-version table object commits of about 34-35
+µs for Undo and Redo against Zero's 33.2 µs (the difference being the
+inherent home write and its fence).
+
+## 6. Recommendation for the phase-3 comparison harness
+
+No existing benchmark runs the whole cross-product. What each covers:
+
+| Harness | Logging | Addressing | Visibility | CC policies | Workloads | Workers | Storage | Gaps for phase 3 |
+|---|---|---|---|---|---|---|---|---|
+| `scripts/transaction-cc-bench.py` + `transaction_cc_benchmark_driver` (`transaction/benchmark/`) | `--logging zero,undo,redo` | **object table only** (no `transaction-address-offset` in its feature closure) | `<policy>` and `mvcc-<policy>` | all 7 (lock-based, no-wait, OCC, strict 2PL, TO, wait-die, wound-wait) | read-only, disjoint-writes, hot-key, write-skew | 1-16 | vmemory, file-backed, optane-pmem | **linear memory only**, through the benchmark kernel (`commit_tmemory_owned_inner` / the MVCC kernel), not the production driver; Zero and Undo are then the same code (3.3); the MVCC kernel shares one TMemory mutex between workers, which serializes them; repetitions exist, CIs are not computed |
+| `logging_cost_object_commit_profile` (this branch) | all | both (build features) | both | any (build features; default lock-based) | disjoint object RMW, *K* objects per commit | any | optane-pmem | write-only, no conflicts, no reads to measure, no GC; host-side transactions (no guest code) |
+| `logging_cost_tmemory_commit_profile` (this branch) | all | both | both | any | disjoint tmemory RMW | any | optane-pmem | as the CC benchmark's disjoint-writes, plus the step breakdown |
+| `experiments/transaction-components/offset-read-cost` | Zero only (no logging feature) | `table` / `offset` features | `mvcc` feature | lock-based | read-heavy object reads through guest `tfunc`s, one `own_write` case | 1 | file-backed | no logging features, no Optane config, no workers |
+
+Recommendation: make the CC benchmark the phase-3 harness and extend it,
+rather than build a new one, because it already has the policy × visibility ×
+logging × worker grid, the repetition protocol and the report schema:
+
+1. **Addressing axis**: add `--addressing table,offset` (feature
+   `transaction-address-offset`) to `features_for`/`storage_features`, as
+   `--logging` does.
+2. **Object workloads through the production driver**: an object storage
+   beside `BenchmarkStorage`'s TMemory, built as
+   `logging_cost_object_commit_profile` builds it (one region, one Store per
+   worker, host-side transactions committed by
+   `transaction_commit_for_test`), with the same four workload kinds over
+   objects: read-only (read-heavy), disjoint writes, hot key, write skew. This
+   is what makes Undo and Redo differ from Zero; the tmemory kernels cannot.
+3. **One TMemory per worker under MVCC** too (the kernel's shared instance
+   serializes MVCC workers), or report MVCC tmemory cells as serialized.
+4. **Commit-heavy and read-heavy mixes**: a read ratio parameter on the
+   object workloads (for example 0, 90 and 100 percent read-only
+   transactions), so both are one grid.
+5. **Statistics**: at least 5 repetitions per cell with rotated cell order
+   and an idle check per repetition (as `lc27-runs.sh` and `fm27-scale.sh` do),
+   and report medians with bootstrap 95 % intervals in the report script.
+6. **GC**: keep `gc_commit_interval` for a second pass, since Zero's deferred
+   cost (GC of superseded versions) is inherent and must appear in a fair
+   comparison; the commit-only pass alone favours Zero.
+
+## 7. Evidence, reproduction and cleanup
+
+Repository (`docs/shisoft/logging-cost-model-2026-11-27/`): `summary.md`
+and `summary.json` (every cell, every step), `runs.index` (one line per run:
+rc, worker lines, seconds, load), `runs.log` (batches, lock), `build-summary`
+and `binaries.md5`, the three `strace` summaries, `diag-zero-waits.log` (the
+wait-timer run that located N6), and `scripts/`:
+
+- `lc27-sync.sh`: `rsync -rlc` of the worktree to Selene (no `.git`, no
+  `docs/`).
+- `lc27-build.sh [cells]`: one release test build per cell
+  (`cargo test --release -p wasmtime --lib --features
+  transaction-storage-optane,... --no-run`), binary copied to `bin/lc-<cell>`.
+- `lc27-runs.sh`: the campaign (phases S, T, P, X), idle check, `TIMING.lock`.
+- `lc27-summarize.py <runs> <prefix>`, `lc27-steps.py`, `lc27-ops.py`:
+  summaries and per-step views.
+
+Reproduce one cell: build it with `lc27-build.sh sv.table.undo`, then
+
+```sh
+WASMTIME_TX_PMEM_TEST_DIR=<fsdax dir> WASMTIME_TX_PROFILE_WORKERS=1 \
+WASMTIME_TX_PROFILE_COMMITS=2000 WASMTIME_TX_COST_WARMUP=200 \
+WASMTIME_TX_COST_LOG_BLOCKS=32768 [WASMTIME_TX_COST_PROBE=1] \
+numactl --cpunodebind=0 --membind=0 bin/lc-sv.table.undo \
+  logging_cost_object_commit_profile --ignored --nocapture
+```
+
+(`logging_cost_tmemory_commit_profile` with
+`WASMTIME_TRANSACTION_BENCH_PMEM_DIR` for linear memory.)
+
+Commits on the branch: `50dc0a03ce` (instrumentation and profile tests),
+`519c6a269f` (object profile without test-build checks), and this document.
+Raw evidence stays on Selene under
+`/mnt/nvme-scratch/shisoft/logging-cost-20261127/evidence/` (`runs/`,
+`runs-v1-invalid-object-timing/`, `diag/`, build logs).
+
+Cleanup on Selene: the build tree (`wasmtime/`), the target dir and the
+binaries were removed after the campaign; the PMEM data directory
+`/mnt/wasmtime-optane-gc/wasmtime-dcpmm/logging-cost-20261127` was removed by
+the runner; `evidence/` is kept.
