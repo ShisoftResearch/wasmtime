@@ -661,3 +661,81 @@ fn compacting_after_non_moving_recovers_from_a_crash_at_every_step() -> Result<(
     ensure!(failures.is_empty(), "crash failures: {failures:#?}");
     Ok(())
 }
+
+/// A call that stops on backpressure still reports the cycle's marks. A
+/// reader's source lease over the whole region pins every whole dead chunk,
+/// so each call stops at the whole-dead pass (`advance_paged_postmark`
+/// blocked) and retires nothing; each such report states the marks the cycle
+/// holds (the root), not 0. Releasing the lease lets the cycle finish.
+#[test]
+fn a_call_stopped_by_a_source_lease_reports_the_cycles_marks() -> Result<()> {
+    use crate::runtime::transaction::SourceKey;
+    for collector in collectors() {
+        let dir = tempfile::tempdir()?;
+        let mut heap = heap(dir.path(), collector)?;
+        let context = format!("{collector:?}");
+        let runtime = heap
+            .store
+            .transaction_state()
+            .shared_region_runtime_for_publication()
+            .context("a persistent Store has a shared runtime")?
+            .clone();
+        let incarnation = heap
+            .store
+            .transaction_state()
+            .durable_log
+            .gc_page_reader()?
+            .with_region_view(0, |view| view.storage_incarnation())?;
+        let user = runtime.begin_user_transaction_region()?;
+        let lease = runtime.acquire_source_lease(
+            SourceKey {
+                incarnation_high: incarnation.high,
+                incarnation_low: incarnation.low,
+                region: 0,
+                chunk: 0,
+                span_blocks: u32::MAX,
+                generation: 0,
+            },
+            &user,
+        )?;
+        drop(user);
+        // Exclusive, unbounded calls: each runs until it completes or stops.
+        // (An interleaved call that ends its trace first reports the marks
+        // from that pass, which hid the missing count.)
+        let config = TransactionPersistentGcConfig {
+            interleave_transactions: false,
+            max_slices: None,
+            reclamation: TransactionGcReclamation::NonMoving,
+            ..Default::default()
+        };
+        let mut stopped = Vec::new();
+        for _ in 0..10_000 {
+            let report = heap.store.transaction_persistent_gc(config)?;
+            assert!(!report.complete, "{context}: a pinned chunk was retired");
+            if heap.store.transaction_state().gc_postmark_phase_for_test() == Some("whole-dead") {
+                assert!(report.reclaimed_chunks.is_empty(), "{context}: {report:?}");
+                stopped.push(report.marked_objects);
+                if stopped.len() == 3 {
+                    break;
+                }
+            }
+        }
+        // The root (and its chain) is marked; each stopped call says so.
+        assert!(
+            stopped
+                .iter()
+                .all(|marks| *marks > 0 && *marks == stopped[0]),
+            "{context}: marks reported by the stopped calls: {stopped:?}"
+        );
+        ensure!(
+            stopped.len() == 3,
+            "{context}: never stopped at the whole-dead pass"
+        );
+        drop(lease);
+        let cycle = run_cycle(&mut heap.store, config)?;
+        assert!(cycle.last.complete, "{context}");
+        assert!(cycle.reclaimed_chunks > 0, "{context}");
+        assert_eq!(heap.get()?, (42, 42), "{context}");
+    }
+    Ok(())
+}

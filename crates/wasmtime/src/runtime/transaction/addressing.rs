@@ -375,15 +375,16 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// chains, the in-place version store), so reclaiming or moving a record
     /// never takes a version from a snapshot. Whether a build's snapshots
     /// actually read records also needs out-of-place versions: the derived
-    /// `components::derived::SNAPSHOT_HISTORY_IN_RECORDS`. The chain's roots
+    /// `components::derived::IMMUTABLE_VERSION_RECORDS`, which also lets the
+    /// offset read fast paths cache record bytes. The chain's roots
     /// are promotions' durable births, so this fact also selects rule B (an
     /// aborted or crashed promotion's birth is garbage) and its counters in
     /// every logging scheme (`direct_chain::RULE_B`). False for the object
-    /// table, true for offsets. The other readers are the derived facts
+    /// table, true for offsets. The other reader is the derived fact
     /// `HOMES_NEED_IN_PLACE_LOG` (in-place homes then require a log that
-    /// overwrites homes) and `OFFSET_CACHED_READS` (`components/derived.rs`);
-    /// an assertion after `SelectedAddressing` keeps it equal to the GC
-    /// format's `GcRecordFormat::GC_CHAIN_MEMBERS`.
+    /// overwrites homes; `components/derived.rs`); an assertion after
+    /// `SelectedAddressing` keeps it equal to the GC format's
+    /// `GcRecordFormat::GC_CHAIN_MEMBERS`.
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool;
     /// Width of one root slot in a durable root publication payload
     /// (8: an identity; 16: a physical word and its cached identity, decoded
@@ -616,12 +617,15 @@ pub(crate) trait ReferenceAddressing: Addressing {
     /// `None` leaves it to the ordinary live-reference resolution. Called by
     /// the libcalls' `live_ref_value_from_raw` for the GC and untyped
     /// live-reference kinds before that resolution, with `state` absent
-    /// when no transaction state is attached. Offsets decode every word
-    /// (`Some` always): null, i31, a volatile or persistent object (a
-    /// persistent one requires `state`), and fail for a bridge word, which
-    /// needs a Store-aware durable binding. Provided for a mode whose words
-    /// never name a persistent object, which leaves every word to that
-    /// resolution; a mode whose words do must override it (offsets do).
+    /// when no transaction state is attached. Offsets decode every direct
+    /// reference word (`Some`): null, i31, a volatile or persistent object
+    /// (a persistent one requires `state`), and fail for a bridge word, which
+    /// needs a Store-aware durable binding; an untagged word wider than 32
+    /// bits, which is no direct reference (an untyped slot's native function
+    /// pointer), gives `None`.
+    /// Provided for a mode whose words never name a persistent object, which
+    /// leaves every word to that resolution; a mode whose words do must
+    /// override it (offsets do).
     #[inline(always)]
     fn live_ref_value(
         _state: Option<&TransactionStateG<Self::Components>>,

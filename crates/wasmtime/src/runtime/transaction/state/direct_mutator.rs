@@ -192,8 +192,8 @@ mod tests {
     #[test]
     fn borrowed_context_error_clears_certified_owner_and_releases_actual_permit() -> Result<()> {
         // The managed read caches this exercises are off under in-place homes
-        // (`OFFSET_CACHED_READS`).
-        if !crate::runtime::transaction::components::derived::OFFSET_CACHED_READS {
+        // (`IMMUTABLE_VERSION_RECORDS`).
+        if !crate::runtime::transaction::components::derived::IMMUTABLE_VERSION_RECORDS {
             return Ok(());
         }
         use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
@@ -329,8 +329,8 @@ mod tests {
     #[test]
     fn poll_retains_admitted_segment_and_hands_off_once_admission_closes() -> Result<()> {
         // The managed read caches this exercises are off under in-place homes
-        // (`OFFSET_CACHED_READS`).
-        if !crate::runtime::transaction::components::derived::OFFSET_CACHED_READS {
+        // (`IMMUTABLE_VERSION_RECORDS`).
+        if !crate::runtime::transaction::components::derived::IMMUTABLE_VERSION_RECORDS {
             return Ok(());
         }
         use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
@@ -397,8 +397,8 @@ mod tests {
     #[test]
     fn borrowed_post_only_unrelated_epoch_recertifies_without_cold_scopes() -> Result<()> {
         // The managed read caches this exercises are off under in-place homes
-        // (`OFFSET_CACHED_READS`).
-        if !crate::runtime::transaction::components::derived::OFFSET_CACHED_READS {
+        // (`IMMUTABLE_VERSION_RECORDS`).
+        if !crate::runtime::transaction::components::derived::IMMUTABLE_VERSION_RECORDS {
             return Ok(());
         }
         use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
@@ -757,8 +757,8 @@ mod tests {
     fn cached_identity_needs_no_active_payload_context_and_cannot_grant_payload_access()
     -> Result<()> {
         // The managed read caches this exercises are off under in-place homes
-        // (`OFFSET_CACHED_READS`).
-        if !crate::runtime::transaction::components::derived::OFFSET_CACHED_READS {
+        // (`IMMUTABLE_VERSION_RECORDS`).
+        if !crate::runtime::transaction::components::derived::IMMUTABLE_VERSION_RECORDS {
             return Ok(());
         }
         let fixture = DirectUserAddressSpace::collective_fixture_for_test(1)?;

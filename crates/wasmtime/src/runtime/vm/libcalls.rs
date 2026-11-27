@@ -4327,19 +4327,21 @@ fn transaction_tarray_new_impl(
     high: u64,
 ) -> Result<NonZeroTransactionRef> {
     let runtime_type_index = transaction_module_type_index_to_shared(store, instance, array_type)?;
+    let len = usize::try_from(len).context("transactional array length overflow")?;
+    let mut values = reserve_transaction_array_values(store, len)?;
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
-    let len = usize::try_from(len).context("transactional array length overflow")?;
     let abi = ObjectValueAbi::from_live_parts(tag, low, high)?;
     let store = store.store_opaque_mut();
     let (durable_refs, state, object_table) =
         store.transaction_durable_refs_state_and_object_table_mut();
     let value = object_value_from_transaction_abi(durable_refs, Some(&*state), object_table, abi)?;
+    values.resize(len, value);
     allocate_transaction_array_record(
         durable_refs,
         state,
         object_table,
-        vec![value; len],
+        values,
         Some(runtime_type_index),
     )
 }
@@ -4387,6 +4389,7 @@ fn transaction_tarray_static_new_impl(
         "transactional array element kind flag must be 0 or 1"
     );
     let len = usize::try_from(len).context("transactional array length overflow")?;
+    let mut values = reserve_transaction_array_values(store, len)?;
     let abi = ObjectValueAbi::from_live_parts(tag, low, high)?;
     let active_transaction = store
         .store_opaque()
@@ -4399,28 +4402,32 @@ fn transaction_tarray_static_new_impl(
             store.transaction_durable_refs_state_and_object_table_mut();
         let value =
             object_value_from_transaction_abi(durable_refs, Some(&*state), object_table, abi)?;
+        values.resize(len, value);
         return allocate_transaction_array_record(
             durable_refs,
             state,
             object_table,
-            vec![value; len],
+            values,
             Some(runtime_type_index),
         );
     }
 
     let store = store.store_opaque_mut();
-    let (durable_refs, state, object_table) =
+    let (durable_refs, _, object_table) =
         store.transaction_durable_refs_state_and_object_table_mut();
     let value = object_value_from_transaction_abi(durable_refs, None, object_table, abi)?;
-    let object_id = object_table
-        .allocate_persistent_array_with_wasmtime_element_layout_and_initializer(
-            Some(instance),
-            array_type,
-            element_size,
-            element_is_object_ref != 0,
-            value,
-            len,
-        )?;
+    values.resize(len, value);
+    let namespace = instance
+        .as_u32()
+        .checked_add(1)
+        .context("transactional instance namespace overflow")?;
+    let object_id = object_table.allocate_persistent_array_with_wasmtime_fixed_type_namespace(
+        namespace,
+        array_type,
+        element_size,
+        element_is_object_ref != 0,
+        values,
+    )?;
     object_table.set_runtime_type_index(object_id, runtime_type_index)?;
     transaction_object_ref_handle_for_shared_object_id(durable_refs, object_table, object_id)
 }
@@ -4451,10 +4458,11 @@ fn transaction_tarray_new_fixed_impl(
     elements: *mut u8,
 ) -> Result<NonZeroTransactionRef> {
     let runtime_type_index = transaction_module_type_index_to_shared(store, instance, array_type)?;
-    flush_pending_tmemory_store(store, instance)?;
-    ensure_active_transaction(store, instance)?;
     let element_count =
         usize::try_from(element_count).context("transactional array element count overflow")?;
+    let mut values = reserve_transaction_array_values(store, element_count)?;
+    flush_pending_tmemory_store(store, instance)?;
+    ensure_active_transaction(store, instance)?;
     ensure!(
         element_count == 0 || !elements.is_null(),
         "transactional array elements pointer is null"
@@ -4468,7 +4476,6 @@ fn transaction_tarray_new_fixed_impl(
     let store = store.store_opaque_mut();
     let (durable_refs, state, object_table) =
         store.transaction_durable_refs_state_and_object_table_mut();
-    let mut values = Vec::with_capacity(element_count);
     for abi in elements {
         values.push(object_value_from_transaction_abi(
             durable_refs,
@@ -4524,6 +4531,7 @@ fn transaction_tarray_static_new_fixed_impl(
     );
     let element_count =
         usize::try_from(element_count).context("transactional array element count overflow")?;
+    let mut values = reserve_transaction_array_values(store, element_count)?;
     ensure!(
         element_count == 0 || !elements.is_null(),
         "transactional array elements pointer is null"
@@ -4543,7 +4551,6 @@ fn transaction_tarray_static_new_fixed_impl(
         let store = store.store_opaque_mut();
         let (durable_refs, state, object_table) =
             store.transaction_durable_refs_state_and_object_table_mut();
-        let mut values = Vec::with_capacity(element_count);
         for abi in elements {
             values.push(object_value_from_transaction_abi(
                 durable_refs,
@@ -4564,7 +4571,6 @@ fn transaction_tarray_static_new_fixed_impl(
     let store = store.store_opaque_mut();
     let (durable_refs, state, object_table) =
         store.transaction_durable_refs_state_and_object_table_mut();
-    let mut values = Vec::with_capacity(element_count);
     for abi in elements {
         values.push(object_value_from_transaction_abi(
             durable_refs,
@@ -4634,10 +4640,11 @@ fn transaction_tarray_new_data_impl(
     data_index: u32,
 ) -> Result<NonZeroTransactionRef> {
     let runtime_type_index = transaction_module_type_index_to_shared(store, instance, array_type)?;
+    let len = usize::try_from(len).context("transactional array data length overflow")?;
+    let values = reserve_transaction_array_values(store, len)?;
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let src = usize::try_from(src).context("transactional array data source offset overflow")?;
-    let len = usize::try_from(len).context("transactional array data length overflow")?;
     let data_len = visible_tdata_len(store, instance, data_index, data_len)?;
     let element_size =
         usize::try_from(element_size).context("transactional array element size overflow")?;
@@ -4660,7 +4667,7 @@ fn transaction_tarray_new_data_impl(
             .acquire_tdata_write_owned(Some(instance), data_index)?;
     }
     let bytes = unsafe { core::slice::from_raw_parts(data.add(byte_start).cast_const(), byte_len) };
-    let values = decode_transaction_array_data_values(bytes, tag, element_size)?;
+    let values = decode_transaction_array_data_values(values, bytes, tag, element_size)?;
     let store = store.store_opaque_mut();
     let (durable_refs, state, object_table) =
         store.transaction_durable_refs_state_and_object_table_mut();
@@ -4706,10 +4713,11 @@ fn transaction_tarray_new_elem_impl(
     elem_index: u32,
 ) -> Result<NonZeroTransactionRef> {
     let runtime_type_index = transaction_module_type_index_to_shared(store, instance, array_type)?;
+    let len = usize::try_from(len).context("transactional array elem length overflow")?;
+    let values = reserve_transaction_array_values(store, len)?;
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let src = usize::try_from(src).context("transactional array elem source offset overflow")?;
-    let len = usize::try_from(len).context("transactional array elem length overflow")?;
     let elem_len = visible_telem_len(store, instance, elem_index, elem_len)?;
     ensure!(
         len == 0 || !elem.is_null(),
@@ -4737,7 +4745,8 @@ fn transaction_tarray_new_elem_impl(
     let store = store.store_opaque_mut();
     let (durable_refs, state, object_table) =
         store.transaction_durable_refs_state_and_object_table_mut();
-    let values = decode_transaction_array_elem_values(durable_refs, &*state, object_table, bytes)?;
+    let values =
+        decode_transaction_array_elem_values(values, durable_refs, &*state, object_table, bytes)?;
     allocate_transaction_array_record(
         durable_refs,
         state,
@@ -4747,7 +4756,10 @@ fn transaction_tarray_new_elem_impl(
     )
 }
 
+/// Decode `bytes` into `values` (each chunk of `element_size` bytes one
+/// element) and return them.
 fn decode_transaction_array_data_values(
+    mut values: Vec<ObjectValue>,
     bytes: &[u8],
     tag: u32,
     element_size: usize,
@@ -4756,38 +4768,43 @@ fn decode_transaction_array_data_values(
         bytes.len() % element_size == 0,
         "transactional array data bytes are not element aligned"
     );
-    bytes
-        .chunks_exact(element_size)
-        .map(|chunk| match (tag, element_size) {
-            (crate::runtime::transaction::OBJECT_VALUE_ABI_TAG_I32, 1) => {
-                Ok(ObjectValue::I32(i32::from(chunk[0])))
+    use crate::runtime::transaction::{
+        OBJECT_VALUE_ABI_TAG_F32, OBJECT_VALUE_ABI_TAG_F64, OBJECT_VALUE_ABI_TAG_I32,
+        OBJECT_VALUE_ABI_TAG_I64, OBJECT_VALUE_ABI_TAG_V128,
+    };
+    for chunk in bytes.chunks_exact(element_size) {
+        values.push(match (tag, element_size) {
+            (OBJECT_VALUE_ABI_TAG_I32, 1) => ObjectValue::I32(i32::from(chunk[0])),
+            (OBJECT_VALUE_ABI_TAG_I32, 2) => {
+                ObjectValue::I32(i32::from(u16::from_le_bytes(chunk.try_into().unwrap())))
             }
-            (crate::runtime::transaction::OBJECT_VALUE_ABI_TAG_I32, 2) => Ok(ObjectValue::I32(
-                i32::from(u16::from_le_bytes(chunk.try_into().unwrap())),
-            )),
-            (crate::runtime::transaction::OBJECT_VALUE_ABI_TAG_I32, 4) => Ok(ObjectValue::I32(
-                i32::from_le_bytes(chunk.try_into().unwrap()),
-            )),
-            (crate::runtime::transaction::OBJECT_VALUE_ABI_TAG_I64, 8) => Ok(ObjectValue::I64(
-                i64::from_le_bytes(chunk.try_into().unwrap()),
-            )),
-            (crate::runtime::transaction::OBJECT_VALUE_ABI_TAG_F32, 4) => Ok(ObjectValue::F32(
-                u32::from_le_bytes(chunk.try_into().unwrap()),
-            )),
-            (crate::runtime::transaction::OBJECT_VALUE_ABI_TAG_F64, 8) => Ok(ObjectValue::F64(
-                u64::from_le_bytes(chunk.try_into().unwrap()),
-            )),
-            (crate::runtime::transaction::OBJECT_VALUE_ABI_TAG_V128, 16) => {
+            (OBJECT_VALUE_ABI_TAG_I32, 4) => {
+                ObjectValue::I32(i32::from_le_bytes(chunk.try_into().unwrap()))
+            }
+            (OBJECT_VALUE_ABI_TAG_I64, 8) => {
+                ObjectValue::I64(i64::from_le_bytes(chunk.try_into().unwrap()))
+            }
+            (OBJECT_VALUE_ABI_TAG_F32, 4) => {
+                ObjectValue::F32(u32::from_le_bytes(chunk.try_into().unwrap()))
+            }
+            (OBJECT_VALUE_ABI_TAG_F64, 8) => {
+                ObjectValue::F64(u64::from_le_bytes(chunk.try_into().unwrap()))
+            }
+            (OBJECT_VALUE_ABI_TAG_V128, 16) => {
                 let mut value = [0; 16];
                 value.copy_from_slice(chunk);
-                Ok(ObjectValue::V128(value))
+                ObjectValue::V128(value)
             }
             _ => bail!("transactional array data type is not numeric or vector"),
-        })
-        .collect()
+        });
+    }
+    Ok(values)
 }
 
+/// Decode the 16-byte `ValRaw` slots of `bytes` into `values` and return
+/// them.
 fn decode_transaction_array_elem_values(
+    mut values: Vec<ObjectValue>,
     durable_refs: &mut DurableReferenceRegistry,
     state: &TransactionState,
     object_table: &mut ObjectTable,
@@ -4797,19 +4814,34 @@ fn decode_transaction_array_elem_values(
         bytes.len() % 16 == 0,
         "transactional elem segment bytes are not ValRaw aligned"
     );
-    bytes
-        .chunks_exact(16)
-        .map(|chunk| {
-            let raw = u64::from_le_bytes(chunk[0..8].try_into().unwrap());
-            live_ref_value_from_raw(
-                durable_refs,
-                Some(state),
-                object_table,
-                OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED,
-                raw,
-            )
-        })
-        .collect()
+    for chunk in bytes.chunks_exact(16) {
+        let raw = u64::from_le_bytes(chunk[0..8].try_into().unwrap());
+        values.push(live_ref_value_from_raw(
+            durable_refs,
+            Some(state),
+            object_table,
+            OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED,
+            raw,
+        )?);
+    }
+    Ok(values)
+}
+
+/// The values of a new transactional array of `len` elements: room reserved
+/// for all of them and nothing else built yet. Every tarray constructor
+/// (`tarray.new` and `tarray.new_default`, their static variants,
+/// `new_fixed` and its static variant, `new_data`, `new_elem`) calls it
+/// first, so a guest length whose array record the object heap can never
+/// hold traps here, before any allocation, and an allocator refusal is an
+/// error rather than an abort (`ObjectTable::reserve_array_values`).
+fn reserve_transaction_array_values(
+    store: &mut dyn VMStore,
+    len: usize,
+) -> Result<Vec<ObjectValue>> {
+    store
+        .store_opaque()
+        .transaction_object_table()
+        .reserve_array_values(len)
 }
 
 fn allocate_transaction_array_record(
@@ -5063,7 +5095,9 @@ fn transaction_tarray_init_data_impl(
     } else {
         unsafe { core::slice::from_raw_parts(data.add(byte_start).cast_const(), byte_len) }
     };
-    let values = decode_transaction_array_data_values(bytes, tag, element_size)?;
+    // `len` is within the existing array (checked above).
+    let values =
+        decode_transaction_array_data_values(Vec::with_capacity(len), bytes, tag, element_size)?;
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
     state.write_array_range(object_table, object_id, dst, values)
@@ -5150,7 +5184,14 @@ fn transaction_tarray_init_elem_impl(
     let store = store.store_opaque_mut();
     let (durable_refs, state, object_table) =
         store.transaction_durable_refs_state_and_object_table_mut();
-    let values = decode_transaction_array_elem_values(durable_refs, &*state, object_table, bytes)?;
+    // `len` is within the existing array (checked above).
+    let values = decode_transaction_array_elem_values(
+        Vec::with_capacity(len),
+        durable_refs,
+        &*state,
+        object_table,
+        bytes,
+    )?;
     state.write_array_range(object_table, object_id, dst, values)
 }
 

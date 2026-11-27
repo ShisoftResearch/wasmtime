@@ -56,7 +56,7 @@ const MULTIVERSION: bool = <SelectedVisibility as Visibility>::MULTIVERSION;
 /// versions from superseded durable records, which reclamation retires, so
 /// under MVCC a reclaiming step waits for no snapshot at all.
 pub(crate) const RECLAIM_NEEDS_QUIESCENCE: bool =
-    MULTIVERSION && super::components::derived::SNAPSHOT_HISTORY_IN_RECORDS;
+    MULTIVERSION && super::components::derived::IMMUTABLE_VERSION_RECORDS;
 
 const _: () = assert!(
     RECLAIM_NEEDS_QUIESCENCE

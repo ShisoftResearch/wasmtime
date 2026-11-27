@@ -250,7 +250,7 @@ fn mark_worker(queue: &MarkQueue, mut view: RetainedGraphView) -> Result<()> {
     while let Some(object) = queue.claim() {
         #[cfg(all(test, feature = "cranelift", feature = "wat", unix))]
         if let Some(probe) = &queue.probe {
-            probe.claimed(queue, object);
+            probe.claimed(queue, object)?;
         }
         let mut cursor = 0;
         loop {
@@ -304,10 +304,17 @@ fn mark_worker(queue: &MarkQueue, mut view: RetainedGraphView) -> Result<()> {
 
 impl RuntimePagedGc {
     /// `ParallelSnapshot::quiesce_for_relocation`: join this cycle's worker
-    /// trace, if one was started, keeping its completed marks.
+    /// trace, if one was started, keeping its completed marks. A trace whose
+    /// workers failed is dropped with the error: its job is gone and it holds
+    /// no marks, so keeping it would fail the next call with a missing result
+    /// instead of tracing again (the cycle stays, and its next call starts a
+    /// fresh trace from the same roots).
     pub(crate) fn join_parallel_trace_for_relocation(&mut self) -> Result<()> {
-        if let Some(trace) = self.parallel_trace.as_mut() {
-            trace.join_for_relocation()?;
+        if let Some(trace) = self.parallel_trace.as_mut()
+            && let Err(error) = trace.join_for_relocation()
+        {
+            self.parallel_trace = None;
+            return Err(error);
         }
         Ok(())
     }
@@ -358,9 +365,16 @@ impl TransactionState {
             }
         }
         let trace = cycle.parallel_trace.as_mut().unwrap();
-        if !trace.collect_result(config.max_slices.is_none())? {
-            return Ok(TraceStep::Waiting);
+        match trace.collect_result(config.max_slices.is_none()) {
+            Ok(true) => {}
+            Ok(false) => return Ok(TraceStep::Waiting),
+            // As in `join_parallel_trace_for_relocation`: no dead trace stays.
+            Err(error) => {
+                cycle.parallel_trace = None;
+                return Err(error);
+            }
         }
+        let trace = cycle.parallel_trace.as_mut().unwrap();
         let marks = trace.marks.as_ref().context("parallel GC result missing")?;
         let bound = trace.imported_through.map_or(Unbounded, Excluded);
         let mut remaining = marks.range((bound, Unbounded));

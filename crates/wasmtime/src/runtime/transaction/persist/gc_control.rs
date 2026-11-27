@@ -38,8 +38,8 @@ use crate::runtime::transaction::{
     Addressing, GcRecordFormat, SelectedAddressing, SelectedGcFormat, TransactionAddressingMode,
 };
 
-const SEAL_MAGIC: &[u8; 8] = <SelectedGcFormat as GcRecordFormat>::GC_SELECTION_MAGIC;
-const CARRIER_MAGIC: &[u8; 8] = <SelectedGcFormat as GcRecordFormat>::GC_CERTIFICATE_MAGIC;
+const SEAL_MAGIC: &[u8; 8] = <SelectedGcFormat as GcRecordFormat>::GC_SEAL_MAGIC;
+const CARRIER_MAGIC: &[u8; 8] = <SelectedGcFormat as GcRecordFormat>::GC_CARRIER_MAGIC;
 const DIGEST_DOMAIN: &[u8] = <SelectedGcFormat as GcRecordFormat>::GC_CLOSURE_TAG;
 const COMMON_BYTES: usize = 48;
 const CARRIER_BYTES: usize = COMMON_BYTES + 16;

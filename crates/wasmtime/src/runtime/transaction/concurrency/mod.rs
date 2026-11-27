@@ -571,6 +571,21 @@ pub(crate) trait ConcurrencyControl {
     /// policy must afterwards answer `validate_write` for this pair:
     /// owner-based policies record the owner, ownerless ones the write
     /// version. The actions mean what they mean for `acquire_granule_read`.
+    ///
+    /// A write grant is not a read. For a granule the transaction has not
+    /// read (a blind write) the policy may record `current_version` as a read
+    /// version or not: strict 2PL and the lock-table policies (wait-die,
+    /// wound-wait) do, since their tables count a writer as a reader;
+    /// `LockBased` and `NoWaitAbort` do not; the ownerless policies record
+    /// only the write version. No validation of the blind write depends on
+    /// it: an owner-based policy holds the write lock until release, so no
+    /// commit changes the granule after the grant, and `validate_read` and
+    /// `validate_write` at an unchanged version pass either way. A record
+    /// adds one check: it refuses the commit when another commit landed
+    /// between the caller's version sample and the grant (conservative; the
+    /// blind writer read nothing, so admitting it is serializable too).
+    /// Either way `refresh_read_version` must not create a record for it.
+    /// Contract test: `tests/cc/blind_write.rs`, every policy build.
     fn acquire_granule_write(
         &mut self,
         transaction: TransactionId,

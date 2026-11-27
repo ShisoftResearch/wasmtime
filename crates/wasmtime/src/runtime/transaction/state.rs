@@ -258,14 +258,18 @@ pub struct TransactionPersistentGcReport {
     pub source_preparation_work: u64,
     /// Whether tracing, resident cleanup, and conservative reclamation finished.
     pub complete: bool,
-    /// Durable identities marked in the current cycle.
+    /// Durable identities marked in the current cycle so far, reported by
+    /// every call that advanced it, including one that stopped on
+    /// backpressure.
     pub marked_objects: u64,
     /// Whole object-data chunks safely retired by this invocation.
     pub reclaimed_chunks: Vec<u32>,
     /// Objects whose complete relocation and resident source refresh committed.
     /// Always zero for a `NonMoving` cycle.
     pub copied_objects: u64,
-    /// Complete encoded object-record bytes relocated by this invocation.
+    /// Complete encoded object-record bytes relocated by this invocation,
+    /// over every copy path (`copied_objects`): the mixed-chunk cleaner, the
+    /// control capture, in-place compaction and the offset moving epoch.
     pub copied_bytes: u64,
     /// Existing committed certificates carried forward after full ranged body
     /// validation. These are not newly copied objects or newly published LPs.
@@ -3492,10 +3496,11 @@ impl TransactionState {
         self.acquire_granule_authority_once(transaction, granule, current_version, kind)
     }
 
-    /// Test hook: the next acquisition of a non-waiting policy behaves as if
-    /// another transaction's commit of `granule` finished after the
-    /// acquisition sampled the granule's version and before the policy ran
-    /// (the two take the shard lock separately).
+    /// Test hook: the next acquisition behaves as if another transaction's
+    /// commit of `granule` finished after the acquisition sampled the
+    /// granule's version and before the policy ran (the two take the shard
+    /// lock separately). Under a waiting policy it applies to the first
+    /// attempt.
     #[cfg(test)]
     pub(crate) fn commit_granule_after_version_sample_for_test(&mut self, granule: GranuleId) {
         self.commit_after_version_sample = Some(granule);
@@ -3548,6 +3553,10 @@ impl TransactionState {
                 .as_ref()
                 .map(|runtime| runtime.conflict_wait_epoch());
             let current_version = self.current_version_for_granule(granule, hint_version)?;
+            #[cfg(test)]
+            if let Some(committed) = self.commit_after_version_sample.take() {
+                self.bump_versioned_granules([committed])?;
+            }
             let action =
                 self.acquire_granule_authority_once(transaction, granule, current_version, kind)?;
             match action {
@@ -7885,6 +7894,7 @@ impl TransactionState {
                         permit,
                     )?;
                     report.copied_objects += compacted.copied_objects.len() as u64;
+                    report.copied_bytes += compacted.copied_bytes;
                     report.reclaimed_chunks.extend(compacted.retired_chunks);
                 }
                 cycle.postmark = PagedPostmark::Complete;
@@ -8367,8 +8377,9 @@ impl TransactionState {
                     *counter = counter.saturating_add(elapsed);
                     if blocked {
                         // A live source lease/capacity refusal is backpressure,
-                        // not completion or an uncertain backend mutation.
-                        return Ok(());
+                        // not completion or an uncertain backend mutation. The
+                        // report still states the cycle's marks (below).
+                        break;
                     }
                     if cycle.cleanup_done {
                         break;
@@ -8862,6 +8873,14 @@ impl TransactionState {
             };
             publications.push(publication);
         }
+        // Each copy is one data record: the outer header and the object record.
+        let copied_bytes = publications
+            .iter()
+            .map(|publication| {
+                (core::mem::size_of::<crate::runtime::vm::TxDataRecordHeader>()
+                    + publication.payload.len()) as u64
+            })
+            .sum::<u64>();
 
         let txid = u32::try_from(self.next_id).context("GC maintenance transaction id overflow")?;
         self.next_id = self
@@ -8942,6 +8961,7 @@ impl TransactionState {
 
         Ok(PersistentObjectCompactionReport {
             copied_objects: copied_objects.into_iter().collect(),
+            copied_bytes,
             retired_chunks,
             skipped_chunks,
         })

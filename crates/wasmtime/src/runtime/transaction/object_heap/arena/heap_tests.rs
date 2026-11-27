@@ -198,3 +198,47 @@ fn volatile_arena_heap_admission_overlap_is_reserved_before_clone_or_backing() {
     assert_eq!(usage.arena_occupied_bytes, 0);
     assert_eq!(usage.transient_reserved_bytes, 0);
 }
+
+/// N3: an array length is admitted against the heap's limits before any
+/// element exists. The boundary is exact (header 40 bytes, 20 per element),
+/// and the default limits refuse every length over the persistent record
+/// limit, `u32::MAX` included. Arithmetic only: nothing large is allocated.
+#[test]
+fn array_record_admission_refuses_a_length_the_heap_cannot_hold() {
+    let small = ObjectHeapLimits {
+        max_volatile_bytes: size_of::<TxArrayHeader>() + 100 * OBJECT_VALUE_RECORD_LEN,
+        ..Default::default()
+    };
+    small.admit_array_record(0).unwrap();
+    small.admit_array_record(100).unwrap();
+    let error = small.admit_array_record(101).unwrap_err().to_string();
+    assert!(
+        error.contains("object heap array record limit reached"),
+        "{error}"
+    );
+
+    let defaults = ObjectHeapLimits::default();
+    assert_eq!(
+        MAX_PERSISTENT_OBJECT_RECORD_BYTES,
+        u32::MAX as usize - 24 - 80
+    );
+    defaults.admit_array_record(214_748_357).unwrap();
+    assert!(defaults.admit_array_record(214_748_358).is_err());
+    assert!(defaults.admit_array_record(u32::MAX as usize).is_err());
+    assert!(defaults.admit_array_record(usize::MAX).is_err());
+
+    let owned = ObjectHeapLimits {
+        max_owned_payload_bytes: 10 * size_of::<ObjectValue>(),
+        ..Default::default()
+    };
+    owned.admit_array_record(10).unwrap();
+    assert!(owned.admit_array_record(11).is_err());
+    let scratch = ObjectHeapLimits {
+        max_transient_bytes: 10 * size_of::<ObjectValue>()
+            + size_of::<TxArrayHeader>()
+            + 10 * OBJECT_VALUE_RECORD_LEN,
+        ..Default::default()
+    };
+    scratch.admit_array_record(10).unwrap();
+    assert!(scratch.admit_array_record(11).is_err());
+}

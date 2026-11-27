@@ -14,11 +14,27 @@ use crate::runtime::transaction::logging::{LoggingScheme, SelectedLoggingScheme}
 
 const IN_PLACE_OBJECTS: bool = <SelectedLoggingScheme as LoggingScheme>::IN_PLACE_OBJECTS;
 
-/// MVCC snapshots read superseded durable records: the addressing keeps
-/// out-of-place versions as records (offsets) and the scheme publishes
-/// versions out of place (Zero). In-place schemes keep history in the version
-/// store instead. Read by `gc_step::RECLAIM_NEEDS_QUIESCENCE`.
-pub(crate) const SNAPSHOT_HISTORY_IN_RECORDS: bool =
+/// Every object version is an immutable durable record that references
+/// name: the addressing keeps out-of-place versions as records (offsets: a
+/// word names a record) and the scheme publishes every version out of place
+/// (Zero), so a published record never changes and the version it replaces
+/// stays a record. In-place schemes overwrite homes and keep history in the
+/// version store instead; the object table's words name identities.
+///
+/// Two consequences, each read where it applies:
+///
+/// - MVCC snapshots read superseded records, so reclaiming one can take a
+///   version from a snapshot: `gc_step::RECLAIM_NEEDS_QUIESCENCE`.
+/// - The offset read fast paths may cache record bytes across commits
+///   (`state/direct_mutator.rs`, `state/direct_chain_read.rs`,
+///   `addressing/offset.rs`); with it false every read takes the checked
+///   path.
+///
+/// These were two constants of the same expression until 2026-11-27
+/// (`IMMUTABLE_VERSION_RECORDS`, `IMMUTABLE_VERSION_RECORDS`): one fact, so one
+/// name. A mode for which the two consequences part (say, immutable records
+/// whose superseded versions are not kept) would split it.
+pub(crate) const IMMUTABLE_VERSION_RECORDS: bool =
     <SelectedAddressing as Addressing>::OUT_OF_PLACE_HISTORY_IN_RECORDS && !IN_PLACE_OBJECTS;
 
 /// In-place homes must not silently fall back to out-of-place publications on
@@ -53,11 +69,6 @@ pub(crate) const CONTROL_CAPTURE_RUNS: bool =
 /// Object-table in-place stores run no capture and certify no home.
 pub(crate) const GC_CERTIFIES_PAYLOAD: bool = !(IN_PLACE_OBJECTS && CONTROL_CAPTURE_RUNS);
 
-/// The offset read fast paths may cache record bytes across commits: a
-/// record never changes once published.
-pub(crate) const OFFSET_CACHED_READS: bool =
-    <SelectedAddressing as Addressing>::OUT_OF_PLACE_HISTORY_IN_RECORDS && !IN_PLACE_OBJECTS;
-
 /// The offset moving epoch must find the home version store drained and every
 /// image body retired before it rewrites references.
 pub(crate) const MOVE_NEEDS_DRAINED_HOMES: bool =
@@ -70,12 +81,11 @@ const IN_PLACE_FEATURES: bool = cfg!(any(
 ));
 const OFFSET_FEATURE: bool = cfg!(feature = "transaction-address-offset");
 const _: () = assert!(IN_PLACE_OBJECTS == IN_PLACE_FEATURES);
-const _: () = assert!(SNAPSHOT_HISTORY_IN_RECORDS == (OFFSET_FEATURE && !IN_PLACE_FEATURES));
+const _: () = assert!(IMMUTABLE_VERSION_RECORDS == (OFFSET_FEATURE && !IN_PLACE_FEATURES));
 const _: () = assert!(HOMES_NEED_IN_PLACE_LOG == (OFFSET_FEATURE && IN_PLACE_FEATURES));
 const _: () = assert!(IN_PLACE_COMPACTION == (!OFFSET_FEATURE && IN_PLACE_FEATURES));
 const _: () = assert!(CONTROL_CAPTURE_RUNS == (OFFSET_FEATURE || !IN_PLACE_FEATURES));
 const _: () = assert!(GC_CERTIFIES_PAYLOAD == !(IN_PLACE_FEATURES && OFFSET_FEATURE));
-const _: () = assert!(OFFSET_CACHED_READS == (OFFSET_FEATURE && !IN_PLACE_FEATURES));
 const _: () = assert!(
     MOVE_NEEDS_DRAINED_HOMES
         == (IN_PLACE_FEATURES && cfg!(feature = "transaction-gc-offset-moving"))

@@ -550,6 +550,22 @@ role and type layout, and its `payload_len` against `record_len` (`:855`).
   serialized `ObjectValueAbi` (`T/object_value.rs:148`) with no padding;
   the in-memory `repr(C)` struct is 24 bytes, and the record never holds
   that form.
+- **Array length limit.** A record must fit every storage's record length:
+  a data record's `payload_len` is a `u32`, and an offset store's native
+  record holds the 24-byte outer header, the record and the 80-byte
+  auxiliary version frame under one `u32` length. The stricter bound,
+  `MAX_PERSISTENT_OBJECT_RECORD_BYTES` = 2^32 − 1 − 24 − 80 bytes
+  (`T/object_heap.rs`), allows 214,748,357 array elements. Every
+  transactional array constructor (`tarray.new`, `tarray.new_default`, their
+  constant-expression variants, `new_fixed`, `new_data`, `new_elem`) admits
+  the guest length against it and against the heap's configured limits
+  (`ObjectHeapLimits::admit_array_record`: `max_volatile_bytes`,
+  `max_owned_payload_bytes`, `max_transient_bytes`) before anything is
+  allocated, and reserves the values fallibly
+  (`ObjectTable::reserve_array_values`, `try_reserve_exact`): a refused
+  length traps with "object heap array record limit reached", and an
+  allocator refusal is an error, not an abort. Before 2026-11-27 the
+  constructors built `vec![value; len]` from the guest's `u32` first.
 
 Slot tags (`T/object_value.rs:127-136`), checked on decode by
 `ObjectValueAbi::from_parts` (`T/object_value.rs:155`):
@@ -840,8 +856,8 @@ const _: () = assert_reference_abi::<SelectedAddressing>(); // Ref::Bits == Tran
 // <SelectedAddressing as Addressing>::Gc`. Every format type is compiled into
 // every build; a const assert checks that no two share a magic or digest domain.
 pub(crate) trait GcRecordFormat: 'static {
-    const GC_SELECTION_MAGIC: &'static [u8; 8]; // durable format bytes, per format
-    const GC_CERTIFICATE_MAGIC: &'static [u8; 8];
+    const GC_SEAL_MAGIC: &'static [u8; 8]; // durable format bytes, per format
+    const GC_CARRIER_MAGIC: &'static [u8; 8];
     const GC_CLOSURE_TAG: &'static [u8];
     const CONTROL_CLASS_COUNT: usize;   // 7 table, 12 offset
     const GC_WITNESSES_SURVIVORS: bool; // the seal can certify a survivor where it lies (GCIP1): both modes
@@ -1014,7 +1030,7 @@ These go through `A::...`:
   relocation publisher and its recovery readers (copies only), and the seal's
   chain-member class (`GC_CHAIN_MEMBERS`);
 - step 7 (`OUT_OF_PLACE_HISTORY_IN_RECORDS`, through the derived
-  `components::derived::SNAPSHOT_HISTORY_IN_RECORDS`, in
+  `components::derived::IMMUTABLE_VERSION_RECORDS`, in
   `RECLAIM_NEEDS_QUIESCENCE`);
 - the native exception payload conversion (`ExternAddressing::EXCEPTION_PAYLOAD_CONVERTS`,
   the two `exception_payload_*` hooks); codegen reads the mirror
@@ -1023,7 +1039,7 @@ These go through `A::...`:
 - the derived in-place facts of `transaction/components/derived.rs`
   (`HOMES_NEED_IN_PLACE_LOG`, `IN_PLACE_COMPACTION` from `GC_COPIES_SURVIVORS`,
   `CONTROL_CAPTURE_RUNS` from `GC_CONTROL_CAPTURE` and `GC_CHAIN_MEMBERS`,
-  `GC_CERTIFIES_PAYLOAD`, `OFFSET_CACHED_READS`, `MOVE_NEEDS_DRAINED_HOMES`),
+  `GC_CERTIFIES_PAYLOAD`, `IMMUTABLE_VERSION_RECORDS`, `MOVE_NEEDS_DRAINED_HOMES`),
   each pinned to a feature expression; for Zero each is false or unchanged;
 - the version store's key (`HomeAddressing::Key`, M06 6.2);
 - the object builtins of `vm/libcalls.rs` (`struct.get/set`, `array.get/set/
@@ -1071,7 +1087,7 @@ those hooks); otherwise it stays a sub-trait on the mode, split by owner
 | **Mutator** | `MutatorAddressing` (two of its hooks serve `Visibility::ReadBackoff`) | 12 fns | `state/mutator.rs` | `MutatorAddressing` |
 | **Commit pipeline: the mode's staging** | the 14 hooks and the types `Prepared`, `Admission`, `Targets`, `PublicationPlan` of `CommitStaging`; in MVCC builds the 5 hooks of `MvccCommitStaging` (`publishes_native_graph`, `committed_targets`, `rewrite_committed_table_value`, `quarantined_owner`, `stage_native_commit_history`) | 19 fns, 4 types | every commit: `vm/libcalls.rs`, `vm/libcalls/single_version_commit.rs`, `vm/libcalls/mvcc_commit.rs`, `state.rs` publish path, `state/mvcc_commit.rs` | provided type `type Commit: CommitStaging<Addressing = Self> + VisibilityCommitStaging`: `NoCommitStaging<Self>` (object table), `DirectCommitStaging` (offsets, `offset.rs`; MVCC hooks in `mvcc.rs`) |
 | **Store extern bridge and exception payloads** | the 8 hooks that take `&mut StoreOpaque`, and `EXCEPTION_PAYLOAD_CONVERTS`; in MVCC builds `extern_durable_identity_for_native`, `extern_native_for_durable_identity` | 10 fns, 1 const | `vm/libcalls.rs`, `vm/libcalls/mvcc_commit.rs`, `store.rs`, `store/gc.rs` | sub-traits `ExternAddressing` and `MvccExternAddressing` (both modes write every hook; the object table bails from `extern_ref_value` and `extern_native_raw`, which read a bridge word its `TableRef` cannot tag) |
-| **GC durable record format** | type `Gc` (`GcRecordFormat`: `GC_SELECTION_MAGIC`, `GC_CERTIFICATE_MAGIC`, `GC_CLOSURE_TAG`, `CONTROL_CLASS_COUNT`, `GC_WITNESSES_SURVIVORS`, `GC_COPIES_SURVIVORS`, `GC_CHAIN_MEMBERS`, `GC_MOVING_EPOCH`, `validate_survivor_witness`); type `MovingEpoch` | 2 types (8 consts and 1 fn on the format) | `persist/gc_control.rs`, `persist/gc_copy/`, `collector.rs`, `components/derived.rs`, `state/control_capture*.rs`, `direct_gc.rs` | provided types `type Gc: GcRecordFormat`, `type MovingEpoch: GcMovingEpoch` |
+| **GC durable record format** | type `Gc` (`GcRecordFormat`: `GC_SEAL_MAGIC`, `GC_CARRIER_MAGIC`, `GC_CLOSURE_TAG`, `CONTROL_CLASS_COUNT`, `GC_WITNESSES_SURVIVORS`, `GC_COPIES_SURVIVORS`, `GC_CHAIN_MEMBERS`, `GC_MOVING_EPOCH`, `validate_survivor_witness`); type `MovingEpoch` | 2 types (8 consts and 1 fn on the format) | `persist/gc_control.rs`, `persist/gc_copy/`, `collector.rs`, `components/derived.rs`, `state/control_capture*.rs`, `direct_gc.rs` | provided types `type Gc: GcRecordFormat`, `type MovingEpoch: GcMovingEpoch` |
 | **In-place homes** | `writes_home_in_place`, `validate_home_frame`, `finalize_home_updates`; type `Key` | 3 fns, 1 type | version store (M06), commit paths under Undo/Redo | sub-trait `HomeAddressing` |
 | **Recovery staging** | `prepare_recovered_install`, `install_recovered_staging`; type `Install` | 2 fns, 1 type | `store.rs` (open, recovery) | provided type `type Recovery: RecoveryStaging<Addressing = Self>`: `NoRecoveryStaging<Self>` (object table), `DirectRecoveryStaging` (offsets, `offset.rs`) |
 
@@ -1355,7 +1371,7 @@ Design: `docs/shisoft/2026-11-20-inplace-offset-design.md`.
   drivers alike).
 - **The version store is keyed by the home** (`DirectHomeKey`, the home's
   record offset; M06 6.2).
-- **Reads.** The managed caches are off (`OFFSET_CACHED_READS`); every read
+- **Reads.** The managed caches are off (`IMMUTABLE_VERSION_RECORDS` false); every read
   of a word takes the checked path, `read_selected_direct_request` in
   `transaction/state/direct_chain_read.rs`. It selects the record visible at
   the reader's snapshot (the home if born at or before it), then
@@ -1633,10 +1649,10 @@ WASMTIME_TEST_REAL_PMEM=1".
     attached Store" (`region_runtime.rs`; test
     `direct_reference_relocation_requires_one_store_and_excludes_another_guard`).
 13. Offset addressing under MVCC: Zero snapshots read superseded durable
-    records (`components::derived::SNAPSHOT_HISTORY_IN_RECORDS`, true for Zero
+    records (`components::derived::IMMUTABLE_VERSION_RECORDS`, true for Zero
     offsets), so GC reclamation waits for no open snapshot at all
     (`RECLAIM_NEEDS_QUIESCENCE`, M06 6.6). Under Undo and Redo the history is
-    in the home version store (`SNAPSHOT_HISTORY_IN_RECORDS` false), so
+    in the home version store (`IMMUTABLE_VERSION_RECORDS` false), so
     reclamation waits only for snapshots older than E, as for the object
     table.
 14. `ObjectIndexPersistencePolicy::PersistentIndex` is not implemented: the
@@ -1800,8 +1816,8 @@ sub-traits).
    offsets' recovery codes (`manifest_code`, step 8).
 8. **Durable formats.** A GC record format type in
    `T/addressing/gc_format.rs` (`GcRecordFormat`, named as the mode's
-   `Addressing::Gc`) whose identifiers (`GC_SELECTION_MAGIC`,
-   `GC_CERTIFICATE_MAGIC`, `GC_CLOSURE_TAG`) no other format uses: add it to
+   `Addressing::Gc`) whose identifiers (`GC_SEAL_MAGIC`,
+   `GC_CARRIER_MAGIC`, `GC_CLOSURE_TAG`) no other format uses: add it to
    the distinctness assertion there. Its `CONTROL_CLASS_COUNT` covers every
    wire class its controls carry; `ROOT_SLOT_BYTES` (on `Addressing`) is a
    durable fact too. A mode with two formats selects one in one place, as

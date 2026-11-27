@@ -277,7 +277,62 @@ impl Default for ObjectHeapLimits {
     }
 }
 
+/// The largest object record any persistent storage can publish. A record is
+/// the payload of one data record whose length field is a `u32`
+/// (`TxDataRecordHeader::payload_len`); an offset store's native record also
+/// holds that 24-byte outer header and the 80-byte auxiliary version frame
+/// (`direct_chain_format::AUX_ALLOCATION_BYTES`) under one `u32` length
+/// (`direct_graph::object_record_lengths`). This is the stricter of the two,
+/// so it holds for every storage. For an array (`TxArrayHeader`, 40 bytes,
+/// then 20 bytes per element) it allows 214,748,357 elements.
+pub(crate) const MAX_PERSISTENT_OBJECT_RECORD_BYTES: usize = u32::MAX as usize
+    - size_of::<TxDataRecordHeader>()
+    - super::persist::direct_chain_format::AUX_ALLOCATION_BYTES;
+
 impl ObjectHeapLimits {
+    /// Admit an array of `len` elements before anything is built for it:
+    /// refuse a length whose array record (`TxArrayHeader`, then one 20-byte
+    /// value slot per element) these limits can never hold. Checks the
+    /// persistent record limit (`MAX_PERSISTENT_OBJECT_RECORD_BYTES`), the
+    /// volatile arena's bytes (`max_volatile_bytes`), the owned payload
+    /// (`max_owned_payload_bytes`, `size_of::<ObjectValue>()` per element) and
+    /// the construction scratch the heap reserves for one record (payload and
+    /// encoded record, `max_transient_bytes`). A length that passes may still
+    /// be refused later by what the heap holds at the time; one that fails
+    /// would be refused by the heap only after the caller had built the whole
+    /// payload. Called by every transactional array constructor, through
+    /// `ObjectTable::reserve_array_values`.
+    pub(crate) fn admit_array_record(self, len: usize) -> Result<()> {
+        let record = len
+            .checked_mul(OBJECT_VALUE_RECORD_LEN)
+            .and_then(|bytes| bytes.checked_add(size_of::<TxArrayHeader>()));
+        let payload = len.checked_mul(size_of::<ObjectValue>());
+        match (record, payload) {
+            (Some(record), Some(payload))
+                if record <= MAX_PERSISTENT_OBJECT_RECORD_BYTES
+                    && record <= self.max_volatile_bytes
+                    && payload <= self.max_owned_payload_bytes
+                    && payload
+                        .checked_add(record)
+                        .is_some_and(|scratch| scratch <= self.max_transient_bytes) =>
+            {
+                Ok(())
+            }
+            _ => Err(self.array_record_refused(len)),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn array_record_refused(self, len: usize) -> crate::Error {
+        crate::format_err!(
+            "object heap array record limit reached: an array of {len} elements does not fit \
+             the object heap (persistent record limit {MAX_PERSISTENT_OBJECT_RECORD_BYTES} bytes, \
+             volatile limit {} bytes)",
+            self.max_volatile_bytes
+        )
+    }
+
     fn arena_policy(self) -> arena::Policy {
         arena::Policy {
             raw_bytes: self.max_volatile_bytes,
@@ -505,7 +560,6 @@ impl ObjectHeap {
         Ok(true)
     }
 
-    #[cfg(test)]
     pub(crate) fn limits(&self) -> ObjectHeapLimits {
         self.limits
     }
