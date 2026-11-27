@@ -28,7 +28,12 @@ impl CommitDriver for SelectedVisibility {
     /// drive the new terminal commit. A read-only commit returns before
     /// certification and publication.
     fn commit(store: &mut dyn VMStore, instance: InstanceId) -> Result<()> {
-        transaction_commit_mvcc_impl(store, instance)
+        #[cfg(test)]
+        crate::runtime::transaction::cost_probe::begin();
+        let result = transaction_commit_mvcc_impl(store, instance);
+        #[cfg(test)]
+        crate::runtime::transaction::cost_probe::end("mv.epilogue");
+        result
     }
 
     /// Whether the transaction state holds an MVCC terminal commit
@@ -84,8 +89,12 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         state.finalize_transaction_local_objects_after_promotion(object_table)?;
     }
     validate_staged_extern_leaves(store, instance)?;
+    #[cfg(test)]
+    crate::runtime::transaction::cost_probe::mark("mv.promote");
 
     let (prepared_commit, commit_admission) = prepare_commit_with_admission(store)?;
+    #[cfg(test)]
+    crate::runtime::transaction::cost_probe::mark("mv.admission_prepare");
 
     let (records, visibility, snapshot, transaction, reads, writes) = {
         let state = store.store_opaque_mut().transaction_state_mut();
@@ -148,10 +157,14 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
             .validate_active_write(granule, current_version)?;
     }
 
+    #[cfg(test)]
+    crate::runtime::transaction::cost_probe::mark("mv.validate");
     let certification = store
         .store_opaque_mut()
         .transaction_state_mut()
         .acquire_active_mvcc_certification(&visibility, snapshot, transaction, &reads, &writes)?;
+    #[cfg(test)]
+    crate::runtime::transaction::cost_probe::mark("mv.certification");
 
     validate_mvcc_unversioned_reads(store, instance, &reads)?;
     let (commit, mut pending) = visibility.begin_pending_commit()?;
@@ -412,10 +425,14 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
     #[cfg(test)]
     visibility.run_predecessor_collected_hook_for_test()?;
 
+    #[cfg(test)]
+    crate::runtime::transaction::cost_probe::mark("mv.stage_values");
     let (stream_id, txid) = store
         .store_opaque_mut()
         .transaction_state_mut()
         .durable_publication_ids()?;
+    #[cfg(test)]
+    crate::runtime::transaction::cost_probe::mark("mv.publication_ids");
 
     {
         let store = store.store_opaque_mut();
@@ -511,6 +528,8 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
             #[cfg(test)]
             after_publish_hook_ran: false,
         })?;
+    #[cfg(test)]
+    crate::runtime::transaction::cost_probe::mark("mv.prepare");
     drive_mvcc_terminal_commit(store)
 }
 
@@ -578,11 +597,19 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
         }
         #[cfg(test)]
         visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterPreparation)?;
+        #[cfg(test)]
+        crate::runtime::transaction::cost_probe::mark("mv.admission");
         install_mvcc_abortable_current_values(store, &visibility, &mut terminal)?;
+        #[cfg(test)]
+        crate::runtime::transaction::cost_probe::mark("mv.install_abortable");
         publish_mvcc_durable_values(store, &mut terminal)?;
+        #[cfg(test)]
+        crate::runtime::transaction::cost_probe::mark("mv.publish_records");
         // In-place object images after the publications (the last image
         // carries the commit point), then (Undo) the in-place home writes.
         mvcc_commit_sequence::install_mvcc_home_values(store, &visibility, &mut terminal)?;
+        #[cfg(test)]
+        crate::runtime::transaction::cost_probe::mark("mv.home_images_and_writes");
         #[cfg(test)]
         visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterDurablePublication)?;
 
@@ -595,6 +622,8 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
                 bail!("transaction test failure before commit LP");
             }
             crash_before_commit_lp_for_test();
+            #[cfg(test)]
+            crate::runtime::transaction::cost_probe::mark("mv.before_lp");
             publish_transaction_commit_authority(
                 store,
                 terminal.stream_id,
@@ -604,6 +633,8 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
                 &terminal.durable_publication_markers,
                 &terminal.prepared_commit,
             )?;
+            #[cfg(test)]
+            crate::runtime::transaction::cost_probe::mark("mv.commit_point_rest");
             terminal.lp_published = true;
             crash_after_commit_lp_for_test();
             terminal.decision = MvccTerminalDecision::ForceCommit;
@@ -1168,6 +1199,8 @@ fn force_complete_mvcc_commit(
         terminal.version_bumps_applied = true;
     }
     mvcc_commit_sequence::note_mvcc_home_versions(store, terminal)?;
+    #[cfg(test)]
+    crate::runtime::transaction::cost_probe::mark("mv.force_install");
 
     publish_mvcc_record_and_cleanup(store, visibility, terminal)
 }
@@ -1194,10 +1227,14 @@ fn publish_mvcc_record_and_cleanup(
         }
         terminal.pending = None;
     }
+    #[cfg(test)]
+    crate::runtime::transaction::cost_probe::mark("mv.record_stamp");
     // The record is stamped (R10: the certification permit, released below,
     // serialised this object's committers through their publish), so the
     // store may now drop the pre-images (install the images) no pin needs.
     mvcc_commit_sequence::publish_mvcc_homes(store, terminal)?;
+    #[cfg(test)]
+    crate::runtime::transaction::cost_probe::mark("mv.publish_homes");
     SelectedCommitStaging::finish_outcome(store.store_opaque_mut().transaction_state_mut())?;
     #[cfg(test)]
     visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterRecordTransition)?;
@@ -1216,11 +1253,15 @@ fn publish_mvcc_record_and_cleanup(
         );
     }
     #[cfg(test)]
+    crate::runtime::transaction::cost_probe::mark("mv.gc_observe");
+    #[cfg(test)]
     visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::DuringCleanup)?;
     store
         .store_opaque_mut()
         .transaction_state_mut()
         .finish_mvcc_commit_cleanup()?;
+    #[cfg(test)]
+    crate::runtime::transaction::cost_probe::mark("mv.cleanup");
     terminal.certification.take();
     Ok(())
 }

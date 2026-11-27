@@ -2089,10 +2089,14 @@ impl TransactionState {
         if let Some(mut held) = self.held_log_segment.take() {
             if held.segment.is_some() && held.runtime.is_shared_with(runtime) {
                 held.release = DurableLogSegmentRelease::Reusable;
+                #[cfg(test)]
+                super::cost_probe::event("stream.held");
                 return Ok(held);
             }
             // Another runtime's lease: dropping it releases it there.
         }
+        #[cfg(test)]
+        super::cost_probe::event("stream.fresh");
         let segment = runtime.acquire_log_segment_for_permit(permit)?;
         Ok(DurableLogSegmentLease::new(runtime.clone(), segment))
     }
@@ -2874,6 +2878,8 @@ impl TransactionState {
         marker: PendingCommitLogEntry,
     ) -> Result<()> {
         self.publish_commit_lp_authority(stream_id, txid, marker)?;
+        #[cfg(test)]
+        super::cost_probe::mark("lp.authority");
         self.finish_commit_lp_cleanup(stream_id);
         Ok(())
     }
@@ -2957,7 +2963,11 @@ impl TransactionState {
         if let Some(runtime) = &self.shared_region_runtime {
             let _ = runtime.release_linear_undo_cleanup_claim(stream_id);
         }
+        #[cfg(test)]
+        super::cost_probe::mark("lp.image_chunk_cleanup");
         self.retire_committed_image_logs(stream_id);
+        #[cfg(test)]
+        super::cost_probe::mark("lp.image_log_retire");
     }
 
     /// Retire committed image-only log blocks at commit, in every logging
@@ -5283,9 +5293,11 @@ impl TransactionState {
             return Ok(false);
         }
 
+        super::cost_probe::mark("tm.staged");
         let ids_started = commit_phase_timer::start();
         let (stream_id, txid) = self.durable_publication_ids()?;
         commit_phase_timer::stop("publication_ids", ids_started);
+        super::cost_probe::mark("tm.publication_ids");
         let staged = staged
             .iter()
             .map(|(_, granule_index, bytes)| {
@@ -5317,12 +5329,15 @@ impl TransactionState {
                     )?,
                 );
             }
+            super::cost_probe::mark("tm.log_images");
             if let Some(marker) = final_marker {
                 self.publish_commit_lp(stream_id, txid, marker)?;
             }
+            super::cost_probe::mark("tm.commit_point_rest");
             for (granule_index, bytes) in &staged {
                 tmemory.commit_staged_tmemory_granule(*granule_index, bytes)?;
             }
+            super::cost_probe::mark("tm.write_homes");
             self.finish_tmemory_redo_install(stream_id);
         } else {
             let log_started = commit_phase_timer::start();
@@ -5343,19 +5358,23 @@ impl TransactionState {
                 );
             }
             commit_phase_timer::stop("log_images", log_started);
+            super::cost_probe::mark("tm.log_images");
             let home_started = commit_phase_timer::start();
             for (granule_index, bytes) in &staged {
                 tmemory.commit_staged_tmemory_granule(*granule_index, bytes)?;
             }
             commit_phase_timer::stop("write_homes", home_started);
+            super::cost_probe::mark("tm.write_homes");
             let lp_started = commit_phase_timer::start();
             if let Some(marker) = final_marker {
                 self.publish_commit_lp(stream_id, txid, marker)?;
             }
             commit_phase_timer::stop("commit_point", lp_started);
+            super::cost_probe::mark("tm.commit_point_rest");
         }
 
         self.remove_staged_tmemory_granules_owned(owner_instance, memory_index)?;
+        super::cost_probe::mark("tm.remove_staged");
         Ok(true)
     }
 

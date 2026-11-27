@@ -46,6 +46,9 @@ pub(crate) mod addressing;
 mod allocation_measurement;
 #[cfg(test)]
 mod benchmark;
+// Measurement-only commit step profiler (logging cost model, 2026-11-27).
+#[cfg(test)]
+pub(crate) mod cost_probe;
 pub(crate) mod collector;
 pub(crate) mod commit_record;
 #[cfg(feature = "transaction")]
@@ -692,6 +695,16 @@ mod in_place_gc_tests;
 mod zero_nonmoving_gc_tests;
 #[cfg(all(test, target_os = "linux", feature = "transaction-storage-optane"))]
 mod optane_home_recovery_tests;
+// Measurement-only object commit profile (logging cost model, 2026-11-27).
+#[cfg(all(
+    test,
+    target_os = "linux",
+    feature = "transaction-storage-optane",
+    feature = "cranelift",
+    feature = "gc",
+    feature = "wat"
+))]
+mod logging_cost_profile_tests;
 #[cfg(all(
     test,
     any(
