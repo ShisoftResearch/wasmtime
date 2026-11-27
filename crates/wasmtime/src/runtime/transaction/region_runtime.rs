@@ -1075,9 +1075,16 @@ impl TransactionRegionRuntime {
             .map_err(|_| crate::format_err!("persistent object directory lock poisoned"))
     }
 
+    #[track_caller]
     fn lock_file_backed_storage(
         &self,
     ) -> Result<MutexGuard<'_, Option<SharedFileBackedStorageConfig>>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new(
+            crate::runtime::vm::block_region::wait_timer::site(
+                "w_rt_storage_config",
+                core::panic::Location::caller(),
+            ),
+        );
         self.0
             .file_backed_storage
             .lock()

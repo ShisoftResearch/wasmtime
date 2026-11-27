@@ -983,13 +983,27 @@ impl<K: HomeKey> HomeVersionStore<K> {
 
     // -- locking helpers
 
+    #[track_caller]
     fn read_shard(&self, index: usize) -> RwLockReadGuard<'_, ShardState<K>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new(
+            crate::runtime::vm::block_region::wait_timer::site(
+                "w_home_shard_read",
+                core::panic::Location::caller(),
+            ),
+        );
         self.shards[index]
             .read()
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    #[track_caller]
     fn write_shard(&self, index: usize) -> RwLockWriteGuard<'_, ShardState<K>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new(
+            crate::runtime::vm::block_region::wait_timer::site(
+                "w_home_shard_write",
+                core::panic::Location::caller(),
+            ),
+        );
         self.shards[index]
             .write()
             .unwrap_or_else(PoisonError::into_inner)
