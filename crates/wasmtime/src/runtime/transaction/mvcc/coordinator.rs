@@ -1150,7 +1150,6 @@ mod tests {
     mod offset_reservations {
         use super::*;
         use std::sync::mpsc::{self, TryRecvError};
-        use std::time::Duration;
 
         #[test]
         fn quarantine_wakes_waiting_reservations_and_publications_with_owner_retained() {
@@ -1181,13 +1180,17 @@ mod tests {
                     second.abort().unwrap();
                     done_tx.send(error.to_string()).unwrap();
                 });
-                waiting_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+                waiting_rx
+                    .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
+                    .unwrap();
                 // The signal was sent under the coordinator mutex immediately
                 // before wait. Quarantine taking that mutex proves the second
                 // registration has actually entered the condition-variable wait.
                 coordinator.quarantine_publication_waiters().unwrap();
                 coordinator.quarantine_publication_waiters().unwrap();
-                let error = done_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+                let error = done_rx
+                    .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
+                    .unwrap();
                 worker.join().unwrap();
                 assert!(error.contains("recovery required"), "{error}");
                 assert_eq!(first_record.state(), CommitState::Pending);
@@ -1312,7 +1315,9 @@ mod tests {
                 done_tx.send(second.publish().unwrap()).unwrap();
             });
 
-            waiting_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            waiting_rx
+                .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
+                .unwrap();
             let old_snapshot = coordinator.begin_snapshot().unwrap();
             assert_eq!(old_snapshot.timestamp(), 0);
             assert_eq!(coordinator.visible_timestamp().unwrap(), 0);
@@ -1345,7 +1350,9 @@ mod tests {
 
             if second_reserves {
                 assert_eq!(
-                    reserved_rx.recv_timeout(Duration::from_secs(10)).unwrap(),
+                    reserved_rx
+                        .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
+                        .unwrap(),
                     first_visible + 1
                 );
                 // The second writer has a timestamp for its seal, but has not
@@ -1359,7 +1366,9 @@ mod tests {
                 publish_tx.send(()).unwrap();
             }
 
-            let timestamp = done_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            let timestamp = done_rx
+                .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
+                .unwrap();
             worker.join().unwrap();
             assert_eq!(timestamp, first_visible + 1);
             assert_eq!(second_record.state(), CommitState::Committed(timestamp));

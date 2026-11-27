@@ -461,7 +461,6 @@ impl Drop for OptimisticCertificationPermit {
 mod quarantine_tests {
     use super::*;
     use std::sync::mpsc;
-    use std::time::Duration;
 
     fn footprint(index: u64) -> BTreeSet<GranuleId> {
         BTreeSet::from([GranuleId::TMemory {
@@ -489,12 +488,17 @@ mod quarantine_tests {
         });
         assert!(
             authority
-                .wait_until_blocked_for_test(second_id, Duration::from_secs(10))
+                .wait_until_blocked_for_test(
+                    second_id,
+                    crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT
+                )
                 .unwrap()
         );
         authority.quarantine_for_recovery().unwrap();
         authority.quarantine_for_recovery().unwrap();
-        let error = done_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        let error = done_rx
+            .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
+            .unwrap();
         worker.join().unwrap();
         assert!(error.contains("recovery required"), "{error}");
         assert_eq!(authority.lifecycle_counts_for_test().unwrap(), (1, 1));
@@ -551,12 +555,15 @@ mod quarantine_tests {
         });
         assert!(
             authority
-                .wait_until_blocked_for_test(second_id, Duration::from_secs(10))
+                .wait_until_blocked_for_test(
+                    second_id,
+                    crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT
+                )
                 .unwrap()
         );
         drop(owner);
         done_rx
-            .recv_timeout(Duration::from_secs(10))
+            .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
             .unwrap()
             .unwrap();
         worker.join().unwrap();

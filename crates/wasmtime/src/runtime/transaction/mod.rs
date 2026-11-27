@@ -267,6 +267,8 @@ pub(crate) use persist::{
 pub(crate) use promotion::{
     OrdinaryGcPromotionAdapter, OrdinaryGcPromotionSource, OrdinaryGcPromotionValue,
 };
+#[cfg(test)]
+pub(crate) use region_runtime::TRANSACTION_TEST_GATE_TIMEOUT;
 pub(crate) use region_runtime::{
     DurableStreamAllocatorSnapshot, DurableStreamIssuer, PersistentGcCaptureSession,
     PersistentGcRegionPermit, PreparedControlRuntimeAuthority, SourceKey, TransactionRegionRuntime,

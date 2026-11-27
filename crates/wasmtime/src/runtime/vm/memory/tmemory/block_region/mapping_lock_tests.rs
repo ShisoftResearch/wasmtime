@@ -2,7 +2,6 @@
 use super::*;
 use std::sync::TryLockError;
 use std::sync::mpsc::{self, TryRecvError};
-use std::time::Duration;
 
 const CELL: usize = 64; // The live forwarding cell is eight-byte aligned.
 const BEFORE: u64 = 0x1111_2222_3333_4444;
@@ -92,12 +91,12 @@ fn independent_broad_scan_excludes_an_owned_byte_writer() -> Result<()> {
             finished_tx.send(())?;
             Ok(())
         }));
-        started_rx.recv_timeout(Duration::from_secs(10))?;
+        started_rx.recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)?;
         assert_eq!(finished_rx.try_recv(), Err(TryRecvError::Empty));
         assert_eq!(&bytes[CELL..CELL + 8], &BEFORE.to_le_bytes());
         Ok(())
     })?;
-    finished_rx.recv_timeout(Duration::from_secs(10))?;
+    finished_rx.recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)?;
     worker.unwrap().join().unwrap()?;
     assert_eq!(reader.read(CELL, 8)?, AFTER.to_le_bytes());
     Ok(())
@@ -127,11 +126,11 @@ fn independent_reader_cannot_observe_a_split_cell_copy() -> Result<()> {
         let after = AFTER.to_le_bytes();
         bytes[CELL..CELL + 4].copy_from_slice(&after[..4]);
         half_tx.send(())?;
-        finish_rx.recv_timeout(Duration::from_secs(10))?;
+        finish_rx.recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)?;
         bytes[CELL + 4..CELL + 8].copy_from_slice(&after[4..]);
         Ok(())
     });
-    half_rx.recv_timeout(Duration::from_secs(10))?;
+    half_rx.recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)?;
     assert!(matches!(
         native.mapping_bytes().try_read(),
         Err(TryLockError::WouldBlock)
@@ -144,10 +143,11 @@ fn independent_reader_cannot_observe_a_split_cell_copy() -> Result<()> {
         observed_tx.send(reader.read(0, 128)?)?;
         Ok(())
     });
-    started_rx.recv_timeout(Duration::from_secs(10))?;
+    started_rx.recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)?;
     assert_eq!(observed_rx.try_recv(), Err(TryRecvError::Empty));
     finish_tx.send(())?;
-    let bytes = observed_rx.recv_timeout(Duration::from_secs(10))?;
+    let bytes =
+        observed_rx.recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)?;
     assert_eq!(&bytes[CELL..CELL + 8], &AFTER.to_le_bytes());
     writer.join().unwrap()?;
     reader.join().unwrap()?;

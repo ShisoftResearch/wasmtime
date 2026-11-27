@@ -155,7 +155,6 @@ fn conditional_forward_cells_share_exclusion_across_independent_hard_link_opens(
 #[test]
 fn conditional_forward_cell_waits_for_independent_mapped_borrow() -> Result<()> {
     use std::sync::mpsc::{self, TryRecvError};
-    use std::time::Duration;
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("cell-borrow");
     let mapping = FileBackedMapping::new_path(path.clone(), 4096)?;
@@ -178,12 +177,12 @@ fn conditional_forward_cell_waits_for_independent_mapped_borrow() -> Result<()> 
             finished_tx.send(changed)?;
             Ok(())
         }));
-        started_rx.recv_timeout(Duration::from_secs(5))?;
+        started_rx.recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)?;
         assert_eq!(finished_rx.try_recv(), Err(TryRecvError::Empty));
         assert_eq!(bytes, &1u64.to_le_bytes());
         Ok(())
     })?;
-    assert!(finished_rx.recv_timeout(Duration::from_secs(5))?);
+    assert!(finished_rx.recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)?);
     worker.unwrap().join().unwrap()?;
     assert_eq!(mapping.read(8, 8)?, 2u64.to_le_bytes());
     Ok(())
@@ -307,7 +306,6 @@ fn file_forward_cell_rejects_overflow_and_out_of_bounds_without_writing() -> Res
 #[test]
 fn file_forward_cell_store_waits_for_mapped_slice_callback() -> Result<()> {
     use std::sync::mpsc::{self, TryRecvError};
-    use std::time::Duration;
 
     let mapping = FileBackedMapping::new_temp(4096)?;
     let before = 0x1111_2222_3333_4444_u64;
@@ -328,12 +326,12 @@ fn file_forward_cell_store_waits_for_mapped_slice_callback() -> Result<()> {
             finished_tx.send(())?;
             Ok(())
         }));
-        started_rx.recv_timeout(Duration::from_secs(5))?;
+        started_rx.recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)?;
         assert_eq!(finished_rx.try_recv(), Err(TryRecvError::Empty));
         assert_eq!(bytes, &before.to_le_bytes());
         Ok(())
     })?;
-    finished_rx.recv_timeout(Duration::from_secs(5))?;
+    finished_rx.recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)?;
     worker.unwrap().join().unwrap()?;
     assert_eq!(mapping.read(8, 8)?, after.to_le_bytes());
     Ok(())

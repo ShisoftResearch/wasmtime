@@ -1,7 +1,6 @@
 //! Waiting publication owners must wake without dropping an uncertain owner.
 use super::*;
 use std::sync::mpsc;
-use std::time::Duration;
 
 #[test]
 fn quarantined_chain_owner_cancels_an_already_waiting_store() -> Result<()> {
@@ -19,10 +18,12 @@ fn quarantined_chain_owner_cancels_an_already_waiting_store() -> Result<()> {
             .send(result.map(|_| ()).map_err(|e| e.to_string()))
             .unwrap();
     });
-    waiting_rx.recv_timeout(Duration::from_secs(5))?;
+    waiting_rx.recv_timeout(super::TRANSACTION_TEST_GATE_TIMEOUT)?;
     assert!(done_rx.try_recv().is_err());
     runtime.quarantine_direct_chain_publications()?;
-    let error = done_rx.recv_timeout(Duration::from_secs(5))?.unwrap_err();
+    let error = done_rx
+        .recv_timeout(super::TRANSACTION_TEST_GATE_TIMEOUT)?
+        .unwrap_err();
     assert!(error.contains("requires storage recovery"), "{error}");
     waiter.join().unwrap();
     let state = runtime.lock_gc_state()?;

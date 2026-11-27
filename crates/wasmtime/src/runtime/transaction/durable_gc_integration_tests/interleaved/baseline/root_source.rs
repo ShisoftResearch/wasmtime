@@ -1,5 +1,12 @@
 use super::*;
+use crate::runtime::transaction::gc_test_support::GC_TEST_STALL_TIMEOUT;
 use crate::{AsContextMut, Val};
+
+/// Productive one-slice calls a loop below may take: the bound on progress,
+/// which load does not change. Measured alone on Selene: 215 to 530 for the
+/// closed handoff (522 under ParallelSnapshot), 33 and 38 for the retry. Time
+/// bounds only a stall (see `GcTestPollBudget`).
+const ROOT_SOURCE_PRODUCTIVE_LIMIT: u64 = 4096;
 
 #[cfg(feature = "transaction-address-offset")]
 #[test]
@@ -50,9 +57,15 @@ fn interleaved_gc_mapped_root_error_precedes_capture_and_allows_retry() -> Resul
         // need not block unrelated application work.
         assert_eq!(result(&mut store, &instance, "value")?, 10);
         drop(invalid_root);
-        let start = Instant::now();
+        // Load slows each call, not their number (see `GcTestPollBudget`).
+        let mut polls = GcTestPollBudget::new(
+            format!("{collector:?} retry reaches the closed seal"),
+            ROOT_SOURCE_PRODUCTIVE_LIMIT,
+            GC_TEST_STALL_TIMEOUT,
+        );
         loop {
             let report = store.transaction_persistent_gc(increments())?;
+            polls.observe(report.clone())?;
             assert!(!report.complete);
             if store.transaction_state().durable_gc_phase() == "seal"
                 && store.transaction_state().retained_gc_closing_for_test() == (false, false)
@@ -60,7 +73,7 @@ fn interleaved_gc_mapped_root_error_precedes_capture_and_allows_retry() -> Resul
                 assert!(!report.transactions_allowed);
                 break;
             }
-            ensure!(start.elapsed() < std::time::Duration::from_secs(60));
+            polls.pending()?;
         }
         let mut manifest = None;
         store
@@ -159,17 +172,25 @@ fn interleaved_gc_host_only_persistent_root_survives_closed_handoff() -> Result<
         instance
             .get_typed_func::<(), ()>(&mut store, "clear_roots")?
             .call(&mut store, ())?;
-        let start = Instant::now();
+        // Load slows each call, not their number: bound the productive calls
+        // and guard only a stall. A 60 s bound on the whole loop failed this
+        // test on a loaded host.
+        let mut polls = GcTestPollBudget::new(
+            format!("{collector:?} closed handoff"),
+            ROOT_SOURCE_PRODUCTIVE_LIMIT,
+            GC_TEST_STALL_TIMEOUT,
+        );
         let mut closed = false;
         loop {
             let report = store.transaction_persistent_gc(increments())?;
+            polls.observe(report.clone())?;
             closed |= !report.complete
                 && !report.transactions_allowed
                 && store.transaction_state().durable_gc_phase() == "seal";
             if report.complete {
                 break;
             }
-            ensure!(start.elapsed() < std::time::Duration::from_secs(60));
+            polls.pending()?;
         }
         assert!(closed);
         for (name, expected) in [("host_value", 10), ("host_child", 7)] {

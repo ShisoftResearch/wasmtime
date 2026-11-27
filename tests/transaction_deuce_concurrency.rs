@@ -73,7 +73,10 @@ impl Rendezvous {
     }
 
     fn wait(&self) -> wasmtime::Result<()> {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        // Workers are instantiated one at a time over a file-backed runtime,
+        // which a loaded host can delay by seconds: the bound only turns a
+        // hang into a failure (the scenario watchdog is 300 s).
+        let deadline = Instant::now() + Duration::from_secs(60);
         let mut arrived = self.arrived.lock().unwrap();
         *arrived += 1;
         self.changed.notify_all();
@@ -926,7 +929,7 @@ fn concurrency_rendezvous_cancellation_releases_waiting_workers() {
     let arrived = gate.arrived.lock().unwrap();
     let (arrived, timed_out) = gate
         .changed
-        .wait_timeout_while(arrived, Duration::from_secs(2), |arrived| *arrived == 0)
+        .wait_timeout_while(arrived, Duration::from_secs(60), |arrived| *arrived == 0)
         .unwrap();
     assert!(!timed_out.timed_out());
     assert_eq!(*arrived, 1);

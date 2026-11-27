@@ -9,6 +9,11 @@ use super::TransactionPersistentGcReport;
 use crate::prelude::*;
 use std::time::{Duration, Instant};
 
+/// Longest wait without a productive collector call, for waits that a loaded
+/// host slows: a hang guard only (one direct in-place poll took 24 s under a
+/// load of 180 on 112 cores). The productive-call limit bounds the work.
+pub(crate) const GC_TEST_STALL_TIMEOUT: Duration = Duration::from_secs(300);
+
 #[derive(Debug)]
 pub(crate) struct GcTestPollBudget {
     context: String,

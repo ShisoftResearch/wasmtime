@@ -1,5 +1,11 @@
 use super::*;
-use std::time::Duration;
+use crate::runtime::transaction::gc_test_support::GC_TEST_STALL_TIMEOUT;
+
+/// Productive one-slice calls the cycle may take: the bound on progress,
+/// which load does not change. Measured alone on Selene: 242 (offset-moving),
+/// 364 (offset), 540 (parallel + MVCC). Time bounds only a stall (see
+/// `GcTestPollBudget`).
+const INTERLEAVED_PRODUCTIVE_LIMIT: u64 = 4096;
 
 #[cfg_attr(
     any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
@@ -27,7 +33,14 @@ fn interleaved_gc_reuses_frozen_root_inventories() -> Result<()> {
         slice_work: 8,
         ..Default::default()
     };
-    let started = Instant::now();
+    // Load slows each call, not their number: bound the productive calls and
+    // guard only a stall. A 60 s bound on the whole loop failed this test on
+    // a loaded host.
+    let mut polls = GcTestPollBudget::new(
+        "frozen root inventory reuse".into(),
+        INTERLEAVED_PRODUCTIVE_LIMIT,
+        GC_TEST_STALL_TIMEOUT,
+    );
     let mut reused_capture = false;
     let mut reused_trace = false;
     let mut reused_close = false;
@@ -37,6 +50,7 @@ fn interleaved_gc_reuses_frozen_root_inventories() -> Result<()> {
         let phase = state.durable_gc_phase();
         let needs_roots = state.durable_gc_needs_root_handles(config);
         let report = store.transaction_persistent_gc(config)?;
+        polls.observe(report.clone())?;
         assert_eq!(report.root_inventories, u64::from(needs_roots));
         if !needs_roots {
             assert_eq!(report.root_handles, 0);
@@ -49,7 +63,7 @@ fn interleaved_gc_reuses_frozen_root_inventories() -> Result<()> {
         if report.complete {
             break;
         }
-        ensure!(started.elapsed() < Duration::from_secs(60));
+        polls.pending()?;
     }
     assert!(reused_capture && reused_trace && reused_close && reused_private_preparation);
     assert_eq!(result(&mut store, &instance, "value")?, 10);

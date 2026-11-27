@@ -359,7 +359,6 @@ mod offset {
     fn atomic_forward_cell_writer_uses_shared_backing_exclusion() -> Result<()> {
         use super::super::super::StorageExecutionOwner;
         use std::sync::mpsc;
-        use std::time::Duration;
         let mapping = fixture()?;
         let source = mapping.metadata_clone();
         let owner = Arc::new(StorageExecutionOwner::new());
@@ -376,7 +375,8 @@ mod offset {
                 source.compare_exchange_rebuildable_forward_cell_with_owner(64, 0, 2, &owner);
             sent.send(result).unwrap();
         });
-        let result = received.recv_timeout(Duration::from_secs(5));
+        let result =
+            received.recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT);
         // Release before joining even on failure, so a regression does not leave a
         // blocked native test worker. A concurrent shared reader must not block CAS.
         drop(shared);

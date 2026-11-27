@@ -2,13 +2,13 @@ use super::*;
 
 use super::super::super::concurrency::CertificationMode;
 use super::super::super::concurrency::OptimisticCertificationAuthority;
+use super::super::super::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT;
 
 #[test]
 #[cfg(all(unix, has_virtual_memory))]
 fn single_version_tfunc_certification_prevents_write_skew() {
     use std::sync::Arc;
     use std::sync::mpsc;
-    use std::time::Duration;
 
     clear_current_thread_transaction_for_test();
     let dir = tempfile::tempdir().unwrap();
@@ -95,12 +95,20 @@ fn single_version_tfunc_certification_prevents_write_skew() {
         outcome_tx.send(result).unwrap();
     });
 
-    let reached = gate.wait_until_reached(Duration::from_secs(5)).unwrap();
+    // Each worker runs a file-backed commit, which a loaded host can delay by
+    // seconds (5 s bounds failed): the bounds only turn a hang into a failure.
+    let reached = gate
+        .wait_until_reached(TRANSACTION_TEST_GATE_TIMEOUT)
+        .unwrap();
     gate.release().unwrap();
     assert!(reached, "write-skew read gate did not reach both workers");
     let outcomes = [
-        outcome_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
-        outcome_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+        outcome_rx
+            .recv_timeout(TRANSACTION_TEST_GATE_TIMEOUT)
+            .unwrap(),
+        outcome_rx
+            .recv_timeout(TRANSACTION_TEST_GATE_TIMEOUT)
+            .unwrap(),
     ];
     a_writer.join().unwrap();
     b_writer.join().unwrap();
@@ -162,8 +170,6 @@ fn optimistic_certification_disjoint_permits_coexist() -> Result<()> {
 
 #[test]
 fn optimistic_certification_write_skew_sets_block_atomically() -> Result<()> {
-    use std::time::Duration;
-
     let authority = Arc::new(OptimisticCertificationAuthority::default());
     let a = single_version_certification_granule_for_test(20);
     let b = single_version_certification_granule_for_test(21);
@@ -185,8 +191,10 @@ fn optimistic_certification_write_skew_sets_block_atomically() -> Result<()> {
         })?;
 
     assert!(
-        authority
-            .wait_until_blocked_for_test(TransactionId::from_raw(2), Duration::from_secs(1))?
+        authority.wait_until_blocked_for_test(
+            TransactionId::from_raw(2),
+            TRANSACTION_TEST_GATE_TIMEOUT
+        )?
     );
     drop(first);
     let second = waiter

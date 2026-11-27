@@ -817,7 +817,9 @@ mod tests {
             Err(mpsc::RecvTimeoutError::Timeout)
         ));
         drop(admission);
-        let second = observed.recv_timeout(Duration::from_secs(5)).unwrap();
+        let second = observed
+            .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
+            .unwrap();
         worker.join().unwrap();
         assert!(
             runtime

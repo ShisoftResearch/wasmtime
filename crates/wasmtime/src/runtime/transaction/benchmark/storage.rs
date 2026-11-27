@@ -923,7 +923,9 @@ mod tests {
                 .map(|_| ())
                 .map_err(|error| format!("{error:#}"))
         });
-        a_staged_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        a_staged_rx
+            .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
+            .unwrap();
 
         let (b_staged_tx, b_staged_rx) = channel();
         let (b_outcome_tx, b_outcome_rx) = channel();
@@ -942,7 +944,9 @@ mod tests {
                 .map_err(|error| format!("{error:#}"));
             b_outcome_tx.send(outcome).unwrap();
         });
-        b_staged_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        b_staged_rx
+            .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
+            .unwrap();
         start_a_tx.send(()).unwrap();
 
         let b_while_a_is_paused = match b_outcome_rx.recv_timeout(Duration::from_millis(250)) {
@@ -955,7 +959,9 @@ mod tests {
         let a_outcome = a.join().unwrap();
         let b_outcome = match b_while_a_is_paused {
             Some(outcome) => outcome,
-            None => b_outcome_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+            None => b_outcome_rx
+                .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
+                .unwrap(),
         };
         b.join().unwrap();
 
@@ -1215,7 +1221,9 @@ mod tests {
             let acquired = probing_storage.tmemory.try_lock().is_ok();
             probe_tx.send(acquired).unwrap();
         });
-        let acquired = probe_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+        let acquired = probe_rx
+            .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
+            .unwrap();
         certification.release();
         probing.join().unwrap();
         committing.join().unwrap().unwrap();
