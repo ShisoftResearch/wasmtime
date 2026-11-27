@@ -139,11 +139,13 @@ fn parallel_gc_relocation_joins_running_markers_and_keeps_their_marks() -> Resul
         let probe = Arc::new(WorkerProbe::default());
         PROBE.with(|slot| *slot.borrow_mut() = Some(probe.clone()));
         let gc = exclusive_increment();
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut polls = parallel_polls("a marker claims an object");
         while probe.active.lock().unwrap().is_empty() {
             let progress = store.transaction_persistent_gc(gc)?;
+            polls
+                .observe(progress.clone())
+                .context("marker never claimed an object")?;
             assert!(!progress.complete && !progress.transactions_allowed);
-            ensure!(Instant::now() < deadline, "marker never claimed an object");
             thread::yield_now();
         }
         assert!(

@@ -4,7 +4,6 @@ use super::*;
 #[cfg(all(unix, has_virtual_memory))]
 fn optimistic_validation_disjoint_tfunc_commits_overlap_certification() {
     use std::sync::Arc;
-    use std::time::Duration;
 
     clear_current_thread_transaction_for_test();
     let dir = tempfile::tempdir().unwrap();
@@ -57,7 +56,9 @@ fn optimistic_validation_disjoint_tfunc_commits_overlap_certification() {
             .map_err(|error| format!("{error:#}"))
     });
 
-    let reached = gate.wait_until_reached(Duration::from_secs(5)).unwrap();
+    let reached = gate
+        .wait_until_reached(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
+        .unwrap();
     if !reached {
         gate.release().unwrap();
         let outcomes = [a_writer.join().unwrap(), b_writer.join().unwrap()];

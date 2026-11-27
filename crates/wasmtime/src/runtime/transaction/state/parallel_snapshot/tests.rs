@@ -1,10 +1,27 @@
 use super::*;
+use crate::runtime::transaction::gc_test_support::{GC_TEST_STALL_TIMEOUT, GcTestPollBudget};
+use crate::runtime::transaction::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT;
 use crate::{
     Config, Engine, Instance, Module, Store, TransactionComponentConfig,
     TransactionPersistentGcSchedule, TransactionStorageConfig, TransactionStorageMode,
 };
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
+
+/// Productive collector calls one wait below may observe: the bound on
+/// progress, which load does not change. Measured alone on Selene: at most 29
+/// (the automatic cycle; 5 to the overlap, 2 to E completion). Time bounds
+/// only a stall (see `GcTestPollBudget`): a 10 s bound on a whole wait for the
+/// markers failed on a loaded host.
+const PARALLEL_PRODUCTIVE_LIMIT: u64 = 4096;
+
+fn parallel_polls(context: &str) -> GcTestPollBudget {
+    GcTestPollBudget::new(
+        context.into(),
+        PARALLEL_PRODUCTIVE_LIMIT,
+        GC_TEST_STALL_TIMEOUT,
+    )
+}
 
 #[test]
 fn batch_final_publication_keeps_children_owned_and_wakes_sleepers() {
@@ -24,7 +41,7 @@ fn batch_final_publication_keeps_children_owned_and_wakes_sleepers() {
         assert!(receive.recv_timeout(Duration::from_millis(20)).is_err());
         queue.publish_batch(&mut vec![3, 2, 3, 2], true);
         assert_eq!(
-            receive.recv_timeout(Duration::from_secs(5)).unwrap(),
+            receive.recv_timeout(TRANSACTION_TEST_GATE_TIMEOUT).unwrap(),
             Some(2)
         );
     });
@@ -52,7 +69,10 @@ fn empty_final_batch_and_cancellation_wake_waiting_workers() {
             } else {
                 queue.publish_batch(&mut vec![], true);
             }
-            assert_eq!(receive.recv_timeout(Duration::from_secs(5)).unwrap(), None);
+            assert_eq!(
+                receive.recv_timeout(TRANSACTION_TEST_GATE_TIMEOUT).unwrap(),
+                None
+            );
         });
     }
 }
@@ -185,14 +205,13 @@ fn verify_overlapping_workers(end: TraceEnd) -> Result<()> {
         max_slices: Some(1),
         ..Default::default()
     };
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut polls = parallel_polls("two marker jobs overlap");
     while probe.active.lock().unwrap().len() < 2 {
         let progress = store.transaction_persistent_gc(gc)?;
+        polls
+            .observe(progress.clone())
+            .context("two marker jobs never overlapped")?;
         assert!(!progress.complete);
-        ensure!(
-            Instant::now() < deadline,
-            "two marker jobs never overlapped"
-        );
         thread::yield_now();
     }
     if end == TraceEnd::HeldPolls {
@@ -203,9 +222,16 @@ fn verify_overlapping_workers(end: TraceEnd) -> Result<()> {
             .unwrap()
             .collector
             .epoch();
-        let deadline = Instant::now() + Duration::from_secs(30);
+        // The poll count is the test's; load slows each poll, so time bounds
+        // only one poll's wait (a 30 s bound on all of them could fail).
+        let mut last_poll = Instant::now();
         for poll in 0..10001 {
             let progress = store.transaction_persistent_gc(gc)?;
+            ensure!(
+                last_poll.elapsed() < GC_TEST_STALL_TIMEOUT,
+                "held worker poll {poll} stalled"
+            );
+            last_poll = Instant::now();
             assert_eq!(
                 progress.epoch, expected_epoch,
                 "held worker changed cycle at poll {poll}"
@@ -231,10 +257,6 @@ fn verify_overlapping_workers(end: TraceEnd) -> Result<()> {
                     .begin_user_transaction_region()
                     .is_ok()
             );
-            ensure!(
-                Instant::now() < deadline,
-                "held worker poll deadline at {poll}"
-            );
             thread::yield_now();
         }
     }
@@ -255,9 +277,12 @@ fn verify_overlapping_workers(end: TraceEnd) -> Result<()> {
     assert_eq!(sum.call(&mut store, ())?, 50);
     if end != TraceEnd::Drop {
         probe.release();
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut polls = parallel_polls("E completion");
         loop {
             let progress = store.transaction_persistent_gc(gc)?;
+            polls
+                .observe(progress.clone())
+                .context("E completion stalled")?;
             assert!(!progress.complete);
             let cycle = store.transaction_state_mut().paged_gc.as_mut().unwrap();
             if cycle.collector.complete() {
@@ -270,7 +295,6 @@ fn verify_overlapping_workers(end: TraceEnd) -> Result<()> {
                 }
                 break;
             }
-            ensure!(Instant::now() < deadline, "E completion stalled");
             thread::yield_now();
         }
         assert!(!store.transaction_persistent_gc(gc)?.complete);
@@ -344,17 +368,23 @@ fn verify_overlapping_workers(end: TraceEnd) -> Result<()> {
         ..Default::default()
     }))?;
     store.request_transaction_persistent_gc()?;
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut polls = parallel_polls("parallel automatic collection");
+    let mut maintenance = None;
     loop {
         let status = store.poll_transaction_persistent_gc()?;
         ensure!(status.last_error.is_none(), "{status:?}");
         if status.completed_cycles == 1 {
             break;
         }
-        ensure!(
-            Instant::now() < deadline,
-            "parallel automatic collection stalled"
-        );
+        // Only a new maintenance call's report is this poll's progress.
+        let report = (maintenance != Some(status.maintenance_calls))
+            .then(|| status.last_report.clone())
+            .flatten()
+            .unwrap_or_default();
+        maintenance = Some(status.maintenance_calls);
+        polls
+            .observe(report)
+            .context("parallel automatic collection stalled")?;
         thread::yield_now();
     }
     Ok(())
@@ -385,11 +415,13 @@ mod in_place_race {
             max_slices: Some(1),
             ..Default::default()
         };
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut polls = parallel_polls("the race reaches the move");
         while !probe.active.lock().unwrap().contains(&race.a.object_index) {
             let report = race.store.transaction_persistent_gc(gc)?;
+            polls
+                .observe(report.clone())
+                .context("a worker never claimed a")?;
             assert!(!report.complete);
-            ensure!(Instant::now() < deadline, "a worker never claimed a");
             thread::yield_now();
         }
         let trace = e_trace(&race.store).context("the cycle's view reads E through the store")?;
@@ -400,8 +432,10 @@ mod in_place_race {
         }
         while !trace.scanned.lock().unwrap().contains(&race.c.object_index) {
             let report = race.store.transaction_persistent_gc(gc)?;
+            polls
+                .observe(report.clone())
+                .context("c was never scanned")?;
             assert!(!report.complete && report.transactions_allowed);
-            ensure!(Instant::now() < deadline, "c was never scanned");
             thread::yield_now();
         }
         ensure!(
@@ -453,14 +487,16 @@ mod in_place_race {
             max_slices: Some(1),
             ..Default::default()
         };
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut polls = parallel_polls("workers claim a and c");
         while {
             let active = probe.active.lock().unwrap();
             !(active.contains(&race.a.object_index) && active.contains(&race.c.object_index))
         } {
             let report = race.store.transaction_persistent_gc(gc)?;
+            polls
+                .observe(report.clone())
+                .context("workers never claimed a and c")?;
             assert!(!report.complete);
-            ensure!(Instant::now() < deadline, "workers never claimed a and c");
             thread::yield_now();
         }
         if bypass {
@@ -533,11 +569,13 @@ mod in_place_race {
             max_slices: Some(1),
             ..Default::default()
         };
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut polls = parallel_polls("a worker claims an object");
         while probe.active.lock().unwrap().is_empty() {
             let report = race.store.transaction_persistent_gc(gc)?;
+            polls
+                .observe(report.clone())
+                .context("no worker claimed an object")?;
             assert!(!report.complete);
-            ensure!(Instant::now() < deadline, "no worker claimed an object");
             thread::yield_now();
         }
         call0(&mut race.store, &race.instance, "move")?;
@@ -547,15 +585,17 @@ mod in_place_race {
         let (mut store, instance) = reopen(&engine, &module, &dir, collector)?;
         let c = counters(&store);
         assert_eq!(c.gc_progress_lost_on_crash, 1, "{c:?}");
-        let mut done = false;
-        while Instant::now() < deadline {
-            if store.transaction_persistent_gc(gc)?.complete {
-                done = true;
+        let mut polls = parallel_polls("the fresh cycle");
+        loop {
+            let report = store.transaction_persistent_gc(gc)?;
+            polls
+                .observe(report.clone())
+                .context("the fresh cycle never completed")?;
+            if report.complete {
                 break;
             }
             thread::yield_now();
         }
-        ensure!(done, "the fresh cycle never completed");
         assert_eq!(call_i(&mut store, &instance, "b")?, 7);
         assert!(live_ids(&store)?.contains(&b.object_index));
         assert_eq!(runtime(&store).gc_e_pin_stamp(), None);

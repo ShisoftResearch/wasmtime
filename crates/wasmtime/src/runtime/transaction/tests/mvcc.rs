@@ -1170,11 +1170,11 @@ fn mvcc_gc_rebase_holds_coordinator_before_waiting_for_domains() {
     ));
     drop(held_domains);
 
-    let (plan, barrier) = rebase_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    let (plan, barrier) = rebase_rx.recv_timeout(MVCC_GATE_TIMEOUT).unwrap();
     assert!(plan.is_ok());
     assert_eq!(
         snapshot_rx
-            .recv_timeout(Duration::from_secs(5))
+            .recv_timeout(MVCC_GATE_TIMEOUT)
             .unwrap()
             .unwrap_err()
             .to_string(),
@@ -2870,7 +2870,7 @@ fn mvcc_commit_prepare_collects_physical_predecessors_without_domain_lock() {
                 .latest_committed_timestamp(memory),
         )
     });
-    let domain_lock_was_free = probe_rx.recv_timeout(Duration::from_secs(1));
+    let domain_lock_was_free = probe_rx.recv_timeout(MVCC_GATE_TIMEOUT);
     predecessor_collected.release();
     writer.join().unwrap().unwrap();
 
@@ -2996,7 +2996,7 @@ fn mvcc_certification_shared_exclusive_waits_until_shared_drops() {
     drop(shared);
 
     let permit = finished_rx
-        .recv_timeout(Duration::from_secs(5))
+        .recv_timeout(MVCC_GATE_TIMEOUT)
         .unwrap()
         .unwrap();
     assert_eq!(
@@ -3039,7 +3039,7 @@ fn mvcc_certification_exclusive_exclusive_waits_until_permit_drops() {
     drop(first);
 
     let second = finished_rx
-        .recv_timeout(Duration::from_secs(5))
+        .recv_timeout(MVCC_GATE_TIMEOUT)
         .unwrap()
         .unwrap();
     drop(second);
@@ -3049,7 +3049,6 @@ fn mvcc_certification_exclusive_exclusive_waits_until_permit_drops() {
 #[test]
 fn mvcc_certification_reserves_complete_sorted_set_without_partial_deadlock() {
     use std::sync::mpsc;
-    use std::time::Duration;
 
     let authority = Arc::new(MvccCertificationAuthority::default());
     let a = mvcc_certification_granule(0);
@@ -3075,7 +3074,7 @@ fn mvcc_certification_reserves_complete_sorted_set_without_partial_deadlock() {
 
     assert!(
         authority
-            .wait_until_blocked_for_test(TransactionId::from_raw(2), Duration::from_secs(5))
+            .wait_until_blocked_for_test(TransactionId::from_raw(2), MVCC_GATE_TIMEOUT)
             .unwrap(),
         "whole-set waiter did not reach its blocked compatibility check"
     );
@@ -3089,15 +3088,12 @@ fn mvcc_certification_reserves_complete_sorted_set_without_partial_deadlock() {
         );
         probe_tx.send(permit).unwrap();
     });
-    let earlier = probe_rx
-        .recv_timeout(Duration::from_secs(5))
-        .unwrap()
-        .unwrap();
+    let earlier = probe_rx.recv_timeout(MVCC_GATE_TIMEOUT).unwrap().unwrap();
 
     drop(later);
     drop(earlier);
     let complete = finished_rx
-        .recv_timeout(Duration::from_secs(5))
+        .recv_timeout(MVCC_GATE_TIMEOUT)
         .unwrap()
         .unwrap();
     assert_eq!(
@@ -3142,7 +3138,7 @@ fn mvcc_certification_write_skew_access_sets_do_not_overlap() {
     drop(first);
 
     let second = finished_rx
-        .recv_timeout(Duration::from_secs(5))
+        .recv_timeout(MVCC_GATE_TIMEOUT)
         .unwrap()
         .unwrap();
     drop(second);
@@ -3192,7 +3188,7 @@ fn mvcc_certification_validates_read_and_blind_write_union_after_reservation() {
     drop(blocker);
 
     let read_error = finished_rx
-        .recv_timeout(Duration::from_secs(5))
+        .recv_timeout(MVCC_GATE_TIMEOUT)
         .unwrap()
         .unwrap_err();
     assert!(
@@ -3233,10 +3229,7 @@ fn mvcc_certification_validates_read_and_blind_write_union_after_reservation() {
         );
         release_tx.send(result).unwrap();
     });
-    let released = release_rx
-        .recv_timeout(Duration::from_secs(5))
-        .unwrap()
-        .unwrap();
+    let released = release_rx.recv_timeout(MVCC_GATE_TIMEOUT).unwrap().unwrap();
     drop(released);
     release.join().unwrap();
 }

@@ -2164,12 +2164,16 @@ fn call_publish_root(
 mod mvcc {
     use super::*;
 
+    /// A gate that each side reaches after a file-backed commit, which a
+    /// loaded host can delay by seconds (5 s bounds): the bound only turns a
+    /// hang into a failure.
+    const GATE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
     #[test]
     fn mvcc_file_backed_restart_recovers_latest_current_state_without_history_records() -> Result<()>
     {
         use std::sync::{Arc, Mutex, mpsc};
         use std::thread;
-        use std::time::Duration;
 
         let dir = tempdir()?;
         let tmemory_path = dir.path().join("mvcc-latest-only.tmemory");
@@ -2228,7 +2232,7 @@ mod mvcc {
                         release_rx
                             .lock()
                             .map_err(|_| wasmtime::Error::msg("reader release gate was poisoned"))?
-                            .recv_timeout(Duration::from_secs(5))
+                            .recv_timeout(GATE_TIMEOUT)
                             .map_err(|error| {
                                 wasmtime::Error::msg(format!(
                                     "timed out waiting to release old MVCC snapshot: {error}"
@@ -2246,26 +2250,22 @@ mod mvcc {
         };
 
         let writer_outcome = (|| -> Result<i32> {
-            reached_rx
-                .recv_timeout(Duration::from_secs(5))
-                .map_err(|error| {
-                    wasmtime::Error::msg(format!(
-                        "old MVCC snapshot did not reach its bounded gate: {error}"
-                    ))
-                })?;
+            reached_rx.recv_timeout(GATE_TIMEOUT).map_err(|error| {
+                wasmtime::Error::msg(format!(
+                    "old MVCC snapshot did not reach its bounded gate: {error}"
+                ))
+            })?;
             write.call(&mut writer_store, 22)?;
             read_current.call(&mut writer_store, ())
         })();
         let release_outcome = release_tx
             .send(())
             .map_err(|_| wasmtime::Error::msg("old MVCC snapshot exited before release"));
-        let reader_outcome = outcome_rx
-            .recv_timeout(Duration::from_secs(5))
-            .map_err(|error| {
-                wasmtime::Error::msg(format!(
-                    "old MVCC snapshot outcome was not collected during cleanup: {error}"
-                ))
-            });
+        let reader_outcome = outcome_rx.recv_timeout(GATE_TIMEOUT).map_err(|error| {
+            wasmtime::Error::msg(format!(
+                "old MVCC snapshot outcome was not collected during cleanup: {error}"
+            ))
+        });
         let join_outcome = reader
             .join()
             .map_err(|_| wasmtime::Error::msg("old MVCC snapshot thread panicked"))

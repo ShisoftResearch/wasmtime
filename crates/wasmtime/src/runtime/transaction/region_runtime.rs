@@ -4574,7 +4574,9 @@ mod direct_reference_relocation_tests {
         ));
         assert_eq!(runtime.lock_gc_state().unwrap().attached_stores, 1);
         drop(guard);
-        let second = observed.recv_timeout(Duration::from_secs(5)).unwrap();
+        let second = observed
+            .recv_timeout(super::TRANSACTION_TEST_GATE_TIMEOUT)
+            .unwrap();
         worker.join().unwrap();
         assert!(runtime.begin_direct_reference_relocation().is_err());
         drop(second);

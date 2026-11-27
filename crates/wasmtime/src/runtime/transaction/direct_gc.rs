@@ -65,6 +65,7 @@ pub(super) fn validate_in_place(certificate: &GcCopyCertificate) -> Result<()> {
 ))]
 mod tests {
     use super::*;
+    use crate::runtime::transaction::gc_test_support::{GC_TEST_STALL_TIMEOUT, GcTestPollBudget};
     use crate::runtime::transaction::{
         ObjectId, ObjectKind,
         durable_gc::{ReadBudget, ScanRead},
@@ -78,7 +79,6 @@ mod tests {
         TransactionPersistentGcReport,
     };
     use std::collections::{BTreeMap, BTreeSet};
-    use std::time::{Duration, Instant};
 
     const GRAPH: &str = r#"(module
       (rec (type $N (tstruct (field $v (mut i32)) (field $next (mut (tref null $N))))))
@@ -128,23 +128,29 @@ mod tests {
             .map(|s| s.copies().map(|w| *w.certificate()).collect())
             .unwrap_or_default())
     }
+    /// Productive polls one wait may observe: the bound on progress, which
+    /// load does not change. Measured alone on Selene: 7 for an in-place
+    /// collection, 4 to the first admitted call.
+    const DIRECT_GC_PRODUCTIVE_LIMIT: u64 = 4096;
+
+    /// Load slows each poll, not their number: a 60 s bound on the whole wait
+    /// failed under load after six productive polls. Time bounds only a stall
+    /// (see `GcTestPollBudget`).
     fn wait_for_direct_gc(
         label: &str,
         mut observe: impl FnMut() -> Result<(TransactionPersistentGcReport, bool)>,
     ) -> Result<TransactionPersistentGcReport> {
-        let started = Instant::now();
-        let mut polls = 0u64;
+        let mut polls = GcTestPollBudget::new(
+            label.into(),
+            DIRECT_GC_PRODUCTIVE_LIMIT,
+            GC_TEST_STALL_TIMEOUT,
+        );
         loop {
             let (report, done) = observe()?;
-            polls += 1;
+            polls.observe(report.clone())?;
             if done {
                 return Ok(report);
             }
-            ensure!(
-                started.elapsed() < Duration::from_secs(60),
-                "{label} timed out after {:?}, polls={polls}, last_report={report:?}",
-                started.elapsed()
-            );
             if !report.complete && report.slices == 0 {
                 std::thread::yield_now();
             }

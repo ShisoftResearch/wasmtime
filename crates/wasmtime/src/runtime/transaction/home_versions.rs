@@ -3597,6 +3597,25 @@ mod tests {
     /// pin coming and going (Redo: delayed installs). Every read is untorn, a
     /// committed version, never an aborted one, and never older than a
     /// version the same reader read before.
+    /// The stress writers' hang guard. Their version count bounds the work and
+    /// load slows each version, not their number, so time bounds only one
+    /// version's step: a bound on the whole run can fail on a loaded host.
+    struct StressStallGuard(Instant);
+
+    impl StressStallGuard {
+        fn new() -> Self {
+            Self(Instant::now())
+        }
+
+        fn step(&mut self, seq: u64) {
+            assert!(
+                self.0.elapsed() < Duration::from_secs(300),
+                "stress writer stalled before version {seq}"
+            );
+            self.0 = Instant::now();
+        }
+    }
+
     fn run_current_read_stress(env: Env, redo: bool) {
         const VERSIONS: u64 = 3000;
         let env = Arc::new(env);
@@ -3604,7 +3623,6 @@ mod tests {
         let committed = Arc::new(Mutex::new(std::collections::BTreeSet::from([0u64])));
         let aborted = Arc::new(Mutex::new(std::collections::BTreeSet::new()));
         let reads = Arc::new(AtomicU64::new(0));
-        let deadline = Instant::now() + Duration::from_secs(60);
         let torn_write = |env: &Env, seq: u64| {
             for (i, chunk) in rec(seq).chunks(8).enumerate() {
                 env.io.homes.lock().unwrap().get_mut(&HOME.data_record_offset).unwrap()
@@ -3619,8 +3637,9 @@ mod tests {
             let (env, committed, aborted) = (env.clone(), committed.clone(), aborted.clone());
             thread::spawn(move || {
                 let mut stamp = 0;
+                let mut stall = StressStallGuard::new();
                 for seq in 1..=VERSIONS {
-                    assert!(Instant::now() < deadline);
+                    stall.step(seq);
                     let fail = seq % 7 == 0;
                     let commit = Arc::new(CommitRecord::pending());
                     if redo {
@@ -3911,15 +3930,15 @@ mod tests {
         *env.snapshots.visible.lock().unwrap() = Some(published.clone());
         let done = Arc::new(AtomicBool::new(false));
         let reads = Arc::new(AtomicU64::new(0));
-        let deadline = Instant::now() + Duration::from_secs(20);
 
         // A home whose overwrite is slow and torn-visible.
         let writer = {
             let env = env.clone();
             let published = published.clone();
             thread::spawn(move || {
+                let mut stall = StressStallGuard::new();
                 for seq in 1..=VERSIONS {
-                    assert!(Instant::now() < deadline);
+                    stall.step(seq);
                     let commit = Arc::new(CommitRecord::pending());
                     if redo {
                         env.store

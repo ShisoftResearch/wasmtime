@@ -8969,7 +8969,7 @@ fn storage_creation_transition_serializes_concurrent_cleanup_handoff() {
     release_tx.send(()).unwrap();
     creator.join().unwrap();
     cleanup_finished_rx
-        .recv_timeout(std::time::Duration::from_secs(5))
+        .recv_timeout(super::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT)
         .unwrap();
     cleanup.join().unwrap();
 }

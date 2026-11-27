@@ -111,7 +111,7 @@ fn capture_same_operation_arc_for_distinct_files_rejected_without_deadlock() {
         send.send(result.err().map(|e| e.to_string())).unwrap();
     });
     let error = recv
-        .recv_timeout(std::time::Duration::from_secs(3))
+        .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
         .expect("capture deadlocked on duplicate operation Arc")
         .unwrap();
     assert!(error.contains("operation lock"), "{error}");
