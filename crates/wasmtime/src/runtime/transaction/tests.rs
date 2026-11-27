@@ -22713,6 +22713,70 @@ fn transaction_tarray_new_elem_reads_telem_namespace() {
     assert_eq!(read.call(&mut store, ()).unwrap(), 13);
 }
 
+/// A `tarray` of function references filled from an element segment reads
+/// its functions back, under every addressing mode. An element segment's
+/// slots are untyped `ValRaw` words; a function reference is a native
+/// pointer, which an offset word decoder must leave to the ordinary
+/// live-reference resolution rather than refuse
+/// (`ReferenceAddressing::live_ref_value`). An array can hold a function
+/// with a durable identity, which a Store with checked storage registers for
+/// every escaping function of its module.
+#[test]
+fn transaction_tarray_of_funcref_filled_from_telem_reads_back() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut config = crate::Config::new();
+    config.wasm_gc(true).retain_wasm_bytecode(true);
+    let engine = crate::Engine::new(&config).unwrap();
+    let module = transaction_test_module(
+        &engine,
+        r#"
+            (module
+              (type $sig (tfunc (result i32)))
+              (type $f (tarray (mut (tref null $sig))))
+              (tfunc $seven (type $sig) (i32.const 7))
+              (telem $e (tref null $sig) (tref.tfunc $seven) (tref.null $sig))
+              (tfunc $read (param $a (tref $f)) (result i32)
+                (block $null
+                  (drop (br_on_tnull $null
+                    (tarray.get $f (tref.cast_read (local.get $a)) (i32.const 1))))
+                  (return (i32.const -1)))
+                (i32.add
+                  (tcall_ref $sig
+                    (tarray.get $f (tref.cast_read (local.get $a)) (i32.const 0)))
+                  (i32.const 10)))
+              (tfunc (export "new_elem") (result i32)
+                (tcall $read (tarray.new_elem $f $e (i32.const 0) (i32.const 2))))
+              (tfunc (export "init_elem") (result i32)
+                (local $a (tref $f))
+                (local.set $a (tarray.new_default $f (i32.const 2)))
+                (tarray.init_elem $f $e
+                  (tref.cast_write (local.get $a))
+                  (i32.const 0)
+                  (i32.const 0)
+                  (i32.const 2))
+                (tcall $read (local.get $a))))
+        "#,
+    );
+    let mut store = crate::Store::new(&engine, ());
+    store
+        .configure_transaction_components(
+            &module,
+            &crate::TransactionComponentConfig::new(crate::TransactionStorageConfig::FileBacked {
+                memory_path: directory.path().join("memory"),
+                log_path: directory.path().join("log"),
+                mode: crate::TransactionStorageMode::Create { log_blocks: 128 },
+            }),
+        )
+        .unwrap();
+    let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
+    for name in ["new_elem", "init_elem"] {
+        let read = instance
+            .get_typed_func::<(), i32>(&mut store, name)
+            .unwrap();
+        assert_eq!(read.call(&mut store, ()).unwrap(), 17, "{name}");
+    }
+}
+
 /// N3: a guest array length is checked against the object heap's limits
 /// before anything is allocated. `u32::MAX` is refused at once by the default
 /// limits (its record exceeds every storage's record limit), and under a small

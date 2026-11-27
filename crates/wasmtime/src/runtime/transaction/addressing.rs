@@ -617,12 +617,15 @@ pub(crate) trait ReferenceAddressing: Addressing {
     /// `None` leaves it to the ordinary live-reference resolution. Called by
     /// the libcalls' `live_ref_value_from_raw` for the GC and untyped
     /// live-reference kinds before that resolution, with `state` absent
-    /// when no transaction state is attached. Offsets decode every word
-    /// (`Some` always): null, i31, a volatile or persistent object (a
-    /// persistent one requires `state`), and fail for a bridge word, which
-    /// needs a Store-aware durable binding. Provided for a mode whose words
-    /// never name a persistent object, which leaves every word to that
-    /// resolution; a mode whose words do must override it (offsets do).
+    /// when no transaction state is attached. Offsets decode every direct
+    /// reference word (`Some`): null, i31, a volatile or persistent object
+    /// (a persistent one requires `state`), and fail for a bridge word, which
+    /// needs a Store-aware durable binding; an untagged word wider than 32
+    /// bits, which is no direct reference (an untyped slot's native function
+    /// pointer), gives `None`.
+    /// Provided for a mode whose words never name a persistent object, which
+    /// leaves every word to that resolution; a mode whose words do must
+    /// override it (offsets do).
     #[inline(always)]
     fn live_ref_value(
         _state: Option<&TransactionStateG<Self::Components>>,

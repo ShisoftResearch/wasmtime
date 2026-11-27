@@ -460,16 +460,29 @@ impl ReferenceAddressing for PersistentOffset {
             _ => None,
         })
     }
-    /// Overrides the provided body and always returns `Some`: a persistent
-    /// word resolves through the attached state (an error without one), a
-    /// volatile word through the state or the shared object table, and a
-    /// bridge word fails.
+    /// Overrides the provided body. A word that decodes as a direct
+    /// reference returns `Some`: a persistent word resolves through the
+    /// attached state (an error without one), a volatile word through the
+    /// state or the shared object table, and a bridge word fails. An
+    /// untagged word wider than 32 bits (low two bits and both handle tag
+    /// bits clear) is no direct reference and returns `None`, leaving it to
+    /// the ordinary resolution: an untyped element-segment slot holding a
+    /// function reference is such a word, a native `VMFuncRef` pointer, which
+    /// that resolution decodes. Any other undecodable word is refused here,
+    /// a 32-bit GC or extern bridge word included.
     fn live_ref_value(
         state: Option<&TransactionStateG<Self::Components>>,
         objects: &mut ObjectTable,
         raw: OffsetRef,
     ) -> Result<Option<ObjectValue>> {
-        Ok(Some(match Self::classify_ref(raw)? {
+        let class = match Self::classify_ref(raw) {
+            Ok(class) => class,
+            Err(_) if raw.0 & 3 == 0 && raw.0 >> 62 == 0 && raw.0 > u64::from(u32::MAX) => {
+                return Ok(None);
+            }
+            Err(error) => return Err(error),
+        };
+        Ok(Some(match class {
             RefClass::Persistent => {
                 let state = state
                     .context("direct persistent reference requires attached transaction state")?;
