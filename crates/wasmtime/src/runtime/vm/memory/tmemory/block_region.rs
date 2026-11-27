@@ -678,6 +678,85 @@ pub(crate) mod io_trace {
         if ENABLED.0.load(core::sync::atomic::Ordering::Relaxed) {
             TRACE.with(|trace| trace.borrow_mut().push((_op, _mapping, _offset, _len)));
         }
+        #[cfg(test)]
+        if COUNTING.0.load(core::sync::atomic::Ordering::Relaxed) {
+            COUNTS.with(|counts| {
+                let mut c = counts.get();
+                match _op {
+                    b'W' => {
+                        c.writes += 1;
+                        c.write_bytes += _len as u64;
+                    }
+                    b'A' => c.atomic_words += 1,
+                    b'F' => {
+                        c.flush_ranges += 1;
+                        c.flush_lines += (_len as u64).div_ceil(64);
+                    }
+                    b'S' => c.fences += 1,
+                    _ => {}
+                }
+                counts.set(c);
+            });
+        }
+    }
+
+    /// Measurement-only (logging cost model, 2026-11-27): this thread's
+    /// cumulative DAX persistence operations, counted while
+    /// [`enable_counts`] is on. Cheaper than the trace: no allocation.
+    #[cfg(test)]
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub(crate) struct IoCounts {
+        pub(crate) writes: u64,
+        pub(crate) write_bytes: u64,
+        pub(crate) atomic_words: u64,
+        pub(crate) flush_ranges: u64,
+        pub(crate) flush_lines: u64,
+        pub(crate) fences: u64,
+    }
+    #[cfg(test)]
+    impl IoCounts {
+        pub(crate) fn since(self, earlier: Self) -> Self {
+            Self {
+                writes: self.writes - earlier.writes,
+                write_bytes: self.write_bytes - earlier.write_bytes,
+                atomic_words: self.atomic_words - earlier.atomic_words,
+                flush_ranges: self.flush_ranges - earlier.flush_ranges,
+                flush_lines: self.flush_lines - earlier.flush_lines,
+                fences: self.fences - earlier.fences,
+            }
+        }
+        pub(crate) fn add(&mut self, other: Self) {
+            self.writes += other.writes;
+            self.write_bytes += other.write_bytes;
+            self.atomic_words += other.atomic_words;
+            self.flush_ranges += other.flush_ranges;
+            self.flush_lines += other.flush_lines;
+            self.fences += other.fences;
+        }
+    }
+    #[cfg(test)]
+    static COUNTING: super::PaddedFlag =
+        super::PaddedFlag(core::sync::atomic::AtomicBool::new(false));
+    #[cfg(test)]
+    std::thread_local! {
+        static COUNTS: core::cell::Cell<IoCounts> = const {
+            core::cell::Cell::new(IoCounts {
+                writes: 0,
+                write_bytes: 0,
+                atomic_words: 0,
+                flush_ranges: 0,
+                flush_lines: 0,
+                fences: 0,
+            })
+        };
+    }
+    #[cfg(test)]
+    pub(crate) fn enable_counts() {
+        COUNTING.0.store(true, core::sync::atomic::Ordering::Relaxed);
+    }
+    #[cfg(test)]
+    pub(crate) fn counts() -> IoCounts {
+        COUNTS.with(core::cell::Cell::get)
     }
     /// (op, mapping, offset, len) since the last call, then reset.
     #[cfg(test)]
@@ -1540,6 +1619,8 @@ macro_rules! image_refresh_methods {
                         return Ok(false);
                     }
                 }
+                #[cfg(test)]
+                crate::runtime::transaction::cost_probe::event("retire.image_log_block");
                 self.retire_chunk_for_gc(block, BlockKind::Log)?;
                 self.gc_fence()?;
                 self.block_entries[block as usize] = BlockEntry::default();
@@ -1768,6 +1849,8 @@ macro_rules! native_region_shared_methods {
                 stream_id: u32,
                 block_seq: u32,
             ) -> Result<u32> {
+                #[cfg(test)]
+                crate::runtime::transaction::cost_probe::event("alloc.log_block");
                 let _mutation = self.native_mutation_guard()?;
                 self.policy_before_allocation(stream_id, block_seq, true)?;
                 let header = LogBlockHeader {
@@ -1801,6 +1884,8 @@ macro_rules! native_region_shared_methods {
                 kind: BlockKind,
                 total_bytes: usize,
             ) -> Result<u32> {
+                #[cfg(test)]
+                crate::runtime::transaction::cost_probe::event("alloc.data_chunk");
                 let class = if total_bytes <= SMALL_DATA_LIMIT {
                     DataChunkClass::Small
                 } else if total_bytes <= self.block_payload_capacity() {
@@ -5975,6 +6060,8 @@ pub(crate) trait PersistentGcRegion {
         }
         match meta.state()? {
             BlockState::Active | BlockState::Sealed => {
+                #[cfg(test)]
+                crate::runtime::transaction::cost_probe::event("retire.image_chunk");
                 self.retire_chunk_for_gc(chunk_start_block, kind)?;
                 self.gc_fence()?;
                 Ok(true)

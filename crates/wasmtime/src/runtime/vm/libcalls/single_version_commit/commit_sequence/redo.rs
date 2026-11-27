@@ -188,6 +188,8 @@ impl CommitSequence for RedoLogging {
                     .write_object_home(stream_id, txid, update)?;
             }
         }
+        #[cfg(test)]
+        crate::runtime::transaction::cost_probe::mark("redo.install_object_homes");
         for (owner, memory_index, staged) in installs.0 {
             let mut instance_ref = store.instance_mut(owner);
             let Some(tmemory) = instance_ref.as_mut().get_tmemory_mut(memory_index) else {
@@ -195,6 +197,8 @@ impl CommitSequence for RedoLogging {
             };
             tmemory.commit_staged_tmemory_granules_direct(&staged)?;
         }
+        #[cfg(test)]
+        crate::runtime::transaction::cost_probe::mark("redo.install_tmemory_homes");
         let state = store.store_opaque_mut().transaction_state_mut();
         if let Some(group) = group {
             if group.remaining() == 0 {
@@ -208,6 +212,8 @@ impl CommitSequence for RedoLogging {
             // released. A drain failure here is not this commit's: the
             // request stays for the next service point.
             let _ = state.service_home_installs();
+            #[cfg(test)]
+            crate::runtime::transaction::cost_probe::mark("redo.service_home_installs");
             return Ok(());
         }
         state.finish_tmemory_redo_install(stream_id);

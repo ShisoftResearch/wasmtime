@@ -144,6 +144,8 @@ impl CommitSequence for UndoLogging {
         rollback
             .homes
             .register(store, stream_id, txid, home_updates)?;
+        #[cfg(test)]
+        crate::runtime::transaction::cost_probe::mark("undo.register_pre_images");
         rollback.mark_irreversible_install();
         for (index, update) in home_updates.iter().enumerate() {
             rollback.homes.mark_write_started(index);
@@ -152,6 +154,8 @@ impl CommitSequence for UndoLogging {
                 .transaction_state_mut()
                 .write_object_home(stream_id, txid, update)?;
         }
+        #[cfg(test)]
+        crate::runtime::transaction::cost_probe::mark("undo.write_homes");
         Ok(())
     }
 

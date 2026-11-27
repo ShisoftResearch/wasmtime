@@ -839,6 +839,100 @@ mod tests {
         }
     }
 
+    /// Measurement-only (logging cost model, 2026-11-27): like
+    /// `optane_pmem_multi_worker_commit_profile` (disjoint one-granule
+    /// read-modify-write commits per worker on one fsdax storage), with a
+    /// warmup, per-commit latencies and, with `WASMTIME_TX_COST_PROBE=1`, the
+    /// `cost_probe` step breakdown. `WASMTIME_TX_COST_GRANULES` granules per
+    /// commit (default 1), `WASMTIME_TX_COST_WARMUP` (default 200). One
+    /// `COSTJSON {...}` line per worker.
+    #[cfg(feature = "transaction-storage-optane")]
+    #[test]
+    #[ignore = "profiling aid; needs WASMTIME_TRANSACTION_BENCH_PMEM_DIR on fsdax"]
+    fn logging_cost_tmemory_commit_profile() {
+        use crate::runtime::transaction::cost_probe;
+        use crate::runtime::vm::block_region::image_refresh_counter;
+        image_refresh_counter::measure_without_checks();
+        let env = |name: &str, default: u64| {
+            std::env::var(name)
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(default)
+        };
+        let workers = env("WASMTIME_TX_PROFILE_WORKERS", 1);
+        let commits = env("WASMTIME_TX_PROFILE_COMMITS", 2000);
+        let warmup = env("WASMTIME_TX_COST_WARMUP", 200);
+        let granules = env("WASMTIME_TX_COST_GRANULES", 1);
+        assert!(granules >= 1 && granules <= 32);
+        let probe = std::env::var_os("WASMTIME_TX_COST_PROBE").is_some();
+        let storage = BenchmarkStorage::new(BackendKind::OptanePmem).unwrap();
+        let opened = Arc::new(Barrier::new(usize::try_from(workers).unwrap()));
+        if probe {
+            cost_probe::enable();
+        }
+        let label = cost_probe::build_label();
+        let handles = (0..workers)
+            .map(|worker| {
+                let storage = storage.clone();
+                let opened = opened.clone();
+                let label = label.clone();
+                std::thread::spawn(move || {
+                    let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+                    let mut state = storage.new_transaction_state().unwrap();
+                    opened.wait();
+                    let mut latencies = Vec::with_capacity(usize::try_from(commits).unwrap());
+                    let mut run = |state: &mut TransactionState, latencies: Option<&mut Vec<u64>>| loop {
+                        storage.begin(state).unwrap();
+                        for granule in 0..granules {
+                            // One 64-byte granule each, 4 KiB apart per worker.
+                            let offset = worker * 4096 + granule * 64;
+                            let value = storage.read_u64(state, offset).unwrap();
+                            storage.stage_u64(state, offset, value + 1).unwrap();
+                        }
+                        let started = std::time::Instant::now();
+                        cost_probe::begin();
+                        let outcome = storage.commit(state);
+                        cost_probe::end("tm.epilogue");
+                        let elapsed = started.elapsed();
+                        match outcome {
+                            Ok(outcome) if outcome.wrote => {
+                                if let Some(latencies) = latencies {
+                                    latencies.push(u64::try_from(elapsed.as_nanos()).unwrap());
+                                }
+                                break;
+                            }
+                            Ok(_) => {}
+                            Err(error) => panic!("worker {worker}: {error:?}"),
+                        }
+                    };
+                    for _ in 0..warmup {
+                        run(&mut state, None);
+                    }
+                    let _ = cost_probe::take();
+                    let started = std::time::Instant::now();
+                    for _ in 0..commits {
+                        run(&mut state, Some(&mut latencies));
+                    }
+                    let wall = started.elapsed();
+                    let (begun, steps, events) = cost_probe::take();
+                    format!(
+                        "COSTJSON {{\"kind\":\"tmemory\",{label},\"workers\":{workers},\"worker\":{worker},\"granules_per_commit\":{granules},\"commits\":{commits},\"wall_ns_per_commit\":{},{},\"probe\":{}}}",
+                        wall.as_nanos() / u128::from(commits.max(1)),
+                        cost_probe::latency_json(&mut latencies),
+                        if probe {
+                            cost_probe::json_steps(begun, &steps, &events)
+                        } else {
+                            "null".to_string()
+                        }
+                    )
+                })
+            })
+            .collect::<Vec<_>>();
+        for handle in handles {
+            println!("{}", handle.join().unwrap());
+        }
+    }
+
     #[cfg(not(feature = "transaction-mvcc"))]
     #[test]
     fn single_version_counter_snapshot_uses_zero_mvcc_counts() {

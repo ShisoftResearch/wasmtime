@@ -9,6 +9,15 @@ use commit_sequence::CommitSequence;
 mod commit_sequence;
 use crate::runtime::transaction::{ObjectId, ObjectPayload};
 
+/// Measurement-only commit step boundary (logging cost model,
+/// `transaction/cost_probe.rs`): compiled into test builds only.
+macro_rules! step {
+    ($name:literal) => {
+        #[cfg(test)]
+        crate::runtime::transaction::cost_probe::mark($name);
+    };
+}
+
 /// The single-version commit driver: `CommitDriver` for
 /// `SingleVersionVisibility`, compiled only without `transaction-mvcc` (the
 /// default). One call runs the whole commit, so a commit never outlives its
@@ -25,7 +34,12 @@ impl CommitDriver for SelectedVisibility {
     /// `CommitSequence` hooks. An error before the commit point rolls the RAM
     /// installs back and aborts the transaction.
     fn commit(store: &mut dyn VMStore, instance: InstanceId) -> Result<()> {
-        transaction_commit_single_version_impl(store, instance)
+        #[cfg(test)]
+        crate::runtime::transaction::cost_probe::begin();
+        let result = transaction_commit_single_version_impl(store, instance);
+        #[cfg(test)]
+        crate::runtime::transaction::cost_probe::end("sv.epilogue");
+        result
     }
 }
 
@@ -397,8 +411,10 @@ fn transaction_commit_single_version_impl(
         state.finalize_transaction_local_objects_after_promotion(object_table)?;
     }
     validate_staged_extern_leaves(store, instance)?;
+    step!("sv.promote");
 
     let (prepared_commit, commit_admission) = prepare_commit_with_admission(store)?;
+    step!("sv.admission");
 
     if !store
         .store_opaque()
@@ -425,13 +441,16 @@ fn transaction_commit_single_version_impl(
         .transaction_state_mut()
         .acquire_single_version_certification()?;
 
+    step!("sv.permits");
     let mut rollback = CommitRollback::capture(store, instance)?;
+    step!("sv.rollback_capture");
     let result = transaction_commit_single_version_certified(
         store,
         instance,
         &mut rollback,
         &prepared_commit,
     );
+    step!("sv.gc_observe");
     let result = rollback.finish_on_error(store, result);
     let cleanup = abort_active_transaction_on_error(store, &result);
     SelectedCommitStaging::retain_quarantined_admission(
@@ -492,10 +511,12 @@ fn transaction_commit_single_version_certified(
         return state.complete_commit();
     }
 
+    step!("sv.validate");
     let (stream_id, txid) = store
         .store_opaque_mut()
         .transaction_state_mut()
         .durable_publication_ids()?;
+    step!("sv.publication_ids");
 
     {
         let store = store.store_opaque_mut();
@@ -509,8 +530,10 @@ fn transaction_commit_single_version_certified(
             apply_staged_transaction_record(store, instance, record)?;
         }
     }
+    step!("sv.begin_terminal");
     let (mut final_marker, redo_installs) =
         commit_staged_tmemory_records(store, instance, &records, stream_id, txid)?;
+    step!("sv.tmemory_images_and_homes");
 
     for record in &records {
         if !matches!(record, StagedRecord::MemorySize { .. }) {
@@ -518,6 +541,7 @@ fn transaction_commit_single_version_certified(
         }
     }
 
+    step!("sv.apply_records");
     let mut home_updates = Vec::new();
     let (durable_publications, root_delta, mut persistent_gc_delta) = {
         let store = store.store_opaque_mut();
@@ -547,6 +571,7 @@ fn transaction_commit_single_version_certified(
     // In-place reference changes produce no publication, so they must
     // invalidate the reachability cache explicitly.
     persistent_gc_delta.invalidates_reachable_cache |= !home_updates.is_empty();
+    step!("sv.stage_objects");
     let mut durable_publication_markers = Vec::new();
     if !durable_publications.is_empty() {
         durable_publication_markers = {
@@ -561,6 +586,7 @@ fn transaction_commit_single_version_certified(
         };
         final_marker = durable_publication_markers.last().copied().or(final_marker);
     }
+    step!("sv.publish_records");
     if !home_updates.is_empty() {
         // The home after-images in the addressing's durable encoding, now that
         // the records this commit publishes (promotions) have their words.
@@ -574,6 +600,7 @@ fn transaction_commit_single_version_certified(
             &mut home_updates,
         )?;
     }
+    step!("sv.finalize_homes");
     // Undo/Redo logging: committed objects change in place. Their images are
     // logged after the publications of new objects, so the last one carries
     // the commit point. Undo then overwrites the homes before the commit
@@ -585,6 +612,7 @@ fn transaction_commit_single_version_certified(
             .publish_object_image_before_commit(stream_id, txid, update)?;
         final_marker = Some(marker);
     }
+    step!("sv.object_images");
     <SelectedLoggingScheme as CommitSequence>::install_homes_before_commit(
         store,
         stream_id,
@@ -592,6 +620,7 @@ fn transaction_commit_single_version_certified(
         &home_updates,
         rollback,
     )?;
+    step!("sv.install_homes_before_lp");
     let mut lp_published = false;
     if let Some(marker) = final_marker {
         #[cfg(test)]
@@ -610,6 +639,7 @@ fn transaction_commit_single_version_certified(
             bail!("transaction test failure before commit LP");
         }
         crash_before_commit_lp_for_test();
+        step!("sv.before_lp");
         publish_transaction_commit_authority(
             store,
             stream_id,
@@ -619,11 +649,13 @@ fn transaction_commit_single_version_certified(
             &durable_publication_markers,
             &prepared_commit,
         )?;
+        step!("sv.commit_point_rest");
         lp_published = true;
         // Stamp the commit in the version store (Undo also drops the
         // pre-images no pin needs; Redo's images become visible).
         <SelectedLoggingScheme as CommitSequence>::at_commit_point(&mut rollback.homes)?;
         crash_after_commit_lp_for_test();
+        step!("sv.at_commit_point");
     }
 
     // Redo linear memory installs only after the commit point. Without a
@@ -655,12 +687,14 @@ fn transaction_commit_single_version_certified(
             "object or memory images were logged without a commit point"
         );
     }
+    step!("sv.finish_after_commit");
     for update in &home_updates {
         store
             .store_opaque_mut()
             .transaction_object_table_mut()
             .note_home_updated(update.object_id)?;
     }
+    step!("sv.note_home_updated");
 
     let object_install_result = (|| -> Result<()> {
         #[cfg(test)]
@@ -701,10 +735,12 @@ fn transaction_commit_single_version_certified(
         }
         return Err(error);
     }
+    step!("sv.object_install");
     store
         .store_opaque_mut()
         .transaction_state_mut()
         .complete_commit_with_persistent_root_delta(root_delta)?;
+    step!("sv.complete");
 
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
