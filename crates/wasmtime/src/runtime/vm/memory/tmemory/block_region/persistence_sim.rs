@@ -1,6 +1,7 @@
-//! Serialized, fixed-size mapped persistence test profile (not a CPU simulator).
+//! Serialized mapped persistence test profile (not a CPU simulator).
 //! Scratch mmap bytes remain ordinary production bytes. Only this independent
 //! shadow decides what survives a cut; no write hook or host msync is involved.
+//! The backing may grow while attached (`resize`), never shrink.
 use super::*;
 use std::collections::BTreeMap;
 use std::os::unix::fs::{FileExt, MetadataExt};
@@ -245,17 +246,27 @@ impl Drop for Controller {
     }
 }
 
-pub(super) fn reject_resize(mapping: &FileBackedMapping) -> Result<()> {
+/// Called by `FileBackedMapping::remap_len` before it resizes an attached
+/// backing. Growth is modelled as durable at once: `remap_len` extends the
+/// file (its tail reads as zero) and ends with `sync_all` before it returns,
+/// so the shadow gains a zero tail now. Shrinking is refused. If the remap
+/// then fails, the shadow stays longer than the file and `restore` refuses.
+pub(super) fn resize(mapping: &FileBackedMapping, new_len: usize) -> Result<()> {
     if !ACTIVE.load(Ordering::Acquire) {
         return Ok(());
     }
+    let key = identity(&mapping.inner.file)?;
+    let mut registry = registry().lock().unwrap();
+    let Some(s) = registry.get_mut(&key) else {
+        return Ok(());
+    };
+    s.check()?;
     ensure!(
-        !registry()
-            .lock()
-            .unwrap()
-            .contains_key(&identity(&mapping.inner.file)?),
-        "persistence simulation does not support resize while attached"
+        new_len >= s.durable.len(),
+        "persistence simulation does not support shrinking while attached"
     );
+    s.durable.resize(new_len, 0);
+    s.stamps.resize(new_len.div_ceil(8), 0);
     Ok(())
 }
 /// Records a flush of `offset..offset + len` in the trace, but persists only

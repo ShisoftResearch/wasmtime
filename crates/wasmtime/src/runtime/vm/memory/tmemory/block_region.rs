@@ -2742,7 +2742,7 @@ impl FileBackedMapping {
 
     pub(crate) fn remap_len(&mut self, new_len: usize) -> Result<()> {
         #[cfg(all(test, target_os = "linux"))]
-        persistence_sim::reject_resize(self)?;
+        persistence_sim::resize(self, new_len)?;
         let _mutation = self.native_mutation_guard()?;
         // A length change invalidates every handle's allocator image.
         self.inner.native_exclusion.count_layout_change();
@@ -6410,6 +6410,50 @@ fn chunk_contains_retained_records(
     Ok(false)
 }
 
+/// Block count of an existing region image, for both native regions. The
+/// header is authoritative, not the file length: growth extends the file
+/// (zero-filled, size durable) before it publishes the larger count in one
+/// atomic header word (`publish_region_block_count`), so a crash in between
+/// leaves a longer file whose tail is not yet part of the region. That tail
+/// is not truncated here; another process may still map it.
+fn existing_image_block_count(mapping: &impl DurableMappedBytes) -> Result<usize> {
+    ensure!(
+        mapping.len() % BLOCK_SIZE == 0,
+        "transactional block region image length is not block-aligned"
+    );
+    let file_blocks = mapping.len() / BLOCK_SIZE;
+    if mapping.len() < size_of::<RegionHeader>() {
+        return Ok(file_blocks);
+    }
+    let header = RegionHeader::from_bytes(mapping.read(0, size_of::<RegionHeader>())?)?;
+    let header_blocks =
+        usize::try_from(header.num_blocks).context("transactional region block count overflow")?;
+    if header.magic == REGION_MAGIC && header_blocks > 0 && header_blocks < file_blocks {
+        return Ok(header_blocks);
+    }
+    // Equal, or malformed: header validation decides.
+    Ok(file_blocks)
+}
+
+/// Publish a grown region's block count, the last durable step of a growth
+/// (both native regions): one aligned atomic store of header bytes 8..16,
+/// after the new blocks' Free descriptors are durable. `current` and `next`
+/// may differ only there. The caller flushes the header and fences.
+fn publish_region_block_count(
+    mapping: &mut impl DurableMappedBytes,
+    current: RegionHeader,
+    next: RegionHeader,
+) -> Result<()> {
+    let (current, next) = (current.as_bytes(), next.as_bytes());
+    ensure!(
+        current[..8] == next[..8] && current[16..] == next[16..],
+        "region header grow would change more than its block count"
+    );
+    let mut word = [0u8; 8];
+    word.copy_from_slice(&next[8..16]);
+    mapping.store_atomic_word(8, word)
+}
+
 /// Flush and fence the metadata of the chunk `meta` (its start block's,
 /// already `Retired`) describes: the retry of
 /// `PersistentGcRegion::retire_linear_undo_chunk_generation`, which, like
@@ -7916,7 +7960,7 @@ impl DaxPmemBlockRegion {
         backend: crate::runtime::transaction::storage::PersistentStorageBackend,
     ) -> Result<Self> {
         let mapping = DaxPmemMapping::open_qualified_pmem_path(path, owner, backend)?;
-        let count = Self::existing_image_block_count(&mapping)?;
+        let count = existing_image_block_count(&mapping)?;
         ensure!(
             count > reserved_metadata_blocks(count)?,
             "PMEM log has no data capacity"
@@ -8005,30 +8049,6 @@ impl DaxPmemBlockRegion {
     ) -> Result<Self> {
         bail!("{FIXED_WINDOW_TMEMORY_UNSUPPORTED_MESSAGE}")
     }
-    /// Block count of an existing image. The header is authoritative, not the
-    /// file length: growth extends the file (zero-filled, size durable) before
-    /// it publishes the larger count in one atomic header word, so a crash in
-    /// between leaves a longer file whose tail is not yet part of the region.
-    /// That tail is not truncated here; another process may still map it.
-    fn existing_image_block_count(mapping: &DaxPmemMapping) -> Result<usize> {
-        ensure!(
-            mapping.len() % BLOCK_SIZE == 0,
-            "transactional DAX PMEM block region image length is not block-aligned"
-        );
-        let file_blocks = mapping.len() / BLOCK_SIZE;
-        if mapping.len() < size_of::<RegionHeader>() {
-            return Ok(file_blocks);
-        }
-        let header = RegionHeader::from_bytes(mapping.read(0, size_of::<RegionHeader>())?)?;
-        let header_blocks = usize::try_from(header.num_blocks)
-            .context("transactional DAX PMEM region block count overflow")?;
-        if header.magic == REGION_MAGIC && header_blocks > 0 && header_blocks < file_blocks {
-            return Ok(header_blocks);
-        }
-        // Equal, or malformed: header validation decides.
-        Ok(file_blocks)
-    }
-
     fn with_mapping(mapping: DaxPmemMapping, num_blocks: usize) -> Result<Self> {
         let bytes_len = num_blocks
             .checked_mul(BLOCK_SIZE)
@@ -8136,7 +8156,7 @@ impl DaxPmemBlockRegion {
             owner.claim(vec![mapping.mapping.backing_lifetime_pin()?])?;
         }
         mapping.mapping = mapping.mapping.with_execution_owner(requested)?;
-        let num_blocks = Self::existing_image_block_count(&mapping)?;
+        let num_blocks = existing_image_block_count(&mapping)?;
         ensure!(
             num_blocks >= dax_pmem_region_blocks_for_payload(payload_blocks)?,
             "transactional DAX PMEM region image is smaller than requested capacity"
@@ -8162,7 +8182,7 @@ impl DaxPmemBlockRegion {
             owner.claim(vec![mapping.mapping.backing_lifetime_pin()?])?;
         }
         mapping.mapping = mapping.mapping.with_execution_owner(requested)?;
-        let num_blocks = Self::existing_image_block_count(&mapping)?;
+        let num_blocks = existing_image_block_count(&mapping)?;
         ensure!(
             num_blocks >= dax_pmem_region_blocks_for_payload(payload_blocks)?,
             "transactional DAX PMEM region image is smaller than requested capacity"
@@ -8198,7 +8218,7 @@ impl DaxPmemBlockRegion {
         payload_blocks: usize,
     ) -> Result<Self> {
         let mapping = DaxPmemMapping::research_path_for_test(path, None)?;
-        let num_blocks = Self::existing_image_block_count(&mapping)?;
+        let num_blocks = existing_image_block_count(&mapping)?;
         let mut region = Self::with_mapping(mapping, num_blocks)?;
         region.load_region_image_with_linear_payload(payload_blocks)?;
         Ok(region)
@@ -8211,7 +8231,7 @@ impl DaxPmemBlockRegion {
         linear_memory: bool,
     ) -> Result<Self> {
         let mapping = DaxPmemMapping::open_existing_fsdax_path(path)?;
-        let num_blocks = Self::existing_image_block_count(&mapping)?;
+        let num_blocks = existing_image_block_count(&mapping)?;
         let required_blocks = dax_pmem_region_blocks_for_payload(payload_blocks)?;
         ensure!(
             num_blocks >= required_blocks,
@@ -8245,7 +8265,7 @@ impl DaxPmemBlockRegion {
         linear_memory: bool,
     ) -> Result<Self> {
         let mapping = DaxPmemMapping::open_existing_fsdax_path_in_window(path, window)?;
-        let num_blocks = Self::existing_image_block_count(&mapping)?;
+        let num_blocks = existing_image_block_count(&mapping)?;
         let required_blocks = dax_pmem_region_blocks_for_payload(payload_blocks)?;
         ensure!(
             num_blocks >= required_blocks,
@@ -9083,15 +9103,9 @@ impl DaxPmemBlockRegion {
     /// Publish a new block count. Bytes 8..16 of the header hold `num_blocks`
     /// and `block_table_start_block`; every other field must be unchanged.
     fn publish_region_block_count(&mut self, num_blocks: usize) -> Result<()> {
-        let current = self.region_header()?.as_bytes();
-        let next = region_header_for_num_blocks(num_blocks, self.storage_incarnation()?)?.as_bytes();
-        ensure!(
-            current[..8] == next[..8] && current[16..] == next[16..],
-            "DAX PMEM region header grow would change more than its block count"
-        );
-        let mut word = [0u8; 8];
-        word.copy_from_slice(&next[8..16]);
-        self.mapping.store_atomic_word(8, word)
+        let current = self.region_header()?;
+        let next = region_header_for_num_blocks(num_blocks, self.storage_incarnation()?)?;
+        publish_region_block_count(&mut self.mapping, current, next)
     }
 
     /// Complete or roll back a linear payload growth cut by a crash (see
@@ -10017,7 +10031,9 @@ impl FileBackedMemoryBlockRegion {
     }
 
     pub(crate) fn bytes_len(&self) -> usize {
-        self.mapping.len()
+        // The header-authoritative region; a crash-interrupted growth can
+        // leave a longer file (`existing_image_block_count`).
+        self.num_blocks() * BLOCK_SIZE
     }
 
     pub(crate) fn create_for_execution_owner(
@@ -10164,12 +10180,9 @@ impl FileBackedMemoryBlockRegion {
             mapping.len() >= BLOCK_SIZE,
             "transactional file-backed region image is smaller than one block"
         );
-        ensure!(
-            mapping.len() % BLOCK_SIZE == 0,
-            "transactional file-backed region image length is not block-aligned"
-        );
-
-        let num_blocks = mapping.len() / BLOCK_SIZE;
+        // The header's count, not the file length: a crash in a growth can
+        // leave a longer file (`existing_image_block_count`).
+        let num_blocks = existing_image_block_count(&mapping)?;
         let mut region = Self::with_mapping(mapping, num_blocks)?;
         region.rebuild_from_image()?;
         Ok(region)
@@ -10763,7 +10776,11 @@ impl FileBackedMemoryBlockRegion {
         let bytes_len = new_block_count
             .checked_mul(BLOCK_SIZE)
             .context("transactional FileBackedMemory block region size overflow")?;
-        self.mapping.remap_len(bytes_len)?;
+        // A crash in an earlier growth can have left the file longer already;
+        // its zero tail is reused, never truncated.
+        if self.mapping.len() < bytes_len {
+            self.mapping.remap_len(bytes_len)?;
+        }
 
         let additional_blocks = new_block_count - old_block_count;
         self.block_entries
@@ -10784,12 +10801,15 @@ impl FileBackedMemoryBlockRegion {
                 mark: IMMIX_LINE_MARK_RESET_VALUE,
             },
         );
-        let storage_incarnation = self.storage_incarnation()?;
-        self.write_region_header(region_header_for_num_blocks(
-            new_block_count,
-            storage_incarnation,
-        )?)?;
+        // As on DAX: the new Free descriptors are durable before the larger
+        // block count is published in one atomic header word, so no crash
+        // image counts a block whose descriptor is not durable. Open trusts
+        // the header over the longer file (`existing_image_block_count`).
         self.flush_block_meta_range(old_block_count, additional_blocks)?;
+        self.fence()?;
+        let current = self.region_header()?;
+        let next = region_header_for_num_blocks(new_block_count, self.storage_incarnation()?)?;
+        publish_region_block_count(&mut self.mapping, current, next)?;
         self.flush(0, size_of::<RegionHeader>())?;
         self.fence()?;
 
