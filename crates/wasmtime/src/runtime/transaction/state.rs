@@ -795,6 +795,11 @@ pub(crate) struct TransactionStateG<K: TransactionComponents> {
     pub(super) direct_bootstrap_checked: bool,
     #[cfg(test)]
     pub(super) single_version_post_lp_fault: u8,
+    /// Test hook: the next `publish_commit_lp_authority` fails after the
+    /// commit point is acknowledged, as an `after_commit_lp` error would
+    /// (`fail_next_after_commit_lp_for_test`).
+    #[cfg(test)]
+    pub(super) after_commit_lp_fault: bool,
     /// Test hook: a granule whose shared version the next acquisition bumps
     /// between sampling the version and asking the policy, as a commit that
     /// finishes in that window does
@@ -1123,6 +1128,8 @@ impl<K: TransactionComponents> Default for TransactionStateG<K> {
             direct_bootstrap_checked: false,
             #[cfg(test)]
             single_version_post_lp_fault: 0,
+            #[cfg(test)]
+            after_commit_lp_fault: false,
             #[cfg(test)]
             commit_after_version_sample: None,
             #[cfg(test)]
@@ -2907,6 +2914,10 @@ impl TransactionState {
         if let Some(block) = lp_block {
             self.committed_image_log_blocks.insert(stream_id, block);
         }
+        #[cfg(test)]
+        if core::mem::take(&mut self.after_commit_lp_fault) {
+            bail!("injected failure after the acknowledged commit point");
+        }
         SelectedCommitStaging::after_commit_lp(self)?;
         Ok(())
     }
@@ -3872,6 +3883,14 @@ impl TransactionState {
             );
         }
         result
+    }
+
+    /// The next `publish_commit_lp_authority` fails once the commit point is
+    /// acknowledged (phase `CommitAcknowledged`), where `after_commit_lp` can
+    /// fail: the commit is durable, and the driver must not roll it back.
+    #[cfg(test)]
+    pub(crate) fn fail_next_after_commit_lp_for_test(&mut self) {
+        self.after_commit_lp_fault = true;
     }
 
     #[cfg(test)]

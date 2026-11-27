@@ -6917,3 +6917,67 @@ mod optimistic_validation;
 mod preemptive;
 #[cfg(feature = "transaction-cc-wait-die")]
 mod wait_die;
+
+/// An `after_commit_lp` failure leaves the commit point acknowledged: the
+/// commit is durable. The MVCC driver must not roll it back (the rule of
+/// `CommitRollback::finish_on_error`) but quarantine the Store, and
+/// recovery then finds the committed value.
+#[test]
+fn mvcc_failure_after_the_acknowledged_commit_point_keeps_the_durable_commit() {
+    clear_current_thread_transaction_for_test();
+    let mut config = crate::Config::new();
+    config.wasm_gc(true).retain_wasm_bytecode(true);
+    let engine = crate::Engine::new(&config).unwrap();
+    let module = transaction_test_module(
+        &engine,
+        r#"
+            (module
+              (type $s (tstruct (field (mut i32))))
+              (pglobal $root (mut (tref null $s)) (tref.null $s))
+              (tfunc (export "set") (param i32)
+                (tglobal.set $root (tstruct.new $s (local.get 0))))
+              (tfunc (export "value") (result i32)
+                (tstruct.get $s 0 (tref.cast_read (tglobal.get $root)))))
+        "#,
+    );
+    let directory = tempfile::tempdir().unwrap();
+    let memory = directory.path().join("memory");
+    let log = directory.path().join("log");
+    let mut store = crate::Store::new(&engine, ());
+    store
+        .create_transaction_storage(&module, &memory, &log, 64)
+        .unwrap();
+    let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
+    let set = instance
+        .get_typed_func::<i32, ()>(&mut store, "set")
+        .unwrap();
+    set.call(&mut store, 10).unwrap();
+    store
+        .transaction_state_mut()
+        .fail_next_after_commit_lp_for_test();
+    let error = format!("{:#}", set.call(&mut store, 777).unwrap_err());
+    assert!(
+        error.contains("injected failure after the acknowledged commit point"),
+        "{error}"
+    );
+    assert!(error.contains("rollback not attempted"), "{error}");
+    assert!(
+        store.transaction_state().publication_requires_recovery(),
+        "the durable commit was rolled back"
+    );
+    drop(store);
+    clear_current_thread_transaction_for_test();
+
+    let mut store = crate::Store::new(&engine, ());
+    store
+        .open_transaction_storage(&module, &memory, &log)
+        .unwrap();
+    let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
+    let value = instance
+        .get_typed_func::<(), i32>(&mut store, "value")
+        .unwrap()
+        .call(&mut store, ())
+        .unwrap();
+    assert_eq!(value, 777);
+    clear_current_thread_transaction_for_test();
+}
