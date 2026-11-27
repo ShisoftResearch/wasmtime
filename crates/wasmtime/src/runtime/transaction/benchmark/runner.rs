@@ -592,11 +592,128 @@ fn panic_payload(payload: Box<dyn Any + Send>) -> String {
     }
 }
 
+/// When a supervisor gives up on its workers.
+///
+/// A timed benchmark cell (`run_cell`, which the CC benchmark tool drives)
+/// uses a fixed deadline, an `Instant`: its phases have a known length, so a
+/// cell that overruns them by the grace is broken. A fixed-schedule test cell
+/// has no timed phase. Its schedule count bounds its work, and a loaded host
+/// slows each step but adds none, so it uses [`StallWatchdog`], which fails
+/// only when no worker makes progress for a while.
+trait CellWatchdog {
+    /// When the supervisor next wakes to look at the workers, given their
+    /// progress counters at `now`, or `None` if it gives up now.
+    fn next_check(&mut self, running: &[RunningWorker], now: Instant) -> Option<Instant>;
+
+    /// Whether a wait that timed out at the instant `next_check` returned
+    /// means the supervisor gives up.
+    fn expired_on_timeout(&mut self, running: &[RunningWorker]) -> bool;
+
+    /// How long the supervisor waits for cancelled or finishing workers to
+    /// terminate.
+    fn drain_deadline(&self) -> Instant;
+
+    /// The primary failure reported when the supervisor gives up.
+    fn expired_message(&self) -> String;
+}
+
+/// A fixed deadline: the supervisor sleeps until it and gives up there.
+impl CellWatchdog for Instant {
+    fn next_check(&mut self, _running: &[RunningWorker], now: Instant) -> Option<Instant> {
+        (now < *self).then_some(*self)
+    }
+
+    fn expired_on_timeout(&mut self, _running: &[RunningWorker]) -> bool {
+        true
+    }
+
+    fn drain_deadline(&self) -> Instant {
+        *self
+    }
+
+    fn expired_message(&self) -> String {
+        "cell watchdog timed out".to_string()
+    }
+}
+
+/// Longest time a fixed-schedule test cell may go without any worker
+/// completing a logical operation. A hang guard only, the same bound as the
+/// collector tests' stall guard: 16 file-backed workers take about 2 s alone
+/// and took over 150 s in total under the full parallel suite, so one
+/// operation of theirs takes far less than this even on a loaded host.
+const FIXED_CELL_STALL_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// A watchdog that fails only on a stall: when the sum of the workers'
+/// progress counters (completed logical operations) has not changed for
+/// `stall_timeout`. Aborted attempts deliberately do not count: a retry loop
+/// that only aborts is a livelock, and the retry loop has no bound of its
+/// own, so counting aborts would let a livelocked cell run forever.
+///
+/// Progress is only seen when the supervisor wakes, and a worker wakes it
+/// only when it finishes, so the watchdog also wakes it every
+/// `1/STALL_POLLS_PER_WINDOW` of the window. A stall is then detected at most
+/// that much later than one window after the last progress, instead of up to
+/// two windows after it when progress was last sampled at a deadline.
+struct StallWatchdog {
+    stall_timeout: Duration,
+    observed: u64,
+    last_progress: Instant,
+}
+
+const STALL_POLLS_PER_WINDOW: u32 = 16;
+
+impl StallWatchdog {
+    fn new(stall_timeout: Duration) -> Self {
+        Self {
+            stall_timeout,
+            observed: 0,
+            last_progress: Instant::now(),
+        }
+    }
+
+    /// The instant one window after the last progress seen, after looking
+    /// at the workers' counters again.
+    fn observe(&mut self, running: &[RunningWorker]) -> Instant {
+        let total = running
+            .iter()
+            .map(|worker| worker.progress.load(Ordering::Acquire))
+            .fold(0u64, u64::wrapping_add);
+        if total != self.observed {
+            self.observed = total;
+            self.last_progress = Instant::now();
+        }
+        self.last_progress + self.stall_timeout
+    }
+}
+
+impl CellWatchdog for StallWatchdog {
+    fn next_check(&mut self, running: &[RunningWorker], now: Instant) -> Option<Instant> {
+        let stalled_at = self.observe(running);
+        (now < stalled_at)
+            .then(|| stalled_at.min(now + self.stall_timeout / STALL_POLLS_PER_WINDOW))
+    }
+
+    fn expired_on_timeout(&mut self, running: &[RunningWorker]) -> bool {
+        Instant::now() >= self.observe(running)
+    }
+
+    fn drain_deadline(&self) -> Instant {
+        self.last_progress + self.stall_timeout
+    }
+
+    fn expired_message(&self) -> String {
+        format!(
+            "cell watchdog: no worker progress for {:?}",
+            self.stall_timeout
+        )
+    }
+}
+
 fn supervise_jobs(
     spec: &CellSpec,
     phase: &str,
     jobs: Vec<WorkerJob>,
-    watchdog_deadline: Instant,
+    watchdog: impl CellWatchdog,
     cancelled: Arc<AtomicBool>,
     rendezvous: &[Arc<CancellableRendezvous>],
 ) -> Result<Vec<WorkerReport>> {
@@ -604,7 +721,7 @@ fn supervise_jobs(
         spec,
         phase,
         jobs,
-        watchdog_deadline,
+        watchdog,
         cancelled,
         rendezvous,
         &mut SystemWorkerSpawner,
@@ -615,7 +732,7 @@ fn supervise_jobs_with_spawner(
     spec: &CellSpec,
     phase: &str,
     jobs: Vec<WorkerJob>,
-    watchdog_deadline: Instant,
+    mut watchdog: impl CellWatchdog,
     cancelled: Arc<AtomicBool>,
     rendezvous: &[Arc<CancellableRendezvous>],
     spawner: &mut impl WorkerSpawner,
@@ -625,7 +742,7 @@ fn supervise_jobs_with_spawner(
         Err(failure) => {
             let mut running = failure.running;
             cancel_workers(&cancelled, rendezvous);
-            drain_finished_workers(&mut running, watchdog_deadline);
+            drain_finished_workers(&mut running, watchdog.drain_deadline());
             return Err(cell_failure(
                 spec,
                 "worker-startup",
@@ -644,11 +761,11 @@ fn supervise_jobs_with_spawner(
 
     while reports.len() < expected && primary_failure.is_none() {
         let now = Instant::now();
-        if now >= watchdog_deadline {
-            primary_failure = Some("cell watchdog timed out".to_string());
+        let Some(next_check) = watchdog.next_check(&running, now) else {
+            primary_failure = Some(watchdog.expired_message());
             break;
-        }
-        match receiver.recv_timeout(watchdog_deadline.saturating_duration_since(now)) {
+        };
+        match receiver.recv_timeout(next_check.saturating_duration_since(now)) {
             Ok(event) => match event.outcome {
                 WorkerOutcome::Completed(report) => reports.push(report),
                 WorkerOutcome::Failed(message) => {
@@ -658,8 +775,13 @@ fn supervise_jobs_with_spawner(
                     primary_failure = Some(format!("worker {} panicked: {message}", event.name));
                 }
             },
+            // A fixed deadline fails as soon as its wait times out. A stall
+            // watchdog woke only to sample progress, or its window moved on
+            // because a worker made progress during the wait.
             Err(RecvTimeoutError::Timeout) => {
-                primary_failure = Some("cell watchdog timed out".to_string());
+                if watchdog.expired_on_timeout(&running) {
+                    primary_failure = Some(watchdog.expired_message());
+                }
             }
             Err(RecvTimeoutError::Disconnected) => {
                 primary_failure = Some("worker supervisor channel disconnected".to_string());
@@ -669,7 +791,7 @@ fn supervise_jobs_with_spawner(
 
     if let Some(failure) = primary_failure {
         cancel_workers(&cancelled, rendezvous);
-        drain_finished_workers(&mut running, watchdog_deadline);
+        drain_finished_workers(&mut running, watchdog.drain_deadline());
         let progress = worker_progress(&running);
         let unfinished = unfinished_workers(&running);
         return Err(cell_failure(
@@ -679,7 +801,7 @@ fn supervise_jobs_with_spawner(
         ));
     }
 
-    drain_finished_workers(&mut running, watchdog_deadline);
+    drain_finished_workers(&mut running, watchdog.drain_deadline());
     let unfinished = unfinished_workers(&running);
     if unfinished != "none" {
         cancel_workers(&cancelled, rendezvous);
@@ -1223,10 +1345,30 @@ struct FixedWriteSkewOutcome {
     final_pairs: Vec<[u64; 2]>,
 }
 
+/// How far ahead the rendezvous waits of a fixed-schedule cell's workers are
+/// bounded. Not a hang guard: when the supervisor's [`StallWatchdog`] gives up
+/// it breaks every rendezvous of the cell, which wakes these waits. The bound
+/// only has to lie beyond any stall window, so that a slow but progressing
+/// cell never fails on it.
+const FIXED_CELL_RENDEZVOUS_BACKSTOP: Duration = Duration::from_secs(24 * 60 * 60);
+
 fn run_fixed_write_skew_cell(
     request: &BenchmarkRequest,
     spec: &CellSpec,
     schedules: u64,
+) -> Result<FixedWriteSkewOutcome> {
+    run_fixed_write_skew_cell_with(request, spec, schedules, FIXED_CELL_STALL_TIMEOUT, |_| {})
+}
+
+/// [`run_fixed_write_skew_cell`] with its stall window chosen by the caller,
+/// and `before_workers` called with the cell's maintenance gate just before
+/// its workers start: a test seam that lets a test stall the cell.
+fn run_fixed_write_skew_cell_with(
+    request: &BenchmarkRequest,
+    spec: &CellSpec,
+    schedules: u64,
+    stall_timeout: Duration,
+    before_workers: impl FnOnce(&Arc<MaintenanceGate>),
 ) -> Result<FixedWriteSkewOutcome> {
     ensure!(spec.workload == WorkloadKind::WriteSkew);
     ensure!(
@@ -1254,14 +1396,15 @@ fn run_fixed_write_skew_cell(
         .collect::<Vec<_>>();
     let start = Arc::new(CancellableRendezvous::new(spec.workers, cancelled.clone()));
     let measurement_started = Arc::new(Mutex::new(None));
-    // A hang guard, not a performance bound: a fixed schedule takes seconds
-    // alone, but every commit pays region-wide allocator work (about 2 ms per
-    // commit for a 4096-block log), and under the full parallel test suite 16
-    // workers took over 150 seconds.
-    let watchdog_deadline = checked_deadline(
+    // The schedule count bounds the work; only a stall fails the cell. A
+    // bound on the whole run would fail a correct cell on a loaded host:
+    // every commit pays region-wide allocator work (about 2 ms per commit for
+    // a 4096-block log), and under the full parallel test suite 16 workers
+    // took over 150 seconds.
+    let rendezvous_deadline = checked_deadline(
         Instant::now(),
-        Duration::from_secs(600),
-        "fixed write-skew watchdog",
+        FIXED_CELL_RENDEZVOUS_BACKSTOP,
+        "fixed write-skew rendezvous backstop",
     )?;
     let mut jobs = Vec::new();
     for index in 0..spec.workers {
@@ -1282,12 +1425,12 @@ fn run_fixed_write_skew_cell(
             move || {
                 let _cleanup = clear_current_thread_transaction_on_drop_for_test();
                 let mut worker = WorkerContext::new(&storage, seed, index)?;
-                if start.wait_for_leader(watchdog_deadline)? {
+                if start.wait_for_leader(rendezvous_deadline)? {
                     *measurement_started.lock().map_err(|_| {
                         crate::format_err!("benchmark measurement-start lock is poisoned")
                     })? = Some(Instant::now());
                 }
-                start.wait(watchdog_deadline)?;
+                start.wait(rendezvous_deadline)?;
                 let mut report = if workers == 1 {
                     run_write_skew_control_phase(
                         &pair,
@@ -1296,7 +1439,7 @@ fn run_fixed_write_skew_cell(
                         &cancelled_for_job,
                         &progress_for_job,
                         PhaseLimit::Schedules(schedules),
-                        watchdog_deadline,
+                        rendezvous_deadline,
                     )?
                 } else {
                     run_write_skew_phase(
@@ -1307,7 +1450,7 @@ fn run_fixed_write_skew_cell(
                         &progress_for_job,
                         PhaseLimit::Schedules(schedules),
                         &continuation,
-                        watchdog_deadline,
+                        rendezvous_deadline,
                     )?
                 };
                 report.index = index;
@@ -1319,11 +1462,12 @@ fn run_fixed_write_skew_cell(
             },
         ));
     }
+    before_workers(&maintenance);
     let reports = supervise_jobs(
         spec,
         "fixed-write-skew",
         jobs,
-        watchdog_deadline,
+        StallWatchdog::new(stall_timeout),
         cancelled,
         &rendezvous_list(&pairs, Some(start)),
     )?;
@@ -1783,6 +1927,160 @@ mod tests {
                 .committed_operations,
             32
         );
+    }
+
+    /// A worker that completes `ticks` logical operations `interval` apart,
+    /// then, if `park`, makes no further progress until it is cancelled.
+    fn ticking_job(
+        name: &str,
+        ticks: u64,
+        interval: Duration,
+        park: bool,
+        cancelled: Arc<AtomicBool>,
+        last_tick: Arc<Mutex<Instant>>,
+    ) -> WorkerJob {
+        let progress = Arc::new(AtomicU64::new(0));
+        let progress_for_job = progress.clone();
+        WorkerJob::injected(name, progress, move || {
+            for _ in 0..ticks {
+                thread::sleep(interval);
+                *last_tick.lock().unwrap() = Instant::now();
+                progress_for_job.fetch_add(1, Ordering::Release);
+            }
+            while park && !cancelled.load(Ordering::Acquire) {
+                thread::park_timeout(Duration::from_millis(10));
+            }
+            Ok(WorkerReport::default())
+        })
+    }
+
+    #[test]
+    fn stall_watchdog_lets_a_progressing_cell_outlast_its_window() {
+        // 40 operations 25 ms apart take at least 1 s, twice the window.
+        const STALL: Duration = Duration::from_millis(500);
+        let run = |fixed: bool| {
+            let cancelled = Arc::new(AtomicBool::new(false));
+            let job = ticking_job(
+                "ticking-worker",
+                40,
+                Duration::from_millis(25),
+                false,
+                cancelled.clone(),
+                Arc::new(Mutex::new(Instant::now())),
+            );
+            let (spec, phase) = (spec(WorkloadKind::WriteSkew, 1), "fixed-write-skew");
+            if fixed {
+                let deadline = Instant::now() + STALL;
+                supervise_jobs(&spec, phase, vec![job], deadline, cancelled, &[])
+            } else {
+                let watchdog = StallWatchdog::new(STALL);
+                supervise_jobs(&spec, phase, vec![job], watchdog, cancelled, &[])
+            }
+        };
+
+        let started = Instant::now();
+        assert_eq!(run(false).unwrap().len(), 1);
+        assert!(started.elapsed() >= Duration::from_secs(1));
+        // The same run against a fixed deadline of the same length fails.
+        let error = format!("{:#}", run(true).unwrap_err());
+        assert!(error.contains("cell watchdog timed out"), "{error}");
+    }
+
+    #[test]
+    fn stall_watchdog_fails_a_stalled_cell_within_its_window() {
+        const STALL: Duration = Duration::from_millis(300);
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let last_tick = Arc::new(Mutex::new(Instant::now()));
+        let job = ticking_job(
+            "stalling-worker",
+            5,
+            Duration::from_millis(20),
+            true,
+            cancelled.clone(),
+            last_tick.clone(),
+        );
+
+        let error = supervise_jobs(
+            &spec(WorkloadKind::WriteSkew, 1),
+            "fixed-write-skew",
+            vec![job],
+            StallWatchdog::new(STALL),
+            cancelled.clone(),
+            &[],
+        )
+        .unwrap_err();
+        let stalled_for = last_tick.lock().unwrap().elapsed();
+        let error = format!("{error:#}");
+
+        assert!(error.contains("no worker progress for 300ms"), "{error}");
+        assert!(error.contains("fixed-write-skew"), "{error}");
+        assert!(error.contains("stalling-worker=5"), "{error}");
+        assert!(cancelled.load(Ordering::Acquire));
+        // The watchdog first sees the last operation after it completes, so
+        // it cannot fire earlier than one window after it; the upper bound
+        // only allows for a loaded host waking the supervisor late.
+        assert!(stalled_for >= STALL, "fired after {stalled_for:?}");
+        assert!(
+            stalled_for < STALL + crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT,
+            "fired after {stalled_for:?}"
+        );
+        std::eprintln!("stall watchdog fired {stalled_for:?} after the last progress");
+    }
+
+    #[test]
+    fn fixed_write_skew_cell_fails_on_a_stall_within_its_window() {
+        use std::sync::mpsc::channel;
+        const STALL: Duration = Duration::from_secs(2);
+
+        // A schedule count the cell cannot finish: only the stall ends it.
+        let (stalled_tx, stalled_rx) = channel();
+        let (release_tx, release_rx) = channel::<()>();
+        let mut holder = None;
+        let error = run_fixed_write_skew_cell_with(
+            &request(1_000_000),
+            &spec(WorkloadKind::WriteSkew, 2),
+            u64::MAX,
+            STALL,
+            |gate| {
+                let gate = gate.clone();
+                holder = Some(thread::spawn(move || {
+                    // Stall a cell that is making progress: wait for a few
+                    // commits, then hold off every new attempt. The waiting
+                    // writer blocks new attempt guards at once, but it may
+                    // never get the gate itself: a worker waits for its pair
+                    // inside an attempt, and its peer cannot start one. Both
+                    // leave the cell without progress from here on, apart
+                    // from attempts already past their guard.
+                    while gate.maintenance.lock().unwrap().write_commits < 4 {
+                        thread::sleep(Duration::from_millis(1));
+                    }
+                    stalled_tx.send(Instant::now()).unwrap();
+                    let _exclusive = gate.attempts.write().unwrap();
+                    let _ = release_rx.recv();
+                }));
+            },
+        )
+        .err()
+        .expect("a stalled fixed cell did not fail");
+        let stalled_at = stalled_rx
+            .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
+            .expect("the cell failed before it was stalled");
+        let stalled_for = stalled_at.elapsed();
+        release_tx.send(()).unwrap();
+        holder.unwrap().join().unwrap();
+        let error = format!("{error:#}");
+
+        assert!(error.contains("no worker progress for 2s"), "{error}");
+        assert!(error.contains("fixed-write-skew"), "{error}");
+        // Progress stopped when the stall began, apart from attempts already
+        // past their guard, so the watchdog fires about one window later
+        // (plus a sixteenth for its sampling); the bound only allows for a
+        // loaded host waking the supervisor late.
+        assert!(
+            stalled_for < STALL + crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT,
+            "fired {stalled_for:?} after the stall began"
+        );
+        std::eprintln!("fixed write-skew stall detected {stalled_for:?} after the stall began");
     }
 
     #[test]
