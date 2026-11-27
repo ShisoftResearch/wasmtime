@@ -688,4 +688,9 @@ base. No trait member was added, removed or changed in signature; four
 member doc comments changed (`flush_is_synchronous`,
 `flush_orders_writes`, `retire_linear_undo_chunk_generation`,
 `store_rebuildable_forward_cell`). Gates 1237 to 1235; the reference stays
-at 42 traits, 444 members, documented 100%.
+at 42 traits, 444 members, documented 100%. Zero machine code changed
+(126 / 265 / 136 functions in the offset / MVCC / table harness builds,
+mostly the roll-over branch of the appends, the forward-cell store and the
+retirement path); Zero A/B on Selene against `744a76a193` (3 × 20 cold,
+3 × 6 warm, A/A control within 0.8%): all 14 cases within 3%, worst MVCC
+cold transactions +2.4%, table cold transactions −3.5%.
