@@ -68,6 +68,8 @@ pub(super) struct WorkerProbe {
     wake: Condvar,
     /// Hold only these objects (default: every claim is held).
     hold_only: Mutex<Option<BTreeSet<u64>>>,
+    /// Fail every claim instead (a worker error).
+    fail: AtomicBool,
 }
 
 pub(super) fn take_probe() -> Option<Arc<WorkerProbe>> {
@@ -75,10 +77,13 @@ pub(super) fn take_probe() -> Option<Arc<WorkerProbe>> {
 }
 
 impl WorkerProbe {
-    pub(super) fn claimed(&self, queue: &MarkQueue, object: u64) {
+    pub(super) fn claimed(&self, queue: &MarkQueue, object: u64) -> Result<()> {
+        if self.fail.load(Ordering::Acquire) {
+            bail!("injected parallel GC worker failure at object {object}");
+        }
         if let Some(only) = &*self.hold_only.lock().unwrap() {
             if !only.contains(&object) {
-                return;
+                return Ok(());
             }
         }
         let mut active = self.active.lock().unwrap();
@@ -92,6 +97,7 @@ impl WorkerProbe {
                 .unwrap()
                 .0;
         }
+        Ok(())
     }
 
     fn release(&self) {
@@ -561,4 +567,95 @@ mod in_place_race {
         assert_eq!(runtime(&store).gc_e_pin_stamp(), None);
         Ok(())
     }
+}
+
+/// A worker error ends the trace, not the cycle. Joining the workers for a
+/// relocation (`PersistentCollector::quiesce_for_relocation`) reports the
+/// error and drops the failed trace, so the next call traces again from the
+/// same roots and completes; a kept trace has no job and no marks, and the
+/// next call would fail with "parallel GC result missing".
+#[test]
+fn parallel_gc_worker_error_leaves_no_dead_trace() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut config = Config::new();
+    config.wasm_gc(true).retain_wasm_bytecode(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(
+        &engine,
+        r#"(module
+        (type $N (tstruct (field $value (mut i32)) (field $next (mut (tref null $N)))))
+        (pglobal $a (mut (tref null $N)) (tref.null $N))
+        (tfunc (export "seed")
+            (tglobal.set $a (tstruct.new $N (i32.const 10)
+                (tstruct.new $N (i32.const 4) (tref.null $N)))))
+        (tfunc (export "sum") (result i32)
+            (i32.add
+                (tstruct.get $N $value (tref.cast_read (tglobal.get $a)))
+                (tstruct.get $N $value (tref.cast_read
+                    (tstruct.get $N $next (tref.cast_read (tglobal.get $a))))))))"#,
+    )?;
+    let mut store = Store::new(&engine, ());
+    store.configure_transaction_components(
+        &module,
+        &setup(
+            TransactionStorageMode::Create { log_blocks: 128 },
+            dir.path(),
+        ),
+    )?;
+    let instance = Instance::new(&mut store, &module, &[])?;
+    instance
+        .get_typed_func::<(), ()>(&mut store, "seed")?
+        .call(&mut store, ())?;
+
+    let probe = Arc::new(WorkerProbe::default());
+    probe.fail.store(true, Ordering::Release);
+    PROBE.with(|slot| *slot.borrow_mut() = Some(probe.clone()));
+    let mut gc = TransactionPersistentGcConfig {
+        interleave_transactions: true,
+        max_slices: Some(1),
+        ..Default::default()
+    };
+    let started = |store: &Store<()>| {
+        store
+            .transaction_state()
+            .paged_gc
+            .as_ref()
+            .is_some_and(|cycle| cycle.parallel_trace.is_some())
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !started(&store) {
+        assert!(!store.transaction_persistent_gc(gc)?.complete);
+        ensure!(
+            Instant::now() < deadline,
+            "the parallel trace never started"
+        );
+    }
+    // `ParallelSnapshot::quiesce_for_relocation`'s body.
+    let error = store
+        .transaction_state_mut()
+        .paged_gc
+        .as_mut()
+        .unwrap()
+        .join_parallel_trace_for_relocation()
+        .expect_err("the workers failed");
+    assert!(
+        format!("{error:?}").contains("injected parallel GC worker failure"),
+        "{error:?}"
+    );
+    assert!(
+        store.transaction_state().paged_gc.is_some(),
+        "the cycle outlives its trace"
+    );
+    assert!(!started(&store), "the failed trace was kept");
+
+    gc.max_slices = None;
+    let done = store.transaction_persistent_gc(gc)?;
+    assert!(done.complete, "{done:?}");
+    assert_eq!(
+        instance
+            .get_typed_func::<(), i32>(&mut store, "sum")?
+            .call(&mut store, ())?,
+        14
+    );
+    Ok(())
 }
