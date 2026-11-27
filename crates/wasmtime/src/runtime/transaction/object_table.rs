@@ -210,6 +210,12 @@ pub(crate) struct ObjectTable {
     pending_gc_visits: usize,
 }
 
+#[cold]
+#[inline(never)]
+fn array_values_unavailable(len: usize) -> crate::Error {
+    crate::format_err!("object heap cannot reserve memory for an array of {len} elements")
+}
+
 static NEXT_VOLATILE_GRANULE_DOMAIN: AtomicU64 = AtomicU64::new(1);
 
 impl Default for ObjectTable {
@@ -677,24 +683,21 @@ impl ObjectTable {
         self.allocate_payload(ObjectPayload::Array(elements))
     }
 
-    pub(crate) fn allocate_persistent_array_with_wasmtime_element_layout_and_initializer(
-        &mut self,
-        owner_instance: Option<InstanceId>,
-        type_index: u32,
-        element_size: u32,
-        element_is_object_ref: bool,
-        initializer: ObjectValue,
-        len: usize,
-    ) -> Result<ObjectId> {
-        let namespace = wasmtime_type_layout_namespace(owner_instance)?;
-        self.allocate_persistent_array_with_wasmtime_element_layout_and_initializer_namespace(
-            namespace,
-            type_index,
-            element_size,
-            element_is_object_ref,
-            initializer,
-            len,
-        )
+    /// The values of a new array of `len` elements: an empty vector with room
+    /// for all of them, and nothing else allocated. A length whose array
+    /// record this table's heap can never hold is refused first
+    /// (`ObjectHeapLimits::admit_array_record`), so a guest length is checked
+    /// before any element exists; a reservation the allocator cannot satisfy
+    /// is an error, not an abort. Every transactional array constructor
+    /// (`vm/libcalls.rs`, `reserve_transaction_array_values`) takes its
+    /// values from here.
+    pub(crate) fn reserve_array_values(&self, len: usize) -> Result<Vec<ObjectValue>> {
+        self.heap.limits().admit_array_record(len)?;
+        let mut values = Vec::new();
+        if values.try_reserve_exact(len).is_err() {
+            return Err(array_values_unavailable(len));
+        }
+        Ok(values)
     }
 
     #[cfg(test)]
@@ -848,38 +851,6 @@ impl ObjectTable {
             vec![initializer; len],
             layout.id(),
         )
-    }
-
-    pub(crate) fn allocate_persistent_array_with_wasmtime_element_layout_and_initializer_namespace(
-        &mut self,
-        type_namespace: u32,
-        type_index: u32,
-        element_size: u32,
-        element_is_object_ref: bool,
-        initializer: ObjectValue,
-        len: usize,
-    ) -> Result<ObjectId> {
-        let element_size = if self.checked_module_layouts.is_empty() {
-            element_size
-        } else {
-            PERSISTENT_OBJECT_ABI_SLOT_SIZE
-        };
-        let element_size =
-            validate_wasmtime_array_element_layout(element_size, element_is_object_ref)?;
-        let fingerprint = wasmtime_array_layout_fingerprint(element_size, element_is_object_ref);
-        let type_layout_id = self.persistent_type_layout_id_for_wasmtime_key(
-            type_namespace,
-            type_index,
-            PersistentTypeKind::Array,
-            fingerprint,
-        )?;
-        let layout = wasmtime_array_layout_from_element_layout(
-            type_layout_id,
-            element_size,
-            element_is_object_ref,
-        )?;
-        self.register_type_layout(layout.clone())?;
-        self.allocate_persistent_array_with_type_layout_id(vec![initializer; len], layout.id())
     }
 
     #[cfg(test)]

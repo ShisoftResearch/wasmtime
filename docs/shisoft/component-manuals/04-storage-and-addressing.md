@@ -519,6 +519,22 @@ role and type layout, and its `payload_len` against `record_len` (`:855`).
   serialized `ObjectValueAbi` (`T/object_value.rs:148`) with no padding;
   the in-memory `repr(C)` struct is 24 bytes, and the record never holds
   that form.
+- **Array length limit.** A record must fit every storage's record length:
+  a data record's `payload_len` is a `u32`, and an offset store's native
+  record holds the 24-byte outer header, the record and the 80-byte
+  auxiliary version frame under one `u32` length. The stricter bound,
+  `MAX_PERSISTENT_OBJECT_RECORD_BYTES` = 2^32 − 1 − 24 − 80 bytes
+  (`T/object_heap.rs`), allows 214,748,357 array elements. Every
+  transactional array constructor (`tarray.new`, `tarray.new_default`, their
+  constant-expression variants, `new_fixed`, `new_data`, `new_elem`) admits
+  the guest length against it and against the heap's configured limits
+  (`ObjectHeapLimits::admit_array_record`: `max_volatile_bytes`,
+  `max_owned_payload_bytes`, `max_transient_bytes`) before anything is
+  allocated, and reserves the values fallibly
+  (`ObjectTable::reserve_array_values`, `try_reserve_exact`): a refused
+  length traps with "object heap array record limit reached", and an
+  allocator refusal is an error, not an abort. Before 2026-11-27 the
+  constructors built `vec![value; len]` from the guest's `u32` first.
 
 Slot tags (`T/object_value.rs:127-136`), checked on decode by
 `ObjectValueAbi::from_parts` (`T/object_value.rs:155`):

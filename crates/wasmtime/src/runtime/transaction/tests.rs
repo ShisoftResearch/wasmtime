@@ -22713,6 +22713,78 @@ fn transaction_tarray_new_elem_reads_telem_namespace() {
     assert_eq!(read.call(&mut store, ()).unwrap(), 13);
 }
 
+/// N3: a guest array length is checked against the object heap's limits
+/// before anything is allocated. `u32::MAX` is refused at once by the default
+/// limits (its record exceeds every storage's record limit), and under a small
+/// configured heap the first length over the limit traps at the constructor,
+/// while one at the limit is built. Nothing large is allocated: the refused
+/// lengths never reach an allocation.
+#[test]
+fn transaction_tarray_constructors_refuse_lengths_the_heap_cannot_hold() {
+    use super::object_heap::{ObjectHeap, ObjectHeapLimits};
+    let mut config = crate::Config::new();
+    config.wasm_gc(true);
+    let engine = crate::Engine::new(&config).unwrap();
+    let module = transaction_test_module(
+        &engine,
+        r#"
+            (module
+              (type $a (tarray (mut i32)))
+              (tfunc (export "new") (param i32) (result i32)
+                (tarray.len (tarray.new $a (i32.const 7) (local.get 0))))
+              (tfunc (export "new_default") (param i32) (result i32)
+                (tarray.len (tarray.new_default $a (local.get 0)))))
+        "#,
+    );
+    let mut store = crate::Store::new(&engine, ());
+    let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
+    let constructors = ["new", "new_default"].map(|name| {
+        instance
+            .get_typed_func::<u32, u32>(&mut store, name)
+            .unwrap()
+    });
+    let refused = |result: Result<u32>| {
+        let error = format!("{:?}", result.expect_err("the length was admitted"));
+        assert!(
+            error.contains("object heap array record limit reached"),
+            "{error}"
+        );
+    };
+    for constructor in &constructors {
+        assert_eq!(constructor.call(&mut store, 3).unwrap(), 3);
+        refused(constructor.call(&mut store, u32::MAX));
+    }
+
+    store.transaction_object_table_mut().heap = ObjectHeap::with_limits(ObjectHeapLimits {
+        max_volatile_bytes: 40 + 100 * 20,
+        ..Default::default()
+    })
+    .unwrap();
+    for constructor in &constructors {
+        assert_eq!(constructor.call(&mut store, 100).unwrap(), 100);
+        refused(constructor.call(&mut store, 101));
+    }
+
+    // The constant-expression (static) constructor runs at instantiation.
+    let statics = transaction_test_module(
+        &engine,
+        r#"
+            (module
+              (type $a (tarray (mut i32)))
+              (pglobal (tref null $a) (tarray.new_default $a (i32.const -1))))
+        "#,
+    );
+    let mut store = crate::Store::new(&engine, ());
+    let error = format!(
+        "{:?}",
+        crate::Instance::new(&mut store, &statics, &[]).expect_err("a u32::MAX static array")
+    );
+    assert!(
+        error.contains("object heap array record limit reached"),
+        "{error}"
+    );
+}
+
 #[test]
 fn module_compilation_rejects_transaction_load_on_ordinary_memory() {
     let error =
