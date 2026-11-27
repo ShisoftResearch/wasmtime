@@ -298,6 +298,11 @@ pub(crate) struct ShardedDirtyLines {
 #[repr(align(128))]
 struct Shard(std::sync::Mutex<DirtyLines>);
 
+const _: () = assert!(
+    ShardedDirtyLines::SHARDS.is_power_of_two()
+        && ShardedDirtyLines::SHARDS == super::arenas::DEFAULT_ARENA_BLOCKS
+);
+
 impl Default for ShardedDirtyLines {
     fn default() -> Self {
         Self {
@@ -308,6 +313,8 @@ impl Default for ShardedDirtyLines {
 }
 
 impl ShardedDirtyLines {
+    /// A power of two (`piece` reverses bits), equal to the default arena
+    /// size in blocks.
     const SHARDS: usize = 64;
     /// 64 block-table entries of 32 bytes: one default arena.
     const FINE_SPAN: usize = 2 * 1024;
@@ -320,8 +327,17 @@ impl ShardedDirtyLines {
             (span % Self::SHARDS, ((span + 1) * Self::FINE_SPAN).min(fine_limit))
         } else {
             let span = at / Self::SPAN;
-            // Offset so coarse spans do not all start at shard 0.
-            ((span + Self::SHARDS / 2) % Self::SHARDS, (span + 1) * Self::SPAN)
+            // Offset so coarse spans do not all start at shard 0, and turn
+            // each run of `SHARDS` blocks (one default arena) by a rotation
+            // of its own: without it, block `i` of every arena falls in the
+            // same shard, and concurrent committers, each writing the first
+            // blocks of the arena it claimed, all lock that one shard. The
+            // rotation is the arena index with its bits reversed, so the
+            // first `2^k` arenas are spread `SHARDS / 2^k` shards apart.
+            // Arena 0 keeps the plain mapping.
+            let arena = span / Self::SHARDS % Self::SHARDS;
+            let turn = arena.reverse_bits() >> (usize::BITS - Self::SHARDS.trailing_zeros());
+            ((span + turn + Self::SHARDS / 2) % Self::SHARDS, (span + 1) * Self::SPAN)
         };
         (shard, piece_end.min(end))
     }
@@ -529,6 +545,34 @@ mod tests {
         dirty.set_fine_limit(0)?;
         assert_eq!(dirty.take(0, 8192)?.to_vec(), vec![0..4032]);
         Ok(())
+    }
+
+    /// The first blocks of different arenas fall in different shards: the
+    /// first eight blocks of each of 8 arenas, the first four of 16.
+    #[test]
+    fn arenas_first_blocks_spread_over_shards() {
+        let shard = |block: usize| {
+            ShardedDirtyLines::piece(block * ShardedDirtyLines::SPAN, usize::MAX, 0).0
+        };
+        let arena = |index: usize| index * ShardedDirtyLines::SHARDS;
+        for (arenas, blocks) in [(8, 8), (16, 4)] {
+            let mut shards = (0..arenas)
+                .flat_map(|a| (0..blocks).map(move |b| shard(arena(a) + b)))
+                .collect::<Vec<_>>();
+            shards.sort_unstable();
+            shards.dedup();
+            assert_eq!(shards.len(), arenas * blocks);
+        }
+        // Arena 0 keeps the plain mapping; any run of `SHARDS` blocks uses
+        // every shard once.
+        assert_eq!(shard(0), ShardedDirtyLines::SHARDS / 2);
+        for a in [0, 1, 5, 63, 64, 1000] {
+            let mut shards = (0..ShardedDirtyLines::SHARDS)
+                .map(|b| shard(arena(a) + b))
+                .collect::<Vec<_>>();
+            shards.sort_unstable();
+            assert_eq!(shards, (0..ShardedDirtyLines::SHARDS).collect::<Vec<_>>());
+        }
     }
 
     /// A line taken for write-back stays in flight for other threads until
