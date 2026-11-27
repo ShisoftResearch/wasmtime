@@ -624,4 +624,45 @@ take the marks of the neighbouring bytes on its first and last line, which
 may be the chunk owner's unflushed tail, and every other flush call site
 would need its own argument. No trait member changed
 (`DurableMappedBytes::flush` and `fence` keep their signatures; their
-documentation states the rule). Gates unchanged (1237).
+documentation states the rule). Gates unchanged (1237). Zero A/B on Selene
+against `fe0da9005e`: 12 of 14 cases within 3% (cold transactions +0.2% to
++1.3%); `scalar_precast`, which never flushes, +7.5% on offsets and +6.7%
+on offsets + MVCC, from code layout (seven code shapes screened, none under
+3%). The author accepted the layout shift on 2026-11-27 (merged at
+`3520ff94cd`).
+
+**Wound cleanup, 2026-11-26** (`fix/wound-wait-older-wins-2026-11-26`, on
+`fe0da9005e`; review finding N2). Under the two policies that wound
+(`WoundWait`, `LockBased`) the older transaction took the lock from a younger
+writer and then failed its own read validation, because the victim's abort
+advanced the versions of its write set after the wounder had recorded them.
+A wounded transaction's cleanup now leaves versions alone
+(`TransactionState::bump_aborted_write_granules`); the post-wound refresh of
+the wounder's record applies only to a first access
+(`refresh_first_read_version_after_wound`). It is safe because writes are
+staged until the terminal commit and a terminal commit is never wounded, so a
+wounded transaction changed nothing readable (M01 1.4, "Wound cleanup"; 1.11
+items 11 and 13). The narrower refresh also closes a lost update of
+`LockBased`, the default policy, that the work on N2 found: the refresh
+after a wound overwrote the record of a read the wounder had already made,
+so a commit that slipped in between the wounder's version sample and its
+acquisition went unnoticed and was overwritten (file-backed hot-key
+benchmark, 16 workers: "counter value 609 does not equal expected value
+612" on `fe0da9005e`; a build with only the bump removed loses more; the
+fixed build loses none). No trait member was added, removed or changed in signature:
+the rule is the runtime's cleanup, the same for every policy, and no policy
+decides it. The doc comment of `ConcurrencyControl::refresh_read_version`
+states the narrower call. Tests `tests/cc/wound_cleanup.rs` (five, in every
+build); TLA+ model `tests/transaction_gc_tla/wound_cleanup_versions`. Gates
+unchanged (1237, 827); the reference stays at 42 traits, 444 members,
+documented 100%. Zero A/B on Selene against `fe0da9005e` (the protocol of
+`docs/shisoft/2026-11-23-small-correctness-fixes.md`, five runs pooled, A/A
+control within 0.5%): 13 of 14 cases within 3% (object table, the default
+build: cold transactions +1.5%, scalar read +2.0%; offsets: −1.1% to +1.2%;
+MVCC cold transactions −2.6%), and MVCC `array_scalar` +3.4% [+2.6, +4.9].
+No read path changed; the three new helpers are kept out of line
+(`#[cold]` / `#[inline(never)]`) because without that the default build's
+cold transactions cost 5% more. A layout control, the base with a
+semantic no-op on the abort path, moved single cases by −4.3% to +3.2% in
+the same harness, so shifts of this size are code placement. The author accepted
+the `array_scalar` layout shift on 2026-11-27.

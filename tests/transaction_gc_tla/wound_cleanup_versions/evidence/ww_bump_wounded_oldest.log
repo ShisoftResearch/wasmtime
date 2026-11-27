@@ -1,0 +1,109 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 89 and seed -3414711163348599349 with 4 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 664640] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/n2-woundwait-2026-11-26/tests/transaction_gc_tla/wound_cleanup_versions/WoundCleanupVersions.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WoundCleanupVersions
+Starting... (2026-11-26 17:35:55)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-26 17:35:55.
+Error: Invariant OldestNeverAborts is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ hasSeen = <<FALSE, FALSE, FALSE>>
+/\ changes = 0
+/\ recAt = <<0, 0, 0>>
+/\ rv = <<0, 0, 0>>
+/\ seen = <<0, 0, 0>>
+/\ owner = 0
+/\ bad = [dirty |-> FALSE, spurious |-> FALSE, wounder_won |-> FALSE]
+/\ smpAt = <<0, 0, 0>>
+/\ readers = {}
+/\ committed = 0
+/\ pc = <<"run", "run", "run">>
+/\ ver = 0
+/\ writes = <<FALSE, FALSE, FALSE>>
+/\ woundedBy = <<0, 0, 0>>
+/\ smp = <<0, 0, 0>>
+/\ home = 0
+
+State 2: <AcquireWrite line 162, col 5 to line 196, col 31 of module WoundCleanupVersions>
+/\ hasSeen = <<FALSE, FALSE, FALSE>>
+/\ changes = 0
+/\ recAt = <<0, 0, 0>>
+/\ rv = <<0, 1, 0>>
+/\ seen = <<0, 0, 0>>
+/\ owner = 2
+/\ bad = [dirty |-> FALSE, spurious |-> FALSE, wounder_won |-> FALSE]
+/\ smpAt = <<0, 0, 0>>
+/\ readers = {2}
+/\ committed = 0
+/\ pc = <<"run", "run", "run">>
+/\ ver = 0
+/\ writes = <<FALSE, TRUE, FALSE>>
+/\ woundedBy = <<0, 0, 0>>
+/\ smp = <<0, 0, 0>>
+/\ home = 0
+
+State 3: <AcquireRead line 116, col 5 to line 131, col 23 of module WoundCleanupVersions>
+/\ hasSeen = <<FALSE, FALSE, FALSE>>
+/\ changes = 0
+/\ recAt = <<0, 0, 0>>
+/\ rv = <<1, 1, 0>>
+/\ seen = <<0, 0, 0>>
+/\ owner = 0
+/\ bad = [dirty |-> FALSE, spurious |-> FALSE, wounder_won |-> FALSE]
+/\ smpAt = <<0, 0, 0>>
+/\ readers = {1}
+/\ committed = 0
+/\ pc = <<"run", "wounded", "run">>
+/\ ver = 0
+/\ writes = <<FALSE, TRUE, FALSE>>
+/\ woundedBy = <<0, 1, 0>>
+/\ smp = <<0, 0, 0>>
+/\ home = 0
+
+State 4: <Cleanup line 246, col 5 to line 251, col 44 of module WoundCleanupVersions>
+/\ hasSeen = <<FALSE, FALSE, FALSE>>
+/\ changes = 0
+/\ recAt = <<0, 0, 0>>
+/\ rv = <<1, 1, 0>>
+/\ seen = <<0, 0, 0>>
+/\ owner = 0
+/\ bad = [dirty |-> FALSE, spurious |-> FALSE, wounder_won |-> FALSE]
+/\ smpAt = <<0, 0, 0>>
+/\ readers = {1}
+/\ committed = 0
+/\ pc = <<"run", "aborted", "run">>
+/\ ver = 1
+/\ writes = <<FALSE, TRUE, FALSE>>
+/\ woundedBy = <<0, 1, 0>>
+/\ smp = <<0, 0, 0>>
+/\ home = 0
+
+State 5: <AcquireWrite line 162, col 5 to line 196, col 31 of module WoundCleanupVersions>
+/\ hasSeen = <<FALSE, FALSE, FALSE>>
+/\ changes = 0
+/\ recAt = <<0, 0, 0>>
+/\ rv = <<1, 1, 0>>
+/\ seen = <<0, 0, 0>>
+/\ owner = 0
+/\ bad = [dirty |-> FALSE, spurious |-> TRUE, wounder_won |-> FALSE]
+/\ smpAt = <<0, 0, 0>>
+/\ readers = {}
+/\ committed = 0
+/\ pc = <<"aborted", "aborted", "run">>
+/\ ver = 1
+/\ writes = <<FALSE, TRUE, FALSE>>
+/\ woundedBy = <<0, 1, 0>>
+/\ smp = <<0, 0, 0>>
+/\ home = 0
+
+399 states generated, 278 distinct states found, 171 states left on queue.
+The depth of the complete state graph search is 7.
+The average outdegree of the complete state graph is 3 (minimum is 1, the maximum 6 and the 95th percentile is 5).
+Finished in 00s at (2026-11-26 17:35:55)

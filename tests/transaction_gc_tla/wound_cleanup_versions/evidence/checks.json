@@ -1,0 +1,216 @@
+{
+  "java": "openjdk version \"25.0.5.1\" 2026-11-17\nOpenJDK Runtime Environment (build 25.0.5.1+2-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.1+2-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "WoundCleanupVersions.tla": "d10833e1f4c1bffb97cbb453d5cf7ba9a3f7942fd3e458089c0b7545b27e32fb",
+    "check.py": "d1870ac3dbbe879dabed0ba64a17be1a5fb50a3c1bfa4122df4503c2f48e8c28",
+    "README.md": "d16c9ca970d471c8434ba45c65240d7a5acfc3dde25f11e0ce8de67ceb4144a7",
+    "lb_bump_wounded.cfg": "643bf3dd3c688638173fe4087ae1cc48b5f0fc5be0446ad5a22f028b90a01321",
+    "lb_early_install_bump.cfg": "53f71ffad234e09b5201b5d0e01b855cb94493db11c6778da1f057c32c7f002a",
+    "lb_safe.cfg": "05a390c81a67c2a25c3ce7f9e6c8e46c5bcca6c3796918718ce9856c8cc20e30",
+    "lb_split_before.cfg": "0930ca727bd1fd4d59b7e8af98ecd390a9afbc728c1bfc2eeab2352ecc401970",
+    "lb_split_refresh_always.cfg": "eb41b85449cfa0b3ab509a0814099df2d3c6dc47e3bd37f038dc1f0038cb8a20",
+    "lb_split_safe.cfg": "2cca7866baf6d80ca3ef04dfa233549dac2cd04170a8fce3eefce95d5796cf86",
+    "lb_wounder_wins_witness.cfg": "7aaeece84fe1ef2115e7154bff851ccab03c71f8fc01a633c6ff6bd94c1a6ef8",
+    "ww_bump_wounded.cfg": "fce10799d4c85a41089521c74e12b4acf2d8db3e54d73e7164ed9b6235e2673f",
+    "ww_bump_wounded_oldest.cfg": "b130affa6600704dcea1cc81a51dfc857132c975ac7380a740c50c45cce5e223",
+    "ww_early_install.cfg": "4607ae9768aad46dbccb59ee5762b590a8813e6861a5c324530f39a4cad76f37",
+    "ww_early_install_bump.cfg": "145c41ac28b75d549e6b4a5670610a3c643b6487d81376fc78be092acdfd812f",
+    "ww_safe.cfg": "5b01a1da1c7defc1c4768d6519363ad321db21dd93d97971d4c0269fed7d2552",
+    "ww_split_before.cfg": "a50bf54f4db890b09856cf6ce2d18a6ef775ccb87efe6bb7dc59fdfca1323b0b",
+    "ww_split_oldest_witness.cfg": "ec0c56af6b7729488aded59595c676d4825fb443c052fb909335725aa7954cf3",
+    "ww_split_safe.cfg": "a198edb965d6f8d7550efddeb74b7cdf22ae6187fc68701926be795481d9c93d",
+    "ww_wound_terminal.cfg": "670b59945cf7b0b7548d20e8c045b9e8560be35aa5407625a33473c11527e0d0",
+    "ww_wounder_wins_witness.cfg": "7cb5f5684e95f1a18c238f8013d9648020171dd91e89625cc2976017a41d2cca"
+  },
+  "results": [
+    {
+      "case": "ww_safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 14315,
+        "distinct": 8387,
+        "queued": 0
+      }
+    },
+    {
+      "case": "lb_safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 17543,
+        "distinct": 8557,
+        "queued": 0
+      }
+    },
+    {
+      "case": "ww_split_safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 35461,
+        "distinct": 19664,
+        "queued": 0
+      }
+    },
+    {
+      "case": "lb_split_safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 37824,
+        "distinct": 19238,
+        "queued": 0
+      }
+    },
+    {
+      "case": "ww_split_before",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 39109,
+        "distinct": 22100,
+        "queued": 0
+      }
+    },
+    {
+      "case": "ww_bump_wounded",
+      "expected_invariant": "NoSpuriousConflict",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 369,
+        "distinct": 263,
+        "queued": 160
+      }
+    },
+    {
+      "case": "ww_bump_wounded_oldest",
+      "expected_invariant": "OldestNeverAborts",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 399,
+        "distinct": 278,
+        "queued": 171
+      }
+    },
+    {
+      "case": "lb_bump_wounded",
+      "expected_invariant": "NoSpuriousConflict",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 962,
+        "distinct": 527,
+        "queued": 327
+      }
+    },
+    {
+      "case": "lb_split_before",
+      "expected_invariant": "NoDirtyRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 27415,
+        "distinct": 14347,
+        "queued": 3383
+      }
+    },
+    {
+      "case": "lb_split_refresh_always",
+      "expected_invariant": "NoDirtyRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 26316,
+        "distinct": 13281,
+        "queued": 2811
+      }
+    },
+    {
+      "case": "ww_split_oldest_witness",
+      "expected_invariant": "OldestNeverAborts",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 7158,
+        "distinct": 3782,
+        "queued": 1615
+      }
+    },
+    {
+      "case": "ww_early_install",
+      "expected_invariant": "NoDirtyRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 521,
+        "distinct": 381,
+        "queued": 243
+      }
+    },
+    {
+      "case": "ww_early_install_bump",
+      "expected_invariant": "NoDirtyRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 388,
+        "distinct": 288,
+        "queued": 184
+      }
+    },
+    {
+      "case": "lb_early_install_bump",
+      "expected_invariant": "NoDirtyRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1081,
+        "distinct": 644,
+        "queued": 417
+      }
+    },
+    {
+      "case": "ww_wound_terminal",
+      "expected_invariant": "NoDirtyRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 3778,
+        "distinct": 1653,
+        "queued": 817
+      }
+    },
+    {
+      "case": "ww_wounder_wins_witness",
+      "expected_invariant": "NoWounderWin",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 305,
+        "distinct": 216,
+        "queued": 138
+      }
+    },
+    {
+      "case": "lb_wounder_wins_witness",
+      "expected_invariant": "NoWounderWin",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 693,
+        "distinct": 402,
+        "queued": 267
+      }
+    }
+  ]
+}

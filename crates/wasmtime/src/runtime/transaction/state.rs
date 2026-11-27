@@ -792,6 +792,12 @@ pub(crate) struct TransactionStateG<K: TransactionComponents> {
     pub(super) direct_bootstrap_checked: bool,
     #[cfg(test)]
     pub(super) single_version_post_lp_fault: u8,
+    /// Test hook: a granule whose shared version the next acquisition bumps
+    /// between sampling the version and asking the policy, as a commit that
+    /// finishes in that window does
+    /// (`commit_granule_after_version_sample_for_test`).
+    #[cfg(test)]
+    pub(super) commit_after_version_sample: Option<GranuleId>,
     #[cfg(test)]
     pub(super) publication_runtime_for_test: Option<TransactionRegionRuntime>,
     pub(super) uncommitted_publication_streams: BTreeSet<u32>,
@@ -1114,6 +1120,8 @@ impl<K: TransactionComponents> Default for TransactionStateG<K> {
             direct_bootstrap_checked: false,
             #[cfg(test)]
             single_version_post_lp_fault: 0,
+            #[cfg(test)]
+            commit_after_version_sample: None,
             #[cfg(test)]
             publication_runtime_for_test: None,
             uncommitted_publication_streams: BTreeSet::new(),
@@ -1743,7 +1751,7 @@ impl TransactionState {
         }
         if let Some(workspace) = self.suspended.remove(&transaction) {
             let mut workspace = workspace;
-            let mut result = self.bump_versioned_granules(workspace.write_granules.iter().copied());
+            let mut result = self.bump_aborted_workspace_write_granules(transaction, &workspace);
             result = Self::combine_results(
                 result,
                 self.release_transaction_authority(transaction),
@@ -1805,7 +1813,7 @@ impl TransactionState {
         }
         result = Self::combine_results(
             result,
-            self.bump_versioned_granules(workspace.write_granules.iter().copied()),
+            self.bump_aborted_workspace_write_granules(transaction, &workspace),
             "failed to bump suspended transaction granule versions",
         );
         result = Self::combine_results(
@@ -3063,11 +3071,10 @@ impl TransactionState {
             current_version,
             GranuleAcquireKind::Read,
         )?;
-        let refresh_after_abort = action.aborted_transaction().is_some();
+        let wounded_other = action.aborted_transaction().is_some();
         self.handle_conflict_action(action)?;
-        if refresh_after_abort {
-            let current_version = self.current_version_for_granule(granule, current_version)?;
-            self.refresh_read_version_authority(transaction, granule, current_version)?;
+        if wounded_other {
+            self.refresh_first_read_version_after_wound(transaction, granule, current_version)?;
         }
         Ok(self.read_granules.insert(granule))
     }
@@ -3089,11 +3096,10 @@ impl TransactionState {
             current_version,
             GranuleAcquireKind::Write,
         )?;
-        let refresh_after_abort = action.aborted_transaction().is_some();
+        let wounded_other = action.aborted_transaction().is_some();
         self.handle_conflict_action(action)?;
-        if refresh_after_abort {
-            let current_version = self.current_version_for_granule(granule, current_version)?;
-            self.refresh_read_version_authority(transaction, granule, current_version)?;
+        if wounded_other {
+            self.refresh_first_read_version_after_wound(transaction, granule, current_version)?;
         }
         self.read_granules.insert(granule);
         let inserted = self.write_granules.insert(granule);
@@ -3310,6 +3316,32 @@ impl TransactionState {
         }
     }
 
+    /// After an acquisition of `granule` that wounded another transaction:
+    /// bring the version this transaction recorded for it up to date, if the
+    /// acquisition is its first access to the granule.
+    ///
+    /// The record was then made from a version sampled before the
+    /// acquisition and nothing has been read under it yet, so the version
+    /// sampled now is the one the first read will see. A transaction that
+    /// accessed the granule before keeps its record: it stands for what it
+    /// already read, and commit validation must compare that. (A wounded
+    /// transaction's cleanup leaves versions alone,
+    /// `bump_aborted_write_granules`, so no refresh is owed for it.)
+    #[cold]
+    #[inline(never)]
+    fn refresh_first_read_version_after_wound(
+        &mut self,
+        transaction: TransactionId,
+        granule: GranuleId,
+        hint_version: u64,
+    ) -> Result<()> {
+        if self.read_granules.contains(&granule) {
+            return Ok(());
+        }
+        let current_version = self.current_version_for_granule(granule, hint_version)?;
+        self.refresh_read_version_authority(transaction, granule, current_version)
+    }
+
     fn refresh_read_version_authority(
         &mut self,
         transaction: TransactionId,
@@ -3437,7 +3469,20 @@ impl TransactionState {
             return self.acquire_granule_authority_waiting(transaction, granule, hint_version, kind);
         }
         let current_version = self.current_version_for_granule(granule, hint_version)?;
+        #[cfg(test)]
+        if let Some(committed) = self.commit_after_version_sample.take() {
+            self.bump_versioned_granules([committed])?;
+        }
         self.acquire_granule_authority_once(transaction, granule, current_version, kind)
+    }
+
+    /// Test hook: the next acquisition of a non-waiting policy behaves as if
+    /// another transaction's commit of `granule` finished after the
+    /// acquisition sampled the granule's version and before the policy ran
+    /// (the two take the shard lock separately).
+    #[cfg(test)]
+    pub(crate) fn commit_granule_after_version_sample_for_test(&mut self, granule: GranuleId) {
+        self.commit_after_version_sample = Some(granule);
     }
 
     fn acquire_granule_authority_once(
@@ -3491,12 +3536,15 @@ impl TransactionState {
                 }
                 TransactionConflictAction::AbortOther(victim) => {
                     // A wound: settle the victim (a suspended workspace of this
-                    // state, if it is one), refresh what this transaction read,
-                    // and retry until no conflicting holder remains.
+                    // state, if it is one), bring a record this acquisition
+                    // made up to date, and retry until no conflicting holder
+                    // remains.
                     self.discard_conflict_aborted_transaction(Some(victim))?;
-                    let current_version =
-                        self.current_version_for_granule(granule, hint_version)?;
-                    self.refresh_read_version_authority(transaction, granule, current_version)?;
+                    self.refresh_first_read_version_after_wound(
+                        transaction,
+                        granule,
+                        hint_version,
+                    )?;
                 }
                 TransactionConflictAction::Continue => return Ok(action),
             }
@@ -3634,7 +3682,7 @@ impl TransactionState {
     fn finish_active_conflict_aborted_without_object_cleanup(&mut self) -> Result<()> {
         SelectedCommitStaging::abort_outcome(self)?;
         self.retry_post_commit_linear_undo_retirement();
-        let result = self.bump_active_versioned_write_granules();
+        let result = self.bump_aborted_write_granules(true);
         Self::combine_results(
             result,
             self.clear_active(),
@@ -3666,16 +3714,14 @@ impl TransactionState {
             return Ok(());
         };
         if let Some(mut workspace) = self.suspended.remove(&transaction) {
-            let mut result = self
+            let result = self
                 .take_shared_conflict_aborted_transaction(transaction)
                 .map(|_| ());
             self.pending_conflict_aborted_allocated_objects
                 .extend(workspace.allocated_objects.iter().rev().copied());
-            result = Self::combine_results(
-                result,
-                self.bump_versioned_granules(workspace.write_granules.iter().copied()),
-                "failed to bump conflict-aborted transaction granule versions",
-            );
+            // A wounded transaction published nothing (a suspended workspace
+            // is never in its terminal commit), so its write set keeps its
+            // versions: see `bump_aborted_write_granules`.
             Self::finish_workspace_snapshot(&mut workspace, result)?;
         }
         Ok(())
@@ -3718,6 +3764,45 @@ impl TransactionState {
     pub(super) fn bump_active_versioned_write_granules(&mut self) -> Result<()> {
         let granules = self.write_granules.iter().copied().collect::<Vec<_>>();
         self.bump_versioned_granules(granules)
+    }
+
+    /// Advance the versions of an aborting transaction's write set, unless
+    /// the transaction was wounded (`wounded`: conflict-aborted by an older
+    /// transaction, `TransactionConflictAction::AbortOther`).
+    ///
+    /// A wound never reaches a transaction that has begun its terminal commit
+    /// (`check_terminal_owner_conflict`, `begin_terminal_commit`; both decide
+    /// under the transaction's status lock), and writes are staged in the
+    /// transaction until then. So a wounded transaction changed no granule,
+    /// and the wounder already holds the locks it lost. Bumping here would
+    /// change the version under the wounder after it was granted the granule
+    /// and fail its next read or its commit validation ("optimistic read
+    /// version changed"): the older transaction would lose after all. Any
+    /// other abort keeps the bump; it may follow a commit that started to
+    /// install.
+    #[inline]
+    fn bump_aborted_write_granules(&mut self, wounded: bool) -> Result<()> {
+        if wounded && !self.terminal_commit_active {
+            return Ok(());
+        }
+        self.bump_active_versioned_write_granules()
+    }
+
+    /// `bump_aborted_write_granules` for a suspended workspace that its own
+    /// state aborts: a workspace another state's transaction wounded (the
+    /// shared runtime's conflict-aborted mark, taken here) keeps its
+    /// versions. A suspended workspace is never in its terminal commit.
+    #[inline(never)]
+    fn bump_aborted_workspace_write_granules(
+        &mut self,
+        transaction: TransactionId,
+        workspace: &TransactionWorkspace,
+    ) -> Result<()> {
+        let marked = self.take_shared_conflict_aborted_transaction(transaction)?;
+        if marked || workspace.conflict_aborted {
+            return Ok(());
+        }
+        self.bump_versioned_granules(workspace.write_granules.iter().copied())
     }
 
     pub(super) fn bump_versioned_granules<I>(&mut self, granules: I) -> Result<()>
@@ -3967,15 +4052,15 @@ impl TransactionState {
         SelectedCommitStaging::abort_outcome(self)?;
         self.ensure_no_pending_conflict_aborted_allocated_objects()?;
         self.ensure_no_active_allocated_objects_for_generic_abort()?;
-        self.active_conflict_aborted = false;
+        let mut wounded = mem::take(&mut self.active_conflict_aborted);
         let transaction = self.active_transaction_required()?;
         self.retry_post_commit_linear_undo_retirement();
         let mut result = self
             .take_shared_conflict_aborted_transaction(transaction)
-            .map(|_| ());
+            .map(|taken| wounded |= taken);
         result = Self::combine_results(
             result,
-            self.bump_active_versioned_write_granules(),
+            self.bump_aborted_write_granules(wounded),
             "failed to bump aborted transaction granule versions",
         );
         Self::combine_results(
@@ -4446,12 +4531,12 @@ impl TransactionState {
     pub(crate) fn abort_allocated_objects(&mut self, object_table: &mut ObjectTable) -> Result<()> {
         self.ensure_active()?;
         SelectedCommitStaging::abort_outcome(self)?;
-        self.active_conflict_aborted = false;
+        let mut wounded = mem::take(&mut self.active_conflict_aborted);
         let transaction = self.active_transaction_required()?;
         self.retry_post_commit_linear_undo_retirement();
         let mut result = self
             .take_shared_conflict_aborted_transaction(transaction)
-            .map(|_| ());
+            .map(|taken| wounded |= taken);
         result = Self::combine_results(
             result,
             self.drain_conflict_aborted_allocated_objects(object_table)
@@ -4478,7 +4563,7 @@ impl TransactionState {
         }
         result = Self::combine_results(
             result,
-            self.bump_active_versioned_write_granules(),
+            self.bump_aborted_write_granules(wounded),
             "failed to bump aborted transaction granule versions",
         );
         Self::combine_results(
