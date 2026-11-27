@@ -1025,7 +1025,7 @@ is in its `///` docs (`LoggingScheme`, `CommitSequence`,
    decide which value the constant must take for the new scheme, not only
    which expression compiles. Several constants combine the scheme's facts
    with the addressing (`HOMES_NEED_IN_PLACE_LOG`, `IN_PLACE_COMPACTION`,
-   `CONTROL_CAPTURE_RUNS`, `GC_CERTIFIES_PAYLOAD`, `OFFSET_CACHED_READS`):
+   `CONTROL_CAPTURE_RUNS`, `GC_CERTIFIES_PAYLOAD`, `IMMUTABLE_VERSION_RECORDS`):
    check their offset arm too, and the two-valued addressing tests a scheme's
    paths meet (`SELECTED_IS_OFFSET`, `KIND == PersistentOffset`,
    `is_object_table` in `transaction/collector.rs`; M04 4.10, step 7).

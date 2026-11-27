@@ -254,9 +254,9 @@ fn native_integer_backedges_produce_repeated_real_segment_handoffs() -> Result<(
         return Ok(());
     }
     // Offset segments serve the managed read caches, which in-place homes
-    // switch off (`OFFSET_CACHED_READS`).
+    // switch off (`IMMUTABLE_VERSION_RECORDS`).
     if crate::runtime::transaction::addressing::SELECTED_IS_OFFSET
-        && !crate::runtime::transaction::derived::OFFSET_CACHED_READS
+        && !crate::runtime::transaction::derived::IMMUTABLE_VERSION_RECORDS
     {
         return Ok(());
     }

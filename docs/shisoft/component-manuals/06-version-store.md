@@ -245,7 +245,7 @@ Counters: `gc_e_overlay_hits`, `gc_e_home_reads`, `gc_pin_duration_ns`.
 | `Reclaim`: forgetting, whole-dead retirement, copying, control retirement | no snapshot older than E | an older snapshot can reach what is garbage at E; under Redo images are installed first (`prepare_gc_reclaim`); on offsets a control slice also waits until no image is uninstalled (install before the seal, M03 3.4.7) |
 | `Quiescent`: in-place compaction that moves a home, the offset moving epoch over in-place homes, maintenance replay | full barrier | compaction and the epoch need the store drained, which needs the rebase; the epoch is skipped for the cycle instead of deferring the call (M03 3.4.7) |
 
-`RECLAIM_NEEDS_QUIESCENCE = MULTIVERSION && SNAPSHOT_HISTORY_IN_RECORDS`
+`RECLAIM_NEEDS_QUIESCENCE = MULTIVERSION && IMMUTABLE_VERSION_RECORDS`
 (`components::derived`: `Addressing::OUT_OF_PLACE_HISTORY_IN_RECORDS && !LoggingScheme::IN_PLACE_OBJECTS`):
 under Zero offset addressing a snapshot reads superseded durable records, so
 reclamation waits for no snapshot at all. Under Undo and Redo on offsets the

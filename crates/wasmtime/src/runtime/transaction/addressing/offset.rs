@@ -44,7 +44,7 @@ use crate::runtime::vm::RecoveredRegion;
 /// identity memo).
 ///
 /// **Hot path:** on the Zero offset path. A persistent-word field read
-/// decodes the word's low tag bits, then (with `OFFSET_CACHED_READS`: no
+/// decodes the word's low tag bits, then (with `IMMUTABLE_VERSION_RECORDS`: no
 /// in-place homes) tries the borrowed read, a linear scan of the mutator's
 /// receivers for the raw word under the admitted segment, reached through
 /// `&mut` state with no lock; then the managed path (frame and selection

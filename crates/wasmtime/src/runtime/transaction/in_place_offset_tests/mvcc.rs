@@ -11,7 +11,7 @@
 //! too): reads through several aliases of one home, promotion commits under
 //! a snapshot, a snapshot older than a promoted object holding its word, and
 //! reclamation beside a snapshot at or after E (the derived
-//! `SNAPSHOT_HISTORY_IN_RECORDS` is false: superseded records hold no history
+//! `IMMUTABLE_VERSION_RECORDS` is false: superseded records hold no history
 //! here).
 
 use super::assert_singleton_home;

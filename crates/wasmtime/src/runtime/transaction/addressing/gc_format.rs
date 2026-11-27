@@ -44,7 +44,7 @@ use crate::prelude::*;
 /// # Implementing
 ///
 /// A new mode, or a new revision of a mode's records, adds a unit type here
-/// with fresh `GC_SELECTION_MAGIC`, `GC_CERTIFICATE_MAGIC` and
+/// with fresh `GC_SEAL_MAGIC`, `GC_CARRIER_MAGIC` and
 /// `GC_CLOSURE_TAG` values, adds it to the distinctness assertion, and names
 /// it as its `Addressing::Gc`. Every format must certify survivors somehow
 /// (`GC_WITNESSES_SURVIVORS || GC_COPIES_SURVIVORS`, asserted for the selected
@@ -60,14 +60,19 @@ pub(crate) trait GcRecordFormat: 'static {
     /// frames every control seal (envelope) with it (`SEAL_MAGIC`) and
     /// rejects a seal whose frame carries another magic when it reads one
     /// back (recovery, selection). `GCSL0004`, `GCSL0008`, `GCSL0009`.
-    const GC_SELECTION_MAGIC: &'static [u8; 8];
+    /// Renamed 2026-11-27 from `GC_SELECTION_MAGIC`, bytes unchanged.
+    const GC_SEAL_MAGIC: &'static [u8; 8];
     /// Durable carrier-record magic (gc_control); versioned like
-    /// `GC_SELECTION_MAGIC`. Frames every control carrier record
+    /// `GC_SEAL_MAGIC`. Frames every control carrier record
     /// (`CARRIER_MAGIC`), checked when a carrier is decoded. `GCCR0004`,
-    /// `GCCR0008`, `GCCR0009`.
-    const GC_CERTIFICATE_MAGIC: &'static [u8; 8];
+    /// `GCCR0008`, `GCCR0009`. Not the copy-certificate magic: a copy
+    /// certificate a carrier holds is framed by its own `GCRL2` (copy) or
+    /// `GCIP1` (in-place witness), `persist/gc_copy/certificate.rs`, the same
+    /// in every format. Renamed 2026-11-27 from `GC_CERTIFICATE_MAGIC`, bytes
+    /// unchanged.
+    const GC_CARRIER_MAGIC: &'static [u8; 8];
     /// Durable control-closure digest domain (gc_control); versioned like
-    /// `GC_SELECTION_MAGIC`, since it separates the digests of different
+    /// `GC_SEAL_MAGIC`, since it separates the digests of different
     /// formats. Hashed first into the closure digest a seal commits to
     /// (`DIGEST_DOMAIN`, ahead of the envelope and every carrier record), so
     /// a closure digested under one format never matches under another.
@@ -172,8 +177,8 @@ pub(crate) trait GcRecordFormat: 'static {
 pub(crate) struct ObjectTableGcFormat;
 
 impl GcRecordFormat for ObjectTableGcFormat {
-    const GC_SELECTION_MAGIC: &'static [u8; 8] = b"GCSL0004";
-    const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = b"GCCR0004";
+    const GC_SEAL_MAGIC: &'static [u8; 8] = b"GCSL0004";
+    const GC_CARRIER_MAGIC: &'static [u8; 8] = b"GCCR0004";
     const GC_CLOSURE_TAG: &'static [u8] = b"wasmtime-transaction-control-closure-v4\0";
     const CONTROL_CLASS_COUNT: usize = 7;
     const GC_WITNESSES_SURVIVORS: bool = true;
@@ -211,8 +216,8 @@ impl GcRecordFormat for ObjectTableGcFormat {
 pub(crate) struct OffsetGcFormat;
 
 impl GcRecordFormat for OffsetGcFormat {
-    const GC_SELECTION_MAGIC: &'static [u8; 8] = b"GCSL0008";
-    const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = b"GCCR0008";
+    const GC_SEAL_MAGIC: &'static [u8; 8] = b"GCSL0008";
+    const GC_CARRIER_MAGIC: &'static [u8; 8] = b"GCCR0008";
     const GC_CLOSURE_TAG: &'static [u8] =
         b"wasmtime-transaction-control-closure-v8-chain-members\0";
     const CONTROL_CLASS_COUNT: usize = 12;
@@ -258,8 +263,8 @@ impl GcRecordFormat for OffsetGcFormat {
 pub(crate) struct OffsetMovingGcFormat;
 
 impl GcRecordFormat for OffsetMovingGcFormat {
-    const GC_SELECTION_MAGIC: &'static [u8; 8] = b"GCSL0009";
-    const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = b"GCCR0009";
+    const GC_SEAL_MAGIC: &'static [u8; 8] = b"GCSL0009";
+    const GC_CARRIER_MAGIC: &'static [u8; 8] = b"GCCR0009";
     const GC_CLOSURE_TAG: &'static [u8] =
         b"wasmtime-transaction-control-closure-v9-normalized-members\0";
     const CONTROL_CLASS_COUNT: usize = 12;
@@ -338,10 +343,34 @@ const fn bytes_eq(a: &[u8], b: &[u8]) -> bool {
 /// `F` and `G` share no format identifier: neither magic nor the digest
 /// domain.
 const fn gc_formats_distinct<F: GcRecordFormat, G: GcRecordFormat>() -> bool {
-    !bytes_eq(F::GC_SELECTION_MAGIC, G::GC_SELECTION_MAGIC)
-        && !bytes_eq(F::GC_CERTIFICATE_MAGIC, G::GC_CERTIFICATE_MAGIC)
+    !bytes_eq(F::GC_SEAL_MAGIC, G::GC_SEAL_MAGIC)
+        && !bytes_eq(F::GC_CARRIER_MAGIC, G::GC_CARRIER_MAGIC)
         && !bytes_eq(F::GC_CLOSURE_TAG, G::GC_CLOSURE_TAG)
 }
+
+// The durable bytes of every format identifier, pinned: renaming a constant
+// must never change what a store holds (the 2026-11-27 renames of the seal
+// and carrier magics kept them).
+const _: () = assert!(
+    bytes_eq(ObjectTableGcFormat::GC_SEAL_MAGIC, b"GCSL0004")
+        && bytes_eq(ObjectTableGcFormat::GC_CARRIER_MAGIC, b"GCCR0004")
+        && bytes_eq(OffsetGcFormat::GC_SEAL_MAGIC, b"GCSL0008")
+        && bytes_eq(OffsetGcFormat::GC_CARRIER_MAGIC, b"GCCR0008")
+        && bytes_eq(OffsetMovingGcFormat::GC_SEAL_MAGIC, b"GCSL0009")
+        && bytes_eq(OffsetMovingGcFormat::GC_CARRIER_MAGIC, b"GCCR0009")
+        && bytes_eq(
+            ObjectTableGcFormat::GC_CLOSURE_TAG,
+            b"wasmtime-transaction-control-closure-v4\0"
+        )
+        && bytes_eq(
+            OffsetGcFormat::GC_CLOSURE_TAG,
+            b"wasmtime-transaction-control-closure-v8-chain-members\0"
+        )
+        && bytes_eq(
+            OffsetMovingGcFormat::GC_CLOSURE_TAG,
+            b"wasmtime-transaction-control-closure-v9-normalized-members\0"
+        )
+);
 
 // The formats are identifiers: no two share a magic or a digest domain, so a
 // store written under one never validates under another.
