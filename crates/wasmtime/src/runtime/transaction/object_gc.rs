@@ -392,6 +392,9 @@ pub(crate) struct PersistentMarkSweepReport {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct PersistentObjectCompactionReport {
     pub(crate) copied_objects: Vec<ObjectId>,
+    /// Complete encoded bytes of the copies (outer data header and object
+    /// record), as the other copy paths count them (`gc_object_immutable_len`).
+    pub(crate) copied_bytes: u64,
     pub(crate) retired_chunks: Vec<u32>,
     pub(crate) skipped_chunks: Vec<u32>,
 }

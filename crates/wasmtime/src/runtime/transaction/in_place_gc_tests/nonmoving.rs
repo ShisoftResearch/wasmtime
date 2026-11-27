@@ -139,6 +139,7 @@ fn stepping(reclamation: TransactionGcReclamation) -> TransactionPersistentGcCon
 #[derive(Default)]
 struct Cycle {
     copied_objects: u64,
+    copied_bytes: u64,
     reclaimed_chunks: usize,
     marked_objects: u64,
     unreclaimed_mixed_chunks: u64,
@@ -150,6 +151,7 @@ struct Cycle {
 impl Cycle {
     fn add(&mut self, report: TransactionPersistentGcReport) {
         self.copied_objects += report.copied_objects;
+        self.copied_bytes += report.copied_bytes;
         self.reclaimed_chunks += report.reclaimed_chunks.len();
         self.marked_objects = self.marked_objects.max(report.marked_objects);
         self.unreclaimed_mixed_chunks += report.unreclaimed_mixed_chunks;
@@ -203,6 +205,7 @@ fn a_non_moving_cycle_retires_whole_dead_chunks_and_moves_nothing() -> Result<()
         assert_eq!(cycle.last.reclamation, TransactionGcReclamation::NonMoving, "{context}");
         assert!(cycle.reclaimed_chunks > 0, "{context}: no whole dead chunk retired");
         assert_eq!(cycle.copied_objects, 0, "{context}: a NonMoving cycle copied");
+        assert_eq!(cycle.copied_bytes, 0, "{context}");
         assert_eq!(heap.home()?, home, "{context}: the root's home moved");
         // Only the root is live: the garbage was not marked.
         assert_eq!(cycle.marked_objects, 1, "{context}");
@@ -252,6 +255,15 @@ fn a_non_moving_cycle_retires_whole_dead_chunks_and_moves_nothing() -> Result<()
         .with_context(|| format!("{context} Compacting cycle"))?;
         assert_eq!(cycle.last.reclamation, TransactionGcReclamation::Compacting, "{context}");
         assert!(cycle.copied_objects > 0, "{context}: the mixed chunk was not compacted");
+        // In-place compaction counts the bytes it copies like every copy path:
+        // each copy is a whole data record (24-byte header, then the object
+        // record of at least a 32-byte header).
+        assert!(
+            cycle.copied_bytes >= cycle.copied_objects * 56,
+            "{context}: {} bytes for {} copies",
+            cycle.copied_bytes,
+            cycle.copied_objects
+        );
         assert_eq!(cycle.unreclaimed_mixed_chunks, 0, "{context}");
         let moved = heap.home()?;
         assert_ne!(moved, home, "{context}: compaction did not move the root");
