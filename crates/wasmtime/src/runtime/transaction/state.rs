@@ -3327,6 +3327,8 @@ impl TransactionState {
     /// already read, and commit validation must compare that. (A wounded
     /// transaction's cleanup leaves versions alone,
     /// `bump_aborted_write_granules`, so no refresh is owed for it.)
+    #[cold]
+    #[inline(never)]
     fn refresh_first_read_version_after_wound(
         &mut self,
         transaction: TransactionId,
@@ -3778,6 +3780,7 @@ impl TransactionState {
     /// version changed"): the older transaction would lose after all. Any
     /// other abort keeps the bump; it may follow a commit that started to
     /// install.
+    #[inline]
     fn bump_aborted_write_granules(&mut self, wounded: bool) -> Result<()> {
         if wounded && !self.terminal_commit_active {
             return Ok(());
@@ -3789,6 +3792,7 @@ impl TransactionState {
     /// state aborts: a workspace another state's transaction wounded (the
     /// shared runtime's conflict-aborted mark, taken here) keeps its
     /// versions. A suspended workspace is never in its terminal commit.
+    #[inline(never)]
     fn bump_aborted_workspace_write_granules(
         &mut self,
         transaction: TransactionId,
