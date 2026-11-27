@@ -5942,10 +5942,11 @@ pub(crate) trait PersistentGcRegion {
     /// Retire one linear-memory image chunk (`LinearUndo` under Zero/Undo,
     /// `RedoLog` under Redo) if its kind and generation still match. Returns
     /// `true` once retired and fenced, also for a chunk already `Retired` at
-    /// that generation (an idempotent retry); `false` for a `Free` chunk, a
-    /// generation mismatch or another kind. Called after commit, through the
-    /// durable log's `retire_committed_linear_undo_chunk`, which treats
-    /// `false` as an error.
+    /// that generation (a retry, which flushes and fences the retired
+    /// metadata again, as `retire_control_extent` does); `false` for a `Free`
+    /// chunk, a generation mismatch or another kind. Called after commit,
+    /// through the durable log's `retire_committed_linear_undo_chunk`, which
+    /// treats `false` as an error.
     fn retire_linear_undo_chunk_generation(
         &mut self,
         chunk_start_block: u32,
@@ -5965,9 +5966,13 @@ pub(crate) trait PersistentGcRegion {
                 self.gc_fence()?;
                 Ok(true)
             }
-            // A retry after retirement reached persistence but before its
-            // caller acknowledged cleanup is successful and idempotent.
-            BlockState::Retired => Ok(true),
+            // A retry: the earlier attempt stored the Retired gates, but its
+            // flush or fence may have failed, leaving them only in the cache.
+            // Re-establish durability before reporting success.
+            BlockState::Retired => {
+                refence_retired_chunk(self, meta)?;
+                Ok(true)
+            }
             BlockState::Free => Ok(false),
         }
     }
@@ -6403,6 +6408,25 @@ fn chunk_contains_retained_records(
         ensure!(offset <= tail, "truncated GC candidate record");
     }
     Ok(false)
+}
+
+/// Flush and fence the metadata of the chunk `meta` (its start block's,
+/// already `Retired`) describes: the retry of
+/// `PersistentGcRegion::retire_linear_undo_chunk_generation`, which, like
+/// `control_retirement::retire`, must not report success on gates that may
+/// still be only in the cache. Cold and out of line.
+#[cold]
+#[inline(never)]
+fn refence_retired_chunk<R: PersistentGcRegion + ?Sized>(
+    region: &R,
+    meta: BlockMeta,
+) -> Result<()> {
+    let chunk_start = usize::try_from(meta.chunk_start)
+        .context("persistent GC retired chunk start block overflow")?;
+    let chunk_blocks = usize::try_from(meta.chunk_blocks)
+        .context("persistent GC retired chunk block count overflow")?;
+    region.gc_flush_block_meta_range(chunk_start, chunk_blocks)?;
+    region.gc_fence()
 }
 
 /// The generation a Retired span is reused at, or `None` once its generation

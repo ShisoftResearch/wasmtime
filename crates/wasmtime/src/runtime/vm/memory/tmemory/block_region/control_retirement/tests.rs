@@ -206,3 +206,37 @@ fn control_retirement_failed_fence_uniform_dirty_retired_retry_requires_new_fenc
     assert_eq!(native.block_entries[key.chunk as usize].used, 0);
     Ok(())
 }
+
+/// The linear-image retirement retry re-establishes durability like the
+/// control path above: a first attempt whose metadata flush fails leaves the
+/// Retired gates in the cache only, so the retry must flush and fence them
+/// again before it reports the chunk retired.
+#[test]
+fn linear_image_retirement_failed_flush_retry_writes_back_and_fences() -> Result<()> {
+    let (_directory, mut native, key, _owner) = fixture(BlockKind::LinearUndo, 1)?;
+    {
+        let _fault = inject_mapping_io_fault(
+            native.storage_coordination_key()?,
+            MappingIoFaultKind::Flush,
+            1,
+            MappingIoFaultTiming::Before,
+        );
+        assert!(
+            native
+                .retire_linear_undo_chunk_generation(key.chunk, key.generation)
+                .is_err()
+        );
+    }
+    assert_eq!(
+        native.current_block_meta(key.chunk)?.state()?,
+        BlockState::Retired
+    );
+    let _run = io_measurement::begin();
+    assert!(native.retire_linear_undo_chunk_generation(key.chunk, key.generation)?);
+    let seen = io_measurement::snapshot();
+    assert_eq!(seen.write_attempted_calls, 0);
+    assert_eq!(seen.flush_attempted_calls, 1, "{seen:?}");
+    assert_eq!(seen.flush_successful_calls, 1, "{seen:?}");
+    assert_eq!(seen.fence_data_attempted_calls, 1, "{seen:?}");
+    Ok(())
+}
