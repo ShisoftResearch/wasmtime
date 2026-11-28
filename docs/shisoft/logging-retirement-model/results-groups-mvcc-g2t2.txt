@@ -1,0 +1,10 @@
+held streams (mvcc mode): stores=2 granules=2 transactions/store=2, one crash at any state, aborts on, chunk retirement may fail, redo installs may be deferred
+scheme policy               states blocks chunks  result  (expected)
+redo   held               13039629      4      4  ok  (as expected)
+redo   region-groups       5319649      4      4  ok  (as expected)
+redo   stamp-at-begin      8572241      4      4  ok  (as expected)
+redo   retire-on-defer         211      2      2  VIOLATES DURABLE: granule 0 recovered 0, last committed 1; trace: begin image stamp lp publish defer chunk crash  (as expected)
+redo   groups-unstamped     660178      4      4  VIOLATES DURABLE: granule 0 recovered 1, last committed 2; trace: begin image stamp lp publish begin image defer finish stamp lp publish defer finish retire begin image stamp abort chunk drain poll chunk crash  (as expected)
+redo   groups-ignore-drained     922519      4      4  VIOLATES DURABLE: granule 0 recovered 1, last committed 2; trace: begin image stamp lp publish begin image defer finish stamp lp publish defer finish retire begin image stamp abort chunk drain drain poll chunk crash  (as expected)
+redo   groups-own-only     2287918      4      4  VIOLATES DURABLE: granule 0 recovered 1, last committed 2; trace: begin image stamp lp publish begin image defer finish stamp lp publish defer finish retire drain poll chunk begin image stamp lp publish defer finish retire crash  (as expected)
+redo   stamp-after-lp      1232873      4      4  VIOLATES DURABLE: granule 0 recovered 1, last committed 2; trace: begin image lp publish begin image lp publish defer finish defer finish retire drain poll chunk begin image lp publish defer finish retire crash  (as expected)
