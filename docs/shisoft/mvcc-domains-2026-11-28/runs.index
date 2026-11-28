@@ -340,3 +340,4 @@ T-c1-mvcc.offset.redo-w16-r5 rc=0 lines=16 secs=9.1 load=15.02 07:19:41
 T-base-mvcc.offset.redo-w16-r5 rc=0 lines=16 secs=9.4 load=16.17 07:19:50
 sweep done 07:19:50
 timing done 07:19:50
+ab done 08:49:42

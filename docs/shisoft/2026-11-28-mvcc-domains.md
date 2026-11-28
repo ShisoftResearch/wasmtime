@@ -323,6 +323,64 @@ sweep) would let both skip clean shards. It is in the home version store's
 retention and install path, next to the image retirement work of
 `fix/logging-fairness-2026-11-28`, so it is left for a separate change.
 
+### Zero A/B (offset-read-cost, 14 cases)
+
+Protocol of `2026-11-23-small-correctness-fixes.md`: release harness per
+variant (offset = Zero offset, mvcc = Zero offset + MVCC, table = Zero object
+table), CPU 14 (node 0), Optane fsdax data, 6 rounds in two guarded batches,
+tree order alternating per round. ns per call, c1 vs base: geometric mean of
+per-round paired ratios, 95% bootstrap CI over rounds (`ab.txt`; positive =
+slower).
+
+| variant | case | base ns | c1 ns | delta [95% CI] |
+|---|---|---|---|---|
+| mvcc | alias | 1239763 | 1254671 | +0.8% [-0.3, +1.9] |
+| mvcc | array_scalar | 524724 | 519798 | -1.7% [-3.2, -0.2] |
+| mvcc | cold_transactions | 5592 | 5421 | -2.6% [-3.6, -1.4] |
+| mvcc | round_robin | 927178 | 929573 | -0.9% [-2.8, +0.7] |
+| mvcc | scalar_cast | 484517 | 488398 | -0.1% [-2.8, +2.5] |
+| mvcc | scalar_precast | 85586 | 87061 | +2.7% [+1.0, +4.5] |
+| offset | alias | 2037891 | 1964388 | -3.4% [-5.5, -1.4] |
+| offset | array_scalar | 824770 | 818012 | -0.3% [-1.5, +1.1] |
+| offset | cold_transactions | 6962 | 6864 | -1.8% [-2.9, -0.8] |
+| offset | round_robin | 1469742 | 1435181 | -2.7% [-3.6, -1.6] |
+| offset | scalar_cast | 815669 | 796463 | -1.6% [-3.0, -0.0] |
+| offset | scalar_precast | 83722 | 84247 | +1.4% [-1.8, +5.4] |
+| table | cold_transactions | 4813 | 4695 | -2.0% [-3.5, -0.1] |
+| table | scalar_cast | 1040724 | 1032375 | +0.4% [-0.8, +1.8] |
+
+Every point estimate is within 3% (worst +2.7%, mvcc scalar_precast, a
+snapshot read of one precast scalar: it now locks one shard instead of the
+mutex, the same work). The offset and table variants compile no MVCC code,
+so their moves (-3.4% to +1.4%) are layout of the shared codegen units; the
+previous round's instrumentation-only build moved single cases by up to
++5.9% the same way.
+
 ## 6. Status
 
-(pending)
+Implemented and verified on `fix/mvcc-domains-2026-11-28`:
+
+- `9b895b5810` perf(mvcc): shard the MVCC domains by key with an ordered
+  multi-shard prepare (code, tests, model).
+- the docs/evidence commits after it.
+
+Removes the domains mutex as the MVCC commit serialisation point: at 16
+workers the domains wait per commit fell from 40-52 µs to 0.2-3.2 µs, MVCC
+throughput at 16 workers rose +23% (table Redo) to +177% (offset Undo), and
+1→16 scaling went from 2.7x/3.3x/3.1x to 5.4x/6.6x/3.9x (table
+Zero/Undo/Redo). The coordinator's timestamp reservation and publication
+are untouched (`feat/zero-offset-gate-2026-11-28` owns them).
+
+Not done, for the user to decide:
+
+1. MVCC Redo still scales 3.9x (table) and 4.7x (offset): every drain
+   read-locks all 64 home store shards twice (`advance_all_inner`,
+   `collapsed_chain_candidates`), 18-43 µs per commit at 16 workers. A
+   dirty-shard bit set in the home version store would let both sweeps skip
+   clean shards; it touches the store's retention/install path next to
+   `fix/logging-fairness-2026-11-28`.
+2. MVCC table Zero's next waits are the region runtime's `w_rt_metadata`
+   and `w_rt_objdir` (17 and 13 µs per commit at 16 workers).
+3. `mvcc.offset.zero` fails at 16 workers on the main line and here
+   ("direct publication requires storage recovery") and waits 6.3 ms per
+   commit on the direct-chain gate at 8: the per-object gate work.
