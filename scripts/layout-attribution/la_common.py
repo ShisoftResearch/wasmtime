@@ -38,7 +38,8 @@ def load_renames(path):
     return out
 
 
-CRATE_DIS = re.compile(r'\[[0-9a-f]{1,16}\]')
+# a v0 crate disambiguator is up to 16 hex digits; requiring a letter or >= 8 digits keeps `wasm[0]::function[5]`
+CRATE_DIS = re.compile(r'\[(?:[0-9a-f]*[a-f][0-9a-f]*|[0-9]{8,16})\]')
 LLVM_SUFFIX = re.compile(r'( \()?\.llvm\.\d+\)?$')  # local symbols promoted by LLVM carry a per-build hash
 
 
@@ -208,7 +209,7 @@ def coarse(n):
     -C instrument-coverage) to release symbols (legacy mangling): crate disambiguators `[hex]` and `::h<hash>`
     dropped, closures/constants/shims unified, generic arguments dropped, `<Type>::item` -> `Type::item`.
     Coarse by design: every instance of a generic function shares a key (a hot instance makes the key hot)."""
-    n = re.sub(r'\[[0-9a-f]+\]', '', HASH.sub('', n))
+    n = CRATE_DIS.sub('', HASH.sub('', n))
     n = re.sub(r'\{\{closure\}\}|\{closure#\d+\}', '{closure}', n)
     n = re.sub(r'\{\{constant\}\}|\{constant#\d+\}', '{constant}', n)
     n = re.sub(r'\{shim:[^}]*\}', '{shim}', n)

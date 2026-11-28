@@ -3,10 +3,11 @@
 
 Step 4 statistics over la-run.py outputs (ns per measured call = read_elapsed_ns / calls; failed runs dropped).
 Per (variant, case):
-  s0     the unshuffled (default) link: median tip / median base - 1, bootstrap CI over reps. Reproduces the
+  s0     the unshuffled (default) link: median tip / median base - 1, bootstrap CI over reps (indicative only
+         with few reps). Reproduces the
          shift as the ordinary A/B saw it (same commits, compiler and linker; other build path).
   rand   Stabilizer-style: per tree, the mean over the random layouts (seeds >= 1) of each layout's median over
-         its reps; tip/base - 1 with a two-level bootstrap 95% CI (resample layouts, then reps inside each).
+         its reps; tip/base - 1 with a bootstrap 95% CI over layouts.
   spread base's own layout noise over the random seeds: (max/min - 1) and the CV of the per-layout medians.
   aa     (with --aa, a second build of base) the same rand statistic for aa vs base: the protocol's A/A.
 Percentages throughout.
@@ -41,11 +42,12 @@ def rand_stat(bs, ts):
     if len(bk) < 2 or len(tk) < 2:
         return None
     mb = statistics.mean(statistics.median(bs[k]) for k in bk); mt = statistics.mean(statistics.median(ts[k]) for k in tk)
+    # Resample layouts (each contributes its median over reps). Resampling the reps too (n=3) makes medians of
+    # repeated outlier runs and inflates the CI tails; the reps' noise is already inside each layout's median.
+    mbs = [statistics.median(bs[k]) for k in bk]; mts = [statistics.median(ts[k]) for k in tk]
     boots = []
     for _ in range(a.boot):
-        xb = statistics.mean(statistics.median(rnd.choices(bs[k], k=len(bs[k]))) for k in rnd.choices(bk, k=len(bk)))
-        xt = statistics.mean(statistics.median(rnd.choices(ts[k], k=len(ts[k]))) for k in rnd.choices(tk, k=len(tk)))
-        boots.append(xt / xb - 1)
+        boots.append(statistics.mean(rnd.choices(mts, k=len(mts))) / statistics.mean(rnd.choices(mbs, k=len(mbs))) - 1)
     lo, hi = q(boots)
     return {'pct': 100 * (mt / mb - 1), 'lo': lo, 'hi': hi, 'n_layouts': [len(bk), len(tk)],
             'n_runs': [sum(len(bs[k]) for k in bk), sum(len(ts[k]) for k in tk)], 'mean_ns': [mb, mt]}
