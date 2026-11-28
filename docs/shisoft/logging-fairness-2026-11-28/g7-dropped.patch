@@ -1,0 +1,200 @@
+From 331f91fa7840c875f6dc1cf7cade279fbffd58f6 Mon Sep 17 00:00:00 2001
+From: Hao Shi <shisoftgenius@gmail.com>
+Date: Fri, 27 Nov 2026 19:46:01 -0500
+Subject: [PATCH] WIP G7 skip unneeded version-store registration
+
+---
+ .../transaction/region_runtime/home_store.rs  | 22 ++++++
+ .../commit_sequence/redo.rs                   | 15 ++--
+ .../commit_sequence/undo.rs                   | 79 +++++++++++++------
+ 3 files changed, 88 insertions(+), 28 deletions(-)
+
+diff --git a/crates/wasmtime/src/runtime/transaction/region_runtime/home_store.rs b/crates/wasmtime/src/runtime/transaction/region_runtime/home_store.rs
+index 18db0fc3c0..974299c010 100644
+--- a/crates/wasmtime/src/runtime/transaction/region_runtime/home_store.rs
++++ b/crates/wasmtime/src/runtime/transaction/region_runtime/home_store.rs
+@@ -353,6 +353,28 @@ impl TransactionRegionRuntime {
+         self.home_gc_pins().is_some_and(|pins| pins.len() != 0)
+     }
+ 
++    /// Whether a single-version commit, holding its user transaction region
++    /// permit, must keep its in-place images in the home version store
++    /// (Undo's pre-images, Redo's after-images until installed). Only two
++    /// readers can see a home while that commit writes it:
++    /// - a current read that does not exclude the committer (optimistic
++    ///   validation, timestamp ordering: `VALIDATED_HOME_READS`); under a
++    ///   lock-based policy every reader of the object waits for the
++    ///   committer's write lock, which it holds until after the homes are
++    ///   durable and installed;
++    /// - a GC marker reading the cycle's E view, which exists only while a GC
++    ///   E pin is held. A pin is cut only with no user permit held
++    ///   (`pin_gc_e_view` freezes the permits and requires none), so if none
++    ///   is held when the committer, already holding its permit, asks, none
++    ///   appears before its commit ends.
++    /// Without either, the store's copy has no reader, and the commit writes
++    /// its homes as it does without a store.
++    pub(crate) fn single_version_commit_needs_home_store(&self) -> bool {
++        crate::runtime::transaction::version_store::VALIDATED_HOME_READS
++            || <crate::runtime::transaction::visibility::SelectedVisibility as Visibility>::MULTIVERSION
++            || self.home_gc_pin_held()
++    }
++
+     /// The stamp of the held GC pin, if any.
+     #[cfg(test)]
+     pub(crate) fn gc_e_pin_stamp(&self) -> Option<Stamp> {
+diff --git a/crates/wasmtime/src/runtime/vm/libcalls/single_version_commit/commit_sequence/redo.rs b/crates/wasmtime/src/runtime/vm/libcalls/single_version_commit/commit_sequence/redo.rs
+index 84cc598543..abba659419 100644
+--- a/crates/wasmtime/src/runtime/vm/libcalls/single_version_commit/commit_sequence/redo.rs
++++ b/crates/wasmtime/src/runtime/vm/libcalls/single_version_commit/commit_sequence/redo.rs
+@@ -44,11 +44,16 @@ impl DelayedInstallCommit {
+     fn register(&mut self, store: &mut dyn VMStore, updates: &[ObjectHomeUpdate]) -> Result<()> {
+         use crate::runtime::transaction::commit_record::CommitRecord;
+         let state = store.store_opaque_mut().transaction_state_mut();
+-        let Some(home_store) = state
+-            .shared_region_runtime_for_publication()
+-            .and_then(|runtime| runtime.home_versions())
+-            .cloned()
+-        else {
++        let Some(runtime) = state.shared_region_runtime_for_publication() else {
++            return Ok(());
++        };
++        // No reader can see these homes before they are installed: no
++        // registration, and the homes are written right after the commit
++        // point as without a store (`single_version_commit_needs_home_store`).
++        if !runtime.single_version_commit_needs_home_store() {
++            return Ok(());
++        }
++        let Some(home_store) = runtime.home_versions().cloned() else {
+             return Ok(());
+         };
+         state.attach_home_store_source();
+diff --git a/crates/wasmtime/src/runtime/vm/libcalls/single_version_commit/commit_sequence/undo.rs b/crates/wasmtime/src/runtime/vm/libcalls/single_version_commit/commit_sequence/undo.rs
+index 40d460bf7e..5921ebcbfb 100644
+--- a/crates/wasmtime/src/runtime/vm/libcalls/single_version_commit/commit_sequence/undo.rs
++++ b/crates/wasmtime/src/runtime/vm/libcalls/single_version_commit/commit_sequence/undo.rs
+@@ -21,11 +21,16 @@ pub(in crate::runtime::vm::libcalls) struct PreImageCommit {
+ /// The pre-image entries one Undo commit registered in the region's home
+ /// version store.
+ struct PreImageEntries {
+-    /// The region's home version store the entries were registered in.
+-    store: Arc<SelectedHomeStore>,
+-    /// The commit record every entry shares: pending at registration, then
++    /// The region's home version store the entries were registered in, with
++    /// the commit record every entry shares: pending at registration, then
+     /// committed with the store's next stamp at the commit point, or aborted.
+-    commit: Arc<crate::runtime::transaction::commit_record::CommitRecord>,
++    /// `None` when no reader needs the store's copy
++    /// (`single_version_commit_needs_home_store`): the entries then only let
++    /// an abort restore the homes.
++    registry: Option<(
++        Arc<SelectedHomeStore>,
++        Arc<crate::runtime::transaction::commit_record::CommitRecord>,
++    )>,
+     /// The commit's log stream, used by an abort to restore a home durably.
+     stream_id: u32,
+     /// The commit's transaction id on that stream, for the same restore.
+@@ -63,13 +68,40 @@ impl PreImageCommit {
+     ) -> Result<()> {
+         use crate::runtime::transaction::commit_record::CommitRecord;
+         let state = store.store_opaque_mut().transaction_state_mut();
+-        let Some(home_store) = state
+-            .shared_region_runtime_for_publication()
+-            .and_then(|runtime| runtime.home_versions())
+-            .cloned()
+-        else {
++        let Some(runtime) = state.shared_region_runtime_for_publication() else {
+             return Ok(());
+         };
++        let needs_store = runtime.single_version_commit_needs_home_store();
++        let Some(home_store) = runtime.home_versions().cloned() else {
++            return Ok(());
++        };
++        if !needs_store {
++            // No reader can see the homes mid-write: keep the pre-images
++            // here only, for an abort's restore.
++            let entries = updates
++                .iter()
++                .map(|update| {
++                    Ok(PreImageEntry {
++                        id: update.object_id,
++                        home: HomeLoc {
++                            data_record_offset: update.data_record_offset,
++                            logical_id: update.logical_id,
++                            home_version: update.home_version,
++                            record_len: u32::try_from(update.before.len())?,
++                        },
++                        before: Arc::from(update.before.as_slice()),
++                        write_started: false,
++                    })
++                })
++                .collect::<Result<Vec<_>>>()?;
++            self.registered = Some(PreImageEntries {
++                registry: None,
++                stream_id,
++                txid,
++                entries,
++            });
++            return Ok(());
++        }
+         state.attach_home_store_source();
+         let commit = Arc::new(CommitRecord::pending());
+         let mut entries: Vec<PreImageEntry> = Vec::with_capacity(updates.len());
+@@ -103,8 +135,7 @@ impl PreImageCommit {
+             });
+         }
+         self.registered = Some(PreImageEntries {
+-            store: home_store,
+-            commit,
++            registry: Some((home_store, commit)),
+             stream_id,
+             txid,
+             entries,
+@@ -168,12 +199,15 @@ impl CommitSequence for UndoLogging {
+         let Some(registered) = homes.registered.take() else {
+             return Ok(());
+         };
+-        let stamp = registered.store.next_stamp();
+-        registered.commit.commit(stamp)?;
++        let Some((store, commit)) = registered.registry else {
++            return Ok(());
++        };
++        let stamp = store.next_stamp();
++        commit.commit(stamp)?;
+         for entry in &registered.entries {
+-            let published = registered.store.publish_object(entry.id);
++            let published = store.publish_object(entry.id);
+             debug_assert!(published.is_ok(), "Undo publish cannot fail");
+-            registered.store.release_collapsed_object(entry.id);
++            store.release_collapsed_object(entry.id);
+         }
+         Ok(())
+     }
+@@ -204,18 +238,17 @@ impl CommitSequence for UndoLogging {
+                     continue;
+                 }
+             }
+-            if registered
+-                .store
+-                .abort_pre_image(&registered.commit, entry.id)
+-                .is_err()
+-            {
++            let Some((store, commit)) = registered.registry.as_ref() else {
++                continue;
++            };
++            if store.abort_pre_image(commit, entry.id).is_err() {
+                 unresolved = true;
+                 continue;
+             }
+-            registered.store.release_collapsed_object(entry.id);
++            store.release_collapsed_object(entry.id);
+         }
+-        if !unresolved {
+-            let _ = registered.commit.abort();
++        if let (false, Some((_, commit))) = (unresolved, registered.registry.as_ref()) {
++            let _ = commit.abort();
+         }
+     }
+ }
+-- 
+2.53.0
+

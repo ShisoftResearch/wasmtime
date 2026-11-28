@@ -1,0 +1,35 @@
+base sv.table.zero features=transaction-storage-optane start 23:46:47
+base sv.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/logging-fairness-20261128/target-base/release/build/wasmtime/bfd17e449b6f664f/out/wasmtime-bfd17e449b6f664f end 23:49:30
+base sv.table.undo features=transaction-storage-optane,transaction-logging-undo start 23:49:30
+base sv.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/logging-fairness-20261128/target-base/release/build/wasmtime/df7d5e0ed1e69886/out/wasmtime-df7d5e0ed1e69886 end 23:51:06
+base sv.table.redo features=transaction-storage-optane,transaction-logging-redo start 23:51:06
+base sv.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/logging-fairness-20261128/target-base/release/build/wasmtime/3288f75088e1c694/out/wasmtime-3288f75088e1c694 end 23:53:01
+base done 23:53:01
+wt sv.table.zero features=transaction-storage-optane start 00:26:05
+wt sv.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/logging-fairness-20261128/target-wt/release/build/wasmtime/bfd17e449b6f664f/out/wasmtime-bfd17e449b6f664f end 00:29:09
+wt sv.table.undo features=transaction-storage-optane,transaction-logging-undo start 00:29:09
+wt sv.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/logging-fairness-20261128/target-wt/release/build/wasmtime/df7d5e0ed1e69886/out/wasmtime-df7d5e0ed1e69886 end 00:30:58
+wt sv.table.redo features=transaction-storage-optane,transaction-logging-redo start 00:30:59
+wt sv.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/logging-fairness-20261128/target-wt/release/build/wasmtime/3288f75088e1c694/out/wasmtime-3288f75088e1c694 end 00:32:41
+wt done 00:32:41
+g3 sv.table.zero features=transaction-storage-optane start 00:43:14
+g3 sv.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/logging-fairness-20261128/target-wt3/release/build/wasmtime/bfd17e449b6f664f/out/wasmtime-bfd17e449b6f664f end 00:46:14
+g3 sv.table.undo features=transaction-storage-optane,transaction-logging-undo start 00:46:14
+g3 sv.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/logging-fairness-20261128/target-wt3/release/build/wasmtime/df7d5e0ed1e69886/out/wasmtime-df7d5e0ed1e69886 end 00:47:50
+g3 sv.table.redo features=transaction-storage-optane,transaction-logging-redo start 00:47:50
+g3 sv.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/logging-fairness-20261128/target-wt3/release/build/wasmtime/3288f75088e1c694/out/wasmtime-3288f75088e1c694 end 00:49:18
+g3 done 00:49:18
+g7 sv.table.zero features=transaction-storage-optane start 00:50:38
+g7 sv.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/logging-fairness-20261128/target-wt7/release/build/wasmtime/bfd17e449b6f664f/out/wasmtime-bfd17e449b6f664f end 00:53:43
+g7 sv.table.undo features=transaction-storage-optane,transaction-logging-undo start 00:53:43
+g7 sv.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/logging-fairness-20261128/target-wt7/release/build/wasmtime/df7d5e0ed1e69886/out/wasmtime-df7d5e0ed1e69886 end 00:55:31
+g7 sv.table.redo features=transaction-storage-optane,transaction-logging-redo start 00:55:31
+g7 sv.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/logging-fairness-20261128/target-wt7/release/build/wasmtime/3288f75088e1c694/out/wasmtime-3288f75088e1c694 end 00:57:18
+g7 done 00:57:18
+fin sv.table.zero features=transaction-storage-optane start 02:01:27
+fin sv.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/logging-fairness-20261128/target-final2/release/build/wasmtime/bfd17e449b6f664f/out/wasmtime-bfd17e449b6f664f end 02:04:34
+fin sv.table.undo features=transaction-storage-optane,transaction-logging-undo start 02:04:34
+fin sv.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/logging-fairness-20261128/target-final2/release/build/wasmtime/df7d5e0ed1e69886/out/wasmtime-df7d5e0ed1e69886 end 02:06:21
+fin sv.table.redo features=transaction-storage-optane,transaction-logging-redo start 02:06:21
+fin sv.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/logging-fairness-20261128/target-final2/release/build/wasmtime/3288f75088e1c694/out/wasmtime-3288f75088e1c694 end 02:08:05
+fin done 02:08:05
