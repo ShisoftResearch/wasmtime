@@ -1,0 +1,22 @@
+mx build c2 rc=0 18:30:47
+mx build c1 rc=0 18:45:05
+mx run c1 w=4 rep=0 rc=0 19:23:14
+mx run c2 w=4 rep=0 rc=0 19:23:39
+mx run c1 w=16 rep=0 rc=0 19:24:04
+mx run c2 w=16 rep=0 rc=0 19:24:29
+mx run c2 w=4 rep=1 rc=0 19:24:53
+mx run c1 w=4 rep=1 rc=0 19:25:17
+mx run c2 w=16 rep=1 rc=0 19:25:42
+mx run c1 w=16 rep=1 rc=0 19:26:06
+mx run c1 w=4 rep=2 rc=0 19:26:31
+mx run c2 w=4 rep=2 rc=0 19:26:56
+mx run c1 w=16 rep=2 rc=0 19:27:20
+mx run c2 w=16 rep=2 rc=0 19:27:45
+mx run c2 w=4 rep=3 rc=0 19:28:09
+mx run c1 w=4 rep=3 rc=0 19:28:33
+mx run c2 w=16 rep=3 rc=0 19:28:58
+mx run c1 w=16 rep=3 rc=0 19:29:22
+mx run c1 w=4 rep=4 rc=0 19:29:47
+mx run c2 w=4 rep=4 rc=0 19:30:11
+mx run c1 w=16 rep=4 rc=0 19:30:37
+mx run c2 w=16 rep=4 rc=0 19:31:02
