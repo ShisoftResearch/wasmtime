@@ -333,22 +333,135 @@ throughput.
 
 None of the four is fixed here (production code); all four are reported.
 
-## 5. Realistic slice and full-run estimate
+## 5. Realistic slice, run-time estimate and the run plan
 
-**Not done yet.** Planned slice (`mx-slice.sh <rep>`, reps 0-2, one batch
-per repetition): `sv-table-{zero,undo,redo}-{lockbased,optimistic,timestamp,wound-wait}`,
+### 5.1 Slice
+
+`mx-slice.sh 0/1/2` (one batch per repetition, `timing-guard2.sh`):
+`sv-table-{zero,undo,redo}-{lockbased,optimistic,timestamp,wound-wait}`,
 commit-heavy (linear memory disjoint-writes, hot-key, write-skew; objects
 disjoint-writes, hot-key, bank, write-skew at 0 % reads), GC off, 1/4/16
-workers, 1 s warmup + 3 s measurement: 252 runs per repetition.
+workers, 1 s warmup + 3 s measurement, default log (4096 blocks), 3
+repetitions: **756 runs, 756 `ok`, every invariant passed.** Results:
+`results/slice.jsonl`; report: `report results/slice.jsonl`.
 
-Size of the full matrix (`plan`): 48 builds x 160 cells = 7,680 cells, of
-which 5,376 are admitted and 2,304 not admitted (object, GC on, > 1 worker).
-With 5 repetitions and 1 s + 5 s per run plus a per-run setup overhead `o`
-(process start, 2 GiB fsdax log creation, module compile, seeding; to be
-measured by the slice, `estimate` computes it from the results):
-5,376 x 5 x (6 s + o) = 44.8 h + 7.5 h per second of `o`, i.e. about
-60 h at `o` = 2 s, in about 120 batches of 30 min. Builds: 48 x ~100 s
-= ~80 min on node 1 with a shared target dir.
+Median committed operations/s over the 3 repetitions (k = 1,000), CC order
+lockbased / optimistic / timestamp / wound-wait:
+
+| workload | workers | Zero | Undo | Redo |
+|---|---|---|---|---|
+| object disjoint-writes | 1 | 44/46/46/43 | 43/43/43/41 | 41/41/41/39 |
+| | 16 | 340/351/337/336 | 251/253/246/235 | 248/246/243/225 |
+| object bank | 4 | 70/70/70/66 | 67/66/66/63 | 64/64/64/62 |
+| | 16 | 17/41/40/6 | 15/36/34/6 | 15/32/32/6 |
+| object write-skew | 16 | 6/23/43/6 | 6/22/40/6 | 7/25/47/5 |
+| object hot-key | 16 | 1/2/2/<0.5 | 1/2/2/<0.5 | 1/2/2/<0.5 |
+| linear-memory disjoint-writes | 16 | 334/339/334/327 | 331/350/343/322 | 328/343/343/317 |
+| linear-memory write-skew | 16 | 32/38/47/11 | 32/38/46/12 | 33/36/46/11 |
+
+On uncontended object writes Zero is ~1.35x Undo and Redo at 16 workers
+(1.05x at 1 worker); on linear memory the three schemes are within a few
+per cent (Zero and Undo share that path, section 1.1). Under contention the
+CC policy dominates and the schemes converge: timestamp ordering and OCC
+lead on bank and write-skew at 16 workers, lock-based and wound-wait
+collapse (wound-wait about 6k/s). The report's overall pick for this slice
+(section 3 rule, 7 GC-off workloads) is `sv-table-zero-timestamp`, score
+0.965 [0.926, 0.971], separated from #2 `sv-table-redo-timestamp` (0.913;
+score ratio 1.057 [1.021, 1.091]). That pick is for table, single-version,
+GC off only.
+
+Repetition spread: the range across 3 repetitions is 2 % of the median for
+the median cell, but up to 2.6x for contended cells (hot-key at 4 and 16
+workers), whose throughput depends on lock hand-off timing; 5 repetitions
+stay for the contended part B.
+
+### 5.2 Per-run overhead and estimate
+
+Per-run setup overhead (driver process wall time minus warmup and
+measurement: process start, 2 GiB fsdax log creation, module compile,
+seeding, final checks), measured on the 756 slice runs: **median 1.13 s**
+(p90 1.47 s, max 2.83 s), 1.05-1.20 s across data kind and worker count.
+The smoke's 128 MiB log costs 0.09 s instead, so `estimate` only uses runs
+at the default log size. Check: the estimate for the slice itself is
+64.6 min against 65.8 min measured (driver wall sum), 21.6-22.4 min per
+repetition by the clock.
+
+| plan | builds | admitted cells | runs | hours (runs only) |
+|---|---|---|---|---|
+| full grid (5 reps, 1+5 s) | 48 | 5,376 | 26,880 | 53.1 |
+| grid, workers 1/4/16, reads 0/95 %, 3 reps, 1+5 s | 48 | 2,688 | 8,064 | 15.9 |
+| same, 1+3 s | 48 | 2,688 | 8,064 | 11.4 |
+| lockbased + timestamp only, workers 1/4/16, reads 0/95 %, 5 reps | 24 | 1,344 | 6,720 | 13.3 |
+| **approved `reduced` plan (A+B+C+D)** | 39 | 444 | 2,220 | **4.55** |
+
+The first four were the options for a 12-16 h budget; the user approved the
+`reduced` plan (5.3). Builds add about 39 x 110 s = 72 min on node 1.
+
+### 5.3 The approved run plan (`--plan reduced`)
+
+`transaction-matrix-bench.py plan --plan reduced` prints it; each part can
+be run alone (`--plan A`, ...). The default CC policy is **lockbased** (the
+crate's default features select `transaction-cc-lockbased`).
+
+| part | builds | cells | reps | window | runs | est. h |
+|---|---|---|---|---|---|---|
+| A core: logging x addressing x visibility, lockbased; object disjoint-writes at 0 and 95 % reads + linear-memory disjoint-writes; workers 1/2/4/8/16; GC off | 12 | 180 | 5 | 1+5 s | 900 | 1.78 |
+| B CC slice: 4 CC x logging x visibility, table; object hot-key, bank, write-skew at 0 % reads (an object variant exists for all three, so no linear-memory stand-in); workers 1/4/16; GC off | 24 | 216 | 5 | 1+5 s | 1,080 | 2.13 |
+| C offset contention: 4 CC x logging, single-version, offset; object hot-key, 0 % reads; workers 4/16; GC off | 12 | 24 | 5 | 1+5 s | 120 | 0.24 |
+| D GC slice: the 12 core builds; object disjoint-writes, 0 % reads, 1 worker, GC on vs off | 12 | 24 | 5 | 1+10 s | 120 | 0.40 |
+
+Total 2,220 runs, **4.55 h** of runs + ~1.2 h of builds, inside the 6 h
+target, so no part needs fewer repetitions (B at 3 repetitions would save
+0.85 h at the cost of the contended cells' intervals, which are the
+noisiest). D's 10 s window: at about 40k commits/s and one GC per 4096
+write commits, the healthy schemes run tens of GCs in it (Undo on table:
+about 20 in 3 s); `report` prints `gc_calls`, total GC time and the max
+pause next to the GC on/off ratio.
+
+What the thesis loses against the full grid: the 50 % read ratio and the
+95 % read share of the contended workloads; the read-only linear-memory
+workload and linear-memory hot-key/write-skew; 2 and 8 workers outside part
+A; offset addressing and MVCC under every CC except lockbased outside parts
+A and C (MVCC + offset under OCC/TO/wound-wait is not run at all); GC on
+anywhere except 1-worker object disjoint writes (part D).
+
+**Before the real run, with the rebuilt binaries** (after the offset-gate
+and redo-drain branches merge), a smoke of `--plan reduced` at a tiny size
+(`--warmup-ms 50 --measure-ms 200`, default log) has to show F1-F4 fixed:
+as of `783d4572e9`, every Zero-offset cell of A, C and D (2 + 4 + 2 builds,
+210 runs) fails with log exhaustion within ~0.1 s; if the merged fix only
+turns exhaustion into a retryable abort, those runs will instead hit the
+driver watchdog (about 19 s per run, +0.7 h, all `timeout`). Part A has no
+cross-object audit (its checks are per object), so it would not detect F3:
+its MVCC-offset Zero numbers would come from a read path known to violate
+snapshots, and F3 has to be checked with the bank repro. D's Zero GC-on
+cells would measure F4 rather than Zero's deferred cost.
+
+### 5.4 The "best combination" report
+
+`report` ends with a **Best combination** section:
+
+1. per workload (plan part, data kind, workload, read ratio, GC), the
+   combinations ranked by 16-worker throughput (the largest worker count
+   run when 16 was not), by 1-worker p50 latency and by 1->16 scaling
+   (paired ratio of medians), each with its 95 % bootstrap interval; two
+   combinations are flagged tied when their intervals overlap;
+2. per plan part (each part is one designed comparison; without a plan,
+   all results), an overall pick: on each GC-off workload of the scope, a
+   combination's 16-worker throughput divided by the best combination's,
+   then the geometric mean over the workloads; a paired bootstrap over
+   repetition indices (one draw per workload serves every combination)
+   gives the score's interval and the interval of score(#1)/score(#2),
+   and #1 is called separated from #2 when that interval is above 1. Only
+   combinations measured on every workload of the scope are scored; any
+   combination with a failed run in the scope is left out and named; the
+   top 5 are listed;
+3. next to the pick, the caveats: GC-off cells exclude Zero's deferred GC
+   cost (see part D, whose GC on/off table follows), and multi-worker GC is
+   not admitted.
+
+The ranking and scoring code is unit-tested on synthetic data
+(`scripts/tests/test_transaction_matrix_bench.py`).
 
 ## 6. Open items
 
@@ -390,6 +503,9 @@ measured by the slice, `estimate` computes it from the results):
   cycle and re-attaches them after, which keeps the collector unchanged but
   makes GC a stop-the-world pause for every worker (that pause is what the
   benchmark would then measure).
-- The full matrix runs after `feat/zero-offset-gate-2026-11-28` and
-  `fix/mvcc-redo-drain-2026-11-28` merge; rebuild all 48 then (the binaries
-  of this branch are built from `783d4572e9` plus the harness).
+- The real run (`--plan reduced`) runs after `feat/zero-offset-gate-2026-11-28`
+  and `fix/mvcc-redo-drain-2026-11-28` merge and the other agents are done
+  on Selene; rebuild the plan's 39 builds then (the binaries of this branch
+  are from `783d4572e9` plus the harness), smoke the plan at a tiny size,
+  and check F1-F4 (section 5.3) before the timed batches.
+- Runtime findings F1-F4 (section 4) are reported, not fixed here.
