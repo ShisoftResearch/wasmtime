@@ -67,7 +67,11 @@ to the feature expression it replaced:
 - `DEFERRED_INSTALLS = CURRENT_IN_STORE && (!MULTIVERSION || SERVES_SNAPSHOTS)`:
   committed images install after the commit point, possibly later, through the
   install service; their image-log chunks stay until then
-  (`DeferredRedoRetirement`).
+  (`DeferredRedoRetirement`), and the owning Store retires them at its next
+  transaction end (`poll_redo_retirements`, run at every transaction end, not
+  only while a drain request is pending). After a drain, MVCC releases
+  collapsed chains in two phases: candidates under the shard read locks, then
+  each decided again under the domains lock and its shard's write lock.
 
 ## 6.2 The data structure: `HomeVersionStore`
 

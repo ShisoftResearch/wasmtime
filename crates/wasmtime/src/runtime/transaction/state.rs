@@ -9814,15 +9814,25 @@ impl TransactionState {
         // snapshot finish only requests the install, it has no sink). This
         // Store owns one. Best effort: the transaction is over, a failed
         // install keeps its request for the next service point.
-        if super::version_store::DEFERRED_INSTALLS
-            && result.is_ok()
-            && self
+        //
+        // Without a request, still retire the chunks of this Store's
+        // commits whose images were installed meanwhile (by a later commit
+        // of the object, or by another Store's drain): only this Store can,
+        // and the request is one region-wide flag that whichever Store ends
+        // a transaction first takes, so with many Stores each one would
+        // reach its service point ever more rarely. The poll is local and
+        // does nothing while no group of this Store is complete.
+        if super::version_store::DEFERRED_INSTALLS && result.is_ok() {
+            if self
                 .shared_region_runtime
                 .as_ref()
                 .and_then(|runtime| runtime.home_versions())
                 .is_some_and(|store| store.install_service_requested())
-        {
-            let _ = self.service_home_installs();
+            {
+                let _ = self.service_home_installs();
+            } else {
+                self.poll_redo_retirements();
+            }
         }
         self.install_workspace(TransactionWorkspace::default());
         #[cfg(test)]
