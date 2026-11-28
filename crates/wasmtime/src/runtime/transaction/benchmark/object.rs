@@ -66,6 +66,23 @@ const WRITE_SKEW_PAIRS: usize = 8;
 const BANK_INITIAL_BALANCE: i32 = 1_000;
 const DEFAULT_LOG_BLOCKS: u32 = 4096;
 
+/// Whole-cell GC accounting of the last object cell run on this thread
+/// (warm-up and measurement), for the tests: the measured `GcMetrics` count
+/// only calls inside the measurement window, and one call can outlast that
+/// window in a debug build, so a check on them alone depends on timing.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Default)]
+struct CellGcTotals {
+    calls: u64,
+    write_commits: u64,
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static LAST_CELL_GC_TOTALS: std::cell::Cell<Option<CellGcTotals>> =
+        const { std::cell::Cell::new(None) };
+}
+
 fn program() -> String {
     let mut wat =
         String::from("(module\n  (type $N (tstruct (field (mut i32)) (field (mut i32))))\n");
@@ -445,6 +462,9 @@ struct GcCadence {
     interval: u64,
     since: u64,
     measured: GcMetrics,
+    /// Every call of the cell, measured or not (`CellGcTotals`).
+    #[cfg(test)]
+    calls: u64,
 }
 
 impl GcCadence {
@@ -463,6 +483,10 @@ impl GcCadence {
         store
             .transaction_persistent_gc(TransactionPersistentGcConfig::default())
             .context("benchmark persistent GC call failed")?;
+        #[cfg(test)]
+        {
+            self.calls += 1;
+        }
         let elapsed = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
         if measuring {
             self.measured.barriers += 1;
@@ -653,6 +677,8 @@ pub(super) fn run_object_cell(request: &BenchmarkRequest, spec: &CellSpec) -> Re
     let phases = Arc::new(CellPhases::new(spec.workers, cancelled.clone()));
     let version_start = Arc::new(Mutex::new(None));
     let measured_gc = Arc::new(Mutex::new(GcMetrics::default()));
+    #[cfg(test)]
+    let gc_calls = Arc::new(AtomicU64::new(0));
     let warmup = Duration::from_millis(request.warmup_ms);
     let measurement = Duration::from_millis(request.measure_ms);
     let requested = warmup
@@ -676,6 +702,8 @@ pub(super) fn run_object_cell(request: &BenchmarkRequest, spec: &CellSpec) -> Re
         let phases = phases.clone();
         let version_start = version_start.clone();
         let measured_gc = measured_gc.clone();
+        #[cfg(test)]
+        let gc_calls = gc_calls.clone();
         let returned = returned.clone();
         let runtime = runtime.clone();
         let seed = spec.seed;
@@ -683,6 +711,8 @@ pub(super) fn run_object_cell(request: &BenchmarkRequest, spec: &CellSpec) -> Re
             interval: request.gc_commit_interval,
             since: 0,
             measured: GcMetrics::default(),
+            #[cfg(test)]
+            calls: 0,
         });
         jobs.push(WorkerJob::injected(
             format!("worker-{index}"),
@@ -708,6 +738,8 @@ pub(super) fn run_object_cell(request: &BenchmarkRequest, spec: &CellSpec) -> Re
                 })?;
                 let measured = worker_loop.run_until(&mut worker, deadline, true)?;
                 if let Some(gc) = worker_loop.gc.take() {
+                    #[cfg(test)]
+                    gc_calls.fetch_add(gc.calls, Ordering::Relaxed);
                     *measured_gc
                         .lock()
                         .map_err(|_| crate::format_err!("benchmark GC metrics lock is poisoned"))? =
@@ -762,6 +794,13 @@ pub(super) fn run_object_cell(request: &BenchmarkRequest, spec: &CellSpec) -> Re
         .iter()
         .map(|report| report.write_commits)
         .collect::<Vec<_>>();
+    #[cfg(test)]
+    LAST_CELL_GC_TOTALS.with(|totals| {
+        totals.set(Some(CellGcTotals {
+            calls: gc_calls.load(Ordering::Relaxed),
+            write_commits: write_commits.iter().sum(),
+        }))
+    });
     cell.check_final(&final_values, &write_commits)
         .map_err(|error| cell_failure(spec, "final-check", format!("{error:#}")))?;
     validate_runtime_lifecycle(&runtime)?;
@@ -834,20 +873,60 @@ mod tests {
 
     /// Every object workload runs and passes its checks on file-backed
     /// storage, with several workers and, at one worker, with GC on.
+    ///
+    /// With GC on, the cell must call GC exactly once per
+    /// `gc_commit_interval` write commits over the whole cell, and at least
+    /// once. The check uses the whole-cell counts (`CellGcTotals`), not the
+    /// measured barriers: one call takes 1.2 to 1.9 s in a debug build, far
+    /// longer than the 100 ms window. A cell that wrote fewer than
+    /// `gc_commit_interval` times (a loaded debug suite) cannot have called
+    /// GC yet, so it runs again with twice the window until it has.
     #[test]
     fn object_cells_run_and_check_their_invariants() -> Result<()> {
         let _cleanup = clear_current_thread_transaction_on_drop_for_test();
         for (workers, gc) in [(4, false), (1, true)] {
-            let request = request(workers, gc);
-            for entry in request.cells(64) {
+            let mut request = request(workers, gc);
+            for entry in request.clone().cells(64) {
                 if entry.spec.data_kind != DataKind::Object {
                     continue;
                 }
-                let record = run_object_cell(&request, &entry.spec)
-                    .with_context(|| format!("{:?} workers={workers} gc={gc}", entry.spec.workload))?;
+                let mut attempts = 0;
+                let (record, totals) = loop {
+                    LAST_CELL_GC_TOTALS.with(|totals| totals.set(None));
+                    let record = run_object_cell(&request, &entry.spec).with_context(|| {
+                        format!("{:?} workers={workers} gc={gc}", entry.spec.workload)
+                    })?;
+                    let totals = LAST_CELL_GC_TOTALS
+                        .with(|totals| totals.get())
+                        .context("the object cell recorded no GC totals")?;
+                    attempts += 1;
+                    if !entry.spec.gc
+                        || totals.write_commits >= request.gc_commit_interval
+                        || attempts == 6
+                    {
+                        break (record, totals);
+                    }
+                    request.measure_ms *= 2;
+                };
                 assert!(record.metrics.counts.committed_operations > 0, "{:?}", entry.spec);
+                assert_eq!(entry.spec.gc, gc, "{:?}", entry.spec);
                 if gc {
-                    assert!(record.metrics.gc.barriers > 0, "{:?}", entry.spec);
+                    assert!(
+                        totals.write_commits >= request.gc_commit_interval,
+                        "{:?}: {totals:?} after {attempts} runs, last window {} ms",
+                        entry.spec,
+                        request.measure_ms
+                    );
+                    assert_eq!(
+                        totals.calls,
+                        totals.write_commits / request.gc_commit_interval,
+                        "{:?}: {totals:?}",
+                        entry.spec
+                    );
+                    assert!(totals.calls > 0, "{:?}: {totals:?}", entry.spec);
+                    assert!(record.metrics.gc.barriers <= totals.calls, "{:?}", entry.spec);
+                } else {
+                    assert_eq!(totals.calls, 0, "{:?}", entry.spec);
                 }
             }
         }
