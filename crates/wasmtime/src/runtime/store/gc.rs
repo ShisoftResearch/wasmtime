@@ -1202,6 +1202,10 @@ impl StoreOpaque {
     ) -> Result<crate::TransactionPersistentGcReport> {
         let collector = self.selected_persistent_collector();
         crate::runtime::transaction::compatibility::validate_gc(collector, config)?;
+        // Held image streams keep committed image bodies live between
+        // commits; a collection retires those of idle owners (this Store's
+        // included), so a cycle leaves no image chunk of a quiescent region.
+        self.transaction_state_mut().take_idle_held_image_streams();
         // One shared cycle; a collector whose cycles end with the offset
         // moving epoch (`PersistentCollector::MOVING_EPOCH`) runs it inside
         // the moving entry. Statically dispatched on the bound collector.

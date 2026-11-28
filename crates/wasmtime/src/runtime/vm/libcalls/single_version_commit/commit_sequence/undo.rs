@@ -125,8 +125,8 @@ impl CommitSequence for UndoLogging {
 
     /// Registers every pre-image first (a refusal removes those registered
     /// so far and is a plain abort), then marks the install irreversible and
-    /// writes each home in place in update order, setting `write_started`
-    /// before each write. A no-op for a commit with no home update. Without
+    /// writes every home in place in update order, durable together (one
+    /// fence), after setting `write_started` on each. A no-op for a commit with no home update. Without
     /// a region version store nothing is registered but the homes are still
     /// written; an error after the mark quarantines the Store and recovery
     /// rolls the homes back from the undo images.
@@ -147,13 +147,15 @@ impl CommitSequence for UndoLogging {
         #[cfg(test)]
         crate::runtime::transaction::cost_probe::mark("undo.register_pre_images");
         rollback.mark_irreversible_install();
-        for (index, update) in home_updates.iter().enumerate() {
+        // Every home is written, then one fence makes them durable together;
+        // an abort restores each one this batch may have touched.
+        for index in 0..home_updates.len() {
             rollback.homes.mark_write_started(index);
-            store
-                .store_opaque_mut()
-                .transaction_state_mut()
-                .write_object_home(stream_id, txid, update)?;
         }
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .write_object_homes(stream_id, txid, home_updates)?;
         #[cfg(test)]
         crate::runtime::transaction::cost_probe::mark("undo.write_homes");
         Ok(())

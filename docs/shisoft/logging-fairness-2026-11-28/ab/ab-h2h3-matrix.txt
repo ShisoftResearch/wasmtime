@@ -1,0 +1,56 @@
+failed or unreadable runs: 0
+
+## mvcc alias (n per tree: 12)
+tree             median  vs base           95% CI    step          step CI
+base            1271640    +0.0% [ -3.3, +3.3] 
+final2          1306145    +2.7% [ -0.4, +7.2] 
+final3          1271443    -0.0% [ -2.7, +2.1]   -0.0% [ -2.7, +2.1]
+
+## mvcc array_scalar (n per tree: 12)
+tree             median  vs base           95% CI    step          step CI
+base             521539    +0.0% [ -3.8, +3.8] 
+final2           567562    +8.8% [ +4.8,+12.4] 
+final3           555829    +6.6% [ +2.2, +9.1]   +6.6% [ +2.5, +9.1]
+
+## mvcc round_robin (n per tree: 12)
+tree             median  vs base           95% CI    step          step CI
+base             967784    +0.0% [ -1.9, +2.2] 
+final2           980641    +1.3% [ -0.5, +4.0] 
+final3           958415    -1.0% [ -2.7, +2.4]   -1.0% [ -2.6, +2.2]
+
+## mvcc scalar_cast (n per tree: 12)
+tree             median  vs base           95% CI    step          step CI
+base             480675    +0.0% [ -1.4, +1.6] 
+final2           528435    +9.9% [ +8.6,+12.0] 
+final3           510085    +6.1% [ +4.8, +7.8]   +6.1% [ +4.8, +7.8]
+
+## mvcc scalar_precast (n per tree: 12)
+tree             median  vs base           95% CI    step          step CI
+base              82814    +0.0% [ -1.5, +1.7] 
+final2            87899    +6.1% [ +3.6, +8.2] 
+final3            86265    +4.2% [ +2.7, +6.1]   +4.2% [ +2.8, +6.2]
+
+## offset alias (n per tree: 12)
+tree             median  vs base           95% CI    step          step CI
+base            1880936    +0.0% [ -1.7, +1.7] 
+final2          1971047    +4.8% [ +3.0, +5.8] 
+final3          1996078    +6.1% [ +4.1, +6.5]   +6.1% [ +4.2, +6.4]
+
+## offset array_scalar (n per tree: 12)
+tree             median  vs base           95% CI    step          step CI
+base             779215    +0.0% [ -1.2, +1.3] 
+final2           802131    +2.9% [ +1.9, +4.7] 
+final3           798833    +2.5% [ +1.4, +3.9]   +2.5% [ +1.5, +4.0]
+
+## offset round_robin (n per tree: 12)
+tree             median  vs base           95% CI    step          step CI
+base            1374075    +0.0% [ -1.6, +1.6] 
+final2          1433648    +4.3% [ +2.7, +5.8] 
+final3          1452458    +5.7% [ +3.8, +7.3]   +5.7% [ +3.8, +7.2]
+
+## offset scalar_cast (n per tree: 12)
+tree             median  vs base           95% CI    step          step CI
+base             769056    +0.0% [ -2.0, +2.5] 
+final2           785181    +2.1% [ +0.1, +4.9] 
+final3           795720    +3.5% [ +0.7, +6.0]   +3.5% [ +0.5, +5.9]
+ALLDONE

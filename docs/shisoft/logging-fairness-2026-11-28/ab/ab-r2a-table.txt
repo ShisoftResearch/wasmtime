@@ -1,0 +1,17 @@
+case                           aamain     tipa
+mvcc alias                      +0.2%    -0.0%
+mvcc array_scalar               +0.6%    -0.6%
+mvcc cold_transactions          -0.0%    +1.0%
+mvcc round_robin                -0.4%    +0.2%
+mvcc scalar_cast                +0.3%    -1.0%
+mvcc scalar_precast             +1.1%    +3.0%
+offset alias                    -0.2%    +1.5%
+offset array_scalar             +0.6%    +5.1%
+offset cold_transactions        -0.2%    -0.7%
+offset round_robin              -0.0%    +2.3%
+offset scalar_cast              -0.9%    -0.7%
+offset scalar_precast           -0.3%    +2.5%
+table cold_transactions         -0.2%    -4.7%
+table scalar_cast               -0.4%    -0.9%
+worst                           +1.1%    +5.1%
+all 14 within 3%                  yes       NO

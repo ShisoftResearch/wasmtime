@@ -19,7 +19,10 @@ CASES = {'safe': None,
          'release_after_cleanup': 'FreshOnlyWhenForced',
          'hold_pending': 'NoSharedUndoChunk',
          'known_continuation_witness': 'NoKnownContinuation',
-         'shared_stream_witness': 'NoSharedStream'}
+         'shared_stream_witness': 'NoSharedStream',
+         'hold_after_end': 'NoAppendRetired',
+         'hand_off_held': 'NoSharedUndoChunk',
+         'held_continuation_witness': 'NoHeldContinuation'}
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()

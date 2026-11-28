@@ -1,0 +1,5 @@
+undo rc=0 test result: ok. 2513 passed; 0 failed; 61 ignored; 0 measured; 0 filtered out; finished in 387.15s secs=480
+redo rc=0 test result: ok. 2516 passed; 0 failed; 61 ignored; 0 measured; 0 filtered out; finished in 360.28s secs=469
+offset+redo+mvcc rc=0 test result: ok. 2970 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 323.92s secs=442
+offset+undo+mvcc rc=0 test result: ok. 2971 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 307.02s secs=408
+ALLDONE

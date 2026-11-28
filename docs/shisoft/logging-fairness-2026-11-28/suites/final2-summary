@@ -1,0 +1,22 @@
+undo rc=0 test result: ok. 2493 passed; 0 failed; 61 ignored; 0 measured; 0 filtered out; finished in 418.81s secs=537
+redo rc=0 test result: ok. 2496 passed; 0 failed; 61 ignored; 0 measured; 0 filtered out; finished in 394.17s secs=520
+offset+undo+mvcc rc=0 test result: ok. 2950 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 324.50s secs=465
+offset+redo+mvcc rc=101 test result: FAILED. 2947 passed; 1 failed; 60 ignored; 0 measured; 0 filtered out; finished in 341.97s secs=477
+  FAILED     runtime::transaction::in_place_offset_tests::leftover::a_leftover_image_chunk_is_discharged_by_the_next_completed_cycle
+gcmoving+redo+mvcc rc=101 test result: FAILED. 2984 passed; 1 failed; 63 ignored; 0 measured; 0 filtered out; finished in 318.50s secs=441
+  FAILED     runtime::transaction::in_place_offset_tests::leftover::a_leftover_image_chunk_is_discharged_by_the_next_completed_cycle
+parallel+undo+mvcc rc=0 test result: ok. 2675 passed; 0 failed; 61 ignored; 0 measured; 0 filtered out; finished in 386.81s secs=509
+optimistic-validation+offset+undo rc=0 test result: ok. 2724 passed; 0 failed; 62 ignored; 0 measured; 0 filtered out; finished in 315.87s secs=419
+timestamp-ordering+mvcc+offset+redo rc=101 test result: FAILED. 2922 passed; 1 failed; 60 ignored; 0 measured; 0 filtered out; finished in 320.01s secs=432
+  FAILED     runtime::transaction::in_place_offset_tests::leftover::a_leftover_image_chunk_is_discharged_by_the_next_completed_cycle
+none rc=0 test result: ok. 2494 passed; 0 failed; 23 ignored; 0 measured; 0 filtered out; finished in 664.84s secs=779
+mvcc rc=0 test result: ok. 2644 passed; 0 failed; 24 ignored; 0 measured; 0 filtered out; finished in 709.20s secs=804
+offset rc=0 test result: ok. 2737 passed; 0 failed; 23 ignored; 0 measured; 0 filtered out; finished in 420.11s secs=524
+offset+mvcc rc=0 test result: ok. 2914 passed; 0 failed; 24 ignored; 0 measured; 0 filtered out; finished in 396.10s secs=512
+gcmoving rc=0 test result: ok. 2773 passed; 0 failed; 25 ignored; 0 measured; 0 filtered out; finished in 755.25s secs=868
+parallel+mvcc rc=0 test result: ok. 2649 passed; 0 failed; 26 ignored; 0 measured; 0 filtered out; finished in 684.71s secs=794
+nowait-abort+mvcc rc=0 test result: ok. 2618 passed; 0 failed; 24 ignored; 0 measured; 0 filtered out; finished in 725.91s secs=828
+wound-wait+mvcc rc=0 test result: ok. 2629 passed; 0 failed; 24 ignored; 0 measured; 0 filtered out; finished in 765.92s secs=870
+strict-2pl rc=0 test result: ok. 2458 passed; 0 failed; 23 ignored; 0 measured; 0 filtered out; finished in 755.44s secs=856
+wait-die rc=0 test result: ok. 2475 passed; 0 failed; 23 ignored; 0 measured; 0 filtered out; finished in 743.55s secs=834
+ALLDONE

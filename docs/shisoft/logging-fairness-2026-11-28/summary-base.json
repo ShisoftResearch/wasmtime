@@ -1,0 +1,2818 @@
+{
+ "counts": [
+  {
+   "cell": "sv.table.redo",
+   "events": {
+    "alloc.data_chunk": 1.0,
+    "alloc.log_block": 1.0,
+    "retire.image_chunk": 1.0,
+    "retire.image_log_block": 1.0,
+    "stream.fresh": 1.0
+   },
+   "k": 1,
+   "kind": "object",
+   "mean_ns_probe_on": 65033,
+   "ops": {
+    "atomics": 6.0,
+    "fences": 15.0,
+    "flush_lines": 17.0,
+    "flush_ranges": 15.0,
+    "ns": 64509.316666666666,
+    "write_bytes": 376.0,
+    "writes": 10.0
+   },
+   "steps": {
+    "lp.authority": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 5701.473333333333,
+     "write_bytes": 32.0,
+     "writes": 1.0
+    },
+    "lp.image_chunk_cleanup": {
+     "atomics": 1.0,
+     "calls": 2.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 3878.0,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "lp.image_log_retire": {
+     "atomics": 1.0,
+     "calls": 2.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 3598.45,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "redo.install_object_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 2.0,
+     "flush_ranges": 1.0,
+     "ns": 2697.2933333333335,
+     "write_bytes": 72.0,
+     "writes": 1.0
+    },
+    "redo.install_tmemory_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 77.72333333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "redo.service_home_installs": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 108.77333333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.admission": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 63.79333333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.apply_records": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 85.57666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.at_commit_point": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 241.73666666666668,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.before_lp": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 402.4433333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.begin_terminal": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 229.42,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.commit_point_rest": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 87.87,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.complete": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 2581.2033333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.epilogue": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 479.11,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.finalize_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 77.08666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.finish_after_commit": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 118.43333333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.gc_observe": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 14895.33,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.install_homes_before_lp": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 571.8733333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.note_home_updated": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 172.71333333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.object_images": {
+     "atomics": 4.0,
+     "calls": 1.0,
+     "fences": 11.0,
+     "flush_lines": 12.0,
+     "flush_ranges": 11.0,
+     "ns": 19657.406666666666,
+     "write_bytes": 272.0,
+     "writes": 8.0
+    },
+    "sv.object_install": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 104.75666666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.permits": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1789.8066666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.promote": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1412.9,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.publication_ids": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1538.1733333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.publish_records": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 87.87333333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.rollback_capture": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 383.7633333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.stage_objects": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 2560.42,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.tmemory_images_and_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 191.18333333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.validate": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 714.73,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    }
+   }
+  },
+  {
+   "cell": "sv.table.redo",
+   "events": {
+    "alloc.data_chunk": 1.0,
+    "alloc.log_block": 1.0,
+    "retire.image_chunk": 1.0,
+    "retire.image_log_block": 1.0,
+    "stream.fresh": 1.0
+   },
+   "k": 4,
+   "kind": "object",
+   "mean_ns_probe_on": 86535,
+   "ops": {
+    "atomics": 6.0,
+    "fences": 27.0,
+    "flush_lines": 43.0,
+    "flush_ranges": 29.0,
+    "ns": 86097.74333333333,
+    "write_bytes": 1120.0,
+    "writes": 25.0
+   },
+   "steps": {
+    "lp.authority": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 2.0,
+     "flush_ranges": 1.0,
+     "ns": 4478.836666666667,
+     "write_bytes": 32.0,
+     "writes": 1.0
+    },
+    "lp.image_chunk_cleanup": {
+     "atomics": 1.0,
+     "calls": 2.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 4272.84,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "lp.image_log_retire": {
+     "atomics": 1.0,
+     "calls": 2.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 3028.75,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "redo.install_object_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 4.0,
+     "flush_lines": 8.0,
+     "flush_ranges": 4.0,
+     "ns": 9156.69,
+     "write_bytes": 288.0,
+     "writes": 4.0
+    },
+    "redo.install_tmemory_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 70.21,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "redo.service_home_installs": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 97.62666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.admission": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 56.02333333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.apply_records": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 62.913333333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.at_commit_point": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 199.17,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.before_lp": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 352.38,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.begin_terminal": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 218.04666666666665,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.commit_point_rest": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 80.38666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.complete": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 3146.0033333333336,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.epilogue": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 520.8,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.finalize_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 68.50333333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.finish_after_commit": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 119.96,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.gc_observe": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 12841.163333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.install_homes_before_lp": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1168.93,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.note_home_updated": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 225.60666666666665,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.object_images": {
+     "atomics": 4.0,
+     "calls": 1.0,
+     "fences": 20.0,
+     "flush_lines": 31.0,
+     "flush_ranges": 22.0,
+     "ns": 34949.65666666667,
+     "write_bytes": 800.0,
+     "writes": 20.0
+    },
+    "sv.object_install": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 91.22333333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.permits": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1859.5833333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.promote": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1804.4733333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.publication_ids": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1396.4366666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.publish_records": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 65.56,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.rollback_capture": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 357.4166666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.stage_objects": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 3584.116666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.tmemory_images_and_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 145.74666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.validate": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1678.69,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    }
+   }
+  },
+  {
+   "cell": "sv.table.redo",
+   "events": {
+    "alloc.data_chunk": 1.0,
+    "alloc.log_block": 1.0,
+    "retire.image_chunk": 1.0,
+    "retire.image_log_block": 1.0,
+    "stream.fresh": 1.0
+   },
+   "k": 1,
+   "kind": "tmemory",
+   "mean_ns_probe_on": 48059,
+   "ops": {
+    "atomics": 6.0,
+    "fences": 15.0,
+    "flush_lines": 16.0,
+    "flush_ranges": 15.0,
+    "ns": 47938.296666666654,
+    "write_bytes": 360.0,
+    "writes": 10.0
+   },
+   "steps": {
+    "lp.authority": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 6457.44,
+     "write_bytes": 32.0,
+     "writes": 1.0
+    },
+    "lp.image_chunk_cleanup": {
+     "atomics": 1.0,
+     "calls": 2.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 4643.48,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "lp.image_log_retire": {
+     "atomics": 1.0,
+     "calls": 2.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 3842.8966666666665,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.commit_point_rest": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 104.75,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.epilogue": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 3348.5666666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.log_images": {
+     "atomics": 4.0,
+     "calls": 1.0,
+     "fences": 11.0,
+     "flush_lines": 12.0,
+     "flush_ranges": 11.0,
+     "ns": 22682.48,
+     "write_bytes": 264.0,
+     "writes": 8.0
+    },
+    "tm.publication_ids": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 2238.5233333333335,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.remove_staged": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 380.73333333333335,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.staged": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 2658.4866666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.write_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 1580.94,
+     "write_bytes": 64.0,
+     "writes": 1.0
+    }
+   }
+  },
+  {
+   "cell": "sv.table.redo",
+   "events": {
+    "alloc.data_chunk": 1.0,
+    "alloc.log_block": 1.0,
+    "retire.image_chunk": 1.0,
+    "retire.image_log_block": 1.0,
+    "stream.fresh": 1.0
+   },
+   "k": 4,
+   "kind": "tmemory",
+   "mean_ns_probe_on": 52904,
+   "ops": {
+    "atomics": 6.0,
+    "fences": 27.0,
+    "flush_lines": 38.0,
+    "flush_ranges": 29.0,
+    "ns": 52832.95333333333,
+    "write_bytes": 1056.0,
+    "writes": 25.0
+   },
+   "steps": {
+    "lp.authority": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 2.0,
+     "flush_ranges": 1.0,
+     "ns": 4106.823333333334,
+     "write_bytes": 32.0,
+     "writes": 1.0
+    },
+    "lp.image_chunk_cleanup": {
+     "atomics": 1.0,
+     "calls": 2.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 2680.7433333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "lp.image_log_retire": {
+     "atomics": 1.0,
+     "calls": 2.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 2473.0466666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.commit_point_rest": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 47.87,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.epilogue": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 2968.3966666666665,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.log_images": {
+     "atomics": 4.0,
+     "calls": 1.0,
+     "fences": 20.0,
+     "flush_lines": 30.0,
+     "flush_ranges": 22.0,
+     "ns": 32568.58,
+     "write_bytes": 768.0,
+     "writes": 20.0
+    },
+    "tm.publication_ids": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1351.99,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.remove_staged": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 365.23333333333335,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.staged": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 2950.9533333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.write_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 4.0,
+     "flush_lines": 4.0,
+     "flush_ranges": 4.0,
+     "ns": 3319.3166666666666,
+     "write_bytes": 256.0,
+     "writes": 4.0
+    }
+   }
+  },
+  {
+   "cell": "sv.table.undo",
+   "events": {
+    "alloc.data_chunk": 1.0,
+    "alloc.log_block": 1.0,
+    "retire.image_chunk": 1.0,
+    "retire.image_log_block": 1.0,
+    "stream.fresh": 1.0
+   },
+   "k": 1,
+   "kind": "object",
+   "mean_ns_probe_on": 87794,
+   "ops": {
+    "atomics": 6.0,
+    "fences": 15.0,
+    "flush_lines": 17.0,
+    "flush_ranges": 15.0,
+    "ns": 87052.75000000001,
+    "write_bytes": 376.0,
+    "writes": 10.0
+   },
+   "steps": {
+    "lp.authority": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 7647.333333333333,
+     "write_bytes": 32.0,
+     "writes": 1.0
+    },
+    "lp.image_chunk_cleanup": {
+     "atomics": 1.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 5085.89,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "lp.image_log_retire": {
+     "atomics": 1.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 4228.45,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.admission": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 108.09,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.apply_records": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 108.90666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.at_commit_point": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1120.5033333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.before_lp": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 548.2133333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.begin_terminal": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 357.44666666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.commit_point_rest": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 114.68333333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.complete": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 3589.233333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.epilogue": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 619.62,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.finalize_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 96.11666666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.finish_after_commit": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 147.29666666666665,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.gc_observe": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 21045.503333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.install_homes_before_lp": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 137.87,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.note_home_updated": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 248.30333333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.object_images": {
+     "atomics": 4.0,
+     "calls": 1.0,
+     "fences": 11.0,
+     "flush_lines": 12.0,
+     "flush_ranges": 11.0,
+     "ns": 26816.023333333334,
+     "write_bytes": 272.0,
+     "writes": 8.0
+    },
+    "sv.object_install": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 166.28666666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.permits": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 2498.786666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.promote": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1906.79,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.publication_ids": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 2043.8666666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.publish_records": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 106.3,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.rollback_capture": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 577.2466666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.stage_objects": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 3355.6366666666668,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.tmemory_images_and_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 217.98666666666668,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.validate": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 994.1466666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "undo.register_pre_images": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 643.3666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "undo.write_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 2.0,
+     "flush_ranges": 1.0,
+     "ns": 2522.8533333333335,
+     "write_bytes": 72.0,
+     "writes": 1.0
+    }
+   }
+  },
+  {
+   "cell": "sv.table.undo",
+   "events": {
+    "alloc.data_chunk": 1.0,
+    "alloc.log_block": 1.0,
+    "retire.image_chunk": 1.0,
+    "retire.image_log_block": 1.0,
+    "stream.fresh": 1.0
+   },
+   "k": 4,
+   "kind": "object",
+   "mean_ns_probe_on": 85719,
+   "ops": {
+    "atomics": 6.0,
+    "fences": 27.0,
+    "flush_lines": 43.0,
+    "flush_ranges": 29.0,
+    "ns": 85268.80666666667,
+    "write_bytes": 1120.0,
+    "writes": 25.0
+   },
+   "steps": {
+    "lp.authority": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 2.0,
+     "flush_ranges": 1.0,
+     "ns": 4755.086666666667,
+     "write_bytes": 32.0,
+     "writes": 1.0
+    },
+    "lp.image_chunk_cleanup": {
+     "atomics": 1.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 3464.4333333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "lp.image_log_retire": {
+     "atomics": 1.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 3045.2733333333335,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.admission": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 72.40666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.apply_records": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 91.09666666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.at_commit_point": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1302.6766666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.before_lp": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 393.46,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.begin_terminal": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 224.0,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.commit_point_rest": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 79.34333333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.complete": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 3061.7533333333336,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.epilogue": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 551.6033333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.finalize_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 59.7,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.finish_after_commit": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 83.25,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.gc_observe": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 12820.406666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.install_homes_before_lp": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 98.25,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.note_home_updated": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 230.86666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.object_images": {
+     "atomics": 4.0,
+     "calls": 1.0,
+     "fences": 20.0,
+     "flush_lines": 31.0,
+     "flush_ranges": 22.0,
+     "ns": 35440.35666666667,
+     "write_bytes": 800.0,
+     "writes": 20.0
+    },
+    "sv.object_install": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 111.66,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.permits": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 2039.4866666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.promote": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1872.88,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.publication_ids": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1285.3266666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.publish_records": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 77.26666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.rollback_capture": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 382.29,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.stage_objects": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 3561.48,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.tmemory_images_and_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 149.64666666666668,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.validate": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1643.8133333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "undo.register_pre_images": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 922.3566666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "undo.write_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 4.0,
+     "flush_lines": 8.0,
+     "flush_ranges": 4.0,
+     "ns": 7448.636666666666,
+     "write_bytes": 288.0,
+     "writes": 4.0
+    }
+   }
+  },
+  {
+   "cell": "sv.table.undo",
+   "events": {
+    "alloc.data_chunk": 1.0,
+    "alloc.log_block": 1.0,
+    "retire.image_chunk": 1.0,
+    "retire.image_log_block": 1.0,
+    "stream.fresh": 1.0
+   },
+   "k": 1,
+   "kind": "tmemory",
+   "mean_ns_probe_on": 29693,
+   "ops": {
+    "atomics": 6.0,
+    "fences": 15.0,
+    "flush_lines": 16.0,
+    "flush_ranges": 15.0,
+    "ns": 29607.946666666667,
+    "write_bytes": 360.0,
+    "writes": 10.0
+   },
+   "steps": {
+    "lp.authority": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 4230.086666666667,
+     "write_bytes": 32.0,
+     "writes": 1.0
+    },
+    "lp.image_chunk_cleanup": {
+     "atomics": 1.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 2515.0933333333332,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "lp.image_log_retire": {
+     "atomics": 1.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 2256.3433333333332,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.commit_point_rest": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 51.39,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.epilogue": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1969.3166666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.log_images": {
+     "atomics": 4.0,
+     "calls": 1.0,
+     "fences": 11.0,
+     "flush_lines": 12.0,
+     "flush_ranges": 11.0,
+     "ns": 14603.876666666667,
+     "write_bytes": 264.0,
+     "writes": 8.0
+    },
+    "tm.publication_ids": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1341.1433333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.remove_staged": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 244.32,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.staged": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1458.72,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.write_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 937.6566666666666,
+     "write_bytes": 64.0,
+     "writes": 1.0
+    }
+   }
+  },
+  {
+   "cell": "sv.table.undo",
+   "events": {
+    "alloc.data_chunk": 1.0,
+    "alloc.log_block": 1.0,
+    "retire.image_chunk": 1.0,
+    "retire.image_log_block": 1.0,
+    "stream.fresh": 1.0
+   },
+   "k": 4,
+   "kind": "tmemory",
+   "mean_ns_probe_on": 53304,
+   "ops": {
+    "atomics": 6.0,
+    "fences": 27.0,
+    "flush_lines": 38.0,
+    "flush_ranges": 29.0,
+    "ns": 53212.479999999996,
+    "write_bytes": 1056.0,
+    "writes": 25.0
+   },
+   "steps": {
+    "lp.authority": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 2.0,
+     "flush_ranges": 1.0,
+     "ns": 4219.34,
+     "write_bytes": 32.0,
+     "writes": 1.0
+    },
+    "lp.image_chunk_cleanup": {
+     "atomics": 1.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 2379.0066666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "lp.image_log_retire": {
+     "atomics": 1.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 2480.266666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.commit_point_rest": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 71.4,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.epilogue": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 3009.4066666666668,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.log_images": {
+     "atomics": 4.0,
+     "calls": 1.0,
+     "fences": 20.0,
+     "flush_lines": 30.0,
+     "flush_ranges": 22.0,
+     "ns": 33193.026666666665,
+     "write_bytes": 768.0,
+     "writes": 20.0
+    },
+    "tm.publication_ids": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1389.0766666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.remove_staged": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 349.4766666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.staged": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 2893.7066666666665,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.write_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 4.0,
+     "flush_lines": 4.0,
+     "flush_ranges": 4.0,
+     "ns": 3227.7733333333335,
+     "write_bytes": 256.0,
+     "writes": 4.0
+    }
+   }
+  },
+  {
+   "cell": "sv.table.zero",
+   "events": {
+    "stream.held": 1.0
+   },
+   "k": 1,
+   "kind": "object",
+   "mean_ns_probe_on": 39969,
+   "ops": {
+    "atomics": 0.0,
+    "fences": 4.0,
+    "flush_lines": 7.5,
+    "flush_ranges": 5.0,
+    "ns": 39504.58333333333,
+    "write_bytes": 208.0,
+    "writes": 5.0
+   },
+   "steps": {
+    "lp.authority": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.5,
+     "flush_ranges": 1.0,
+     "ns": 4659.8533333333335,
+     "write_bytes": 32.0,
+     "writes": 1.0
+    },
+    "lp.image_chunk_cleanup": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 249.03333333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "lp.image_log_retire": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 266.13,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.admission": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 64.55666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.apply_records": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 70.12333333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.at_commit_point": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 181.14666666666668,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.before_lp": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 341.03,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.begin_terminal": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 213.3,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.commit_point_rest": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 84.28666666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.complete": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 2073.3933333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.epilogue": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 391.1666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.finalize_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 58.43,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.finish_after_commit": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 91.85666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.gc_observe": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 13645.356666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.install_homes_before_lp": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 85.77,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.note_home_updated": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 71.13666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.object_images": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 67.96,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.object_install": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 2066.2533333333336,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.permits": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1410.6066666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.promote": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 987.41,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.publication_ids": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1218.7366666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.publish_records": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 3.0,
+     "flush_lines": 6.0,
+     "flush_ranges": 4.0,
+     "ns": 8341.083333333334,
+     "write_bytes": 176.0,
+     "writes": 4.0
+    },
+    "sv.rollback_capture": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 275.93,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.stage_objects": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1819.09,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.tmemory_images_and_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 142.41,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.validate": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 628.5333333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    }
+   }
+  },
+  {
+   "cell": "sv.table.zero",
+   "events": {
+    "stream.held": 1.0
+   },
+   "k": 4,
+   "kind": "object",
+   "mean_ns_probe_on": 56525,
+   "ops": {
+    "atomics": 0.0,
+    "fences": 7.0,
+    "flush_lines": 17.0,
+    "flush_ranges": 8.0,
+    "ns": 56078.36666666667,
+    "write_bytes": 736.0,
+    "writes": 17.0
+   },
+   "steps": {
+    "lp.authority": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 2.0,
+     "flush_ranges": 1.0,
+     "ns": 4433.783333333334,
+     "write_bytes": 32.0,
+     "writes": 1.0
+    },
+    "lp.image_chunk_cleanup": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 249.07,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "lp.image_log_retire": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 246.49,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.admission": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 59.35666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.apply_records": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 67.94666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.at_commit_point": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 160.69,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.before_lp": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 330.53333333333336,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.begin_terminal": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 211.44666666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.commit_point_rest": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 67.60666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.complete": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 2875.71,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.epilogue": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 499.24666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.finalize_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 69.84666666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.finish_after_commit": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 88.88666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.gc_observe": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 12715.413333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.install_homes_before_lp": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 83.00666666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.note_home_updated": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 70.60666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.object_images": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 63.70333333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.object_install": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 3940.8933333333334,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.permits": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1862.3533333333332,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.promote": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1544.1666666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.publication_ids": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1263.7066666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.publish_records": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 6.0,
+     "flush_lines": 15.0,
+     "flush_ranges": 7.0,
+     "ns": 19850.086666666666,
+     "write_bytes": 704.0,
+     "writes": 16.0
+    },
+    "sv.rollback_capture": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 352.8566666666667,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.stage_objects": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 3169.5833333333335,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.tmemory_images_and_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 138.52,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "sv.validate": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1662.8566666666666,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    }
+   }
+  },
+  {
+   "cell": "sv.table.zero",
+   "events": {
+    "alloc.data_chunk": 1.0,
+    "alloc.log_block": 1.0,
+    "retire.image_chunk": 1.0,
+    "retire.image_log_block": 1.0,
+    "stream.fresh": 1.0
+   },
+   "k": 1,
+   "kind": "tmemory",
+   "mean_ns_probe_on": 30009,
+   "ops": {
+    "atomics": 6.0,
+    "fences": 15.0,
+    "flush_lines": 16.0,
+    "flush_ranges": 15.0,
+    "ns": 29922.826666666668,
+    "write_bytes": 360.0,
+    "writes": 10.0
+   },
+   "steps": {
+    "lp.authority": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 4164.09,
+     "write_bytes": 32.0,
+     "writes": 1.0
+    },
+    "lp.image_chunk_cleanup": {
+     "atomics": 1.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 2453.0233333333335,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "lp.image_log_retire": {
+     "atomics": 1.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 2351.19,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.commit_point_rest": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 52.263333333333335,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.epilogue": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 2125.2533333333336,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.log_images": {
+     "atomics": 4.0,
+     "calls": 1.0,
+     "fences": 11.0,
+     "flush_lines": 12.0,
+     "flush_ranges": 11.0,
+     "ns": 14946.62,
+     "write_bytes": 264.0,
+     "writes": 8.0
+    },
+    "tm.publication_ids": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1266.26,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.remove_staged": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 231.95,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.staged": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1395.8766666666668,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.write_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 936.3,
+     "write_bytes": 64.0,
+     "writes": 1.0
+    }
+   }
+  },
+  {
+   "cell": "sv.table.zero",
+   "events": {
+    "alloc.data_chunk": 1.0,
+    "alloc.log_block": 1.0,
+    "retire.image_chunk": 1.0,
+    "retire.image_log_block": 1.0,
+    "stream.fresh": 1.0
+   },
+   "k": 4,
+   "kind": "tmemory",
+   "mean_ns_probe_on": 51613,
+   "ops": {
+    "atomics": 6.0,
+    "fences": 27.0,
+    "flush_lines": 38.0,
+    "flush_ranges": 29.0,
+    "ns": 51534.40666666667,
+    "write_bytes": 1056.0,
+    "writes": 25.0
+   },
+   "steps": {
+    "lp.authority": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 2.0,
+     "flush_ranges": 1.0,
+     "ns": 3839.68,
+     "write_bytes": 32.0,
+     "writes": 1.0
+    },
+    "lp.image_chunk_cleanup": {
+     "atomics": 1.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 2253.63,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "lp.image_log_retire": {
+     "atomics": 1.0,
+     "calls": 1.0,
+     "fences": 1.0,
+     "flush_lines": 1.0,
+     "flush_ranges": 1.0,
+     "ns": 2401.153333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.commit_point_rest": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 53.93333333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.epilogue": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 3116.5133333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.log_images": {
+     "atomics": 4.0,
+     "calls": 1.0,
+     "fences": 20.0,
+     "flush_lines": 30.0,
+     "flush_ranges": 22.0,
+     "ns": 32170.123333333333,
+     "write_bytes": 768.0,
+     "writes": 20.0
+    },
+    "tm.publication_ids": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 1214.8733333333332,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.remove_staged": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 350.6433333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.staged": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 0.0,
+     "flush_lines": 0.0,
+     "flush_ranges": 0.0,
+     "ns": 2870.383333333333,
+     "write_bytes": 0.0,
+     "writes": 0.0
+    },
+    "tm.write_homes": {
+     "atomics": 0.0,
+     "calls": 1.0,
+     "fences": 4.0,
+     "flush_lines": 4.0,
+     "flush_ranges": 4.0,
+     "ns": 3263.4733333333334,
+     "write_bytes": 256.0,
+     "writes": 4.0
+    }
+   }
+  }
+ ],
+ "failures": [],
+ "steps": [],
+ "timing": [
+  {
+   "cell": "sv.table.redo",
+   "ci95_ns": 3950.8639586671466,
+   "k": 4,
+   "kind": "object",
+   "max_mean_ns": 86017,
+   "mean_mean_ns": 81261.8,
+   "median_mean_ns": 79419,
+   "median_p50_ns": 78215,
+   "median_p99_ns": 97322,
+   "min_mean_ns": 78513,
+   "phase": "K",
+   "reps": 5,
+   "workers": 1
+  },
+  {
+   "cell": "sv.table.redo",
+   "ci95_ns": 442.11632631351665,
+   "k": 4,
+   "kind": "tmemory",
+   "max_mean_ns": 51655,
+   "mean_mean_ns": 51178.4,
+   "median_mean_ns": 51213,
+   "median_p50_ns": 50447,
+   "median_p99_ns": 66300,
+   "min_mean_ns": 50787,
+   "phase": "K",
+   "reps": 5,
+   "workers": 1
+  },
+  {
+   "cell": "sv.table.undo",
+   "ci95_ns": 1033.4323589976075,
+   "k": 4,
+   "kind": "object",
+   "max_mean_ns": 81270,
+   "mean_mean_ns": 80442.4,
+   "median_mean_ns": 80596,
+   "median_p50_ns": 79183,
+   "median_p99_ns": 98979,
+   "min_mean_ns": 79355,
+   "phase": "K",
+   "reps": 5,
+   "workers": 1
+  },
+  {
+   "cell": "sv.table.undo",
+   "ci95_ns": 863.5974935174371,
+   "k": 4,
+   "kind": "tmemory",
+   "max_mean_ns": 52629,
+   "mean_mean_ns": 51509,
+   "median_mean_ns": 51365,
+   "median_p50_ns": 51150,
+   "median_p99_ns": 65988,
+   "min_mean_ns": 50839,
+   "phase": "K",
+   "reps": 5,
+   "workers": 1
+  },
+  {
+   "cell": "sv.table.zero",
+   "ci95_ns": 1491.6338432382659,
+   "k": 4,
+   "kind": "object",
+   "max_mean_ns": 53289,
+   "mean_mean_ns": 51368.6,
+   "median_mean_ns": 51147,
+   "median_p50_ns": 49658,
+   "median_p99_ns": 66192,
+   "min_mean_ns": 50309,
+   "phase": "K",
+   "reps": 5,
+   "workers": 1
+  },
+  {
+   "cell": "sv.table.zero",
+   "ci95_ns": 574.8737427736285,
+   "k": 4,
+   "kind": "tmemory",
+   "max_mean_ns": 51902,
+   "mean_mean_ns": 51224.6,
+   "median_mean_ns": 51112,
+   "median_p50_ns": 51041,
+   "median_p99_ns": 66307,
+   "min_mean_ns": 50707,
+   "phase": "K",
+   "reps": 5,
+   "workers": 1
+  },
+  {
+   "cell": "sv.table.redo",
+   "ci95_ns": 21152.167369740753,
+   "k": 1,
+   "kind": "object",
+   "max_mean_ns": 81544,
+   "mean_mean_ns": 62734.4,
+   "median_mean_ns": 51616,
+   "median_p50_ns": 47738,
+   "median_p99_ns": 88799,
+   "min_mean_ns": 49183,
+   "phase": "T",
+   "reps": 5,
+   "workers": 1
+  },
+  {
+   "cell": "sv.table.redo",
+   "ci95_ns": 9763.06278468693,
+   "k": 1,
+   "kind": "object",
+   "max_mean_ns": 194637.75,
+   "mean_mean_ns": 184215.45,
+   "median_mean_ns": 184983.875,
+   "median_p50_ns": 189645,
+   "median_p99_ns": 248634,
+   "min_mean_ns": 172734.75,
+   "phase": "T",
+   "reps": 5,
+   "workers": 8
+  },
+  {
+   "cell": "sv.table.redo",
+   "ci95_ns": 177.4782579062573,
+   "k": 1,
+   "kind": "tmemory",
+   "max_mean_ns": 27866,
+   "mean_mean_ns": 27755.8,
+   "median_mean_ns": 27806,
+   "median_p50_ns": 27337,
+   "median_p99_ns": 37819,
+   "min_mean_ns": 27505,
+   "phase": "T",
+   "reps": 5,
+   "workers": 1
+  },
+  {
+   "cell": "sv.table.redo",
+   "ci95_ns": 5054.705811690969,
+   "k": 1,
+   "kind": "tmemory",
+   "max_mean_ns": 59523.625,
+   "mean_mean_ns": 54669.15,
+   "median_mean_ns": 54270.125,
+   "median_p50_ns": 59112,
+   "median_p99_ns": 109531,
+   "min_mean_ns": 50456,
+   "phase": "T",
+   "reps": 5,
+   "workers": 8
+  },
+  {
+   "cell": "sv.table.undo",
+   "ci95_ns": 16614.957522675493,
+   "k": 1,
+   "kind": "object",
+   "max_mean_ns": 79588,
+   "mean_mean_ns": 55765.2,
+   "median_mean_ns": 49685,
+   "median_p50_ns": 47189,
+   "median_p99_ns": 86111,
+   "min_mean_ns": 48275,
+   "phase": "T",
+   "reps": 5,
+   "workers": 1
+  },
+  {
+   "cell": "sv.table.undo",
+   "ci95_ns": 6378.217456054211,
+   "k": 1,
+   "kind": "object",
+   "max_mean_ns": 189692.875,
+   "mean_mean_ns": 185448.9,
+   "median_mean_ns": 187451,
+   "median_p50_ns": 190505,
+   "median_p99_ns": 290075,
+   "min_mean_ns": 176639.75,
+   "phase": "T",
+   "reps": 5,
+   "workers": 8
+  },
+  {
+   "cell": "sv.table.undo",
+   "ci95_ns": 469.76892295748974,
+   "k": 1,
+   "kind": "tmemory",
+   "max_mean_ns": 28011,
+   "mean_mean_ns": 27696.2,
+   "median_mean_ns": 27794,
+   "median_p50_ns": 27266,
+   "median_p99_ns": 38066,
+   "min_mean_ns": 27056,
+   "phase": "T",
+   "reps": 5,
+   "workers": 1
+  },
+  {
+   "cell": "sv.table.undo",
+   "ci95_ns": 4360.107333306297,
+   "k": 1,
+   "kind": "tmemory",
+   "max_mean_ns": 59127.5,
+   "mean_mean_ns": 53510.975,
+   "median_mean_ns": 53330.75,
+   "median_p50_ns": 60435,
+   "median_p99_ns": 109723,
+   "min_mean_ns": 50173.75,
+   "phase": "T",
+   "reps": 5,
+   "workers": 8
+  },
+  {
+   "cell": "sv.table.zero",
+   "ci95_ns": 12135.446186787633,
+   "k": 1,
+   "kind": "object",
+   "max_mean_ns": 55208,
+   "mean_mean_ns": 37723.4,
+   "median_mean_ns": 33438,
+   "median_p50_ns": 32403,
+   "median_p99_ns": 45932,
+   "min_mean_ns": 33185,
+   "phase": "T",
+   "reps": 5,
+   "workers": 1
+  },
+  {
+   "cell": "sv.table.zero",
+   "ci95_ns": 2380.4647747188446,
+   "k": 1,
+   "kind": "object",
+   "max_mean_ns": 196630.125,
+   "mean_mean_ns": 193662.825,
+   "median_mean_ns": 193703.5,
+   "median_p50_ns": 198195,
+   "median_p99_ns": 270901,
+   "min_mean_ns": 191740.5,
+   "phase": "T",
+   "reps": 5,
+   "workers": 8
+  },
+  {
+   "cell": "sv.table.zero",
+   "ci95_ns": 772.8572454598844,
+   "k": 1,
+   "kind": "tmemory",
+   "max_mean_ns": 28362,
+   "mean_mean_ns": 27425.8,
+   "median_mean_ns": 27139,
+   "median_p50_ns": 26806,
+   "median_p99_ns": 33004,
+   "min_mean_ns": 26865,
+   "phase": "T",
+   "reps": 5,
+   "workers": 1
+  },
+  {
+   "cell": "sv.table.zero",
+   "ci95_ns": 763.1066308392557,
+   "k": 1,
+   "kind": "tmemory",
+   "max_mean_ns": 53356.125,
+   "mean_mean_ns": 52830.95,
+   "median_mean_ns": 53076.75,
+   "median_p50_ns": 58308,
+   "median_p99_ns": 104135,
+   "min_mean_ns": 51968.125,
+   "phase": "T",
+   "reps": 5,
+   "workers": 8
+  }
+ ]
+}

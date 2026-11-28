@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 75 and seed 994310539934280424 with 8 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2683299] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/dax-live-growth-2026-11-18/tests/transaction_gc_tla/worker_stream_lease/WorkerStreamLease.tla
+Running breadth-first search Model-Checking with fp 125 and seed -102755491133305482 with 8 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 979908] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-fairness-2026-11-28/tests/transaction_gc_tla/worker_stream_lease/WorkerStreamLease.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/FiniteSets.tla
 Parsing file /tmp/Sequences.tla
@@ -8,14 +8,14 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module WorkerStreamLease
-Starting... (2026-11-17 23:49:31)
+Starting... (2026-11-27 19:41:27)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-17 23:49:31.
+Finished computing initial states: 1 distinct state generated at 2026-11-27 19:41:27.
 Error: Invariant NoKnownContinuation is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
 /\ phase = [w1 |-> "idle", w2 |-> "idle"]
-/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE, shared_undo |-> FALSE]
+/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE, shared_undo |-> FALSE, append_retired |-> FALSE]
 /\ fresh = 0
 /\ durable = {}
 /\ entitled = [w1 |-> TRUE, w2 |-> TRUE]
@@ -32,11 +32,13 @@ State 1: <Initial predicate>
 /\ next = 1
 /\ crashes = 0
 /\ shadow = [w1 |-> 0, w2 |-> 0]
+/\ held = {}
+/\ retired = {}
 /\ effects = [w1 |-> FALSE, w2 |-> FALSE]
 
-State 2: <Begin line 83, col 5 to line 112, col 80 of module WorkerStreamLease>
+State 2: <Begin line 105, col 5 to line 139, col 80 of module WorkerStreamLease>
 /\ phase = [w1 |-> "txn", w2 |-> "idle"]
-/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE, shared_undo |-> FALSE]
+/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE, shared_undo |-> FALSE, append_retired |-> FALSE]
 /\ fresh = 1
 /\ durable = {}
 /\ entitled = [w1 |-> FALSE, w2 |-> TRUE]
@@ -44,20 +46,22 @@ State 2: <Begin line 83, col 5 to line 112, col 80 of module WorkerStreamLease>
 /\ forced = 1
 /\ txns = 1
 /\ dirty = {}
-/\ bound = [w1 |-> 2, w2 |-> 0]
+/\ bound = [w1 |-> 1, w2 |-> 0]
 /\ captured = {}
 /\ captures = 0
 /\ pending = {}
-/\ region = [w1 |-> 2, w2 |-> 0]
+/\ region = [w1 |-> 1, w2 |-> 0]
 /\ lease = [w1 |-> 1, w2 |-> 0]
 /\ next = 2
 /\ crashes = 0
-/\ shadow = [w1 |-> 2, w2 |-> 0]
+/\ shadow = [w1 |-> 1, w2 |-> 0]
+/\ held = {}
+/\ retired = {}
 /\ effects = [w1 |-> FALSE, w2 |-> FALSE]
 
-State 3: <Abort line 164, col 5 to line 173, col 81 of module WorkerStreamLease>
+State 3: <Abort line 226, col 5 to line 240, col 90 of module WorkerStreamLease>
 /\ phase = [w1 |-> "idle", w2 |-> "idle"]
-/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE, shared_undo |-> FALSE]
+/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE, shared_undo |-> FALSE, append_retired |-> FALSE]
 /\ fresh = 1
 /\ durable = {}
 /\ entitled = [w1 |-> FALSE, w2 |-> TRUE]
@@ -65,20 +69,22 @@ State 3: <Abort line 164, col 5 to line 173, col 81 of module WorkerStreamLease>
 /\ forced = 1
 /\ txns = 1
 /\ dirty = {}
-/\ bound = [w1 |-> 2, w2 |-> 0]
+/\ bound = [w1 |-> 1, w2 |-> 0]
 /\ captured = {}
 /\ captures = 0
 /\ pending = {}
-/\ region = [w1 |-> 2, w2 |-> 0]
+/\ region = [w1 |-> 1, w2 |-> 0]
 /\ lease = [w1 |-> 1, w2 |-> 0]
 /\ next = 2
 /\ crashes = 0
-/\ shadow = [w1 |-> 2, w2 |-> 0]
+/\ shadow = [w1 |-> 1, w2 |-> 0]
+/\ held = {}
+/\ retired = {}
 /\ effects = [w1 |-> FALSE, w2 |-> FALSE]
 
-State 4: <Capture line 177, col 5 to line 183, col 81 of module WorkerStreamLease>
+State 4: <Capture line 244, col 5 to line 250, col 96 of module WorkerStreamLease>
 /\ phase = [w1 |-> "idle", w2 |-> "idle"]
-/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE, shared_undo |-> FALSE]
+/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE, shared_undo |-> FALSE, append_retired |-> FALSE]
 /\ fresh = 1
 /\ durable = {}
 /\ entitled = [w1 |-> FALSE, w2 |-> TRUE]
@@ -86,20 +92,22 @@ State 4: <Capture line 177, col 5 to line 183, col 81 of module WorkerStreamLeas
 /\ forced = 1
 /\ txns = 1
 /\ dirty = {}
-/\ bound = [w1 |-> 2, w2 |-> 0]
-/\ captured = {<<2, 1>>}
+/\ bound = [w1 |-> 1, w2 |-> 0]
+/\ captured = {<<1, 1>>}
 /\ captures = 1
 /\ pending = {}
-/\ region = [w1 |-> 2, w2 |-> 0]
+/\ region = [w1 |-> 1, w2 |-> 0]
 /\ lease = [w1 |-> 1, w2 |-> 0]
 /\ next = 2
 /\ crashes = 0
-/\ shadow = [w1 |-> 2, w2 |-> 0]
+/\ shadow = [w1 |-> 1, w2 |-> 0]
+/\ held = {}
+/\ retired = {}
 /\ effects = [w1 |-> FALSE, w2 |-> FALSE]
 
-State 5: <Begin line 83, col 5 to line 112, col 80 of module WorkerStreamLease>
+State 5: <Begin line 105, col 5 to line 139, col 80 of module WorkerStreamLease>
 /\ phase = [w1 |-> "txn", w2 |-> "idle"]
-/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE, shared_undo |-> FALSE]
+/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE, shared_undo |-> FALSE, append_retired |-> FALSE]
 /\ fresh = 1
 /\ durable = {}
 /\ entitled = [w1 |-> FALSE, w2 |-> TRUE]
@@ -107,39 +115,43 @@ State 5: <Begin line 83, col 5 to line 112, col 80 of module WorkerStreamLease>
 /\ forced = 1
 /\ txns = 2
 /\ dirty = {}
-/\ bound = [w1 |-> 2, w2 |-> 0]
-/\ captured = {<<2, 1>>}
+/\ bound = [w1 |-> 1, w2 |-> 0]
+/\ captured = {<<1, 1>>}
 /\ captures = 1
 /\ pending = {}
-/\ region = [w1 |-> 2, w2 |-> 0]
+/\ region = [w1 |-> 1, w2 |-> 0]
 /\ lease = [w1 |-> 1, w2 |-> 0]
 /\ next = 2
 /\ crashes = 0
-/\ shadow = [w1 |-> 2, w2 |-> 0]
+/\ shadow = [w1 |-> 1, w2 |-> 0]
+/\ held = {}
+/\ retired = {}
 /\ effects = [w1 |-> FALSE, w2 |-> FALSE]
 
-State 6: <Effect line 116, col 5 to line 130, col 86 of module WorkerStreamLease>
+State 6: <Effect line 143, col 5 to line 159, col 37 of module WorkerStreamLease>
 /\ phase = [w1 |-> "txn", w2 |-> "idle"]
-/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE, shared_undo |-> FALSE]
+/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE, shared_undo |-> FALSE, append_retired |-> FALSE]
 /\ fresh = 1
-/\ durable = {<<2, 1>>}
+/\ durable = {<<1, 1>>}
 /\ entitled = [w1 |-> FALSE, w2 |-> TRUE]
 /\ floor = 2
 /\ forced = 1
 /\ txns = 2
 /\ dirty = {}
-/\ bound = [w1 |-> 2, w2 |-> 0]
-/\ captured = {<<2, 1>>}
+/\ bound = [w1 |-> 1, w2 |-> 0]
+/\ captured = {<<1, 1>>}
 /\ captures = 1
 /\ pending = {}
-/\ region = [w1 |-> 2, w2 |-> 0]
+/\ region = [w1 |-> 1, w2 |-> 0]
 /\ lease = [w1 |-> 1, w2 |-> 0]
 /\ next = 2
 /\ crashes = 0
-/\ shadow = [w1 |-> 2, w2 |-> 0]
+/\ shadow = [w1 |-> 1, w2 |-> 0]
+/\ held = {}
+/\ retired = {}
 /\ effects = [w1 |-> TRUE, w2 |-> FALSE]
 
-3579 states generated, 1883 distinct states found, 1338 states left on queue.
-The depth of the complete state graph search is 7.
-The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 6 and the 95th percentile is 5).
-Finished in 00s at (2026-11-17 23:49:31)
+3810 states generated, 1942 distinct states found, 1433 states left on queue.
+The depth of the complete state graph search is 8.
+The average outdegree of the complete state graph is 4 (minimum is 0, the maximum 8 and the 95th percentile is 6).
+Finished in 00s at (2026-11-27 19:41:27)

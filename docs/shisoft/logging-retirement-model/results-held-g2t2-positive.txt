@@ -1,0 +1,8 @@
+held streams: stores=2 granules=2 transactions/store=2, one crash at any state, aborts on, chunk retirement may fail, redo installs may be deferred
+scheme policy               states blocks chunks  result  (expected)
+undo   held                 454993      4      4  ok  (as expected)
+undo   per-commit           152643      4      4  ok  (as expected)
+undo   no-take              452225      4      4  ok  (as expected)
+redo   held                3345319      4      4  ok  (as expected)
+redo   per-commit          1743719      4      4  ok  (as expected)
+redo   no-take             3334727      4      4  ok  (as expected)

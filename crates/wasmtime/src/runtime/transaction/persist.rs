@@ -132,6 +132,38 @@ impl PendingGranuleRedo {
     }
 }
 
+/// One undo or redo image ready to log (`StreamPublisher::publish_images_before_commit`).
+#[derive(Debug)]
+pub(crate) struct ImageRecord {
+    pub(crate) record: Vec<u8>,
+    pub(crate) logical_id: u64,
+    pub(crate) version: u32,
+    pub(crate) stream: DurableDataStream,
+    pub(crate) role: TxLogEntryRole,
+}
+
+impl ImageRecord {
+    pub(crate) fn undo(undo: &PendingGranuleUndo) -> Result<Self> {
+        Ok(Self {
+            record: encode_undo_data_record(undo)?,
+            logical_id: undo.logical_id,
+            version: undo.version,
+            stream: DurableDataStream::TMemoryUndo,
+            role: TxLogEntryRole::TMemoryUndo,
+        })
+    }
+
+    pub(crate) fn redo(redo: &PendingGranuleRedo) -> Result<Self> {
+        Ok(Self {
+            record: encode_redo_data_record(redo)?,
+            logical_id: redo.logical_id,
+            version: redo.version,
+            stream: DurableDataStream::RedoImage,
+            role: TxLogEntryRole::RedoImage,
+        })
+    }
+}
+
 pub(crate) fn encode_redo_data_record(redo: &PendingGranuleRedo) -> Result<Vec<u8>> {
     TMemory::encode_granule_redo_data_record(
         redo.logical_id,
@@ -959,6 +991,19 @@ pub(crate) struct TxDurableLog {
     /// (`direct_address_space`): building it takes the storage operation
     /// lock, drains commits and locks every arena.
     direct_strict_space: Mutex<Option<direct_address::DirectAddressSpace>>,
+    /// The held image stream this log's Store keeps (`TransactionState::hold_image_chunks`):
+    /// when the log goes (its Store's drop), the stream's committed image
+    /// chunks are retired, so a clean shutdown leaves no live chunk, which
+    /// reopen would treat as a leftover (`note_leftover_image_chunks`).
+    held_image_stream: Option<(super::TransactionRegionRuntime, u32)>,
+}
+
+impl Drop for TxDurableLog {
+    fn drop(&mut self) {
+        if let Some((runtime, stream)) = self.held_image_stream.take() {
+            self.end_held_image_stream(&runtime, stream);
+        }
+    }
 }
 
 /// Storage backend for the transaction-owned durable log.
@@ -1086,6 +1131,11 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     /// commit point). The default refuses.
     fn overwrite_object_home(&mut self, _write: &ObjectHomeWrite<'_>) -> Result<()> {
         bail!("this durable log backend does not support in-place object homes")
+    }
+    /// Make every earlier `overwrite_object_home` without `fence` durable.
+    /// The default has none to order.
+    fn fence_object_homes(&mut self) -> Result<()> {
+        Ok(())
     }
     /// Whether `overwrite_object_home` is supported. Only single-region
     /// native logs (`DurableRegionLog<R>`) say true; the others keep
@@ -2988,6 +3038,11 @@ impl TxDurableLog {
         self.storage.overwrite_object_home(write)
     }
 
+    /// Make the batch of unfenced `overwrite_object_home` writes durable.
+    pub(crate) fn fence_object_homes(&mut self) -> Result<()> {
+        self.storage.fence_object_homes()
+    }
+
     /// Retire a committed image-only transaction's log
     /// block. False when the block does not qualify or the backend cannot.
     pub(crate) fn retire_committed_image_log_block(
@@ -3051,7 +3106,34 @@ impl TxDurableLog {
             publication_revision: AtomicU64::new(0),
             direct_user_reader: Mutex::new(None),
             direct_strict_space: Mutex::new(None),
+            held_image_stream: None,
         }
+    }
+
+    /// Record the held image stream this log's Store keeps, or (`None`) that
+    /// it ended; `Drop` retires a recorded one.
+    pub(crate) fn note_held_image_stream(
+        &mut self,
+        held: Option<(&super::TransactionRegionRuntime, u32)>,
+    ) {
+        match held {
+            Some((runtime, stream)) => {
+                if self.held_image_stream.as_ref().map(|(_, held)| *held) != Some(stream) {
+                    self.held_image_stream = Some((runtime.clone(), stream));
+                }
+            }
+            None => self.held_image_stream = None,
+        }
+    }
+
+    // Rare (a Store drop): out of line.
+    #[cold]
+    #[inline(never)]
+    fn end_held_image_stream(&mut self, runtime: &super::TransactionRegionRuntime, stream: u32) {
+        let identity = self.cleanup_identity.clone();
+        let _ = runtime.take_idle_held_image_stream(&identity, stream, &mut |chunk| {
+            self.storage.retire_committed_linear_undo_chunk(chunk).is_ok()
+        });
     }
 
     #[cfg(test)]
@@ -4030,6 +4112,10 @@ pub(crate) struct ObjectHomeWrite<'a> {
     pub(crate) logical_id: u64,
     pub(crate) home_version: u32,
     pub(crate) record: &'a [u8],
+    /// Fence after the write (durable on return). False for all but the
+    /// last write of a batch, whose fence makes them durable together; the
+    /// caller then fences before anything that relies on them.
+    pub(crate) fence: bool,
 }
 
 /// Validate that `write` targets a live committed object record with the same
@@ -4047,14 +4133,28 @@ where
     let header_offset =
         usize::try_from(write.data_record_offset).context("object home offset overflow")?;
     let header_len = size_of::<TxDataRecordHeader>();
-    let header = TxDataRecordHeader::from_bytes(region.read(header_offset, header_len)?)?;
+    let object_header_len = size_of::<TxObjectHeader>();
     ensure!(
-        header.logical_id == write.logical_id
-            && header.version == write.home_version
-            && header.role()? == TxDataRecordRole::TObjectPub
-            && usize::try_from(header.payload_len)? == write.record.len(),
-        "object home record identity changed"
+        write.record.len() >= object_header_len,
+        "in-place object update must keep the object record header"
     );
+    // The record header and the object header are adjacent: check both in
+    // place, in one borrowed read of the mapping, with the same checks.
+    region.with_mapped_slice(header_offset, header_len + object_header_len, &mut |bytes| {
+        let header = TxDataRecordHeader::from_bytes(&bytes[..header_len])?;
+        ensure!(
+            header.logical_id == write.logical_id
+                && header.version == write.home_version
+                && header.role()? == TxDataRecordRole::TObjectPub
+                && usize::try_from(header.payload_len)? == write.record.len(),
+            "object home record identity changed"
+        );
+        ensure!(
+            bytes[header_len..] == write.record[..object_header_len],
+            "in-place object update must keep the object record header"
+        );
+        Ok(())
+    })?;
     let block = u32::try_from(header_offset / region.block_size())
         .context("object home block index overflow")?;
     let meta = BlockRegionBackendView::new(&*region).block_meta(block)?;
@@ -4065,12 +4165,6 @@ where
     let record_offset = header_offset
         .checked_add(header_len)
         .context("object home record offset overflow")?;
-    let object_header_len = size_of::<TxObjectHeader>();
-    ensure!(
-        write.record.len() >= object_header_len
-            && region.read(record_offset, object_header_len)? == write.record[..object_header_len],
-        "in-place object update must keep the object record header"
-    );
     <super::SelectedAddressing as super::addressing::HomeAddressing>::validate_home_frame(
         &mut |offset, len| region.read(offset, len),
         header_offset,
@@ -4078,7 +4172,10 @@ where
     )?;
     region.write(record_offset, write.record)?;
     region.flush(record_offset, write.record.len())?;
-    region.fence()
+    if write.fence {
+        region.fence()?;
+    }
+    Ok(())
 }
 
 /// Offsets (`HomeAddressing::validate_home_frame`): the record at
@@ -4170,6 +4267,7 @@ where
                 logical_id: repair.logical_id,
                 home_version: home.version,
                 record: &repair.record,
+                fence: true,
             },
         )?;
     }
@@ -4754,6 +4852,10 @@ where
     /// block's arena while it rewrites the record.
     fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
         self.with_commit_handle(|this| this.region.overwrite_object_home(write))
+    }
+
+    fn fence_object_homes(&mut self) -> Result<()> {
+        self.with_commit_handle(|this| this.region.fence())
     }
 
     /// Always true, on both media; `TxDurableLog::supports_in_place_object_homes`
@@ -5645,6 +5747,60 @@ where
             durable_region_index: pointer.durable_region_index,
             role: TxLogEntryRole::TMemoryUndo,
         })
+    }
+
+    /// Make every image of a commit durable, then their log entries: all data
+    /// records, one flush and one fence, all entries, one flush and one fence
+    /// (the batched form of the per-image sequence, as Zero batches its
+    /// records). Recovery requires the body of a required image, so no entry
+    /// may become durable before its body: the first fence orders every body
+    /// before any entry. The caller writes no home until this returns.
+    pub(crate) fn publish_images_before_commit(
+        &mut self,
+        images: &[ImageRecord],
+    ) -> Result<Vec<PendingCommitLogEntry>> {
+        self.sink.validate_publication(self.stream_id, self.txid)?;
+        if images.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut pointers = Vec::with_capacity(images.len());
+        for image in images {
+            pointers.push(self.sink.append_data_record(&image.record, image.stream)?);
+        }
+        self.sink.flush_data()?;
+        self.sink.fence()?;
+        let mut markers = Vec::with_capacity(images.len());
+        for (image, pointer) in images.iter().zip(pointers) {
+            let receipt = self.sink.append_log_entry(
+                self.stream_id,
+                image.logical_id,
+                image.version,
+                self.txid << 1,
+                pointer.data_block,
+                pointer.data_offset,
+                pointer.data_block_generation,
+                false,
+                image.role,
+            )?;
+            ensure!(
+                receipt.region() == pointer.durable_region_index,
+                "data pointer region differs from actual log append region"
+            );
+            markers.push(PendingCommitLogEntry {
+                receipt,
+                logical_id: image.logical_id,
+                version: image.version,
+                chunk_start_block: pointer.chunk_start_block,
+                data_block: pointer.data_block,
+                data_offset: pointer.data_offset,
+                data_block_generation: pointer.data_block_generation,
+                durable_region_index: pointer.durable_region_index,
+                role: image.role,
+            });
+        }
+        self.sink.flush_log()?;
+        self.sink.fence()?;
+        Ok(markers)
     }
 
     /// Redo: make the after-image durable, then its log entry. The home is

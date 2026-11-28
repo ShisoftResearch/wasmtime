@@ -153,6 +153,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
 pub(crate) const BLOCK_SIZE: usize = 512 * 1024;
+/// Log entries one log block holds.
+pub(crate) const LOG_BLOCK_ENTRY_CAPACITY: usize =
+    (BLOCK_SIZE - size_of::<LogBlockHeader>()) / size_of::<TxLogEntry>();
 pub(crate) const IMMIX_LINE_SIZE: usize = 256;
 pub(crate) const PMEM_CACHE_LINE_SIZE: usize = 64;
 pub(crate) const FIXED_WINDOW_TMEMORY_UNSUPPORTED_MESSAGE: &str =

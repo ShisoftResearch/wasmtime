@@ -13,6 +13,7 @@ pub(crate) use home_store::RegionHomeVersions;
 mod lock_authority;
 use lock_authority::{GranuleGuard, LockAuthority, StatusGuard};
 mod log_streams;
+mod held_images;
 mod undo_cleanup;
 mod user_permits;
 use user_permits::{GcStateGuard, UserPermitStripes};
@@ -567,6 +568,10 @@ struct TransactionRegionRuntimeInner {
     direct_reference_relocation_changed: std::sync::Condvar,
     direct_chain_publication_changed: std::sync::Condvar,
     persistent_gc_policy: Mutex<Arc<dyn TransactionPersistentGc>>,
+    /// Image chunks that Stores' held streams keep live across commits; see
+    /// `held_images`. Last, after the fields every transaction reads, so
+    /// their cache-line placement is as before.
+    held_image_streams: held_images::HeldImageStreams,
     #[cfg(test)]
     optimistic_certification_gate_for_test: Mutex<Option<Arc<TransactionTestGate>>>,
     /// Whether a gate was ever set, so commits in test builds skip the
@@ -821,6 +826,7 @@ impl Default for TransactionRegionRuntimeInner {
             log_segments: Mutex::new(DurableLogSegmentRegistry::default()),
             log_streams: Default::default(),
             deferred_linear_undo_cleanup: Default::default(),
+            held_image_streams: Default::default(),
             home_versions,
             lock_authority: LockAuthority::default(),
             user_admission_open: std::sync::atomic::AtomicBool::new(true),
@@ -2568,13 +2574,87 @@ impl TransactionRegionRuntime {
     }
 
     /// Whether an image-chunk retirement of a commit in this runtime is
-    /// still to run: a deferred linear undo cleanup, or a Redo commit whose
-    /// images wait for their install. Unlike `image_chunks_outstanding` it
+    /// still to run: a deferred linear undo cleanup, a Redo commit whose
+    /// images wait for their install, or a held image stream. Unlike `image_chunks_outstanding` it
     /// leaves out the leftovers an earlier process left live (their entries
     /// predate every control seal this runtime publishes, so recovery under
     /// such a seal never replays them).
     pub(crate) fn image_retirements_outstanding(&self) -> bool {
-        self.0.deferred_linear_undo_cleanup.may_have_entries() || self.redo_installs_outstanding()
+        self.0.deferred_linear_undo_cleanup.may_have_entries()
+            || self.redo_installs_outstanding()
+            || self.0.held_image_streams.any()
+    }
+
+    /// A stamp of the held-image clock: the close stamp of an ended image
+    /// stream (see `held_images`).
+    pub(crate) fn image_stream_stamp(&self) -> u64 {
+        self.0.held_image_streams.stamp()
+    }
+
+    /// Keep `chunks` of `stream` live across commits: register them (the
+    /// first time with a birth stamp) and mark the stream idle. Called by the
+    /// committing Store before its granules unlock.
+    pub(crate) fn hold_image_stream(
+        &self,
+        stream: u32,
+        durable_log: &DurableLogCleanupIdentity,
+        chunks: &BTreeSet<LinearUndoChunkId>,
+    ) -> Result<()> {
+        self.0.held_image_streams.hold(stream, durable_log, chunks)
+    }
+
+    /// The owner's next transaction on `stream` begins: false if its held
+    /// chunks were taken meanwhile (its images then open a fresh chunk).
+    pub(crate) fn mark_held_image_stream_busy(&self, stream: u32) -> Result<bool> {
+        self.0.held_image_streams.mark_busy(stream)
+    }
+
+    pub(crate) fn held_image_stream_chunks(&self, stream: u32) -> Result<BTreeSet<LinearUndoChunkId>> {
+        self.0.held_image_streams.chunks(stream)
+    }
+
+    /// Drop `stream`'s registration. Callers have handed its chunks to
+    /// another guard first (the deferred cleanup, a deferred Redo
+    /// retirement), or need no guard for them (Undo after an abort).
+    pub(crate) fn remove_held_image_stream(&self, stream: u32) -> Result<()> {
+        self.0.held_image_streams.remove(stream)
+    }
+
+    /// Retire, with `retire`, the chunks of the idle held streams of
+    /// `durable_log` (born before `close`, if given); see `held_images`.
+    pub(crate) fn take_idle_held_image_streams(
+        &self,
+        durable_log: &DurableLogCleanupIdentity,
+        close: Option<u64>,
+        retire: &mut dyn FnMut(LinearUndoChunkId) -> bool,
+    ) -> Result<usize> {
+        self.0.held_image_streams.take_idle(durable_log, close, None, retire)
+    }
+
+    /// `take_idle_held_image_streams` for `stream` alone (its owner ends it).
+    pub(crate) fn take_idle_held_image_stream(
+        &self,
+        durable_log: &DurableLogCleanupIdentity,
+        stream: u32,
+        retire: &mut dyn FnMut(LinearUndoChunkId) -> bool,
+    ) -> Result<usize> {
+        self.0.held_image_streams.take_idle(durable_log, None, Some(stream), retire)
+    }
+
+    /// Whether the log block of an image stream that closed at `close` must
+    /// stay: a held stream born before it may hold an older image's live
+    /// body, which recovery would replay without the block (Redo).
+    pub(crate) fn held_image_streams_born_before(&self, close: u64) -> Result<bool> {
+        self.0.held_image_streams.born_before(close)
+    }
+
+    pub(crate) fn held_image_streams_any(&self) -> bool {
+        self.0.held_image_streams.any()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn held_image_streams_for_test(&self) -> Result<Vec<(u32, u64, bool, usize)>> {
+        self.0.held_image_streams.snapshot()
     }
 
     /// The stream floor below which log retirement must leave streams to

@@ -1,0 +1,5 @@
+offset+redo+mvcc rc=0 test result: ok. 2948 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 329.88s secs=430
+gcmoving+redo+mvcc rc=0 test result: ok. 2985 passed; 0 failed; 63 ignored; 0 measured; 0 filtered out; finished in 290.53s secs=392
+timestamp-ordering+mvcc+offset+redo rc=0 test result: ok. 2923 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 339.11s secs=448
+undo rc=0 test result: ok. 2493 passed; 0 failed; 61 ignored; 0 measured; 0 filtered out; finished in 437.10s secs=526
+ALLDONE

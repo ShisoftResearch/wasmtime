@@ -510,3 +510,398 @@ Cleanup on Selene: the build tree (`wasmtime/`), the target dir and the
 binaries were removed after the campaign; the PMEM data directory
 `/mnt/wasmtime-optane-gc/wasmtime-dcpmm/logging-cost-20261127` was removed by
 the runner; `evidence/` is kept.
+
+## 8. Phase 2 (2026-11-28): G1, G2, G3, G6 done; G7 not merged
+
+Branch `fix/logging-fairness-2026-11-28` (worktree
+`.worktrees/logging-fairness-2026-11-28`) from `159d469c32`. Evidence:
+`docs/shisoft/logging-fairness-2026-11-28/` (summaries, run indexes, build
+summary, binary md5s, scripts). Same harness and machine as section 4
+(Selene, node 0, Optane fsdax, release test builds with
+`transaction-storage-optane` and lock-based CC), each timing batch under
+`timing-guard.sh`; functional runs on node 1. Phase T: 2000 commits after
+200 warmup, 5 reps, rotated cell order; K: 4 objects or granules per commit,
+1 worker, 5 reps; S: probe on, 300 commits; P: probe on, 3 reps. Latencies
+are the median over reps of the per-rep mean, with min..max (single slow reps
+occur in every tree; section 4 used the same statistic). Rebuilt
+baseline: `159d469c32` itself (`base`). Trees: `wt` = G1+G2, `g3` = G1-G3
+and G6, `g7` = `g3` + G7 (sections 8.2-8.8 are measured on `159d469c32`;
+section 8.9 repeats the A/B, the suites and the scaling on the main line
+`9dbf63673c` after the rebase). The final branch adds one follow-up commit to `g3`
+(held streams end at a GC call and at Store drop, 8.1); it touches neither
+the commit path nor the profiles' measured loop, so the `g3` timings stand
+for it.
+
+### 8.1 What changed
+
+| Gap | Change | Where |
+|---|---|---|
+| G1 | an image-only commit keeps its lease; the next commit appends to the same log block and image chunk (held image stream) | `TransactionState::finish_commit_lp_cleanup`, `hold_image_chunks`, `release_keeping_clean_lease`, `prepare_active_publication` |
+| G2 | a held stream's chunks are retired only when it ends (half-full block, abort with effects, deferred Redo install), its block after a later stream commits | `retire_image_chunks_now`, `retire_committed_image_logs` (close stamps) |
+| G1/G2 guard | held chunks registered region-wide with birth stamps; a block is retired only if no held stream was born before it closed; idle held streams that hold retirement back, or that the moving GC needs retired, are taken | `region_runtime/held_images.rs`, `held_image_stream_blocks`, `take_idle_held_image_streams` |
+| G1/G2 ends | a persistent GC call first retires the idle held streams (a cycle leaves no image chunk of a quiescent region); a Store's drop ends its held stream (a clean shutdown leaves no live chunk, which reopen would treat as a leftover) | `StoreOpaque::collect_persistent_transaction_objects`, `Drop for StoreOpaque`, `TransactionState::end_held_image_stream` |
+| G3 | a commit's images are logged as one batch (every body, fence, every entry, fence), its homes written with one fence | `StreamPublisher::publish_images_before_commit`, `LoggingScheme::publish_object_images` / `publish_tmemory_images`, `write_object_homes`, `TMemory::commit_ranges`, Redo `install_home_image_unfenced` + `fence_installed_homes` |
+| G6 | the home write's record and object headers are checked in one borrowed read | `overwrite_object_home_in_region` |
+| G7 | not merged (8.5) | |
+
+Zero object commits run none of the new code except two cheaper paths
+(a records-only commit no longer touches the image-log retirement map). Zero's
+linear memory takes G1-G3, as it shares Undo's image path.
+
+### 8.2 Persistence operations per commit (phase S, 1 worker)
+
+| Cell | K | fences base -> final | atomic stores | lines | writes | model (fences) |
+|---|---|---|---|---|---|---|
+| Zero, object | 1 | 4 -> 4 | 0 -> 0 | 7.5 -> 7.5 | 5 -> 5 | 3 |
+| Undo, object | 1 | **15 -> 5** | 6 -> 0 | 17 -> 9.5 | 10 -> 6 | 4 |
+| Redo, object | 1 | **15 -> 5** (4 + 1 after the LP) | 6 -> 0 | 17 -> 9.5 | 10 -> 6 | 3 + 1 |
+| Zero, object | 4 | 7 -> 7 | 0 | 17 -> 17 | 17 -> 17 | 3 |
+| Undo, object | 4 | **27 -> 8** | 6 -> 0 | 43 -> 25 | 25 -> 21 | 4 |
+| Redo, object | 4 | **27 -> 8** | 6 -> 0 | 43 -> 25 | 25 -> 21 | 3 + 1 |
+| Zero = Undo = Redo, linear memory | 1 | **15 -> 5** | 6 -> 0 | 16 -> 8.4 | 10 -> 6 | 4 (Redo 3 + 1) |
+| Zero = Undo = Redo, linear memory | 4 | **27 -> 8** | 6 -> 0 | 38 -> 20.5 | 25 -> 21 | 4 (Redo 3 + 1) |
+
+Events per commit: `stream.held` 1.0 in every cell (base: `stream.fresh`,
+`alloc.log_block`, `alloc.data_chunk`, `retire.image_chunk`,
+`retire.image_log_block` once per commit). Per step (final, K = 1): images 3
+fences (Zero's record batch: 3), home write 1, commit point 1. Undo and Redo
+now take exactly Zero's fences plus the home write's one, which is the
+model's difference. The fence the model does not count is in the shared
+append primitive: Zero's record batch takes it too (3 instead of 2, and one
+more per further record), so it is out of scope for fairness (3.6, 4.1).
+
+### 8.3 Commit latency (phase T and K, 1 worker, µs)
+
+| Cell | base | after G1+G2 | final (G1-G3, G6) | model |
+|---|---|---|---|---|
+| Zero, object, K=1 | 33.4 (33.2..55.2) | 33.5 (33.0..55.3) | **33.0** (32.7..35.0) | |
+| Undo, object, K=1 | 49.7 (48.3..79.6) | 36.0 (35.1..41.4) | **36.3** (35.6..39.3) | 34-35 |
+| Redo, object, K=1 | 51.6 (49.2..81.5) | 37.1 (36.2..41.4) | **36.9** (36.5..37.6) | 34-35 |
+| Zero, object, K=4 | 51.1 (50.3..53.3) | 50.8 (50.1..60.0) | **50.0** (49.4..51.0) | |
+| Undo, object, K=4 | 80.6 (79.4..81.3) | 65.7 (65.1..66.6) | **58.0** (57.0..58.6) | |
+| Redo, object, K=4 | 79.4 (78.5..86.0) | 68.8 (67.3..70.2) | **60.0** (59.0..62.1) | |
+| Zero / Undo / Redo, linear memory, g=1 | 27.1 / 27.8 / 27.8 | 15.5 / 15.7 / 15.7 | **15.8 / 15.8 / 16.0** | |
+| Zero / Undo / Redo, linear memory, g=4 | 51.1 / 51.4 / 51.2 | 40.3 / 39.5 / 40.5 | **31.9 / 32.1 / 32.5** | |
+
+Mean ± 95 % t-interval over the 5 reps of the final cells: Zero object
+33.39 ± 1.18, Undo 36.95 ± 1.89, Redo 37.05 ± 0.65; K=4: 50.12 ± 0.72,
+57.90 ± 0.73, 60.40 ± 1.42 (`summary-g3.md`).
+
+- **One object:** Undo -27 %, Redo -28 %. Against Zero: Undo +3.3 µs
+  (+10 %), Redo +3.9 µs (+12 %), down from +16.3 / +18.2 µs. The model
+  charges Undo and Redo one home write and its fence more than Zero, measured
+  1.5 µs (`undo.write_homes`) and 2.2 µs (`redo.install_object_homes`, after
+  the acknowledgement).
+- **Per further object** (K=4 against K=1, / 3): Zero 5.7, Undo 7.2, Redo
+  7.7 µs (base 5.9, 10.3, 9.3).
+- **Linear memory** -42 % at one granule and -37 % at four, in every scheme
+  (Zero included: its linear memory is Undo's path).
+- **8 workers** (object, table, every scheme): 186-192 µs before and after;
+  `sv.gc_observe` (N1) takes 152-155 µs of it. Not a logging cost.
+
+### 8.4 Where the remaining difference is (phase P, final, 1 worker, µs, probe on)
+
+| Step | Zero | Undo | Redo | Note |
+|---|---|---|---|---|
+| total (probe on) | 35.3 | 40.1 | 39.4 | |
+| records / images | 7.38 | 8.26 | 8.04 | the same fences; images include the region-wide image version mutex (G5, object-scaling agent) |
+| home write | - | 1.50 | 2.22 (after LP) | inherent |
+| version store (register, stamp, publish) | - | 1.01 | 0.47 | G7, not merged |
+| `sv.gc_observe` | 12.11 | 13.08 | 12.36 | N1 (other agent); in-place updates invalidate the reachability cache |
+| image cleanup and log retirement | - | 0.45 | 0.95 | held-stream bookkeeping: one registry lock per commit, plus Redo's install-group path |
+| object install / staging | 1.73 / 1.49 | - / 2.00 | - / 1.89 | Zero installs new locations; Undo/Redo stage before-images |
+
+Inherent (stays in the comparison): the home write and fence; the
+before-image copy at staging (Undo/Redo) against Zero's object-table install.
+Not inherent but outside this agent's files: G5 (image version mutex) and the
+part of N1 that in-place updates add. Left here: G7 (about 1.0 µs Undo, 0.5
+µs Redo) and the held-stream registry lock (about 0.3-0.4 µs).
+
+### 8.5 G7: not merged
+
+Implemented and measured (`g7` binaries, phase T, `summary-g7.md`): Undo
+35.9 (34.7..36.2) and Redo 36.6 (34.9..56.9) µs against 36.3 and 36.9 without
+it, Zero 33.7 in the same batch; the gain (0.3-0.4 µs) is within the
+batch-to-batch spread of Zero (33.0 to 33.7). Then dropped from the branch: it
+makes single-version lock-based commits skip the home version store when no
+GC E pin is held. The argument (a pin is cut only with no user permit held,
+the committer holds one; every lock-based reader waits for the write lock)
+holds for the code read, but five existing tests define the store's
+behaviour in exactly that case (`in_place_home_tests::undo_home_store::{
+aborted_commit_restores_the_home_and_leaves_no_chain_entry,
+commit_failing_on_entering_the_commit_point_restores_the_home,
+committed_overwrite_without_pins_leaves_the_store_empty}`,
+`redo_home_store::{aborted_commit_registers_nothing_durable_and_leaves_no_entry,
+without_pins_the_install_happens_at_the_commit}`: registration counters and
+the store's reader attachment). Changing the store's contract in
+single-version builds is a design decision for the author; the patch is kept
+with the evidence (`g7-dropped.patch`). **Decision (2026-11-28): G7 stays
+dropped** — its gain is within noise and it changes the home version
+store's contract.
+
+### 8.6 Correctness
+
+Models (TLC locally):
+
+- `docs/shisoft/logging-retirement-model/held_streams.py` (new): held
+  streams, 2 stores, 2 granules, 2 transactions each, one crash anywhere,
+  aborts, failing chunk retirement, deferred Redo installs. The design passes
+  in both schemes (Undo 454,993 states, Redo 3,345,319); every guard's
+  negative control violates its invariant (no-birth: Redo DURABLE;
+  no-keep-newest: NAMES; no-block: Undo DURABLE; retire-on-defer: Redo
+  DURABLE; take-busy: Undo MISSING, Redo DURABLE). README "Held image
+  streams".
+- `tests/transaction_gc_tla/worker_stream_lease` (extended: `HoldImages`,
+  held chunks, `NoAppendRetired`, `HeldOwned`, 3 new cases): 13 of 13 cases
+  as expected, `safe` 48,806,336 distinct states. Its first run found two
+  orphaned held chunks (a rebind to a fresh name, a release after deferred
+  cleanup); the runtime hands both off (`prepare_active_publication` leaves
+  the rebound stream's registration idle for a taker).
+
+Crash-consistency argument: section 8.7. Tests added (6): every-cut
+enumeration of an object update that ends a held stream
+(`object_update_is_atomic_under_every_cut_while_ending_a_held_stream`) and of
+a linear-memory commit that ends one and of one commit per stream
+(`restart_undo_tests::tmemory_commit_is_atomic_under_every_cut_*`),
+`held_image_stream_tests::{image_only_commits_continue_one_held_stream,
+a_held_stream_ends_when_its_block_is_half_full,
+an_idle_held_stream_is_taken_when_it_holds_back_retirement}`. The existing
+every-cut tests (`tmemory_two_granule_commit_is_atomic_under_every_cut_*`,
+`object_update_is_atomic_under_every_cut_*`) now run on held streams.
+
+Two existing tests encoded the old design and were updated:
+`in_place_offset_tests::leftover::a_leftover_image_chunk_is_discharged_by_the_next_completed_cycle`
+asserted that a stalled retirement costs a log block per commit (now none:
+the commits continue one held stream), and
+`tests::file_backed_mixed_commit_recovers_tmemory_and_reuses_committed_linear_undo_chunk`
+expects the commit's undo chunk to be reused, which happens once its stream
+ends (the test now ends it, as a Store's drop does).
+
+Suites: see 8.8.
+
+### 8.7 Crash-consistency arguments
+
+**G1 + G2, held image streams.** What is durable at each crash point of a
+commit on a held stream S (log block B, image chunk C shared with S's earlier
+commits T1..Tk, all committed):
+
+- Before Tj's commit point. Undo: Tj's images are uncommitted, above the
+  committed floor of their granules, and their bodies are in C, which is live
+  (it is retired only when S ends, or by a taker, and neither can happen while
+  Tj runs: Tj's transaction marked S busy before its first effect). Recovery
+  rolls Tj's homes back; T1..Tk's entries are committed floors and their
+  bodies are never read (only their headers are validated). Redo: Tj's
+  images are uncommitted and ignored; Tj wrote no home.
+- After Tj's commit point, before the home install (Redo). Tj's images are
+  the newest committed images of their granules, bodies in C: recovery
+  replays them. Replaying an image the home already holds is idempotent
+  (same bytes). Earlier commits' images of the same granule have lower
+  versions and are not chosen.
+- At the stream's end, while C is retired. Every image in C is committed
+  (Undo: nothing to roll back; Redo: every home installed, or the install
+  deferred, in which case C is not retired here but with the deferred
+  retirement after the install). A partly retired chunk set leaves only
+  committed images, with or without bodies: recovery needs none of them.
+- While B is retired (a later stream's commit). B holds only committed
+  images whose chunks are retired (checked by the block layer). Undo: B's
+  floors suppress no rollback, because retirement is blocked once an
+  uncommitted undo image may exist (block guard, unchanged). Redo: no live
+  body of an older image of one of B's granules may remain, or recovery
+  would replay it once B is gone. Any such image was committed, under the
+  granule's lock, before B's image, so before B closed; its stream therefore
+  registered before B closed, and the birth guard keeps B until that stream
+  ends or is taken. Deferred installs and failed chunk retirements hold
+  retirement back as before (deferred guard).
+- Takers. A taker retires an idle stream's chunks under the registry lock;
+  the owner marks its stream busy (under the same lock) before its next
+  transaction's first durable effect, so a taken chunk never holds an
+  uncommitted image, and the owner's next image goes to a fresh chunk (the
+  block layer revalidates the cached tail before every append).
+- Names. The newest stream of a Store is never retired (keep newest), so
+  reopen never reissues a name.
+
+Model: `docs/shisoft/logging-retirement-model/held_streams.py` (every
+policy, controls fail as expected); lease: `tests/transaction_gc_tla/worker_stream_lease`
+(TLC, 13 cases).
+
+**G3, batched images and homes.** Inherent orderings kept: every image body
+is durable (fence 1) before any entry (fence 2), every entry before any home
+write (Undo) or before the commit point (Redo), every home durable (fence 3)
+before the commit point (Undo) or before the commit's image chunks are
+retired (Redo). A crash inside the batch: bodies without entries (no
+recovery effect), entries without every home write (Undo: uncommitted,
+rolled back; Redo: uncommitted, ignored), homes partly written and not yet
+fenced (Undo: before the commit point, rolled back from the durable images;
+Redo: after the commit point, replayed from the durable images, whose chunks
+are still live).
+
+**G6.** The same checks on the same bytes, read in place instead of copied.
+
+### 8.8 Suites, PMEM, Zero A/B
+
+**Lib suites** (the final matrix's 18 rows, `fm27-job.sh suite` semantics,
+`lf-suites.sh`, node 1, `-j 24 --test-threads 24`; `suites/`). Expected:
+final matrix count + 6 in Undo/Redo builds (3 `held_image_stream_tests`, 1
+object every-cut, 2 linear-memory every-cut) and + 3 elsewhere; ignored
+unchanged.
+
+| row | final matrix | this branch | |
+|---|---|---|---|
+| undo / redo | 2487 / 61, 2490 / 61 | 2493 / 61, 2496 / 61 | +6 |
+| offset+undo+mvcc / offset+redo+mvcc | 2944 / 60, 2942 / 60 | 2950 / 60, 2948 / 60 | +6 |
+| gcmoving+redo+mvcc | 2979 / 63 | 2985 / 63 | +6 |
+| parallel+undo+mvcc | 2669 / 61 | 2675 / 61 | +6 |
+| optimistic-validation+offset+undo | 2718 / 62 | 2724 / 62 | +6 |
+| timestamp-ordering+mvcc+offset+redo | 2917 / 60 | 2923 / 60 | +6 |
+| none / mvcc | 2491 / 23, 2641 / 24 | 2494 / 23, 2644 / 24 | +3 |
+| offset / offset+mvcc / gcmoving | 2734 / 23, 2911 / 24, 2770 / 25 | 2737 / 23, 2914 / 24, 2773 / 25 | +3 |
+| parallel+mvcc / nowait-abort+mvcc / wound-wait+mvcc | 2646 / 26, 2615 / 24, 2626 / 24 | 2649 / 26, 2618 / 24, 2629 / 24 | +3 |
+| strict-2pl / wait-die | 2455 / 23, 2472 / 23 | 2458 / 23, 2475 / 23 | +3 |
+
+All rc=0, 0 failed. The three offset + MVCC Redo rows first failed one test
+(the leftover test expected no block per commit, which MVCC Redo still
+pays: its deferred installs end a stream per commit); fixed in the test
+(`b5fddc4b1e`) and those rows rerun on the final tree (`final4-summary`).
+Release builds with `transaction-storage-optane` (Zero, Undo, Redo) also
+pass their full lib suites (`suite-summary`).
+
+**Real fsdax PMEM rows** (`optane_home dax_pmem_fsdax`, as `fm27-selene.sh`):
+Zero / Undo / Redo 7 / 7 / 7, 0 skips (final matrix 7 / 7 / 7;
+`pmem-summary`).
+
+**Zero A/B** (offset-read-cost harness, 14 cases, protocol of
+`2026-11-23-small-correctness-fixes.md`: CPU 14, Optane data, rotated tree
+order, cold 3 x 20 + warm 3 x 6 pooled, A/A control; each batch under
+`timing-guard.sh`; `ab/`). **BLOCKED on the 3 % bar.** The final tree is
+outside it in read cases:
+
+| run | trees | worst cases (vs base, 95 % CI) | A/A |
+|---|---|---|---|
+| full 14, G1-G3+G6 (`wt3`) | base, aabase, wt3 | mvcc scalar_precast +4.5 [+2.7, +6.2], offset alias +2.8, mvcc array_scalar +2.7; rest within ±3.5 (mvcc cold_transactions -3.5) | ±2.2 |
+| full 14, with the follow-up (`final2`) | base, aabase, final2 | mvcc array_scalar +8.9, mvcc scalar_cast +8.5, mvcc scalar_precast +5.1, offset round_robin +4.5, offset scalar_cast +3.6, offset alias +3.3, offset array_scalar +3.1; cold cases within ±1.2 | ±1.0 |
+| head-to-head, final + cold slow paths (`final3`) | base, final2, final3 | final3: mvcc array_scalar +6.6, scalar_cast +6.1, offset alias +6.1, round_robin +5.7 | |
+| head-to-head, + registry field last (`final4`) | base, final3, final4 | final4: mvcc scalar_cast +6.1, array_scalar +4.4, offset alias +4.3, scalar_cast +2.9, round_robin +2.5 | |
+| bisect | base, wt (G1+G2 without the follow-up), wt3, final4 | wt within ±1.7 everywhere; wt3 +2.4 / -1.4 / +1.8 / +3.3; final4 +5.2 / +4.7 / +3.8 / +5.7 (mvcc array_scalar, scalar_cast, offset alias, round_robin) | |
+
+Every regressing case is a warm read loop (many reads per transaction); the
+cold (commit-heavy) cases are within the bar in every run. None of the
+commits changes a read path: between `wt3` and `final2` the only runtime
+changes are a call in `Drop for StoreOpaque` and one at the start of a
+persistent GC call (neither runs in the read loop; GC is off in the
+harness), and making the slow paths cold or moving the registry field did
+not remove it. That points at code placement (codegen-unit partitioning and
+inlining in the `wasmtime` crate) rather than work added to the reads, but
+it is not proven, and a read-loop profile is not possible on Selene (no
+perf). Options for the author: bisect further by moving the Store-drop
+retirement out of `store.rs` (for example into a `TxDurableLog` drop), or
+accept a layout shift as in the 2026-11-24 simplification round.
+
+### 8.9 Round 2: rebased onto the main line `9dbf63673c`
+
+The branch was rebased onto `9dbf63673c` (N1 shard spread, S1/G5/G4 object
+commit scaling, offset S2/S3/S5); the rebase applied without conflicts and
+the merged code needed no change. Every comparison below is against
+`9dbf63673c` itself (`main`), not `159d469c32`. Trees: `tip` = the rebased
+branch with the Store-drop retirement in `Drop for StoreOpaque`; `tipa` =
+`tip` with it moved into `Drop for TxDurableLog` (`60e9ad0e53`, option (a)
+of 8.8; no other change).
+
+**Zero A/B** (same protocol as 8.8; A/A `aamain` is a byte copy of `main`;
+`ab/ab-r2-matrix.txt`, `ab/ab-r2a-matrix.txt`; vs `main`, 95 % CI):
+
+| case | tip | tipa (final) | A/A (tip run / tipa run) |
+|---|---|---|---|
+| mvcc alias | +3.4 [+1.9, +4.6] | -0.0 [-1.1, +1.2] | +0.6 / +0.2 |
+| mvcc array_scalar | +2.3 [+0.1, +6.3] | -0.6 [-2.0, -0.1] | +0.6 / +0.6 |
+| mvcc cold_transactions | +2.5 [+1.7, +3.6] | +1.0 [-0.0, +1.9] | +0.2 / -0.0 |
+| mvcc round_robin | +3.2 [+0.7, +5.0] | +0.2 [-2.0, +1.8] | -0.9 / -0.4 |
+| mvcc scalar_cast | +5.0 [+2.8, +7.3] | -1.0 [-2.6, +2.0] | +1.3 / +0.3 |
+| mvcc scalar_precast | +3.4 [+1.2, +5.1] | +3.0 [+2.0, +4.3] | -0.7 / +1.1 |
+| offset alias | -1.1 [-2.4, +0.7] | +1.5 [-0.0, +2.6] | -1.4 / -0.2 |
+| offset array_scalar | +0.2 [-1.9, +2.6] | **+5.1 [+3.4, +6.9]** | +0.3 / +0.6 |
+| offset cold_transactions | +4.5 [+3.6, +5.9] | -0.7 [-1.4, -0.2] | -0.4 / -0.2 |
+| offset round_robin | -0.1 [-1.3, +1.9] | +2.3 [+1.2, +3.0] | -1.3 / -0.0 |
+| offset scalar_cast | +0.6 [-2.0, +1.8] | -0.7 [-2.7, +0.7] | -0.3 / -0.9 |
+| offset scalar_precast | +3.8 [+1.6, +5.5] | +2.5 [+0.3, +3.7] | +0.6 / -0.3 |
+| table cold_transactions | -5.5 [-6.4, -4.6] | -4.7 [-5.3, -4.2] | -0.8 / -0.2 |
+| table scalar_cast | -2.4 [-5.1, +0.0] | -0.9 [-1.7, +0.5] | -1.4 / -0.4 |
+
+With the retirement out of `store.rs`, 13 of 14 cases are within 3 % (the
+MVCC read cases recover completely); **one case, offset array_scalar, is
++5.1 %**, where `tip` was +0.2 %. The cases that move between `tip` and
+`tipa` (offset cold_transactions +4.5 -> -0.7, offset array_scalar +0.2 ->
++5.1) differ only in where a drop-time call lives, so the residual is code
+placement, not added work. Per the coordinator's instruction the A/B
+iteration stops here; the per-case numbers go to the author.
+
+**Object-commit scaling on `9dbf63673c`** (`lf-sweep.sh`, `sweep-r2.md`;
+object table, K = 1, 2000 commits + 200 warmup, probe off, 5 reps, order
+rotated per rep, each rep under `timing-guard.sh`; `tip` binaries, whose
+commit path equals `tipa`'s). Median of the per-rep mean commit latency, µs,
+with the 95 % t-interval of the mean:
+
+| cell | workers | main | tip | tip vs main |
+|---|---|---|---|---|
+| SV Zero | 1 / 8 / 16 | 22.1 / 28.4 / 40.6 | 21.6 / 26.4 / 40.9 | -2.5 / -7.2 / +0.8 % |
+| SV Undo | 1 / 8 / 16 | 37.1 / 47.1 / 61.4 | 24.7 / 34.0 / 40.9 | **-33 / -28 / -33 %** |
+| SV Redo | 1 / 8 / 16 | 37.7 / 48.3 / 65.5 | 25.8 / 31.9 / 39.5 | **-32 / -34 / -40 %** |
+| MVCC Zero | 1 / 8 / 16 | 26.7 / 47.9 / 147.2 | 26.9 / 44.9 / 145.1 | +0.7 / -6.2 / -1.4 % |
+| MVCC Undo | 1 / 8 / 16 | 43.3 / 66.0 / 164.0 | 29.9 / 57.0 / **243.8** | -31 / -14 / **+49 %** |
+| MVCC Redo | 1 / 8 / 16 | 45.5 / 86.1 / 208.3 | 47.3 / 89.2 / 194.8 | +4.0 / +3.6 / -6.5 % |
+
+CIs (full table in `sweep-r2.md`): SV cells ±0.5-2.8 µs except single slow
+reps (SV Undo 1 worker 23.4..36.4); MVCC Undo 16 workers 164.7 ± 10.2 (main)
+against 245.8 ± 5.7 (tip). With S1 the post-commit GC observation is gone, so
+the single-version cells are no longer dominated by it (section 4.3's ~190 µs
+at 8 workers is outdated): at 8 and 16 workers SV Undo and Redo are now at
+or below Zero's latency plus the home write (Undo 40.9 vs Zero 40.9 µs at 16).
+
+**MVCC Undo at 16 workers** (diagnostic, `diag16/`, probe and wait timers,
+2 reps each): the tip's commit spends less in persistence (`io_flush` 14 µs
+in 5 flushes against 19 µs in 15) but 4 x 34-36 µs waiting on the shared
+MVCC domains mutex (`w_mvcc_domains` at `domains.rs:338/507/931`, `gc.rs:149`)
+against 4 x 9-10 µs on main: shorter persistence gaps let more committers
+reach that one mutex at once, and the queue convoys (`mv.cleanup` 79 against
+34 µs, `mv.prepare` 50 against 18, `mv.certification` 42 against 13). The
+cost is the MVCC coordinator's shared lock, not logging work; the main line
+since `ec24bbd4c6` shards those domains by key (below).
+
+**MVCC scaling on `ec24bbd4c6`** (the branch rebased once more, onto the
+sharded MVCC domains; `tip2` vs `main2` = `ec24bbd4c6`; `sweep-r3.md`, same
+protocol):
+
+| cell | workers | main2 | tip2 | tip2 vs main2 |
+|---|---|---|---|---|
+| MVCC Zero | 1 / 8 / 16 | 26.1 / 38.0 / 69.4 | 27.1 / 38.0 / 67.0 | +3.7 / 0.0 / -3.5 % |
+| MVCC Undo | 1 / 8 / 16 | 43.6 / 59.4 / 86.7 | 29.5 / 47.6 / 74.3 | **-32 / -20 / -14 %** |
+| MVCC Redo | 1 / 8 / 16 | 45.4 / 82.3 / 153.7 | 46.2 / 80.0 / 156.6 | +1.9 / -2.8 / +1.9 % |
+
+With the domains sharded the 16-worker MVCC Undo convoy is gone: the branch
+is 14 % faster there. MVCC Zero 1 worker: means 29.3 ± 9.0 (main2, one slow
+rep) and 27.8 ± 3.0 µs, within noise. MVCC Redo gains nothing: its installs
+wait for the committer's own snapshot, so each commit defers its install
+and ends its image stream (the old per-commit path); that cost is inherent
+to Redo under MVCC (3.5) as long as installs are deferred.
+
+**Suites, round 2** (`suites/`; every row rc=0, 0 failed). On `9dbf63673c`
+(`tip`): undo 2513 / 61, redo 2516 / 61, offset+undo+mvcc 2971 / 60,
+offset+redo+mvcc 2970 / 60, gcmoving+redo+mvcc 3007 / 63, parallel+undo+mvcc
+2695 / 61, optimistic-validation+offset+undo 2745 / 62,
+timestamp-ordering+mvcc+offset+redo 2945 / 60, offset 2757 / 23, offset+mvcc
+2934 / 24, mvcc 2664 / 24, parallel+mvcc
+2669 / 26, nowait-abort+mvcc 2638 / 24, wound-wait+mvcc 2649 / 24. On
+`tipa`: undo, redo, offset+redo+mvcc, offset+undo+mvcc pass with the same
+counts. On `ec24bbd4c6` (`tip2`), the MVCC Undo/Redo rows: undo+mvcc
+2690 / 59, redo+mvcc 2684 / 59, offset+undo+mvcc 2975 / 60,
+offset+redo+mvcc 2974 / 60, gcmoving+redo+mvcc 3011 / 63,
+parallel+undo+mvcc 2699 / 61, timestamp-ordering+mvcc+offset+redo
+2949 / 60. Test lists of the release optane builds (SV and MVCC x Zero,
+Undo, Redo) against `9dbf63673c`: nothing removed, exactly the 6 (Undo,
+Redo) or 3 (Zero) new tests added (`lists-tip-vs-main.txt`).
+
+**PMEM** (`tipa` release binaries, real fsdax): Zero / Undo / Redo
+7 / 7 / 7, 0 skips.
+
+**Bases used:** Zero A/B, the 1/8/16 sweep of all six cells, the 16-worker
+diagnostic and the 15 lib rows: `9dbf63673c`. MVCC sweep and the 7 MVCC
+Undo/Redo lib rows: `ec24bbd4c6`. Sections 8.2-8.8: `159d469c32`.

@@ -9,8 +9,10 @@
 //! retirement retires the chunk (and the image-log blocks the commits kept),
 //! and its end clears both reopen flags (`reopen_leftovers_discharged`): the
 //! seal discharges the leftover. Commit-time retirement then resumes in the
-//! same process. The known limit is the window before that cycle: a block
-//! per commit.
+//! same process. Before that cycle the commits continue one held image
+//! stream, so the stalled retirement costs no block per commit, except under
+//! Redo with MVCC, whose deferred installs end a stream per commit: there the
+//! known limit is a block per commit until that cycle.
 
 use crate::prelude::*;
 use crate::runtime::transaction::TransactionPersistentCollector;
@@ -41,6 +43,11 @@ const CUTS: [&str; 2] = [
     "WASMTIME_TX_CRASH_BEFORE_COMMIT_LP",
 ];
 const COMMITS: i32 = 30;
+/// Redo under MVCC installs a commit's images only after its own snapshot
+/// ends, so each commit defers its install and ends its image stream: a
+/// stalled retirement then keeps a block per commit.
+const ENDS_STREAM_PER_COMMIT: bool = DEFERRED_INSTALLS
+    && crate::runtime::transaction::version_store::SNAPSHOT_PINS_VERSION_STORE;
 
 fn open(directory: &Path, create: bool) -> Result<(Store<()>, Instance)> {
     let mut config = Config::new();
@@ -169,10 +176,13 @@ fn a_leftover_image_chunk_is_discharged_by_the_next_completed_cycle() -> Result<
             );
             leftovers += usize::from(leftover);
             let base = commits(&mut store, &instance, 200)?;
-            if leftover {
+            if leftover && ENDS_STREAM_PER_COMMIT {
                 // Commit-time retirement waits: every commit keeps its block.
                 assert!(blocks(&store) >= base + 30, "{cut}: {}", blocks(&store));
             } else {
+                // Without a leftover retirement keeps up; with one, the
+                // commits continue one held image stream, so they add no
+                // block per commit either.
                 assert!(blocks(&store) <= base + 2, "{cut}: {}", blocks(&store));
             }
             collect(&mut store)?;

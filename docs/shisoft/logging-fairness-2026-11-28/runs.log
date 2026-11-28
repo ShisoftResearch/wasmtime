@@ -1,0 +1,9 @@
+2026-11-28 00:24:30 base start phases=STK cells=sv.table.zero sv.table.undo sv.table.redo
+2026-11-28 00:38:49 base done
+2026-11-28 01:13:54 wt start phases=STK cells=sv.table.zero sv.table.undo sv.table.redo
+2026-11-28 01:28:44 wt done
+2026-11-28 01:28:53 g3 start phases=STK cells=sv.table.zero sv.table.undo sv.table.redo
+2026-11-28 01:44:07 g3 done
+2026-11-28 01:44:12 g3 start phases=P cells=sv.table.zero sv.table.undo sv.table.redo
+2026-11-28 01:49:18 g3 done
+2026-11-28 01:49:23 g7 start phases=T cells=sv.table.zero sv.table.undo sv.table.redo

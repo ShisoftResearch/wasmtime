@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 25 and seed -6101479218070995007 with 8 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2681454] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/dax-live-growth-2026-11-18/tests/transaction_gc_tla/worker_stream_lease/WorkerStreamLease.tla
+Running breadth-first search Model-Checking with fp 63 and seed -289455254500172875 with 8 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 967532] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-fairness-2026-11-28/tests/transaction_gc_tla/worker_stream_lease/WorkerStreamLease.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/FiniteSets.tla
 Parsing file /tmp/Sequences.tla
@@ -8,16 +8,24 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module WorkerStreamLease
-Starting... (2026-11-17 23:48:48)
+Starting... (2026-11-27 19:33:15)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-17 23:48:48.
-Progress(14) at 2026-11-17 23:48:51: 3,603,273 states generated (3,603,273 s/min), 1,413,361 distinct states found (1,413,361 ds/min), 807,429 states left on queue.
+Finished computing initial states: 1 distinct state generated at 2026-11-27 19:33:15.
+Progress(11) at 2026-11-27 19:33:18: 646,556 states generated (646,556 s/min), 285,436 distinct states found (285,436 ds/min), 188,967 states left on queue.
+Progress(15) at 2026-11-27 19:34:18: 30,497,347 states generated (29,850,791 s/min), 11,184,076 distinct states found (10,898,640 ds/min), 5,805,397 states left on queue.
+Progress(16) at 2026-11-27 19:35:18: 56,850,321 states generated (26,352,974 s/min), 19,678,878 distinct states found (8,494,802 ds/min), 8,725,116 states left on queue.
+Progress(17) at 2026-11-27 19:36:18: 86,648,376 states generated (29,798,055 s/min), 28,066,220 distinct states found (8,387,342 ds/min), 10,033,415 states left on queue.
+Progress(17) at 2026-11-27 19:37:18: 100,016,814 states generated (13,368,438 s/min), 31,422,180 distinct states found (3,355,960 ds/min), 9,697,877 states left on queue.
+Progress(18) at 2026-11-27 19:38:18: 111,860,385 states generated (11,843,571 s/min), 34,083,874 distinct states found (2,661,694 ds/min), 9,041,913 states left on queue.
+Progress(18) at 2026-11-27 19:39:18: 122,752,940 states generated (10,892,555 s/min), 36,084,038 distinct states found (2,000,164 ds/min), 7,831,437 states left on queue.
+Progress(18) at 2026-11-27 19:40:18: 131,648,182 states generated (8,895,242 s/min), 37,650,423 distinct states found (1,566,385 ds/min), 6,432,041 states left on queue.
+Progress(18) at 2026-11-27 19:41:18: 149,369,314 states generated (17,721,132 s/min), 39,501,168 distinct states found (1,850,745 ds/min), 1,647,719 states left on queue.
 Model checking completed. No error has been found.
   Estimates of the probability that TLC did not check all reachable states
   because two distinct states had the same fingerprint:
-  calculated (optimistic):  val = 4.0E-5
-  based on the actual fingerprints:  val = 7.7E-6
-62204191 states generated, 15736872 distinct states found, 0 states left on queue.
-The depth of the complete state graph search is 23.
-The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 9 and the 95th percentile is 3).
-Finished in 39s at (2026-11-17 23:49:27)
+  calculated (optimistic):  val = 2.4E-4
+  based on the actual fingerprints:  val = 6.3E-5
+153102269 states generated, 39536810 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 18.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 11 and the 95th percentile is 5).
+Finished in 08min 07s at (2026-11-27 19:41:22)

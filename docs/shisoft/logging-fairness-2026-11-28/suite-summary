@@ -1,0 +1,6 @@
+wt sv.table.undo rc=0 test result: ok. 2508 passed; 0 failed; 68 ignored; 0 measured; 0 filtered out; finished in 725.93s
+wt sv.table.redo rc=0 test result: ok. 2511 passed; 0 failed; 68 ignored; 0 measured; 0 filtered out; finished in 690.15s
+wt sv.table.zero rc=0 test result: ok. 2509 passed; 0 failed; 30 ignored; 0 measured; 0 filtered out; finished in 755.79s
+g7 sv.table.undo rc=101 test result: FAILED. 2505 passed; 3 failed; 68 ignored; 0 measured; 0 filtered out; finished in 532.51s
+g7 sv.table.redo rc=101 test result: FAILED. 2509 passed; 2 failed; 68 ignored; 0 measured; 0 filtered out; finished in 460.31s
+g7 sv.table.zero rc=0 test result: ok. 2509 passed; 0 failed; 30 ignored; 0 measured; 0 filtered out; finished in 585.08s

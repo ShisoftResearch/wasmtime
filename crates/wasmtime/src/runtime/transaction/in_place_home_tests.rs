@@ -113,13 +113,39 @@ fn committed_objects_update_in_place_or_by_new_version() -> Result<()> {
 /// unless recovery rolls it back (Undo) or replays it (Redo). Zero runs the
 /// same oracle on its versioned records.
 fn enumerate_object_update_cuts(restart: bool) -> Result<(usize, Vec<String>)> {
+    enumerate_object_update_cuts_with(restart, ObjectCutStream::AsBuilt)
+}
+
+/// The stream the cut update commits on.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ObjectCutStream {
+    /// Whatever the build does (a held image stream continues).
+    AsBuilt,
+    /// Two earlier updates hold their images in the stream, and the cut
+    /// update ends it (its block has no room left): the cut commit retires
+    /// every image chunk of the stream.
+    EndsHeldStream,
+}
+
+fn enumerate_object_update_cuts_with(
+    restart: bool,
+    stream: ObjectCutStream,
+) -> Result<(usize, Vec<String>)> {
     use crate::runtime::vm::block_region::persistence_sim::{Controller, Failure};
-    let run = |cut: Option<(usize, Failure)>| -> Result<(usize, bool, (i32, i32))> {
+    let warm = stream == ObjectCutStream::EndsHeldStream;
+    let run = |cut: Option<(usize, Failure)>,
+               capacity: Option<usize>|
+     -> Result<(usize, bool, (i32, i32), Option<u32>)> {
+        let _capacity = capacity.map(super::state::image_stream_capacity_for_test);
         let (engine, module) = module()?;
         let directory = tempfile::tempdir()?;
         let log = directory.path().join("log");
         let (mut first, first_instance) = open(&engine, &module, directory.path(), true)?;
         call(&mut first, &first_instance, "seed", 41)?;
+        if warm {
+            call(&mut first, &first_instance, "set", 40)?;
+            call(&mut first, &first_instance, "set", 41)?;
+        }
         let mut held = Some((first, first_instance));
         if restart {
             held = None;
@@ -128,6 +154,7 @@ fn enumerate_object_update_cuts(restart: bool) -> Result<(usize, Vec<String>)> {
         let shadow = unsafe { Controller::attach(&log)? };
         let events;
         let acknowledged;
+        let entry;
         {
             let _clear = super::clear_current_thread_transaction_on_drop_for_test();
             let (mut store, instance) = match held.take() {
@@ -141,6 +168,7 @@ fn enumerate_object_update_cuts(restart: bool) -> Result<(usize, Vec<String>)> {
             let result = call(&mut store, &instance, "set", 42);
             events = shadow.events();
             acknowledged = result.is_ok();
+            entry = super::state::last_commit_point_entry_for_test();
             match cut {
                 Some(_) if !acknowledged => {
                     if shadow.pending_words() > 0 {
@@ -154,14 +182,22 @@ fn enumerate_object_update_cuts(restart: bool) -> Result<(usize, Vec<String>)> {
         shadow.restore()?;
         drop(shadow);
         let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
-        Ok((events, acknowledged, get(&mut store, &instance)?))
+        Ok((events, acknowledged, get(&mut store, &instance)?, entry))
     };
-    let (events, _, value) = run(None)?;
+    // The capacity under which the cut update, and not the earlier ones,
+    // ends the stream: learned from an uncut run's commit point.
+    let mut capacity = None;
+    if warm {
+        let (_, _, _, entry) = run(None, None)?;
+        let entry = entry.context("the update published no commit point")? as usize;
+        capacity = Some(2 * (entry + 1) - 1);
+    }
+    let (events, _, value, _) = run(None, capacity)?;
     ensure!(value == (42, 42), "uncut update lost: {value:?}");
     let mut violations = Vec::new();
     for event in 1..=events {
         for failure in [Failure::Before, Failure::After] {
-            let (_, acknowledged, value) = run(Some((event, failure)))
+            let (_, acknowledged, value, _) = run(Some((event, failure)), capacity)
                 .with_context(|| format!("object update cut {event}/{events} {failure:?}"))?;
             let allowed = if acknowledged {
                 value == (42, 42)
@@ -183,6 +219,26 @@ fn object_update_is_atomic_under_every_cut_after_restart() -> Result<()> {
     let (cuts, violations) = enumerate_object_update_cuts(true)?;
     eprintln!(
         "object-update-cuts scheme={:?} restart=true: {cuts} cuts, {} violations {violations:?}",
+        TransactionLoggingScheme::compiled(),
+        violations.len()
+    );
+    ensure!(
+        violations.is_empty(),
+        "torn or lost object updates: {violations:?}"
+    );
+    Ok(())
+}
+
+/// An update that ends a held image stream (two earlier updates hold their
+/// images in it): cut every flush and fence, including the retirement of
+/// the stream's image chunks, which the cut commit runs.
+#[test]
+fn object_update_is_atomic_under_every_cut_while_ending_a_held_stream() -> Result<()> {
+    let (cuts, violations) =
+        enumerate_object_update_cuts_with(false, ObjectCutStream::EndsHeldStream)?;
+    eprintln!(
+        "object-update-cuts scheme={:?} ending a held stream: {cuts} cuts, {} violations \
+         {violations:?}",
         TransactionLoggingScheme::compiled(),
         violations.len()
     );

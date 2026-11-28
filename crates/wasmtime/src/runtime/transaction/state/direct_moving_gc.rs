@@ -119,6 +119,9 @@ impl TransactionState {
             }
         }
         self.retry_post_commit_linear_undo_retirement();
+        // Held image streams keep committed image bodies live; retire those
+        // of idle owners (this Store's own included).
+        self.take_idle_held_image_streams();
         if self.image_retirements_outstanding(&runtime) {
             return Ok(Some(DirectMoveDeferral::ImageBody));
         }
@@ -239,6 +242,9 @@ impl TransactionState {
         // Over in-place homes: the race-free recheck of the caller's
         // `direct_move_deferral`, before any latch below is set.
         if super::super::components::derived::MOVE_NEEDS_DRAINED_HOMES {
+            // Every owner is idle under the admission: a held image stream
+            // that registered since the caller's check is retired here.
+            self.take_idle_held_image_streams();
             self.ensure_drained_homes_for_move()?;
         }
         // No unfinished collector can read this view now. Its selected durable
