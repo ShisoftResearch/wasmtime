@@ -19920,6 +19920,58 @@ fn persistent_gc_commit_delta_invalidates_cached_reachability_on_root_removal() 
 }
 
 #[test]
+fn object_image_versions_stay_above_every_recorded_floor() {
+    let dir = tempfile::tempdir().unwrap();
+    let runtime = TransactionRegionRuntime::new_for_test();
+    // No storage configured: no floor applies.
+    runtime.record_file_backed_tmemory_version_floor(500).unwrap();
+    assert_eq!(runtime.next_object_image_version().unwrap(), 1);
+
+    let engine = crate::Engine::default();
+    let mut store = crate::Store::new(&engine, ());
+    store.set_transaction_region_runtime_for_test(runtime.clone());
+    store
+        .transaction_create_file_backed_storage_for_test(
+            dir.path().join("memory"),
+            dir.path().join("log"),
+            64,
+        )
+        .unwrap();
+    assert_eq!(runtime.next_object_image_version().unwrap(), 2);
+    // A recovered floor lifts the clock above it, once.
+    runtime.record_file_backed_tmemory_version_floor(1000).unwrap();
+    assert_eq!(runtime.shared_file_backed_tmemory_version_floor().unwrap(), 1000);
+    assert_eq!(runtime.next_object_image_version().unwrap(), 1001);
+    assert_eq!(runtime.next_object_image_version().unwrap(), 1002);
+    // A lower floor never moves the clock back.
+    runtime.record_file_backed_tmemory_version_floor(10).unwrap();
+    assert_eq!(runtime.next_object_image_version().unwrap(), 1003);
+    runtime.record_file_backed_tmemory_version_floor(5000).unwrap();
+    assert_eq!(runtime.next_object_image_version().unwrap(), 5001);
+
+    // Versions issued concurrently are distinct and above the floor.
+    let issued = std::thread::scope(|scope| {
+        let handles = (0..8)
+            .map(|_| {
+                let runtime = runtime.clone();
+                scope.spawn(move || {
+                    (0..1000)
+                        .map(|_| runtime.next_object_image_version().unwrap())
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect::<Vec<_>>();
+        handles
+            .into_iter()
+            .flat_map(|handle| handle.join().unwrap())
+            .collect::<BTreeSet<_>>()
+    });
+    assert_eq!(issued.len(), 8000);
+    assert_eq!(issued.first().copied(), Some(5002));
+    assert_eq!(issued.last().copied(), Some(13001));
+}
+
+#[test]
 fn persistent_gc_invalidating_commits_leave_one_restart_from_the_current_roots() {
     let mut objects = ObjectTable::default();
     let first_child = objects

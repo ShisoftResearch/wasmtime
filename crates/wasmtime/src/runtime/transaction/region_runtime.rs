@@ -522,7 +522,10 @@ struct TransactionRegionRuntimeInner {
     next_transaction_id: AtomicU64,
     /// Last version given to an object undo/redo image (Undo/Redo logging).
     /// Images of one object must carry strictly increasing versions across
-    /// processes, so the next one is above the recovered version floor.
+    /// processes, so the next one is above the recovered version floor:
+    /// recording a floor raises this clock to it
+    /// (`record_file_backed_tmemory_version_floor`), so issuing a version
+    /// needs no lock.
     object_image_version: AtomicU64,
     #[cfg(test)]
     fail_allocate_transaction_id_once_for_test: std::sync::atomic::AtomicBool,
@@ -2251,16 +2254,22 @@ impl TransactionRegionRuntime {
 
     /// Version for the next object undo/redo image: above every image version
     /// already in the log (the recovered floor) and every one issued since.
+    ///
+    /// Every object image of every Store takes one, so it is one atomic step
+    /// on the clock. It used to read the floor under the region's shared
+    /// storage-config mutex on each call, which put a region-wide lock on
+    /// the image path of every commit. The clock already holds the floor:
+    /// `record_file_backed_tmemory_version_floor` raises it under that mutex
+    /// whenever it records one, and the floor changes nowhere else (a storage
+    /// transition only resets the config's floor to 0, which the clock,
+    /// being monotonic, never needed to follow).
     pub(crate) fn next_object_image_version(&self) -> Result<u32> {
-        let floor = self.shared_file_backed_tmemory_version_floor()?;
         let issued = self
             .0
             .object_image_version
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |last| {
-                last.max(floor).checked_add(1)
-            })
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |last| last.checked_add(1))
             .map_err(|_| crate::format_err!("object image version overflow"))?;
-        u32::try_from(issued.max(floor) + 1).context("object image version does not fit the log")
+        u32::try_from(issued + 1).context("object image version does not fit the log")
     }
 
     pub(crate) fn shared_file_backed_tmemory_version_floor(&self) -> Result<u64> {
@@ -2276,6 +2285,11 @@ impl TransactionRegionRuntime {
         let mut runtime = self.lock_file_backed_storage()?;
         if let Some(shared) = runtime.as_mut() {
             shared.record_tmemory_version_floor(floor);
+            // The next object image is above the floor (see
+            // `next_object_image_version`).
+            self.0
+                .object_image_version
+                .fetch_max(shared.tmemory_version_floor(), Ordering::AcqRel);
         }
         Ok(())
     }
