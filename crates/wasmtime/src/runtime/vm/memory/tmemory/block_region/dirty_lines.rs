@@ -120,44 +120,93 @@ struct InFlight {
     fences: u64,
 }
 
-/// What the in-flight scans of one `take_for_write_back` did, recorded by
-/// the wait-timer profile (`wait_timer::count`) after the shard locks are
-/// released. Without the profile nothing reads it.
-#[derive(Debug, Default)]
-struct ScanCounts {
-    /// In-flight entries found in the searched shards.
-    entries: u64,
-    /// Entries of other threads whose fence clock was loaded.
-    foreign_loaded: u64,
-    /// Entries of other threads dropped (their taker had fenced).
-    foreign_dropped: u64,
-    /// Ranges, and lines, written back for another thread's unfenced take.
-    foreign_ranges: u64,
-    foreign_lines: u64,
-    /// Full sweeps of an in-flight list.
-    sweeps: u64,
-    /// The foreign write-backs, kept only while the profile counts.
-    foreign_at: TakenLines,
-}
+/// What the in-flight scans of `take_for_write_back` did, for the
+/// wait-timer profile: counted per thread in test builds with the profile
+/// on, and recorded by `record` after the shard locks are released. In other
+/// builds every function here is empty, so the take loop has no counting
+/// code and its closures capture nothing for it.
+mod scan_counts {
+    use super::{FenceClock, InFlight, TakenLines};
+    use std::sync::Arc;
 
-impl ScanCounts {
-    fn record(&self, offset: usize) {
-        use super::wait_timer::{count, counting, indexed};
-        if !counting() {
-            return;
+    #[cfg(test)]
+    #[derive(Default)]
+    struct Counts {
+        /// In-flight entries found in the searched shards.
+        entries: u64,
+        /// Entries of other threads whose fence clock was loaded (all of
+        /// them: the scan reads every entry's clock).
+        foreign_loaded: u64,
+        /// Entries of other threads dropped (their taker had fenced).
+        foreign_dropped: u64,
+        /// Ranges written back for another thread's unfenced take.
+        foreign: alloc::vec::Vec<core::ops::Range<usize>>,
+    }
+
+    #[cfg(test)]
+    std::thread_local! {
+        static COUNTS: core::cell::RefCell<Counts> = Default::default();
+    }
+
+    #[cfg(test)]
+    fn foreign_entries(in_flight: &[InFlight], taker: &Arc<FenceClock>) -> u64 {
+        in_flight.iter().filter(|entry| !Arc::ptr_eq(&entry.taker, taker)).count() as u64
+    }
+
+    /// `taker`'s take is about to scan `in_flight`.
+    #[inline(always)]
+    pub(super) fn before(_in_flight: &[InFlight], _taker: &Arc<FenceClock>) {
+        #[cfg(test)]
+        if super::super::wait_timer::counting() {
+            let foreign = foreign_entries(_in_flight, _taker);
+            COUNTS.with(|counts| {
+                let mut counts = counts.borrow_mut();
+                counts.entries += _in_flight.len() as u64;
+                counts.foreign_loaded += foreign;
+                counts.foreign_dropped += foreign;
+            });
         }
-        count("n_inflight_entries", self.entries);
-        count("n_inflight_foreign_loaded", self.foreign_loaded);
-        count("n_inflight_foreign_dropped", self.foreign_dropped);
-        count("n_inflight_foreign_ranges", self.foreign_ranges);
-        count("n_inflight_foreign_lines", self.foreign_lines);
-        count("n_inflight_sweeps", self.sweeps);
-        // Takes per block of the request, and foreign write-backs there.
-        let block = offset / super::BLOCK_SIZE;
-        count(indexed("n_take_block", block), self.foreign_ranges);
-        // Which lines other threads' unfenced takes made this one write back.
-        for range in &self.foreign_at {
-            count(indexed("n_foreign_wb_at_line", range.start / LINE), (range.len() / LINE) as u64);
+    }
+
+    /// The scan kept `in_flight` (before this take's own entries are added)
+    /// and found `foreign` to write back.
+    #[inline(always)]
+    pub(super) fn after(_in_flight: &[InFlight], _taker: &Arc<FenceClock>, _foreign: &TakenLines) {
+        #[cfg(test)]
+        if super::super::wait_timer::counting() {
+            let kept = foreign_entries(_in_flight, _taker);
+            COUNTS.with(|counts| {
+                let mut counts = counts.borrow_mut();
+                counts.foreign_dropped = counts.foreign_dropped.saturating_sub(kept);
+                counts.foreign.extend(_foreign.iter().cloned());
+            });
+        }
+    }
+
+    /// Record and reset this thread's counts of one `take_for_write_back`
+    /// of `offset..`.
+    #[inline(always)]
+    pub(super) fn record(_offset: usize) {
+        #[cfg(test)]
+        if super::super::wait_timer::counting() {
+            use super::super::wait_timer::{count, indexed};
+            use super::LINE;
+            let counts = COUNTS.with(|counts| core::mem::take(&mut *counts.borrow_mut()));
+            let ranges = counts.foreign.len() as u64;
+            let lines = counts.foreign.iter().map(|range| range.len() / LINE).sum::<usize>();
+            count("n_inflight_entries", counts.entries);
+            count("n_inflight_foreign_loaded", counts.foreign_loaded);
+            count("n_inflight_foreign_dropped", counts.foreign_dropped);
+            count("n_inflight_foreign_ranges", ranges);
+            count("n_inflight_foreign_lines", lines as u64);
+            // Takes per block of the request, and foreign write-backs there.
+            count(indexed("n_take_block", _offset / super::super::BLOCK_SIZE), ranges);
+            // Which lines other threads' unfenced takes made this one write
+            // back.
+            for range in &counts.foreign {
+                let lines = (range.len() / LINE) as u64;
+                count(indexed("n_foreign_wb_at_line", range.start / LINE), lines);
+            }
         }
     }
 }
@@ -230,7 +279,6 @@ impl DirtyLines {
         offset: usize,
         len: usize,
         taker: &std::sync::Arc<FenceClock>,
-        counts: &mut ScanCounts,
         mut write_back: impl FnMut(Range<usize>),
     ) {
         use core::sync::atomic::Ordering;
@@ -241,26 +289,20 @@ impl DirtyLines {
         let mut taken = TakenLines::new();
         self.take_each(offset, len, |range| taken.push(range));
         let mut foreign = TakenLines::new();
-        counts.entries += self.in_flight.len() as u64;
+        scan_counts::before(&self.in_flight, taker);
         self.in_flight.retain(|entry| {
-            let own = std::sync::Arc::ptr_eq(&entry.taker, taker);
-            counts.foreign_loaded += u64::from(!own);
             if entry.taker.0.load(Ordering::Acquire) > entry.fences {
-                counts.foreign_dropped += u64::from(!own);
                 return false;
             }
-            if !own && entry.start < request.end && request.start < entry.end {
+            if !std::sync::Arc::ptr_eq(&entry.taker, taker)
+                && entry.start < request.end
+                && request.start < entry.end
+            {
                 foreign.push(entry.start.max(request.start)..entry.end.min(request.end));
             }
             true
         });
-        for range in &foreign {
-            counts.foreign_ranges += 1;
-            counts.foreign_lines += (range.len() / LINE) as u64;
-            if super::wait_timer::counting() {
-                counts.foreign_at.push(range.clone());
-            }
-        }
+        scan_counts::after(&self.in_flight, taker, &foreign);
         for range in taken {
             self.in_flight.push(InFlight {
                 start: range.start,
@@ -460,16 +502,15 @@ impl ShardedDirtyLines {
     pub(crate) fn take_for_write_back(&self, offset: usize, len: usize) -> Result<TakenLines> {
         let taker = thread_clock();
         let mut lines = TakenLines::new();
-        let mut counts = ScanCounts::default();
         self.for_each_piece(offset, len, |dirty, offset, len| {
-            dirty.take_for_write_back(offset, len, &taker, &mut counts, |range| {
+            dirty.take_for_write_back(offset, len, &taker, |range| {
                 match lines.last_mut() {
                     Some(last) if last.end == range.start => last.end = range.end,
                     _ => lines.push(range),
                 }
             })
         })?;
-        counts.record(offset);
+        scan_counts::record(offset);
         Ok(lines)
     }
 
@@ -646,7 +687,7 @@ mod tests {
         len: usize,
     ) -> Vec<usize> {
         let mut lines = Vec::new();
-        dirty.take_for_write_back(offset, len, clock, &mut ScanCounts::default(), |range| {
+        dirty.take_for_write_back(offset, len, clock, |range| {
             lines.extend(range.step_by(LINE).map(|at| at / LINE))
         });
         lines.sort_unstable();

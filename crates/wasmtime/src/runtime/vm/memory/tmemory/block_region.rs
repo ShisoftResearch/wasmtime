@@ -647,22 +647,21 @@ pub(crate) mod wait_timer {
     /// With timing on, add `value` to the total of `what` and count one call:
     /// a count rather than a duration (the profile prints its mean per call
     /// in the "ns" column). Used for the in-flight scan of `dirty_lines`.
-    #[inline]
-    pub(crate) fn count(_what: &'static str, _value: u64) {
-        #[cfg(test)]
+    #[cfg(test)]
+    pub(crate) fn count(what: &'static str, value: u64) {
         if ENABLED.0.load(core::sync::atomic::Ordering::Relaxed) {
             TOTALS.with(|totals| {
                 let mut totals = totals.borrow_mut();
-                let entry = totals.entry(_what).or_default();
+                let entry = totals.entry(what).or_default();
                 entry.0 += 1;
-                entry.1 += _value;
+                entry.1 += value;
             });
         }
     }
     /// Whether `count` records anything.
-    #[inline]
+    #[cfg(test)]
     pub(crate) fn counting() -> bool {
-        cfg!(test) && ENABLED.0.load(core::sync::atomic::Ordering::Relaxed)
+        ENABLED.0.load(core::sync::atomic::Ordering::Relaxed)
     }
     /// (what, calls, total nanoseconds), then reset.
     #[cfg(test)]
