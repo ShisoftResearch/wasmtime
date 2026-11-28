@@ -832,6 +832,11 @@ pub(crate) struct TransactionStateG<K: TransactionComponents> {
     /// pin held an image back). Store level, not part of the active workspace.
     /// See `defer_redo_retirement`.
     pub(super) deferred_redo_retirements: Vec<DeferredRedoRetirement>,
+    /// Delayed install under MVCC: the objects whose images this Store's
+    /// transaction committed but could not install, because its own
+    /// snapshot was still registered. Installed by this Store right after
+    /// that snapshot ends (`install_own_deferred_images`).
+    pub(super) own_deferred_installs: Vec<super::ObjectId>,
     /// Committed streams whose log block may be retired once a later stream
     /// of this state has committed (the newest stays durable, so reopen never
     /// issues an older stream name again). See `retire_committed_image_logs`.
@@ -1225,6 +1230,7 @@ impl<K: TransactionComponents> Default for TransactionStateG<K> {
             post_commit_linear_undo_chunks: BTreeMap::new(),
             committed_image_log_blocks: BTreeMap::new(),
             deferred_redo_retirements: Vec::new(),
+            own_deferred_installs: Vec::new(),
             retirable_image_logs: BTreeMap::new(),
             scratch: Vec::new(),
             pending_memory_store: None,
@@ -2885,6 +2891,44 @@ impl TransactionState {
             record,
             fence,
         })
+    }
+
+    /// Delayed install under MVCC, at the end of the transaction whose own
+    /// snapshot held its images back: install them now, one object (one
+    /// store shard) at a time, waiting for that shard only. Each committer
+    /// installs its own images as soon as its snapshot allows, instead of
+    /// leaving them to whichever drain visits their shard next, so its
+    /// install group (and the image-log retirement that waits for
+    /// outstanding groups) completes promptly, and the store-wide drain
+    /// that follows only meets images an older snapshot still holds back.
+    /// An image still held back, or a failed install, stays in the store
+    /// for the drains, as before.
+    pub(crate) fn note_own_deferred_installs(&mut self, objects: impl Iterator<Item = super::ObjectId>) {
+        self.own_deferred_installs.extend(objects);
+    }
+
+    fn install_own_deferred_images(&mut self) {
+        if self.own_deferred_installs.is_empty() {
+            return;
+        }
+        let objects = core::mem::take(&mut self.own_deferred_installs);
+        let Some(store) = self
+            .shared_region_runtime
+            .as_ref()
+            .and_then(|runtime| runtime.home_versions())
+            .cloned()
+        else {
+            return;
+        };
+        self.attach_home_store_source();
+        for id in objects {
+            if store
+                .publish_object_with(id, &mut |home, record| self.install_home_image(home, record))
+                .is_err()
+            {
+                store.request_install_service();
+            }
+        }
     }
 
     /// Redo: install what an ended GC pin released, then retire the chunks of
@@ -10269,6 +10313,7 @@ impl TransactionState {
         // reach its service point ever more rarely. The poll is local and
         // does nothing while no group of this Store is complete.
         if super::version_store::DEFERRED_INSTALLS && result.is_ok() {
+            self.install_own_deferred_images();
             if self
                 .shared_region_runtime
                 .as_ref()

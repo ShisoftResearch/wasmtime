@@ -46,6 +46,11 @@ impl MvccCommitSequence for RedoLogging {
         }
         homes.published = true;
         let group = homes.group.clone();
+        if group.as_ref().is_some_and(|group| group.remaining() != 0) {
+            // Held back by this transaction's own snapshot: this Store
+            // installs them when the snapshot ends.
+            state.note_own_deferred_installs(homes.entries.iter().map(|entry| entry.id));
+        }
         if durable {
             store
                 .store_opaque_mut()
