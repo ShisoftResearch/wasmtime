@@ -497,6 +497,29 @@ impl DirectChain {
         Ok(forgotten)
     }
 
+    /// Every member of a committed publication: (publication, object,
+    /// ordinal on the current chain, commit timestamp).
+    #[cfg(test)]
+    pub(crate) fn committed_members_for_test(
+        &self,
+    ) -> Result<Vec<(DirectPublicationKey, ObjectId, Option<u64>, u64)>> {
+        let guard = self.lock_recovered_install()?;
+        let mut members = Vec::new();
+        for (&key, publication) in &guard.0.publications {
+            if let CommitState::Committed(timestamp) = publication.outcome.state() {
+                for member in publication.members.values() {
+                    members.push((
+                        key,
+                        member.object,
+                        member.ordinal.map(NonZeroU64::get),
+                        timestamp,
+                    ));
+                }
+            }
+        }
+        Ok(members)
+    }
+
     /// Members the registry tracks for `object` (current and detached).
     #[cfg(test)]
     pub(crate) fn object_member_count_for_test(&self, object: ObjectId) -> Result<usize> {

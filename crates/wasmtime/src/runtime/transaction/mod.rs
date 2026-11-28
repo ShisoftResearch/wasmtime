@@ -695,6 +695,16 @@ mod in_place_gc_tests;
 mod zero_nonmoving_gc_tests;
 #[cfg(all(test, target_os = "linux", feature = "transaction-storage-optane"))]
 mod optane_home_recovery_tests;
+// Per-object direct-chain gates end to end (2026-11-28), every scheme.
+#[cfg(all(
+    test,
+    unix,
+    feature = "transaction-address-offset",
+    feature = "cranelift",
+    feature = "gc",
+    feature = "wat"
+))]
+mod zero_offset_gate_tests;
 // Measurement-only object commit profile (logging cost model, 2026-11-27).
 #[cfg(all(
     test,

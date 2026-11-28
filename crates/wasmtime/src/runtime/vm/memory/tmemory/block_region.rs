@@ -827,6 +827,13 @@ pub(crate) mod image_refresh_counter {
     pub(crate) fn measure_without_checks() {
         MEASURING.0.store(true, core::sync::atomic::Ordering::Relaxed);
     }
+    /// Turn the cross-checks off for the calling thread only: worker threads
+    /// of concurrent multi-Store tests, where a check (which needs the
+    /// backing quiescent) would fail against another worker's commit.
+    #[cfg(test)]
+    pub(crate) fn without_checks_on_this_thread() {
+        CHECK.with(|c| c.set(false));
+    }
     /// Whether appends refresh a stream another handle changed (default).
     /// Tests of the terminal-tail guard behind it turn it off.
     #[cfg(test)]
