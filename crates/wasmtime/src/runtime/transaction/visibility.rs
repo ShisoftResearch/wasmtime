@@ -451,8 +451,17 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     /// only memory). Called after a successful install drain of the store
     /// (`drain_installs_with`, the install service in `state.rs`) and by the
     /// moving GC's drained-homes check after `VersionStore::advance`
-    /// (`state/direct_moving_gc.rs`).
-    fn release_collapsed_home_chains(&self, store: &SelectedHomeStore) -> usize {
+    /// (`state/direct_moving_gc.rs`). `wait` says whether the release may
+    /// skip a store shard another thread holds (`SweepWait::SkipBusy`, the
+    /// per-transaction drain) or must visit every one (`SweepWait::Every`).
+    /// Without snapshots the release is one full pass under write locks,
+    /// which only runs after a pin ended, so it ignores `wait`.
+    fn release_collapsed_home_chains(
+        &self,
+        store: &SelectedHomeStore,
+        wait: super::home_versions::SweepWait,
+    ) -> usize {
+        let _ = wait;
         store.release_collapsed_chains()
     }
 

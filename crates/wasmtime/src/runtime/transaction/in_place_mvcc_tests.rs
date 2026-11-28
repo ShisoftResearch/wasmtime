@@ -1019,7 +1019,7 @@ fn run_in_place_model_schedule(
     let service = || -> Result<()> {
         if store.take_install_service_request() {
             store
-                .drain_installs_with(&mut |home, bytes| install(home, bytes))
+                .drain_installs_with(&mut |home, bytes| install(home, bytes), crate::runtime::transaction::home_versions::SweepWait::Every)
                 .map_err(|error| format_err!("{error}"))?;
         }
         Ok(())

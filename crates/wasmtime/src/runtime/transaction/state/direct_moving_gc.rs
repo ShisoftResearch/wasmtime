@@ -110,7 +110,9 @@ impl TransactionState {
             if self.service_installs_after_finalized().is_err() {
                 return Ok(Some(DirectMoveDeferral::UninstalledImage));
             }
-            runtime.visibility().release_collapsed_home_chains(&store);
+            runtime
+                .visibility()
+                .release_collapsed_home_chains(&store, crate::runtime::transaction::home_versions::SweepWait::Every);
             if store.uninstalled_entries() != 0 {
                 return Ok(Some(DirectMoveDeferral::UninstalledImage));
             }

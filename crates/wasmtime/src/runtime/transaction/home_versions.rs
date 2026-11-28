@@ -558,6 +558,24 @@ pub(crate) struct AdvanceReport {
     pub(crate) more: bool,
 }
 
+/// Whether a store-wide sweep waits for a shard another thread holds.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum SweepWait {
+    /// Visit every pending shard and candidate, waiting for their locks: the
+    /// callers that need everything the pins allow done before they go on
+    /// (a GC reclaim, compaction, the drain after a rebase).
+    Every,
+    /// Skip a shard or candidate whose lock another thread holds. A skipped
+    /// shard keeps its pending bit; under delayed install the sweep asks for
+    /// the install service again, so the next service point visits it, as
+    /// after a failed install. The drains every transaction end runs (MVCC
+    /// Redo: every transaction defers its own install): the holder is
+    /// another committer registering, or another drain installing, and the
+    /// drain would wait behind its home write and flush for work that is
+    /// either that holder's or the next drain's.
+    SkipBusy,
+}
+
 // ---------------------------------------------------------------------------
 // Counters
 
@@ -2038,22 +2056,27 @@ impl<K: HomeKey> HomeVersionStore<K> {
 
     /// `advance_object` for up to `budget` objects that have more than one
     /// entry. Shards are visited round-robin across calls.
+    ///
+    /// Opportunistic ([`SweepWait::SkipBusy`]): the bounded advance at every
+    /// snapshot finish. `drain_pre_images` visits everything.
     pub(crate) fn advance_all(&self, budget: usize) -> Result<AdvanceReport, HomeStoreError> {
-        self.advance_all_inner(budget, None)
+        self.advance_all_inner(budget, None, SweepWait::SkipBusy)
     }
 
     pub(crate) fn advance_all_with(
         &self,
         budget: usize,
         writer: HomeWriteFn<'_>,
+        wait: SweepWait,
     ) -> Result<AdvanceReport, HomeStoreError> {
-        self.advance_all_inner(budget, Some(writer))
+        self.advance_all_inner(budget, Some(writer), wait)
     }
 
     fn advance_all_inner(
         &self,
         budget: usize,
         mut writer: Option<HomeWriteFn<'_>>,
+        wait: SweepWait,
     ) -> Result<AdvanceReport, HomeStoreError> {
         let mut report = AdvanceReport::default();
         // Nothing to drop or install. A registration racing with this load is
@@ -2067,9 +2090,13 @@ impl<K: HomeKey> HomeVersionStore<K> {
         // Only the shards that may hold a chain of more than one entry; the
         // same race with a concurrent registration as the load above.
         let pending = self.pending.advance.load(Ordering::Acquire);
+        let mut skipped = false;
         for index in pending_shards_from(pending, start) {
             let candidates: Vec<K> = {
-                let shard = self.read_shard(index);
+                let Some(shard) = self.sweep_read_shard(index, wait) else {
+                    skipped = true;
+                    continue;
+                };
                 let candidates: Vec<K> = shard
                     .chains
                     .iter()
@@ -2086,6 +2113,7 @@ impl<K: HomeKey> HomeVersionStore<K> {
             for key in candidates {
                 if report.objects_visited >= budget {
                     report.more = true;
+                    self.after_sweep_skipped(skipped);
                     return Ok(report);
                 }
                 report.objects_visited += 1;
@@ -2093,12 +2121,65 @@ impl<K: HomeKey> HomeVersionStore<K> {
                     Some(w) => Some(&mut **w),
                     None => None,
                 };
-                report
-                    .installed
-                    .extend(self.advance_key(key, false, 1, reborrowed)?);
+                match self.advance_key_in_sweep(key, reborrowed, wait)? {
+                    Some(installed) => report.installed.extend(installed),
+                    None => skipped = true,
+                }
             }
         }
+        self.after_sweep_skipped(skipped);
         Ok(report)
+    }
+
+    /// A sweep's read lock of shard `index`: `None` if `wait` is
+    /// [`SweepWait::SkipBusy`] and another thread holds the shard's write lock.
+    #[track_caller]
+    fn sweep_read_shard(
+        &self,
+        index: usize,
+        wait: SweepWait,
+    ) -> Option<RwLockReadGuard<'_, ShardState<K>>> {
+        match wait {
+            SweepWait::Every => Some(self.read_shard(index)),
+            SweepWait::SkipBusy => match self.shards[index].try_read() {
+                Ok(shard) => Some(shard),
+                Err(std::sync::TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
+                Err(std::sync::TryLockError::WouldBlock) => None,
+            },
+        }
+    }
+
+    /// A sweep's `advance_key`: `None` if `wait` is [`SweepWait::SkipBusy`]
+    /// and another thread holds the key's shard.
+    fn advance_key_in_sweep(
+        &self,
+        key: K,
+        writer: Option<HomeWriteFn<'_>>,
+        wait: SweepWait,
+    ) -> Result<Option<Vec<InstalledVersion>>, HomeStoreError> {
+        let index = key.shard();
+        let shard = match wait {
+            SweepWait::Every => self.write_shard(index, ShardWork::SHRINKS),
+            SweepWait::SkipBusy => match self.shards[index].try_write() {
+                Ok(shard) => shard,
+                Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+                Err(std::sync::TryLockError::WouldBlock) => return Ok(None),
+            },
+        };
+        // The bits of a `write_shard` section (see `write_shard`).
+        self.pending.mark(index, ShardWork::SHRINKS);
+        self.advance_key_locked(shard, index, key, false, 1, writer)
+            .map(Some)
+    }
+
+    /// A sweep skipped a busy shard or candidate: under delayed install the
+    /// work there may be an image only a drain installs, so ask for the
+    /// install service again (the pending bits keep the shard listed). Undo
+    /// pruning needs no request: every snapshot finish advances again.
+    fn after_sweep_skipped(&self, skipped: bool) {
+        if skipped && self.config.mode == HomeVersionMode::DelayedInstall {
+            self.request_install_service();
+        }
     }
 
     fn advance_inner(
@@ -2122,7 +2203,21 @@ impl<K: HomeKey> HomeVersionStore<K> {
         writer: Option<HomeWriteFn<'_>>,
     ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
         let index = key.shard();
-        let mut shard = self.write_shard(index, ShardWork::SHRINKS);
+        let shard = self.write_shard(index, ShardWork::SHRINKS);
+        self.advance_key_locked(shard, index, key, at_publish, min_batch, writer)
+    }
+
+    /// `advance_key` under the shard write lock the caller took (with
+    /// `ShardWork::SHRINKS` marked).
+    fn advance_key_locked(
+        &self,
+        mut shard: RwLockWriteGuard<'_, ShardState<K>>,
+        index: usize,
+        key: K,
+        at_publish: bool,
+        min_batch: usize,
+        writer: Option<HomeWriteFn<'_>>,
+    ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
         let Some(object) = shard.chains.get_mut(&key) else {
             return Ok(Vec::new());
         };
@@ -2524,7 +2619,7 @@ impl<K: HomeKey> HomeVersionStore<K> {
     /// any chain.
     pub(crate) fn drain_pre_images(&self) -> Result<(), HomeStoreError> {
         loop {
-            if !self.advance_all(4096)?.more {
+            if !self.advance_all_inner(4096, None, SweepWait::Every)?.more {
                 return Ok(());
             }
         }
@@ -2534,13 +2629,18 @@ impl<K: HomeKey> HomeVersionStore<K> {
     /// caller's sink, without releasing any chain. Returns every installed or
     /// superseded image so the caller can reach the retirement of the groups
     /// that completed.
+    ///
+    /// With [`SweepWait::SkipBusy`] a shard or image another thread holds is
+    /// left for the next service point (the install service is requested
+    /// again); [`SweepWait::Every`] waits for it.
     pub(crate) fn drain_installs_with(
         &self,
         writer: HomeWriteFn<'_>,
+        wait: SweepWait,
     ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
         let mut installed = Vec::new();
         loop {
-            let report = self.advance_all_with(4096, &mut *writer)?;
+            let report = self.advance_all_with(4096, &mut *writer, wait)?;
             installed.extend(report.installed);
             if !report.more {
                 return Ok(installed);
@@ -2985,13 +3085,23 @@ impl<K: HomeKey> HomeVersionStore<K> {
     /// or not collapsed: those can become releasable without any write
     /// section of the shard (the horizon advances, the commit is stamped,
     /// the domains drop the object's chain), so their shard is visited again.
-    pub(crate) fn collapsed_chain_candidates(&self, max_stamp: Stamp) -> Vec<ObjectId> {
+    ///
+    /// With [`SweepWait::SkipBusy`] a shard another thread holds is skipped
+    /// and keeps its bit: its chains wait for a later release, as one that
+    /// collapses after the scan does.
+    pub(crate) fn collapsed_chain_candidates(
+        &self,
+        max_stamp: Stamp,
+        wait: SweepWait,
+    ) -> Vec<ObjectId> {
         #[cfg(test)]
         self.assert_pending_covers_work();
         let mut candidates = Vec::new();
         let pending = self.pending.release.load(Ordering::Acquire);
         for index in pending_shards_from(pending, 0) {
-            let shard = self.read_shard(index);
+            let Some(shard) = self.sweep_read_shard(index, wait) else {
+                continue;
+            };
             let mut single = false;
             candidates.extend(
                 shard
@@ -3329,14 +3439,14 @@ mod tests {
     fn collapsed_candidates_are_decided_again_under_the_write_lock() {
         let env = undo_env();
         env.undo_commit(1);
-        assert!(env.store.collapsed_chain_candidates(0).is_empty(), "stamp 1 is above 0");
-        assert_eq!(env.store.collapsed_chain_candidates(1), vec![ID]);
+        assert!(env.store.collapsed_chain_candidates(0, SweepWait::Every).is_empty(), "stamp 1 is above 0");
+        assert_eq!(env.store.collapsed_chain_candidates(1, SweepWait::Every), vec![ID]);
         // The chain changes after the scan: a new commit registers.
         let pending = env.undo_begin(2);
         assert_eq!(env.store.release_collapsed_objects_where(&[ID], |_, _| true), 0);
         assert_eq!(env.store.chain_len(ID), 2, "a pending writer's chain is kept");
         env.undo_finish(&pending, 2);
-        let candidates = env.store.collapsed_chain_candidates(2);
+        let candidates = env.store.collapsed_chain_candidates(2, SweepWait::Every);
         assert_eq!(candidates, vec![ID]);
         assert_eq!(
             env.store.release_collapsed_objects_where(&candidates, |_, stamp| stamp < 2),
@@ -4174,8 +4284,11 @@ mod tests {
             let (done, finished) = std::sync::mpsc::channel();
             let env = &env;
             scope.spawn(move || {
-                let report = env.store.advance_all(usize::MAX).unwrap();
-                let candidates = env.store.collapsed_chain_candidates(NO_PIN);
+                let report = env
+                    .store
+                    .advance_all_inner(usize::MAX, None, SweepWait::Every)
+                    .unwrap();
+                let candidates = env.store.collapsed_chain_candidates(NO_PIN, SweepWait::Every);
                 done.send((report.objects_visited, candidates)).unwrap();
             });
             let (visited, candidates) = finished
@@ -4193,11 +4306,11 @@ mod tests {
         assert_eq!(report.installed.len(), 1);
         assert_eq!(env.io.home_seq(), 1);
         assert_eq!(env.store.pending_bits(), (bit, bit), "visited with a candidate; installed");
-        let candidates = env.store.collapsed_chain_candidates(NO_PIN);
+        let candidates = env.store.collapsed_chain_candidates(NO_PIN, SweepWait::Every);
         assert_eq!(candidates, vec![ID]);
         assert_eq!(env.store.pending_bits().1, bit, "a single-entry chain is still there");
         assert_eq!(env.store.release_collapsed_objects_where(&candidates, |_, _| true), 1);
-        assert!(env.store.collapsed_chain_candidates(NO_PIN).is_empty());
+        assert!(env.store.collapsed_chain_candidates(NO_PIN, SweepWait::Every).is_empty());
         assert_eq!(env.store.pending_bits().1, 0, "no single-entry chain left");
         assert!(env.store.is_drained());
         // Another image, held back: the advance sweep visits the shard and
@@ -4235,6 +4348,42 @@ mod tests {
         env.snapshots.unpin(4);
     }
 
+    /// The per-transaction drain (`SweepWait::SkipBusy`) does not wait for a
+    /// pending shard another thread holds: it skips it, keeps its bit and
+    /// asks for the install service again, so the next service point
+    /// installs the image. `SweepWait::Every` would wait for it.
+    #[test]
+    fn a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point() {
+        let env = redo_env();
+        let bit = 1u64 << ID.shard();
+        env.snapshots.pin(0);
+        env.redo_commit(1);
+        env.snapshots.unpin(0);
+        let _ = env.store.take_install_service_request();
+        {
+            // Held by this thread: a waiting sweep would deadlock here.
+            let held = env.store.shards[ID.shard()].write().unwrap();
+            let report = env.store.advance_all(usize::MAX).unwrap();
+            assert_eq!(report.objects_visited, 0);
+            assert!(report.installed.is_empty());
+            assert!(
+                env.store
+                    .collapsed_chain_candidates(NO_PIN, SweepWait::SkipBusy)
+                    .is_empty()
+            );
+            drop(held);
+        }
+        assert!(
+            env.store.take_install_service_request(),
+            "the skipped image asks for the install service again"
+        );
+        assert_eq!(env.store.pending_bits(), (bit, bit), "the skipped shard stays pending");
+        let report = env.store.advance_all(usize::MAX).unwrap();
+        assert_eq!(report.installed.len(), 1);
+        assert_eq!(env.io.home_seq(), 1);
+        assert!(!env.store.take_install_service_request(), "nothing was skipped");
+    }
+
     /// A single-entry chain that cannot be released yet keeps its shard's
     /// release bit: it becomes releasable without a write section of its
     /// shard (the horizon advances), so a later sweep must still visit it.
@@ -4244,9 +4393,9 @@ mod tests {
         let bit = 1u64 << ID.shard();
         env.undo_commit(1);
         assert_eq!(env.store.chain_len(ID), 1);
-        assert!(env.store.collapsed_chain_candidates(0).is_empty());
+        assert!(env.store.collapsed_chain_candidates(0, SweepWait::Every).is_empty());
         assert_eq!(env.store.pending_bits().1, bit);
-        assert_eq!(env.store.collapsed_chain_candidates(1), vec![ID]);
+        assert_eq!(env.store.collapsed_chain_candidates(1, SweepWait::Every), vec![ID]);
     }
 
     /// Registrations, blocked publishes, drains and releases on many shards
@@ -4300,7 +4449,7 @@ mod tests {
                         env.snapshots.unpin(pin);
                         env.store.advance_all(8).unwrap();
                         let horizon = env.pins.min_pin().unwrap_or(NO_PIN);
-                        let candidates = env.store.collapsed_chain_candidates(horizon);
+                        let candidates = env.store.collapsed_chain_candidates(horizon, SweepWait::Every);
                         env.store.release_collapsed_objects_where(&candidates, |_, _| true);
                     }
                 });
@@ -4311,11 +4460,11 @@ mod tests {
                 break;
             }
         }
-        let candidates = env.store.collapsed_chain_candidates(NO_PIN);
+        let candidates = env.store.collapsed_chain_candidates(NO_PIN, SweepWait::Every);
         env.store.release_collapsed_objects_where(&candidates, |_, _| true);
         assert_eq!(env.store.uninstalled_entries(), 0);
         assert!(env.store.is_drained(), "{:?}", env.store.snapshot());
-        assert!(env.store.collapsed_chain_candidates(NO_PIN).is_empty());
+        assert!(env.store.collapsed_chain_candidates(NO_PIN, SweepWait::Every).is_empty());
         assert_eq!(env.store.pending_bits().1, 0);
     }
 
