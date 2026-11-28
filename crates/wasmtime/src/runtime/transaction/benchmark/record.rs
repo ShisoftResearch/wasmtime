@@ -108,12 +108,16 @@ fn jsonl_round_trip_preserves_skipped_cell_identity() {
         concurrency_control: compiled_concurrency_control_name().into(),
         logging_scheme: crate::runtime::transaction::benchmark::config::compiled_logging_scheme_name()
                 .to_string(),
+        addressing: "table".to_string(),
         compiled_features: compiled_transaction_features()
             .iter()
             .map(|feature| (*feature).into())
             .collect(),
         backend: BackendKind::Vmemory,
         workload: WorkloadKind::ReadOnly,
+        data_kind: crate::runtime::transaction::benchmark::config::DataKind::LinearMemory,
+        read_ratio_percent: None,
+        gc: true,
         workers: 1,
         repetition: 0,
         seed: 42,

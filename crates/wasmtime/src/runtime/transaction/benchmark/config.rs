@@ -42,6 +42,47 @@ pub(super) enum WorkloadKind {
     DisjointWrites,
     HotKey,
     WriteSkew,
+    /// Object cells only: transfers between accounts; the read operation is
+    /// an audit of every account (`object.rs`).
+    Bank,
+}
+
+/// What a cell's transactions access. Linear memory commits through the
+/// benchmark's tmemory kernels (`storage.rs`), where Zero and Undo share one
+/// path; objects commit through the production commit driver
+/// (`transaction_commit_for_test`, as `logging_cost_profile_tests.rs`), which
+/// is where the logging schemes differ (`object.rs`).
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(super) enum DataKind {
+    #[default]
+    LinearMemory,
+    Object,
+}
+
+impl DataKind {
+    /// The workloads defined over this kind of data. Linear memory keeps the
+    /// original four; read-only object transactions are the read share of
+    /// every object workload (`read_ratios`), so there is no separate
+    /// read-only object workload.
+    pub(super) fn supports(self, workload: WorkloadKind) -> bool {
+        match self {
+            Self::LinearMemory => workload != WorkloadKind::Bank,
+            Self::Object => workload != WorkloadKind::ReadOnly,
+        }
+    }
+}
+
+fn default_data_kinds() -> Vec<DataKind> {
+    vec![DataKind::LinearMemory]
+}
+
+fn default_read_ratios() -> Vec<u8> {
+    vec![0]
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -57,6 +98,21 @@ pub(super) struct BenchmarkRequest {
     pub seed: u64,
     pub gc_commit_interval: u64,
     pub include_tfunc_control: bool,
+    /// Schema 3: the data axis. Schema-2 requests mean linear memory.
+    #[serde(default = "default_data_kinds")]
+    pub data_kinds: Vec<DataKind>,
+    /// Schema 3: percent of an object cell's logical operations that are
+    /// read-only transactions (0-100). Linear-memory cells ignore it: their
+    /// read share is the workload (`read-only` is 100 %, the others 0 %).
+    #[serde(default = "default_read_ratios")]
+    pub read_ratios: Vec<u8>,
+    /// Schema 3: whether persistent GC runs inside the measurement window.
+    /// Linear memory: the periodic barrier every `gc_commit_interval` write
+    /// commits (schema 2 always ran it). Objects: a Store-level persistent GC
+    /// call at the same cadence, which the runtime admits only with one
+    /// attached Store, so object cells with GC on have one worker.
+    #[serde(default = "default_true")]
+    pub gc: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -66,9 +122,15 @@ pub(super) struct CellSpec {
     pub concurrency_control: String,
     /// Primary durability logging scheme compiled into the build.
     pub logging_scheme: String,
+    /// Object addressing compiled into the build: `table` or `offset`.
+    pub addressing: String,
     pub compiled_features: Vec<String>,
     pub backend: BackendKind,
+    pub data_kind: DataKind,
     pub workload: WorkloadKind,
+    /// Object cells: the read-only share of logical operations, percent.
+    pub read_ratio_percent: Option<u8>,
+    pub gc: bool,
     pub workers: usize,
     pub repetition: u32,
     pub seed: u64,
@@ -105,6 +167,9 @@ impl BenchmarkRequest {
             seed: 0x5eed_5eed_d15c_a11e,
             gc_commit_interval: 4096,
             include_tfunc_control: true,
+            data_kinds: default_data_kinds(),
+            read_ratios: default_read_ratios(),
+            gc: true,
         }
     }
 
@@ -115,9 +180,23 @@ impl BenchmarkRequest {
 
     pub(super) fn validate(&self) -> Result<()> {
         ensure!(
-            self.schema_version == 2,
+            matches!(self.schema_version, 2 | 3),
             "unsupported request schema version {}",
             self.schema_version
+        );
+        ensure!(!self.data_kinds.is_empty(), "data axis must not be empty");
+        ensure!(
+            !has_duplicates(&self.data_kinds),
+            "data axis must not contain duplicates"
+        );
+        ensure!(!self.read_ratios.is_empty(), "read-ratio axis must not be empty");
+        ensure!(
+            !has_duplicates(&self.read_ratios),
+            "read-ratio axis must not contain duplicates"
+        );
+        ensure!(
+            self.read_ratios.iter().all(|ratio| *ratio <= 100),
+            "read ratios are percentages (0-100)"
         );
         ensure!(self.warmup_ms > 0, "warmup duration must be nonzero");
         ensure!(self.measure_ms > 0, "measurement duration must be nonzero");
@@ -178,30 +257,40 @@ impl BenchmarkRequest {
             .collect::<Vec<_>>();
         let mut cells = Vec::new();
 
-        for &backend in &self.backends {
-            for &workload in &self.workloads {
-                for &workers in &self.workers {
-                    for repetition in 0..self.repetitions {
-                        let spec = CellSpec {
-                            policy: compiled_policy_name().to_string(),
-                            visibility_mode: compiled_visibility_mode().to_string(),
-                            concurrency_control: compiled_concurrency_control_name().to_string(),
-                            logging_scheme: compiled_logging_scheme_name().to_string(),
-                            compiled_features: features.clone(),
-                            backend,
-                            workload,
-                            workers,
-                            repetition,
-                            seed: self.seed,
-                        };
-                        let disposition = if workers > available_parallelism {
-                            MatrixDisposition::Skipped(format!(
-                                "worker count {workers} exceeds available parallelism {available_parallelism}"
-                            ))
-                        } else {
-                            MatrixDisposition::Run
-                        };
-                        cells.push(MatrixEntry { spec, disposition });
+        for &data_kind in &self.data_kinds {
+            let ratios: Vec<Option<u8>> = match data_kind {
+                DataKind::LinearMemory => vec![None],
+                DataKind::Object => self.read_ratios.iter().copied().map(Some).collect(),
+            };
+            for &backend in &self.backends {
+                for &workload in &self.workloads {
+                    if !data_kind.supports(workload) {
+                        continue;
+                    }
+                    for &read_ratio_percent in &ratios {
+                        for &workers in &self.workers {
+                            for repetition in 0..self.repetitions {
+                                let spec = CellSpec {
+                                    policy: compiled_policy_name().to_string(),
+                                    visibility_mode: compiled_visibility_mode().to_string(),
+                                    concurrency_control: compiled_concurrency_control_name()
+                                        .to_string(),
+                                    logging_scheme: compiled_logging_scheme_name().to_string(),
+                                    addressing: compiled_addressing_name().to_string(),
+                                    compiled_features: features.clone(),
+                                    backend,
+                                    data_kind,
+                                    workload,
+                                    read_ratio_percent,
+                                    gc: self.gc,
+                                    workers,
+                                    repetition,
+                                    seed: self.seed,
+                                };
+                                let disposition = cell_disposition(&spec, available_parallelism);
+                                cells.push(MatrixEntry { spec, disposition });
+                            }
+                        }
                     }
                 }
             }
@@ -209,6 +298,33 @@ impl BenchmarkRequest {
 
         cells
     }
+}
+
+/// Whether a cell runs, or the reason it cannot (reported as a skipped cell,
+/// never dropped).
+fn cell_disposition(spec: &CellSpec, available_parallelism: usize) -> MatrixDisposition {
+    let workers = spec.workers;
+    if workers > available_parallelism {
+        return MatrixDisposition::Skipped(format!(
+            "worker count {workers} exceeds available parallelism {available_parallelism}"
+        ));
+    }
+    if spec.data_kind == DataKind::Object {
+        if spec.backend == BackendKind::Vmemory {
+            return MatrixDisposition::Skipped(
+                "not admitted: object cells need checked persistent storage (file-backed or optane-pmem)"
+                    .into(),
+            );
+        }
+        if spec.gc && workers > 1 {
+            return MatrixDisposition::Skipped(
+                "not admitted: a durable persistent GC call requires exactly one attached Store \
+                 (`begin_gc_with_policy`, region_runtime.rs), and every object worker is a Store"
+                    .into(),
+            );
+        }
+    }
+    MatrixDisposition::Run
 }
 
 fn has_duplicates<T: Eq>(items: &[T]) -> bool {
@@ -260,6 +376,14 @@ fn single_version_policy_name(policy: TransactionConcurrencyPolicy) -> &'static 
 
 pub(super) fn compiled_logging_scheme_name() -> &'static str {
     <crate::runtime::transaction::SelectedLoggingScheme as crate::runtime::transaction::LoggingScheme>::NAME
+}
+
+pub(super) fn compiled_addressing_name() -> &'static str {
+    if cfg!(feature = "transaction-address-offset") {
+        "offset"
+    } else {
+        "table"
+    }
 }
 
 pub(super) fn compiled_transaction_features() -> &'static [&'static str] {
