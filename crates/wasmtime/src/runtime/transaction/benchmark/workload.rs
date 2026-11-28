@@ -206,6 +206,7 @@ impl WorkloadState {
             }
             WorkloadKind::HotKey => increment(&self.storage, worker, hot_key_addr()),
             WorkloadKind::WriteSkew => unreachable!("implemented by the paired schedule"),
+            WorkloadKind::Bank => bail!("bank is an object workload (`object.rs`)"),
         };
         self.storage.finish_attempt(&mut worker.state, result)
     }
@@ -269,6 +270,7 @@ impl WorkloadState {
                 counts.committed_operations,
             ),
             WorkloadKind::WriteSkew => Ok(()),
+            WorkloadKind::Bank => bail!("bank is an object workload (`object.rs`)"),
         }
     }
 
@@ -441,9 +443,13 @@ mod tests {
             visibility_mode: "test".to_string(),
             concurrency_control: "test".to_string(),
             logging_scheme: "zero".to_string(),
+            addressing: "table".to_string(),
             compiled_features: Vec::new(),
             backend: BackendKind::Vmemory,
             workload,
+            data_kind: crate::runtime::transaction::benchmark::config::DataKind::LinearMemory,
+            read_ratio_percent: None,
+            gc: true,
             workers,
             repetition: 0,
             seed: 7,

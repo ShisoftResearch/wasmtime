@@ -1,5 +1,16 @@
 mod config;
 mod metrics;
+#[cfg(all(feature = "cranelift", feature = "gc", feature = "wat"))]
+mod object;
+#[cfg(not(all(feature = "cranelift", feature = "gc", feature = "wat")))]
+mod object {
+    pub(super) fn run_object_cell(
+        _request: &super::config::BenchmarkRequest,
+        _spec: &super::config::CellSpec,
+    ) -> crate::Result<super::record::CellRecord> {
+        crate::bail!("not admitted: object cells need the cranelift, gc and wat features")
+    }
+}
 mod record;
 mod runner;
 mod storage;
@@ -178,6 +189,9 @@ mod tests {
             seed: 7,
             gc_commit_interval: 4096,
             include_tfunc_control: true,
+            data_kinds: vec![config::DataKind::LinearMemory],
+            read_ratios: vec![0],
+            gc: true,
         };
         std::fs::write(&request_path, serde_json::to_vec(&request)?)?;
 
