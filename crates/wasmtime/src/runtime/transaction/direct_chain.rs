@@ -586,6 +586,12 @@ impl DirectChain {
             ordinal: member.ordinal,
         })
     }
+    /// Whether `object` has members in the registry, i.e. whether its
+    /// versions live in a physical chain (`read_durable_object_at_snapshot`).
+    pub(crate) fn has_object(&self, object: ObjectId) -> Result<bool> {
+        Ok(self.lock_recovered_install()?.0.objects.contains_key(&object))
+    }
+
     pub(crate) fn latest_object_timestamp(&self, object: ObjectId) -> Result<Option<u64>> {
         let guard = self.lock_recovered_install()?;
         Ok(guard

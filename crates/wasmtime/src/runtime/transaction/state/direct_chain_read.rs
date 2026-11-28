@@ -118,8 +118,10 @@ impl TransactionState {
     /// physical chain visible at the snapshot, selected exactly as a direct
     /// read of the object's word selects it (walk to the chain's tail, then
     /// back to the newest member committed at or before the snapshot).
-    /// `None` when the object has no persistent record yet (the visibility
-    /// layer's volatile-period history answers then).
+    /// `None` when the object has no member in the region's chain registry
+    /// (no physical chain holds its versions: a persistent record published
+    /// outside a chain, e.g. by the file-backed fixtures, or none yet) or no
+    /// persistent record; the visibility layer answers then, as before.
     ///
     /// Why the current record is not enough: it is the newest *installed*
     /// member. An MVCC commit installs its directory entries before it
@@ -138,6 +140,18 @@ impl TransactionState {
         object: ObjectId,
         request: ObjectRead,
     ) -> Result<Option<ObjectReadResult>> {
+        // A Store whose own log does not map the region (an in-memory
+        // observer of a shared runtime in the fixtures) cannot navigate a
+        // physical chain; its commits keep their history in the domains.
+        if !self.has_native_direct_storage() {
+            return Ok(None);
+        }
+        let Some(runtime) = self.shared_region_runtime.as_ref() else {
+            return Ok(None);
+        };
+        if !runtime.direct_chain().has_object(object)? {
+            return Ok(None);
+        }
         let Some(raw) = self.direct_persistent_reference_for_object(objects, object)? else {
             return Ok(None);
         };
