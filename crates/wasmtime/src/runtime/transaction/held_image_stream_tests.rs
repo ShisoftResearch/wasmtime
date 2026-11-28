@@ -328,10 +328,14 @@ mod install_groups {
         }
     }
 
-    /// The fix for the comparison matrix's F2: B's first block closed before
-    /// A's group was born, so it retires at B's next commit although A's
-    /// group (and B's own, born after the block closed too) is outstanding.
-    /// The old guard retired nothing while any group of the region was.
+    /// The fix for the comparison matrix's F2. A deferred commit's block
+    /// joins its Store's retirement queue when the owner's poll retires its
+    /// chunks, with that moment as its close. A's group is born after B's
+    /// first block closed and stays outstanding (a drain through B installed
+    /// its image, A has not polled): B's first block still retires at B's
+    /// next commit, which the old guard refused while any group of the
+    /// region was outstanding; B's second block, which closed after A's
+    /// group was born, stays until A polls.
     #[test]
     fn a_block_that_closed_before_a_group_was_born_retires_while_it_is_outstanding() -> Result<()> {
         let _clear = clear_current_thread_transaction_on_drop_for_test();
@@ -344,27 +348,36 @@ mod install_groups {
             // Every stream ends at its first commit.
             let _capacity = image_stream_capacity_for_test(1);
             update(&mut b, &b_instance, ids[1], 2)?;
-            let first = retirable(&b);
-            ensure!(first.len() == 1, "B keeps its newest block: {first:?}");
+            let first = *retirable(&b).last().context("B queues its first block")?;
             pin(&a, 1);
             update(&mut a, &a_instance, ids[0], 3)?;
             ensure!(deferred(&a) == 1, "A's install is not deferred");
+            release_and_service(&mut b, 1)?;
+            ensure!(deferred(&a) == 1, "A polled");
             update(&mut b, &b_instance, ids[1], 4)?;
-            ensure!(deferred(&b) == 1, "B's install is not deferred");
             let now = retirable(&b);
             ensure!(
-                !now.contains(&first[0]),
-                "B's first block was held back by groups born after it closed: {now:?}"
+                !now.contains(&first),
+                "B's first block was held back by a group born after it closed: {now:?}"
             );
-            release_and_service(&mut a, 1)?;
-            b.transaction_state_mut().service_home_installs()?;
-            ensure!(deferred(&a) == 0 && deferred(&b) == 0);
+            let second = *now.last().context("B queues its second block")?;
+            update(&mut b, &b_instance, ids[1], 5)?;
+            let now = retirable(&b);
+            ensure!(
+                now.contains(&second),
+                "B's second block retired while A's older group was outstanding: {now:?}"
+            );
+            // A's next transaction end polls its group.
             ensure!(read(&mut a, ids[0])? == (3, 3));
-            ensure!(read(&mut b, ids[1])? == (4, 4));
+            ensure!(deferred(&a) == 0);
+            update(&mut b, &b_instance, ids[1], 6)?;
+            let now = retirable(&b);
+            ensure!(!now.contains(&second), "B's second block never retired: {now:?}");
+            ensure!(read(&mut b, ids[1])? == (6, 6));
             ids
         };
         let recovered = region.recovered(&ids)?;
-        ensure!(recovered == [(3, 3), (4, 4)], "recovered {recovered:?}");
+        ensure!(recovered == [(3, 3), (6, 6)], "recovered {recovered:?}");
         Ok(())
     }
 
@@ -388,10 +401,12 @@ mod install_groups {
         ensure!(deferred(&a) == 1, "A's install is not deferred");
         update(&mut b, &b_instance, ids[0], 3)?;
         ensure!(deferred(&b) == 1, "B's install is not deferred");
-        let block = *retirable(&b).last().context("B keeps its block")?;
+        // The drain installs B's image over A's; B's poll retires B's chunks
+        // and queues its block (closed now, after A's group was born).
         release_and_service(&mut b, 1)?;
         ensure!(deferred(&b) == 0, "B's group did not retire");
         ensure!(deferred(&a) == 1, "A polled");
+        let block = *retirable(&b).last().context("B queues its block")?;
         // SAFETY: this test owns the files and runs every Store on this thread.
         let shadow = match cut {
             Some((log, ..)) => Some(unsafe { Controller::attach(log)? }),
