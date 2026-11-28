@@ -235,3 +235,93 @@ fn logging_cost_object_commit_profile() -> Result<()> {
     }
     Ok(())
 }
+
+/// Measurement-only (2026-11-28, `docs/shisoft/2026-11-28-gc-after-commit-slowdown.md`):
+/// the same object commits on one Store, before and after a persistent GC.
+/// Environment as above, plus `WASMTIME_TX_GC_PHASES` (GC calls, default 2).
+/// Output: one `GCCOSTJSON {...}` line per phase.
+#[test]
+#[ignore = "profiling aid; needs WASMTIME_TX_PMEM_TEST_DIR on fsdax"]
+fn gc_after_commit_profile() -> Result<()> {
+    let _clear = clear_current_thread_transaction_on_drop_for_test();
+    let commits = env_u64("WASMTIME_TX_PROFILE_COMMITS", 2000);
+    let warmup = env_u64("WASMTIME_TX_COST_WARMUP", 200);
+    let log_blocks = u32::try_from(env_u64("WASMTIME_TX_COST_LOG_BLOCKS", 4096))?;
+    let phases = env_u64("WASMTIME_TX_GC_PHASES", 2);
+    let probe = std::env::var_os("WASMTIME_TX_COST_PROBE").is_some();
+    let root = std::path::PathBuf::from(
+        std::env::var_os("WASMTIME_TX_PMEM_TEST_DIR").context("set WASMTIME_TX_PMEM_TEST_DIR")?,
+    );
+    let directory = tempfile::tempdir_in(root)?;
+    let mut config = Config::new();
+    config.wasm_gc(true).retain_wasm_bytecode(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, program())?;
+    let mut components = TransactionComponentConfig::new(TransactionStorageConfig::OptanePmem {
+        memory_path: directory.path().join("memory"),
+        log_path: directory.path().join("log"),
+        mode: TransactionStorageMode::Create { log_blocks },
+    });
+    components.automatic_gc = None;
+    let mut store = Store::new(&engine, ());
+    store.configure_transaction_components(&module, &components)?;
+    store.set_transaction_persistent_gc_schedule(None)?;
+    let instance = Instance::new(&mut store, &module, &[])?;
+    instance
+        .get_typed_func::<i32, ()>(&mut store, "seed")?
+        .call(&mut store, 1)?;
+    let ids: Vec<ObjectId> = store.transaction_state().persistent_root_ids()?.into_iter().collect();
+    if probe {
+        cost_probe::enable();
+    }
+    if std::env::var_os("WASMTIME_TX_PROFILE_WAITS").is_some() {
+        crate::runtime::vm::block_region::wait_timer::enable();
+    }
+    crate::runtime::vm::block_region::image_refresh_counter::measure_without_checks();
+    let label = cost_probe::build_label();
+    let mut value = 2;
+    for phase in 0..=phases {
+        for _ in 0..warmup {
+            value += 1;
+            let id = begin_suspended(&mut store)?;
+            write_in(&mut store, id, &ids[..1], value)?;
+            commit(&mut store, &instance, id)?;
+        }
+        let _ = cost_probe::take();
+        let _ = crate::runtime::vm::block_region::wait_timer::take();
+        let _ = crate::runtime::vm::block_region::image_refresh_counter::take();
+        let _ = crate::runtime::vm::block_region::image_refresh_counter::take_costs();
+        let mut latencies = Vec::with_capacity(usize::try_from(commits)?);
+        let started = Instant::now();
+        for _ in 0..commits {
+            value += 1;
+            let id = begin_suspended(&mut store)?;
+            write_in(&mut store, id, &ids[..1], value)?;
+            let started = Instant::now();
+            commit(&mut store, &instance, id)?;
+            latencies.push(u64::try_from(started.elapsed().as_nanos())?);
+        }
+        let wall = started.elapsed();
+        let (begun, steps, events) = cost_probe::take();
+        let (skipped, rebuilt) = crate::runtime::vm::block_region::image_refresh_counter::take();
+        let (rebuild_ns, scans, scan_ns) =
+            crate::runtime::vm::block_region::image_refresh_counter::take_costs();
+        let waits = crate::runtime::vm::block_region::wait_timer::take()
+            .into_iter()
+            .map(|(what, calls, nanos)| format!("\"{what}\":[{calls},{nanos}]"))
+            .collect::<Vec<_>>()
+            .join(",");
+        println!(
+            "GCCOSTJSON {{{label},\"phase\":{phase},\"commits\":{commits},\"wall_ns_per_commit\":{},{},\"refresh\":{{\"skipped\":{skipped},\"rebuilt\":{rebuilt},\"rebuild_ns\":{rebuild_ns},\"unsealed_scans\":{scans},\"scan_ns\":{scan_ns}}},\"waits\":{{{waits}}},\"probe\":{}}}",
+            wall.as_nanos() / u128::from(commits.max(1)),
+            cost_probe::latency_json(&mut latencies),
+            if probe { cost_probe::json_steps(begun, &steps, &events) } else { "null".to_string() }
+        );
+        if phase < phases {
+            let started = Instant::now();
+            store.transaction_persistent_gc(crate::TransactionPersistentGcConfig::default())?;
+            println!("GCCALL phase={phase} ns={}", started.elapsed().as_nanos());
+        }
+    }
+    Ok(())
+}
