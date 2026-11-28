@@ -1,0 +1,25 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 103 and seed 1399647339968169104 with 8 workers on 32 cores with 3641MB heap and 64MB offheap memory [pid: 2389284] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/mvcc-redo-drain-2026-11-28/tests/transaction_gc_tla/home_store_pending_shards/HomeStorePendingShards.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module HomeStorePendingShards
+Starting... (2026-11-28 07:50:21)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-28 07:50:21.
+Progress(29) at 2026-11-28 07:50:24: 6,176,322 states generated (6,176,322 s/min), 1,836,826 distinct states found (1,836,826 ds/min), 413,654 states left on queue.
+Progress(48) at 2026-11-28 07:51:24: 145,323,347 states generated (139,147,025 s/min), 39,237,568 distinct states found (37,400,742 ds/min), 3,430,377 states left on queue.
+Progress(59) at 2026-11-28 07:52:24: 273,071,521 states generated (127,748,174 s/min), 71,325,275 distinct states found (32,087,707 ds/min), 2,079,597 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = .0011
+  based on the actual fingerprints:  val = 9.7E-4
+319690716 states generated, 82028859 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 105.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 7 and the 95th percentile is 2).
+Finished in 02min 30s at (2026-11-28 07:52:51)

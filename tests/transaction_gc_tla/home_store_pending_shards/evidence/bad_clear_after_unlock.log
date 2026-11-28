@@ -1,0 +1,1142 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 114 and seed 5824538146337647878 with 8 workers on 32 cores with 3641MB heap and 64MB offheap memory [pid: 2393253] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/mvcc-redo-drain-2026-11-28/tests/transaction_gc_tla/home_store_pending_shards/HomeStorePendingShards.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module HomeStorePendingShards
+Starting... (2026-11-28 07:57:17)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-28 07:57:17.
+Progress(28) at 2026-11-28 07:57:20: 5,877,780 states generated (5,877,780 s/min), 1,762,376 distinct states found (1,762,376 ds/min), 407,769 states left on queue.
+Progress(47) at 2026-11-28 07:58:20: 150,957,797 states generated (145,080,017 s/min), 41,354,560 distinct states found (39,592,184 ds/min), 4,200,195 states left on queue.
+Progress(54) at 2026-11-28 07:59:20: 279,503,249 states generated (128,545,452 s/min), 74,847,105 distinct states found (33,492,545 ds/min), 4,504,906 states left on queue.
+Error: Invariant QuiescentDrained is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ done = <<0, 0, 0>>
+/\ advBit = <<FALSE, FALSE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "idle" @@ d2 :> "idle")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 0
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 0, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = FALSE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 2: <RBegin line 146, col 3 to line 149, col 55 of module HomeStorePendingShards>
+/\ done = <<0, 0, 0>>
+/\ advBit = <<FALSE, FALSE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "idle" @@ d2 :> "idle")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 0, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = TRUE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = FALSE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 3: <WBegin line 86, col 3 to line 92, col 55 of module HomeStorePendingShards>
+/\ done = <<0, 0, 0>>
+/\ advBit = <<FALSE, FALSE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "idle" @@ d2 :> "idle")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 0, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = TRUE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = FALSE
+/\ wpc = <<"lock", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 4: <WBegin line 86, col 3 to line 92, col 55 of module HomeStorePendingShards>
+/\ done = <<0, 0, 0>>
+/\ advBit = <<FALSE, FALSE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "idle" @@ d2 :> "idle")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, TRUE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 0, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = TRUE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = FALSE
+/\ wpc = <<"lock", "lock", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 5: <WLock line 96, col 3 to line 102, col 55 of module HomeStorePendingShards>
+/\ done = <<0, 0, 0>>
+/\ advBit = <<TRUE, FALSE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "idle" @@ d2 :> "idle")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, TRUE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 0, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = TRUE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = FALSE
+/\ wpc = <<"lock", "reg", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<2, 0>>
+
+State 6: <WRegister line 106, col 3 to line 111, col 55 of module HomeStorePendingShards>
+/\ done = <<0, 0, 0>>
+/\ advBit = <<TRUE, FALSE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "idle" @@ d2 :> "idle")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, TRUE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 1, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = TRUE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = FALSE
+/\ wpc = <<"lock", "unlock", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<2, 0>>
+
+State 7: <WBegin line 86, col 3 to line 92, col 55 of module HomeStorePendingShards>
+/\ done = <<0, 0, 0>>
+/\ advBit = <<TRUE, FALSE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "idle" @@ d2 :> "idle")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, TRUE, TRUE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 1, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = TRUE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = FALSE
+/\ wpc = <<"lock", "unlock", "lock">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<2, 0>>
+
+State 8: <WUnlock line 114, col 3 to line 119, col 61 of module HomeStorePendingShards>
+/\ done = <<0, 0, 0>>
+/\ advBit = <<TRUE, FALSE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "idle" @@ d2 :> "idle")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, TRUE, TRUE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 1, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = TRUE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = FALSE
+/\ wpc = <<"lock", "finish", "lock">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 9: <WFinish line 134, col 3 to line 140, col 55 of module HomeStorePendingShards>
+/\ done = <<0, 1, 0>>
+/\ advBit = <<TRUE, FALSE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "idle" @@ d2 :> "idle")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, FALSE, TRUE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 1, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = TRUE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = FALSE
+/\ wpc = <<"lock", "idle", "lock">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 10: <DTake line 162, col 3 to line 169, col 40 of module HomeStorePendingShards>
+/\ done = <<0, 1, 0>>
+/\ advBit = <<TRUE, FALSE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ascan" @@ d2 :> "idle")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, FALSE, TRUE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 1, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = TRUE
+/\ todo = (d1 :> {1} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"lock", "idle", "lock">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 11: <REnd line 152, col 3 to line 155, col 61 of module HomeStorePendingShards>
+/\ done = <<0, 1, 0>>
+/\ advBit = <<TRUE, FALSE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ascan" @@ d2 :> "idle")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, FALSE, TRUE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 1, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {1} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"lock", "idle", "lock">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 12: <DTake line 162, col 3 to line 169, col 40 of module HomeStorePendingShards>
+/\ done = <<0, 1, 0>>
+/\ advBit = <<TRUE, FALSE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ascan" @@ d2 :> "ascan")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, FALSE, TRUE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 1, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {1} @@ d2 :> {1})
+/\ skipped = TRUE
+/\ wpc = <<"lock", "idle", "lock">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 13: <WLock line 96, col 3 to line 102, col 55 of module HomeStorePendingShards>
+/\ done = <<0, 1, 0>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ascan" @@ d2 :> "ascan")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, FALSE, TRUE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 1, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {1} @@ d2 :> {1})
+/\ skipped = TRUE
+/\ wpc = <<"lock", "idle", "reg">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 3>>
+
+State 14: <WRegister line 106, col 3 to line 111, col 55 of module HomeStorePendingShards>
+/\ done = <<0, 1, 0>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ascan" @@ d2 :> "ascan")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, FALSE, TRUE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {1} @@ d2 :> {1})
+/\ skipped = TRUE
+/\ wpc = <<"lock", "idle", "unlock">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 3>>
+
+State 15: <WUnlock line 114, col 3 to line 119, col 61 of module HomeStorePendingShards>
+/\ done = <<0, 1, 0>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ascan" @@ d2 :> "ascan")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, FALSE, TRUE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {1} @@ d2 :> {1})
+/\ skipped = TRUE
+/\ wpc = <<"lock", "idle", "finish">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 16: <DAScan line 176, col 3 to line 194, col 44 of module HomeStorePendingShards>
+/\ done = <<0, 1, 0>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "alook" @@ d2 :> "ascan")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, FALSE, TRUE>>
+/\ req = FALSE
+/\ rlock = <<{d1}, {}>>
+/\ img = <<0, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {1})
+/\ skipped = TRUE
+/\ wpc = <<"lock", "idle", "finish">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 17: <DALook line 199, col 3 to line 206, col 54 of module HomeStorePendingShards>
+/\ done = <<0, 1, 0>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "aunlock" @@ d2 :> "ascan")
+/\ cands = (d1 :> {2} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, FALSE, TRUE>>
+/\ req = FALSE
+/\ rlock = <<{d1}, {}>>
+/\ img = <<0, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {1})
+/\ skipped = TRUE
+/\ wpc = <<"lock", "idle", "finish">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 18: <WFinish line 134, col 3 to line 140, col 55 of module HomeStorePendingShards>
+/\ done = <<0, 1, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "aunlock" @@ d2 :> "ascan")
+/\ cands = (d1 :> {2} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, FALSE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{d1}, {}>>
+/\ img = <<0, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {1})
+/\ skipped = TRUE
+/\ wpc = <<"lock", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 19: <DAUnlock line 209, col 3 to line 214, col 61 of module HomeStorePendingShards>
+/\ done = <<0, 1, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "ascan")
+/\ cands = (d1 :> {2} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, FALSE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {1})
+/\ skipped = TRUE
+/\ wpc = <<"lock", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 20: <DAInstall line 229, col 3 to line 253, col 26 of module HomeStorePendingShards>
+/\ done = <<0, 1, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "ascan")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, FALSE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 0, 1>>
+/\ single = <<FALSE, TRUE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {1})
+/\ skipped = TRUE
+/\ wpc = <<"lock", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 21: <DAScan line 176, col 3 to line 194, col 44 of module HomeStorePendingShards>
+/\ done = <<0, 1, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "alook")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, FALSE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{d2}, {}>>
+/\ img = <<0, 0, 1>>
+/\ single = <<FALSE, TRUE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"lock", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 22: <WBegin line 86, col 3 to line 92, col 55 of module HomeStorePendingShards>
+/\ done = <<0, 1, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "alook")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, TRUE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{d2}, {}>>
+/\ img = <<0, 0, 1>>
+/\ single = <<FALSE, TRUE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"lock", "lock", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 23: <DALook line 199, col 3 to line 206, col 54 of module HomeStorePendingShards>
+/\ done = <<0, 1, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "aunlock")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, TRUE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{d2}, {}>>
+/\ img = <<0, 0, 1>>
+/\ single = <<FALSE, TRUE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"lock", "lock", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 24: <DAUnlock line 209, col 3 to line 214, col 61 of module HomeStorePendingShards>
+/\ done = <<0, 1, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "aclear")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, TRUE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 0, 1>>
+/\ single = <<FALSE, TRUE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"lock", "lock", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 25: <WLock line 96, col 3 to line 102, col 55 of module HomeStorePendingShards>
+/\ done = <<0, 1, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "aclear")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, TRUE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<0, 0, 1>>
+/\ single = <<FALSE, TRUE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"reg", "lock", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<1, 0>>
+
+State 26: <WRegister line 106, col 3 to line 111, col 55 of module HomeStorePendingShards>
+/\ done = <<0, 1, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "aclear")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, TRUE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 0, 1>>
+/\ single = <<FALSE, TRUE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"unlock", "lock", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<1, 0>>
+
+State 27: <WUnlock line 114, col 3 to line 119, col 61 of module HomeStorePendingShards>
+/\ done = <<0, 1, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "aclear")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<TRUE, TRUE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 0, 1>>
+/\ single = <<FALSE, TRUE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"finish", "lock", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 28: <WFinish line 134, col 3 to line 140, col 55 of module HomeStorePendingShards>
+/\ done = <<1, 1, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "aclear")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, TRUE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 0, 1>>
+/\ single = <<FALSE, TRUE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "lock", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 29: <WLock line 96, col 3 to line 102, col 55 of module HomeStorePendingShards>
+/\ done = <<1, 1, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "aclear")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, TRUE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 0, 1>>
+/\ single = <<FALSE, TRUE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "reg", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<2, 0>>
+
+State 30: <WRegister line 106, col 3 to line 111, col 55 of module HomeStorePendingShards>
+/\ done = <<1, 1, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "aclear")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, TRUE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "unlock", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<2, 0>>
+
+State 31: <WUnlock line 114, col 3 to line 119, col 61 of module HomeStorePendingShards>
+/\ done = <<1, 1, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "aclear")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, TRUE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "finish", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 32: <WFinish line 134, col 3 to line 140, col 55 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "aclear")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 33: <DAInstall line 229, col 3 to line 253, col 26 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ascan" @@ d2 :> "aclear")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 34: <DAScan line 176, col 3 to line 194, col 44 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "rscan" @@ d2 :> "aclear")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {1} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 35: <DRScan line 258, col 3 to line 272, col 50 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<TRUE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "rlook" @@ d2 :> "aclear")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{d1}, {}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 36: <DRLook line 279, col 3 to line 288, col 54 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "runlock" @@ d2 :> "aclear")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{d1}, {}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 37: <DRUnlock line 291, col 3 to line 295, col 61 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "rrelease" @@ d2 :> "aclear")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 38: <DRRelease line 300, col 3 to line 311, col 54 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<TRUE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "rscan" @@ d2 :> "aclear")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 39: <DAClear line 218, col 3 to line 222, col 61 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "rscan" @@ d2 :> "ainstall")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 40: <DAInstall line 229, col 3 to line 253, col 26 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "rscan" @@ d2 :> "ascan")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 41: <DRScan line 258, col 3 to line 272, col 50 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "idle" @@ d2 :> "ascan")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = TRUE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 42: <DTake line 162, col 3 to line 169, col 40 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 1 @@ d2 :> 1)
+/\ dpc = (d1 :> "ascan" @@ d2 :> "ascan")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {2} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 43: <DAScan line 176, col 3 to line 194, col 44 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 2 @@ d2 :> 1)
+/\ dpc = (d1 :> "alook" @@ d2 :> "ascan")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {d1}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 44: <DALook line 199, col 3 to line 206, col 54 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 2 @@ d2 :> 1)
+/\ dpc = (d1 :> "aunlock" @@ d2 :> "ascan")
+/\ cands = (d1 :> {3} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {d1}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 45: <DAScan line 176, col 3 to line 194, col 44 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 2 @@ d2 :> 1)
+/\ dpc = (d1 :> "aunlock" @@ d2 :> "rscan")
+/\ cands = (d1 :> {3} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {d1}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 46: <DAUnlock line 209, col 3 to line 214, col 61 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, FALSE>>
+/\ cur = (d1 :> 2 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "rscan")
+/\ cands = (d1 :> {3} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 1>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 47: <DAInstall line 229, col 3 to line 253, col 26 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, TRUE>>
+/\ cur = (d1 :> 2 @@ d2 :> 1)
+/\ dpc = (d1 :> "ainstall" @@ d2 :> "rscan")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 0>>
+/\ single = <<FALSE, FALSE, TRUE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 48: <DAInstall line 229, col 3 to line 253, col 26 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, TRUE>>
+/\ cur = (d1 :> 2 @@ d2 :> 1)
+/\ dpc = (d1 :> "ascan" @@ d2 :> "rscan")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 0>>
+/\ single = <<FALSE, FALSE, TRUE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 49: <DAScan line 176, col 3 to line 194, col 44 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, TRUE>>
+/\ cur = (d1 :> 2 @@ d2 :> 1)
+/\ dpc = (d1 :> "rscan" @@ d2 :> "rscan")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 0>>
+/\ single = <<FALSE, FALSE, TRUE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {2} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 50: <DRScan line 258, col 3 to line 272, col 50 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, TRUE>>
+/\ cur = (d1 :> 2 @@ d2 :> 1)
+/\ dpc = (d1 :> "rlook" @@ d2 :> "rscan")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {d1}>>
+/\ img = <<1, 1, 0>>
+/\ single = <<FALSE, FALSE, TRUE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 51: <DRLook line 279, col 3 to line 288, col 54 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, TRUE>>
+/\ cur = (d1 :> 2 @@ d2 :> 1)
+/\ dpc = (d1 :> "runlock" @@ d2 :> "rscan")
+/\ cands = (d1 :> {3} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {d1}>>
+/\ img = <<1, 1, 0>>
+/\ single = <<FALSE, FALSE, TRUE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 52: <DRUnlock line 291, col 3 to line 295, col 61 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, TRUE>>
+/\ cur = (d1 :> 2 @@ d2 :> 1)
+/\ dpc = (d1 :> "rrelease" @@ d2 :> "rscan")
+/\ cands = (d1 :> {3} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 0>>
+/\ single = <<FALSE, FALSE, TRUE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 53: <DRScan line 258, col 3 to line 272, col 50 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, TRUE>>
+/\ cur = (d1 :> 2 @@ d2 :> 1)
+/\ dpc = (d1 :> "rrelease" @@ d2 :> "idle")
+/\ cands = (d1 :> {3} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 0>>
+/\ single = <<FALSE, FALSE, TRUE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 54: <DRRelease line 300, col 3 to line 311, col 54 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, TRUE>>
+/\ cur = (d1 :> 2 @@ d2 :> 1)
+/\ dpc = (d1 :> "rrelease" @@ d2 :> "idle")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 55: <DRRelease line 300, col 3 to line 311, col 54 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, TRUE>>
+/\ cur = (d1 :> 2 @@ d2 :> 1)
+/\ dpc = (d1 :> "rscan" @@ d2 :> "idle")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+State 56: <DRScan line 258, col 3 to line 272, col 50 of module HomeStorePendingShards>
+/\ done = <<1, 2, 1>>
+/\ advBit = <<FALSE, TRUE>>
+/\ relBit = <<FALSE, TRUE>>
+/\ cur = (d1 :> 2 @@ d2 :> 1)
+/\ dpc = (d1 :> "idle" @@ d2 :> "idle")
+/\ cands = (d1 :> {} @@ d2 :> {})
+/\ sessions = 1
+/\ own = <<FALSE, FALSE, FALSE>>
+/\ req = FALSE
+/\ rlock = <<{}, {}>>
+/\ img = <<1, 1, 0>>
+/\ single = <<FALSE, FALSE, FALSE>>
+/\ ropen = FALSE
+/\ todo = (d1 :> {} @@ d2 :> {})
+/\ skipped = TRUE
+/\ wpc = <<"idle", "idle", "idle">>
+/\ busy = (d1 :> FALSE @@ d2 :> FALSE)
+/\ wlock = <<0, 0>>
+
+307494350 states generated, 82087646 distinct states found, 4253992 states left on queue.
+The depth of the complete state graph search is 56.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 8 and the 95th percentile is 2).
+Finished in 02min 18s at (2026-11-28 07:59:36)
