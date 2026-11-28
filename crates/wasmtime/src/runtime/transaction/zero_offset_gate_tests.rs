@@ -668,3 +668,199 @@ fn sixteen_workers_never_push_the_region_into_recovery() -> Result<()> {
     }
     Ok(())
 }
+
+/// Read field 0 of `object` in the active transaction.
+fn read_field(store: &mut Store<()>, object: ObjectId) -> Result<i32> {
+    let (state, table) = store.transaction_state_and_object_table_mut();
+    state.acquire_object_read(table, object)?;
+    let ObjectPayload::Struct(fields) = state.read_object_payload(table, object)? else {
+        bail!("account is not a struct");
+    };
+    let ObjectValue::I32(value) = fields[0] else {
+        bail!("account field is not an i32");
+    };
+    Ok(value)
+}
+
+/// Run `body` as one transaction and commit it; `Ok(None)` when it aborted
+/// (a conflict, or a read that found no visible version).
+fn transact<R>(
+    store: &mut Store<()>,
+    instance: &Instance,
+    body: impl FnOnce(&mut Store<()>) -> Result<R>,
+) -> Result<Option<R>> {
+    let runtime = runtime(store);
+    let id = store
+        .transaction_state_mut()
+        .begin_with_region_runtime(&runtime)?;
+    let value = match body(store) {
+        Ok(value) => value,
+        Err(_) => {
+            if store.transaction_state().active_transaction() == Some(id) {
+                store.transaction_state_mut().abort()?;
+            }
+            return Ok(None);
+        }
+    };
+    let vm: &mut dyn crate::runtime::vm::VMStore = store.as_context_mut().0;
+    let result = crate::runtime::vm::libcalls::transaction_commit_for_test(vm, instance.id());
+    if store.transaction_state().active_transaction().is_some() {
+        let _ = store.transaction_state_mut().abort();
+    }
+    Ok(result.ok().map(|()| value))
+}
+
+/// Regression (2026-11-28, matrix harness finding F3): under MVCC on offsets
+/// with Zero, a committed read-only audit of all accounts summed one more or
+/// one less than the total, i.e. saw one side of a committed transfer. Host
+/// reads of a durable object fell back to the object table's current
+/// record, the newest installed chain member, which a concurrent commit
+/// installs before its timestamp is published and which later commits keep
+/// replacing; the snapshot never applied. Workers transfer between random
+/// accounts and audit; every committed audit must see the exact total.
+///
+/// OPEN (2026-11-28): fails in every MVCC offset build (about 10 of 319
+/// committed audits off by one), passes single-version; it fails on the main
+/// line `783d4572e9` too. Snapshot selection for host reads of a durable
+/// object whose current record is pending or newer than the snapshot was
+/// tried and did not remove it (`docs/shisoft/2026-11-28-zero-offset-gate.md`,
+/// section 8). Ignored until the cause is found.
+#[test]
+#[ignore = "F3 open: MVCC offset Zero audits see one side of a transfer"]
+fn bank_audits_see_one_snapshot_of_concurrent_transfers() -> Result<()> {
+    const WORKERS: usize = 4;
+    const OPERATIONS: usize = 150;
+    let _clear = clear_current_thread_transaction_on_drop_for_test();
+    let (engine, module) = module()?;
+    let directory = tempfile::tempdir()?;
+    let (mut owner, instance) = open(&engine, &module, directory.path(), Some(STRESS_LOG_BLOCKS))?;
+    instance
+        .get_typed_func::<(), ()>(&mut owner, "seed")?
+        .call(&mut owner, ())?;
+    let accounts = seeded_objects(&mut owner)?;
+    let total: i64 = (0..OBJECTS).map(|i| i64::try_from(i).unwrap() * i64::from(SEED_STRIDE)).sum();
+    let mut stores = (0..WORKERS)
+        .map(|_| attach(&engine, &module, &owner))
+        .collect::<Result<Vec<_>>>()?;
+    // First commits one at a time (stream issuer bootstrap, as above).
+    for (worker, (store, instance)) in stores.iter_mut().enumerate() {
+        ensure!(
+            increment(store, instance, &[accounts[worker]])?,
+            "worker {worker}'s first commit failed"
+        );
+    }
+    let total = total + i64::try_from(WORKERS)?;
+    let barrier = Arc::new(Barrier::new(WORKERS));
+    let results = std::thread::scope(|scope| {
+        let handles = stores
+            .into_iter()
+            .enumerate()
+            .map(|(worker, (mut store, instance))| {
+                let (barrier, accounts) = (barrier.clone(), accounts.clone());
+                scope.spawn(move || -> Result<(usize, usize, Vec<i64>)> {
+                    let _clear = clear_current_thread_transaction_on_drop_for_test();
+                    crate::runtime::vm::block_region::image_refresh_counter::without_checks_on_this_thread();
+                    let mut seed = (worker as u64 + 7).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                    let mut next = move || {
+                        seed ^= seed << 13;
+                        seed ^= seed >> 7;
+                        seed ^= seed << 17;
+                        seed
+                    };
+                    barrier.wait();
+                    let (mut audits, mut transfers, mut wrong) = (0, 0, Vec::new());
+                    for _ in 0..OPERATIONS {
+                        if next() % 2 == 0 {
+                            let sum = transact(&mut store, &instance, |store| {
+                                let mut sum = 0i64;
+                                for &account in &accounts {
+                                    sum += i64::from(read_field(store, account)?);
+                                }
+                                Ok(sum)
+                            })?;
+                            if let Some(sum) = sum {
+                                audits += 1;
+                                if sum != total {
+                                    wrong.push(sum);
+                                }
+                            }
+                        } else {
+                            let a = usize::try_from(next() % OBJECTS as u64)?;
+                            let b = (a + 1 + usize::try_from(next() % (OBJECTS as u64 - 1))?) % OBJECTS;
+                            let mut pair = [accounts[a], accounts[b]];
+                            pair.sort_unstable();
+                            let done = transact(&mut store, &instance, |store| {
+                                let from = read_field(store, pair[0])?;
+                                let to = read_field(store, pair[1])?;
+                                let (state, table) = store.transaction_state_and_object_table_mut();
+                                for (object, value) in [(pair[0], from - 1), (pair[1], to + 1)] {
+                                    state.acquire_object_write(table, object)?;
+                                    state.stage_object_payload(
+                                        table,
+                                        object,
+                                        ObjectPayload::Struct(vec![ObjectValue::I32(value), ObjectValue::I32(value)]),
+                                    )?;
+                                }
+                                Ok(())
+                            })?;
+                            transfers += usize::from(done.is_some());
+                        }
+                    }
+                    drop((store, instance));
+                    Ok((audits, transfers, wrong))
+                })
+            })
+            .collect::<Vec<_>>();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().expect("worker panicked"))
+            .collect::<Result<Vec<_>>>()
+    })?;
+    let audits: usize = results.iter().map(|r| r.0).sum();
+    let transfers: usize = results.iter().map(|r| r.1).sum();
+    let wrong: Vec<i64> = results.into_iter().flat_map(|r| r.2).collect();
+    eprintln!(
+        "bank scheme={:?}: {audits} committed audits, {transfers} committed transfers, {} wrong sums {wrong:?} (total {total})",
+        TransactionLoggingScheme::compiled(),
+        wrong.len()
+    );
+    ensure!(audits > 0 && transfers > 0, "no audit or no transfer committed");
+    ensure!(wrong.is_empty(), "committed audits saw a partial transfer: {wrong:?} != {total}");
+    // The total also holds after a reopen.
+    drop((owner, instance));
+    let (mut store, instance) = open(&engine, &module, directory.path(), None)?;
+    let sum: i64 = roots(&mut store, &instance)?.into_iter().map(i64::from).sum();
+    ensure!(sum == total, "after reopen the accounts sum to {sum}, not {total}");
+    Ok(())
+}
+
+/// Regression (2026-11-28, matrix harness finding F1): every Zero commit on
+/// offsets reserved its direct record batch in a fresh chunk, one block per
+/// commit, so a log of N blocks held about N commits without GC. A batch
+/// now appends into the stream's current chunk when it fits, as ordinary
+/// data appends do. 2,000 commits fit a 256-block log, and survive a reopen
+/// (the every-cut test above covers a cut inside such an append).
+#[test]
+fn zero_offset_commits_share_the_current_chunk() -> Result<()> {
+    const COMMITS: i32 = 2000;
+    let _clear = clear_current_thread_transaction_on_drop_for_test();
+    let (engine, module) = module()?;
+    let directory = tempfile::tempdir()?;
+    {
+        let (mut store, instance) = open(&engine, &module, directory.path(), Some(CUT_LOG_BLOCKS))?;
+        instance
+            .get_typed_func::<(), ()>(&mut store, "seed")?
+            .call(&mut store, ())?;
+        let objects = seeded_objects(&mut store)?;
+        for commit in 0..COMMITS {
+            ensure!(
+                increment(&mut store, &instance, &[objects[1]])?,
+                "commit {commit} of {COMMITS} failed in a {CUT_LOG_BLOCKS}-block log"
+            );
+        }
+    }
+    let (mut store, instance) = open(&engine, &module, directory.path(), None)?;
+    let values = roots(&mut store, &instance)?;
+    ensure!(values[1] == SEED_STRIDE + COMMITS, "after reopen: {}", values[1]);
+    Ok(())
+}

@@ -13,6 +13,9 @@ struct ChunkClaim {
     block: u32,
     meta: BlockMeta,
     header: DataChunkHeader,
+    /// Chunk-relative offset of the claim's first record: just after the
+    /// header for a fresh chunk, the published tail for the current chunk.
+    start: usize,
     end: usize,
 }
 
@@ -87,6 +90,54 @@ macro_rules! direct_methods {
                     _preparation:None,
                 };
                 let mut first = 0;
+                // Append the leading records into the stream's current chunk
+                // when they fit, as an ordinary data append does (Zero on
+                // offsets took a fresh chunk, a block, per commit: a 4,096-
+                // block log held about 4,090 commits). Crash consistency is
+                // the fresh chunk's: bytes past the header's published tail
+                // are not part of the chunk, the write persists the bodies
+                // and fences before it publishes the new tail, and an
+                // abandoned reservation leaves the tail where it was, so the
+                // next batch overwrites the same bytes before publishing past
+                // them. The tail check above proved this chunk is the
+                // stream's current ObjectData tail.
+                if let Some(block) = state.current_data_chunk_start {
+                    let header = self.data_chunk_header(block)?;
+                    let meta = self.current_block_meta(block)?;
+                    let tail = usize::try_from(header.tail_block_delta)?
+                        .checked_mul(BLOCK_SIZE)
+                        .and_then(|offset| offset.checked_add(header.tail_in_block as usize))
+                        .context("direct chunk tail overflow")?;
+                    let capacity = usize::try_from(meta.chunk_blocks)?
+                        .checked_mul(BLOCK_SIZE)
+                        .context("direct chunk capacity overflow")?;
+                    ensure!(tail >= size_of::<DataChunkHeader>() && tail <= capacity,
+                        "invalid direct chunk tail");
+                    let mut end = tail;
+                    let mut fit = 0;
+                    while fit < lengths.len()
+                        && end.checked_add(lengths[fit]).is_some_and(|n| n <= capacity)
+                    {
+                        end += lengths[fit];
+                        fit += 1;
+                    }
+                    if fit > 0 {
+                        ensure!(meta.generation <= crate::runtime::transaction::direct_address::MAX_DIRECT_GENERATION,
+                            "direct generation exceeds codec capacity");
+                        let mut at = tail;
+                        for &len in &lengths[..fit] {
+                            batch.locations.push(DataRecordLocation {
+                                chunk_start_block: block,
+                                data_block: block.checked_add(u32::try_from(at / BLOCK_SIZE)?).context("direct address overflow")?,
+                                data_offset: u32::try_from(at % BLOCK_SIZE)?,
+                            });
+                            batch.generations.push(meta.generation);
+                            at = at.checked_add(len).context("direct record end overflow")?;
+                        }
+                        batch.chunks.push(ChunkClaim { block, meta, header, start: tail, end });
+                        first = fit;
+                    }
+                }
                 while first < lengths.len() {
                     // Pack small records into a block. Oversized records receive
                     // a contiguous native large-object allocation of their own.
@@ -128,7 +179,7 @@ macro_rules! direct_methods {
                         batch.generations.push(meta.generation);
                         at = at.checked_add(len).context("direct record end overflow")?;
                     }
-                    batch.chunks.push(ChunkClaim { block, meta, header, end: at });
+                    batch.chunks.push(ChunkClaim { block, meta, header, start: size_of::<DataChunkHeader>(), end: at });
                     first = last;
                 }
                 batch.state = state;
@@ -178,8 +229,7 @@ macro_rules! direct_methods {
                 // Persist record bodies before exposing any tail. An interrupted
                 // write leaves valid empty chunks or complete parseable chunks.
                 for claim in &batch.chunks {
-                    self.flush(claim.block as usize * BLOCK_SIZE + size_of::<DataChunkHeader>(),
-                        claim.end - size_of::<DataChunkHeader>())?;
+                    self.flush(claim.block as usize * BLOCK_SIZE + claim.start, claim.end - claim.start)?;
                 }
                 self.fence()?;
                 for claim in &batch.chunks {
