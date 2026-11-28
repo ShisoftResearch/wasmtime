@@ -161,6 +161,8 @@ impl TxDurableLog {
             self.storage.bind_execution_owner(execution_owner)?;
         }
         let current = publication_bootstrap_is_current(runtime, &regions)?;
+        #[cfg(test)]
+        bootstrap_counter::record(current);
         // Test builds bootstrap anyway (unless a timing test turned the
         // cross-checks off) and check that skipping was harmless.
         #[cfg(test)]
@@ -181,24 +183,78 @@ impl TxDurableLog {
 /// the stream issuer's floor and validate selected control authority. Once the
 /// issuer is attached for this cohort, application streams are issued only by
 /// that shared issuer, so a repeated scan finds nothing above its floor. Skip
-/// it while every region still has no append policy and the same revision.
+/// it while every region keeps the revision (and so the installed selected
+/// control authority, if any) the issuer was attached under.
+///
+/// With selected authority installed (every persistent GC cycle installs one,
+/// and it stays for the region's lifetime), the full path also re-reads the
+/// selected seal and re-validates the physical inventory against it. That
+/// confirms what an unchanged revision already implies. A seal is written
+/// only inside a control capture, which excludes every native mutation of its
+/// cohort (`check_unclaimed`) until the installation swap bumps every region's
+/// revision, and so fails the comparison below; a capture that stops after
+/// its preparation began stays pending and keeps the exclusion. Every append
+/// between installations is checked against the installed policy itself
+/// (`policy_before_append`, `policy_before_lp`), and no other process can
+/// store to a backing this runtime's execution owner holds. Requiring no
+/// policy here made every commit after the first GC rescan the region twice
+/// (about 3 ms each on Optane,
+/// `docs/shisoft/2026-11-28-gc-after-commit-slowdown.md`). Test builds still
+/// rescan behind every skip and check floor and authority.
 fn publication_bootstrap_is_current(
     runtime: &TransactionRegionRuntime,
     regions: &[PublicationBootstrapRegion],
 ) -> Result<bool> {
     let mut authority = Vec::with_capacity(regions.len());
+    let mut selected = None;
     for (index, region) in regions.iter().enumerate() {
-        if region.scope.region as usize != index || region.slot.policy()?.is_some() {
+        if region.scope.region as usize != index {
             return Ok(false);
         }
+        // Policy first, then revision: an installation in between leaves a
+        // revision whose batch differs from the policy read, never a match.
+        let policy = region.slot.policy()?;
         let revision = region.slot.revision()?;
-        if revision.batch.is_some() {
+        let id = policy.as_ref().map(|policy| policy.selected().id());
+        if revision.batch != id || (index > 0 && selected.map(|(id, _)| id) != Some(id)) {
             return Ok(false);
+        }
+        if index == 0 {
+            selected = Some((
+                id,
+                policy.as_ref().map(|policy| policy.selected().birth_floor()),
+            ));
         }
         authority.push((region.scope, revision));
     }
+    let Some((_, selected_floor)) = selected else {
+        return Ok(false);
+    };
     let slots = regions.iter().map(|r| r.slot.clone()).collect::<Vec<_>>();
-    runtime.durable_stream_issuer_is_current(&slots, &authority)
+    runtime.durable_stream_issuer_is_current(&slots, selected_floor, &authority)
+}
+
+/// Test-only count of this thread's publication bootstraps: those a
+/// production build runs as a full region scan (not current) and those it
+/// skips (`publication_bootstrap_is_current`).
+#[cfg(test)]
+pub(crate) mod bootstrap_counter {
+    use core::cell::Cell;
+    std::thread_local! {
+        static FULL: Cell<u64> = const { Cell::new(0) };
+        static SKIPPED: Cell<u64> = const { Cell::new(0) };
+    }
+    pub(super) fn record(current: bool) {
+        if current {
+            SKIPPED.with(|c| c.set(c.get() + 1));
+        } else {
+            FULL.with(|c| c.set(c.get() + 1));
+        }
+    }
+    /// (full, skipped) bootstraps on this thread since the last call.
+    pub(crate) fn take() -> (u64, u64) {
+        (FULL.with(|c| c.replace(0)), SKIPPED.with(|c| c.replace(0)))
+    }
 }
 
 /// Metadata admission shared by ordinary bootstrap and execution reopen. Call
@@ -333,6 +389,12 @@ fn bootstrap_region_metadata_checking_skip(
                 "skipped publication bootstrap would have missed stream floor \
                  {observed_floor} (issuer at {issuer_next})"
             );
+            // The rescan re-read the selected seal from storage: a skip is
+            // harmless only if it is the authority the issuer is attached
+            // under, with the same birth floor.
+            runtime
+                .validate_durable_stream_authority(selected_floor, &authority)
+                .context("skipped publication bootstrap would have kept stale selected authority")?;
         }
         let _ = observed_floor;
         floor = floor.max(selected_floor.unwrap_or(0));
