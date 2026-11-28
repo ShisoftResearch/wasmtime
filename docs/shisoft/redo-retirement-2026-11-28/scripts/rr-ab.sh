@@ -5,7 +5,7 @@
 R=/mnt/nvme-scratch/shisoft/redo-retire-20261128; BIN=$R/ab-bin; mkdir -p $BIN
 export CARGO_INCREMENTAL=0
 if [ $1 = build ]; then
-  for v in ${VARIANTS:-offset mvcc table}; do
+  for v in offset mvcc table; do
     case $v in offset) f="";; mvcc) f="--features mvcc";; table) f="--no-default-features --features table";; esac
     export CARGO_TARGET_DIR=$R/target-ab-$2-$v
     (cd $R/$2 && bash /mnt/nvme-scratch/shisoft/build-guard2.sh numactl --cpunodebind=1 --membind=1 nice -n 10 cargo build --release --locked -j 24 $f \
@@ -31,9 +31,8 @@ run() { # tree variant case iterations calls round
 rounds=$2; shift 2; trees=("$@"); nt=${#trees[@]}
 for r in $(seq 1 $rounds); do
   order=""; for i in $(seq 0 $((nt-1))); do order="$order ${trees[$(( (i + r) % nt ))]}"; done
-  for v in ${VARIANTS:-offset mvcc table}; do
+  for v in offset mvcc table; do
     if [ $v = table ]; then cases="scalar_cast cold_transactions"; else cases="scalar_precast scalar_cast alias round_robin array_scalar cold_transactions"; fi
-    [ -n "$CASES" ] && cases=$CASES
     for c in $cases; do for t in $order; do
       rr=$(( r + ${ROUND0:-0} ))
       if [ $c = cold_transactions ]; then run $t $v $c 1 4000 $rr; else run $t $v $c 1000 400 $rr; fi

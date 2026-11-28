@@ -933,4 +933,11 @@ reopen leftovers still hold every block (region-wide, unchanged), as does
 `image_retirements_outstanding` for the direct moving GC. Design, model,
 crash-consistency argument and evidence: `2026-11-28-redo-retirement.md`.
 
-RESULTS-8-10
+Results (Selene, `2026-11-28-redo-retirement.md` section 7): the matrix
+harness's F2 cells (MVCC Redo, table and offset, 4 and 16 workers, 1 s +
+10 s, 4096 blocks) run ok in 40 of 40 runs with one block retired per
+commit, where the main line exhausted its log at 4 workers; the busy-shard
+skip of the drain round, which had stopped retirement, is re-applied and
+scales MVCC Redo from 4.3x to 5.1x (table) and 4.5x to 5.4x (offset) at 16
+workers. The held-streams model with groups (`held_streams.py`, lock and
+MVCC mode) passes the design and fails every control.

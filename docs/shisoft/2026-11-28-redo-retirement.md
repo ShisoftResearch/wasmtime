@@ -182,7 +182,22 @@ the end; a deferral is a free choice, standing for a GC pin). One crash at
 any state, aborts, failing chunk retirements, 2 Stores, 2 granules, 2
 transactions per Store.
 
-RESULTS-TABLE
+| policy | lock mode, Redo | MVCC mode, Redo |
+|---|---|---|
+| held (the design) | ok 32,949,355 states | ok 13,039,629 |
+| region-groups (the old guard) | ok 16,749,069 | ok 5,319,649 |
+| stamp-at-begin | ok 21,148,637 | ok 8,572,241 |
+| stamp-after-lp (birth at the deferral) | ok 18,537,513 (granule still locked) | **DURABLE** |
+| groups-unstamped (groups hold nothing) | **DURABLE** | **DURABLE** |
+| groups-ignore-drained (installed, not yet polled) | **DURABLE** | **DURABLE** |
+| groups-own-only (another Store's older group ignored) | **DURABLE** | **DURABLE** |
+| no-inherit (deferred group drops the held birth) | **DURABLE** | (no held streams) |
+| earlier controls (no-birth, no-keep-newest, retire-on-defer, take-busy; Undo no-block, take-busy) | as before | retire-on-defer **DURABLE** |
+
+29 of 29 cases as expected (21 lock mode, 8 MVCC mode) (TLC-style fingerprints, Python on the laptop;
+`results-groups-*.txt`, README "Install groups" for the traces). The
+`worker_stream_lease` TLA+ model is unchanged: it covers the lease, not
+block retirement, which it delegates to this model.
 
 ## 5. Implementation
 
@@ -237,7 +252,11 @@ by the time the image waits; it changes neither which blocks may be
 retired nor what recovery replays (the model's drains already run at any
 time, so `held` covers any drain schedule).
 
-SKIP-RESULTS
+Measured with and without it in every evidence set of section 7 (trees c1
+and c2). Kept: with the birth guard it retires one block per commit like
+c1 (7.1), removes the store sweeps' shard waits (7.2), and gives MVCC Redo
++19-21 % at 16 workers over the main line (7.3), with no significant Undo
+change at 16 workers.
 
 ## 7. Evidence
 
@@ -389,14 +408,62 @@ deferred commit's block is queued at the commit (it is queued at the poll,
 section 2) and was fixed (`24fb7dae00`, `01e1b91237`); then all 3 new tests
 pass in both Redo rows (`tip`).
 
-SUITES
+**Lib suites** (the Redo and MVCC rows of `2026-11-27-final-matrix.md`
+plus redo, undo, redo+mvcc, undo+mvcc; `rr-libsuite.sh`, debug, node 1,
+`-j 24 --test-threads 24`, tree `tip` = `01e1b91237`, each row's test list
+against the main line's `f0ab1d38fb`; `tests/suite-summary.txt`):
 
-**Every-cut crash tests** (`--nocapture`, `everycut-*.log`): EVERYCUT
+| row | passed / failed / ignored | main-line list (ignored) | list difference |
+|---|---|---|---|
+| redo | 2525 / 1 / 61 | 2580 (61) | +7 |
+| redo + mvcc | 2693 / 1 / 59 | 2746 (59) | +7 |
+| offset + redo + mvcc | 2983 / 1 / 60 | 3037 (60) | +7 |
+| gcmoving + redo + mvcc | 3021 / 0 / 63 | 3077 (63) | +7 |
+| timestamp-ordering + mvcc + offset + redo | 2959 / 0 / 60 | 3012 (60) | +7 |
+| undo | 2519 / 1 / 61 | 2577 (61) | +4 |
+| undo + mvcc | 2697 / 0 / 59 | 2752 (59) | +4 |
+| offset + undo + mvcc | 2982 / 0 / 60 | 3038 (60) | +4 |
+| parallel + undo + mvcc | 2706 / 0 / 61 | 2763 (61) | +4 |
+| mvcc | 2675 / 0 / 24 | 2695 (24) | +4 |
+| offset + mvcc | 2944 / 1 / 24 | 2965 (24) | +4 |
+| parallel + mvcc | 2679 / 1 / 26 | 2702 (26) | +4 |
+| nowait-abort + mvcc | 2648 / 1 / 24 | 2669 (24) | +4 |
+| wound-wait + mvcc | 2659 / 1 / 24 | 2680 (24) | +4 |
+
+No test removed and ignored counts unchanged in every row. The list
+differences are the added tests only: the drain round's four
+(`home_versions::tests`: the three pending-shard tests and
+`a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point`) in
+every row, plus this branch's three `held_image_stream_tests::install_groups`
+tests in the Redo rows. **The one failure, in 8 rows, is always the same
+test**, `benchmark::object::tests::object_cells_run_and_check_their_invariants`
+(from the matrix harness merge): its GC-on, one-worker cell saw no GC
+barrier in its 100 ms window. It fails in Zero rows too (`offset+mvcc`,
+`parallel+mvcc`: logging Zero, which runs none of this change), passes run
+alone on both trees, and under the same load (`cargo test benchmark::`, 24
+threads, redo + mvcc) fails 1 of 3 runs on the main line and 1 of 3 on the
+branch (`tests/quick-summary.txt`). It is a main-line flake: with debug
+builds under load, fewer than 16 write commits land in the 100 ms window
+after the first persistent GC (the harness's F4, commits slow down after
+the first persistent GC, which `fix/gc-after-commit-slowdown-2026-11-28`
+is working on).
+
+**Every-cut crash tests** (`cargo test under_every_cut --nocapture`, tip,
+debug; `tests/everycut.txt`): every test whose name contains
+`under_every_cut` in both Redo rows, 12 of 12 passed in each, 0
+violations, including the retirement ones (`retiring-log-cuts`: 28 cuts
+MVCC / 20 SV, a commit that retires log blocks; `held-stream-cuts` and
+`object-update-cuts ... ending a held stream`, the held-stream retirement;
+`mixed-compaction-cuts`) and the new
+`a_group_born_before_a_block_closed_holds_it_back_under_every_cut`
+(116 cuts in each row: every flush and fence, before and after, of B's
+commit while A's older group is live, A's poll, and B's commit that then
+retires the block; object 0 always recovers B's value).
 
 **Real PMEM** (`--ignored optane_home dax_pmem_fsdax`, fsdax, `tip`): Zero /
 Undo / Redo 7 / 7 / 7 passed, 0 skips (final matrix 7 / 7 / 7).
 
-**Model**: section 4 (laptop, Python), 23 of 23 cases as expected.
+**Model**: section 4 (laptop, Python), 29 of 29 cases as expected (21 lock mode, 8 MVCC mode).
 
 ### 7.5 Zero A/B (offset-read-cost, 14 cases; `ab/`)
 
@@ -459,4 +526,38 @@ attribution of `tools/layout-attribution-2026-11-28` can audit this case.
 
 ## 8. Status
 
-STATUS
+Branch `fix/redo-retirement-birth-2026-11-28` (worktree
+`.worktrees/redo-retire-2026-11-28`), from `fix/mvcc-redo-drain-2026-11-28`
+(`50b069af7b`) with the main line `f0ab1d38fb` merged (`d1b5f98550`):
+
+- `be0beff19f` fix(transaction): the birth-stamped retirement guard, the
+  counters, the harness field, the three tests (c1);
+- `e707b17ac5` perf(home-store): the busy-shard skip, re-applied from
+  `0154abec47` (c2);
+- `2a6cc5eb2e` the extended held-streams model and its results;
+- `24fb7dae00`, `01e1b91237` test fixes of the new tests (sequencing, the
+  thread transaction per cut);
+- docs commits.
+
+1. **F2 fixed**: MVCC Redo object commits at 4 and 16 workers, table and
+   offset, 1 s + 10 s at 4096 blocks, 40 of 40 runs ok, one block retired
+   per commit (main line: 4 of 16 at 4 workers ok, log exhausted otherwise).
+2. **Correct and modelled**: the guard holds back exactly the blocks an
+   older live image could make stale (section 3); the model passes the
+   design in lock and MVCC mode and fails every control, including
+   stamping after the commit point under MVCC and not inheriting a held
+   stream's birth.
+3. **The busy-shard skip is in**: MVCC Redo scales 4.3x -> 5.1x (table)
+   and 4.5x -> 5.4x (offset) from 1 to 16 workers, +19 % / +21 % at 16.
+4. **Zero A/B**: 13 of 14 cases within 3 %; offset scalar_precast +9.6 % in
+   the 6-round run and +1.6 % [-3.1, +6.9] in a 10-round recheck (pooled
+   +4.6 %, median +1.3 %); the functions on its path changed only by
+   inlining and register allocation (7.5); handed to the layout-attribution
+   agent for its audit.
+5. **Harness test flake** (`benchmark::object::tests::object_cells_run_and_check_their_invariants`,
+   the GC-on 1-worker cell sees no GC barrier in its 100 ms window under
+   suite load): fails in 8 of the 14 suite rows, including Zero rows that
+   runs none of this change, passes alone on both trees, and under the
+   same `benchmark::` load fails 1 of 3 runs on main and 1 of 3 on the
+   branch: a main-line flake (the matrix harness's F4, commits slow down
+   after the first persistent GC, `fix/gc-after-commit-slowdown-2026-11-28`).
