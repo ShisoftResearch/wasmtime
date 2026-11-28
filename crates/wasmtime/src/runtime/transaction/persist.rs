@@ -955,6 +955,10 @@ pub(crate) struct TxDurableLog {
     // `DirectUserAddressSpace` is compiled in every build; only the offset
     // direct-read path fills the slot.
     direct_user_reader: Mutex<Option<direct_address::user_read::DirectUserAddressSpace>>,
+    /// The strict direct address space of this log, built once per runtime
+    /// (`direct_address_space`): building it takes the storage operation
+    /// lock, drains commits and locks every arena.
+    direct_strict_space: Mutex<Option<direct_address::DirectAddressSpace>>,
 }
 
 /// Storage backend for the transaction-owned durable log.
@@ -3043,6 +3047,7 @@ impl TxDurableLog {
             publication_instance: publication_binding::next_instance(),
             publication_revision: AtomicU64::new(0),
             direct_user_reader: Mutex::new(None),
+            direct_strict_space: Mutex::new(None),
         }
     }
 

@@ -117,15 +117,44 @@ impl super::TxDurableLog {
     /// Build the production read boundary from this backend's actual native
     /// mappings. Neither a composite source nor a caller-selected first region
     /// can bypass the single-region check in the constructor.
+    ///
+    /// Cached per log and runtime, as `direct_user_address_space` caches its
+    /// reader. Building takes the storage operation lock, drains in-flight
+    /// commits and locks every arena (`gc_reader_regions`), which a direct
+    /// commit did up to three times (admission, chain plan, member install):
+    /// 64 us per call at 1 worker and 270 us at 8 on a 16 GiB region, and a
+    /// point where every worker's commit waited for every other's. Reuse is as safe as the
+    /// reader cache: the space holds only the mapped source, its identity
+    /// and geometry, and every resolve revalidates the execution owner, the
+    /// incarnation and the mapped region header against that geometry. A hit
+    /// is rebuilt when the runtime or incarnation differs or the header no
+    /// longer matches (a remapped region).
     pub(crate) fn direct_address_space(
         &self,
         runtime: TransactionRegionRuntime,
     ) -> Result<DirectAddressSpace> {
-        DirectAddressSpace::from_mapped_regions(
+        let incarnation = self.storage.gc_storage_incarnation(0)?;
+        let cached = self
+            .direct_strict_space
+            .lock()
+            .map_err(|_| crate::format_err!("direct address space cache poisoned"))?
+            .clone();
+        if let Some(cached) = cached {
+            if cached.still_describes(&runtime, incarnation) {
+                return Ok(cached);
+            }
+        }
+        let space = DirectAddressSpace::from_mapped_regions(
             self.storage.gc_reader_regions()?,
-            self.storage.gc_storage_incarnation(0)?,
+            incarnation,
             runtime,
-        )
+        )?;
+        *self
+            .direct_strict_space
+            .lock()
+            .map_err(|_| crate::format_err!("direct address space cache poisoned"))? =
+            Some(space.clone());
+        Ok(space)
     }
 }
 
@@ -306,6 +335,19 @@ impl DirectAddressSpace {
 
     fn view(&self) -> BlockRegionBackendView<'_> {
         BlockRegionBackendView::new(&self.0.backend)
+    }
+
+    /// Whether a cached space still describes `runtime`'s storage at
+    /// `incarnation`: same runtime and incarnation, and the mapped region
+    /// header still matches the captured geometry (`block_meta` rechecks it).
+    fn still_describes(
+        &self,
+        runtime: &TransactionRegionRuntime,
+        incarnation: StorageIncarnation,
+    ) -> bool {
+        self.0.runtime.same_instance(runtime)
+            && self.0.incarnation == incarnation
+            && self.view().block_meta(0).is_ok()
     }
 
     fn validate_binding(&self) -> Result<()> {
