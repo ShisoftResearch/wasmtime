@@ -46,8 +46,9 @@ backing, so commits of different workers into their own chunks waited for
 each other (offset builds, 8 workers; `docs/shisoft/2026-11-28-offset-scaling.md`).
 `ByteAccessStripes` (`block_region/append_policy/capture/byte_access.rs`)
 keeps the exclusion backing-scoped and shared by every alias, but cuts it
-into 64 stripes (one cache line each): each granule (4 KiB) maps to a stripe by a multiplicative
-hash (modulo put the first block of every arena on one stripe), and an
+into 64 stripes of one cache line each: each granule (4 KiB) maps to a
+stripe by a multiplicative hash (modulo put the first block of every arena
+on one stripe), and an
 access takes the stripe of every granule its range touches, in ascending
 order, in one of three classes: a write (non-atomic copy into the mapping)
 alone, a read (copy out or borrow) with other reads, a cell access (atomic)
