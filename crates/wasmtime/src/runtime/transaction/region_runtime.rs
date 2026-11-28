@@ -21,6 +21,8 @@ pub(crate) use allocator_capture::DurableStreamAllocatorHeader;
 mod source_leases;
 pub(crate) use control_authority::PreparedControlRuntimeAuthority;
 mod direct_chain_install;
+mod direct_object_gates;
+use direct_object_gates::DirectObjectGates;
 mod recovered_install;
 use source_leases::SourceLeaseRegistry;
 pub(crate) use source_leases::{
@@ -40,8 +42,8 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::sync::TryLockError;
 use std::sync::Weak;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, RwLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, RwLock};
 #[cfg(test)]
 use std::thread::ThreadId;
 
@@ -223,9 +225,13 @@ pub(crate) struct DirectReferenceRelocationGuard {
     runtime: TransactionRegionRuntime,
 }
 
+/// A direct-chain publication admission (`direct_object_gates`): the
+/// region-wide gate held exclusively (`objects` is `None`), or held shared
+/// with the gates of `objects` (ascending). Dropping it releases them.
 #[derive(Debug)]
 pub(crate) struct DirectChainPublicationGuard {
     runtime: TransactionRegionRuntime,
+    objects: Option<Vec<ObjectId>>,
     _relocation: Option<DirectReferenceRelocationGuard>,
     _user: UserTransactionRegionPermit,
 }
@@ -567,6 +573,7 @@ struct TransactionRegionRuntimeInner {
     gc_state: Mutex<GcCoordinationState>,
     direct_reference_relocation_changed: std::sync::Condvar,
     direct_chain_publication_changed: std::sync::Condvar,
+    direct_object_gates: DirectObjectGates,
     persistent_gc_policy: Mutex<Arc<dyn TransactionPersistentGc>>,
     /// Image chunks that Stores' held streams keep live across commits; see
     /// `held_images`. Last, after the fields every transaction reads, so
@@ -739,8 +746,15 @@ struct PersistentObjectReservation {
 struct GcCoordinationState {
     attached_stores: u64,
     direct_reference_relocation_active: bool,
+    /// The region-wide direct-chain gate is held exclusively.
     direct_chain_publication_active: bool,
+    /// Per-object publication owners holding the region-wide gate shared.
+    direct_chain_shared_holders: u64,
+    /// Exclusive owners waiting; new shared holders wait behind them.
+    direct_chain_exclusive_waiting: u64,
     direct_chain_recovery_required: bool,
+    #[cfg(test)]
+    direct_chain_gate_counts: direct_object_gates::DirectChainGateCounts,
     #[cfg(test)]
     direct_chain_waiting: Option<std::sync::mpsc::Sender<()>>,
     gc_active: bool,
@@ -842,6 +856,7 @@ impl Default for TransactionRegionRuntimeInner {
             gc_state: Mutex::new(GcCoordinationState::default()),
             direct_reference_relocation_changed: std::sync::Condvar::new(),
             direct_chain_publication_changed: std::sync::Condvar::new(),
+            direct_object_gates: DirectObjectGates::default(),
             persistent_gc_policy: Mutex::new(Arc::new(CurrentStatePersistentGc)),
             #[cfg(test)]
             optimistic_certification_gate_for_test: Mutex::new(None),
@@ -2032,6 +2047,11 @@ impl TransactionRegionRuntime {
         })
     }
 
+    /// Hold the region-wide direct-chain gate exclusively: no other chain
+    /// publication, per-object or exclusive, runs meanwhile. For commits that
+    /// birth objects, relocate local handles or change roots (see
+    /// `PreparedDirectCommit::acquire`); `begin_direct_object_publication`
+    /// is the shared form.
     pub(crate) fn begin_direct_chain_publication(
         &self,
         rewrites_local_handles: bool,
@@ -2042,30 +2062,49 @@ impl TransactionRegionRuntime {
         let _timed =
             crate::runtime::vm::block_region::wait_timer::Timed::new("w_direct_chain_gate");
         let mut state = self.lock_gc_state()?;
-        while state.direct_chain_publication_active {
-            ensure!(
-                !state.direct_chain_recovery_required,
-                "direct publication requires storage recovery"
-            );
+        // Excludes the other exclusive owner and every per-object holder.
+        // Registered as waiting first, so new per-object holders queue
+        // behind it instead of starving it.
+        state.direct_chain_exclusive_waiting += 1;
+        loop {
+            if state.direct_chain_recovery_required {
+                state.direct_chain_exclusive_waiting -= 1;
+                self.0.direct_chain_publication_changed.notify_all();
+                bail!("direct publication requires storage recovery");
+            }
+            if !state.direct_chain_publication_active && state.direct_chain_shared_holders == 0 {
+                break;
+            }
             #[cfg(test)]
             if let Some(waiting) = state.direct_chain_waiting.take() {
                 let _ = waiting.send(());
             }
-            state = state
-                .wait(&self.0.direct_chain_publication_changed)
-                .context("direct publication gate is poisoned")?;
+            state = match state.wait(&self.0.direct_chain_publication_changed) {
+                Ok(state) => state,
+                Err(error) => {
+                    // The failed wait consumed the guard: leave the queue
+                    // under the raw mutex, as the guard drops do.
+                    if let Ok(mut state) = self.0.gc_state.lock() {
+                        state.direct_chain_exclusive_waiting -= 1;
+                        self.0.direct_chain_publication_changed.notify_all();
+                    }
+                    return Err(error).context("direct publication gate is poisoned");
+                }
+            };
         }
-        ensure!(
-            !state.direct_chain_recovery_required,
-            "direct publication requires storage recovery"
-        );
+        state.direct_chain_exclusive_waiting -= 1;
         state.direct_chain_publication_active = true;
+        #[cfg(test)]
+        {
+            state.direct_chain_gate_counts.exclusive += 1;
+        }
         drop(state);
         drop(_timed);
         #[cfg(test)]
         crate::runtime::transaction::cost_probe::mark("dc.gate_wait");
         let mut guard = DirectChainPublicationGuard {
             runtime: self.clone(),
+            objects: None,
             _relocation: None,
             _user: user,
         };
@@ -2082,6 +2121,7 @@ impl TransactionRegionRuntime {
             let mut state = self.lock_gc_state()?;
             self.close_user_admission_fast();
             state.direct_chain_recovery_required = true;
+            self.0.direct_object_gates.set_recovery_required(true);
             self.0.direct_chain_publication_changed.notify_all();
         }
         #[cfg(feature = "transaction-mvcc")]
@@ -2109,7 +2149,8 @@ impl TransactionRegionRuntime {
         ensure!(
             {
                 let state = self.lock_gc_state()?;
-                state.direct_chain_publication_active && !state.direct_chain_recovery_required
+                (state.direct_chain_publication_active || state.direct_chain_shared_holders > 0)
+                    && !state.direct_chain_recovery_required
             },
             "direct publication requires its preparation gate and healthy storage"
         );
@@ -4594,9 +4635,14 @@ impl Drop for UserTransactionRegionPermit {
 #[cfg(feature = "transaction-address-offset")]
 impl Drop for DirectChainPublicationGuard {
     fn drop(&mut self) {
-        if let Ok(mut state) = self.runtime.0.gc_state.lock() {
-            state.direct_chain_publication_active = false;
-            self.runtime.0.direct_chain_publication_changed.notify_all();
+        match self.objects.take() {
+            Some(objects) => self.runtime.end_direct_object_publication(&objects),
+            None => {
+                if let Ok(mut state) = self.runtime.0.gc_state.lock() {
+                    state.direct_chain_publication_active = false;
+                    self.runtime.0.direct_chain_publication_changed.notify_all();
+                }
+            }
         }
     }
 }

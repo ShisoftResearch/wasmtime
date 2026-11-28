@@ -82,9 +82,10 @@ pub(crate) trait CommitStaging: 'static {
     /// Authority held across an uncertain commit point, from
     /// `acquire_commit_admission` until the commit ends (or, quarantined, until
     /// recovery). `()` for the object table; for offsets
-    /// `DirectChainPublicationGuard`: the direct-chain publication gate, a
-    /// user region permit and, when the commit rewrites local handles, the
-    /// guard that freezes Store attachment while references are relocated.
+    /// `DirectChainPublicationGuard`: the direct-chain publication gate (held
+    /// shared with the gates of the written objects, or exclusively), a user
+    /// region permit and, when the commit rewrites local handles, the guard
+    /// that freezes Store attachment while references are relocated.
     type Admission: Send + core::fmt::Debug;
     /// Relocation targets of rewritten edges, from `relocation_targets` to
     /// `publish_relocated`: `()` for the object table; for offsets a map from
@@ -113,10 +114,12 @@ pub(crate) trait CommitStaging: 'static {
     /// an MVCC terminal retry that holds none. `Ok(None)` is a commit that
     /// needs no admission (always for the object table; for offsets, every
     /// commit but a native graph). Offsets check the prepared transaction and
-    /// log are unchanged, then wait at the direct-chain publication gate (one
-    /// native-graph publication at a time per region runtime) and, if the
-    /// commit rewrites local handles, freeze Store attachment until the
-    /// commit's root fixups finish. Fails if the gate needs recovery.
+    /// log are unchanged, then take the direct-chain publication gate: the
+    /// gates of the written objects, in ascending order, under a shared hold,
+    /// when the commit only appends to existing chains; the region-wide gate
+    /// exclusively otherwise. If the commit rewrites local handles it also
+    /// freezes Store attachment until the commit's root fixups finish. Fails
+    /// if the gate needs recovery.
     fn acquire_commit_admission(
         prepared: &Self::Prepared,
         state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,

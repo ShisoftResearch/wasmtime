@@ -612,6 +612,8 @@ mod tests {
         pub(crate) runtime: TransactionRegionRuntime,
         pub(crate) reader: DirectUserAddressSpace,
         pub(crate) words: Vec<PersistentDirectRef>,
+        strict: DirectAddressSpace,
+        outcomes: Vec<Arc<CommitRecord>>,
     }
 
     impl DirectUserAddressSpace {
@@ -624,14 +626,20 @@ mod tests {
 
     impl Fixture {
         pub(super) fn new(length: u32) -> Result<Self> {
-            Self::new_shape(length, None)
+            Self::new_shape(length, None, false)
         }
 
         pub(super) fn array(elements: usize) -> Result<Self> {
-            Self::new_shape(1, Some(elements))
+            Self::new_shape(1, Some(elements), false)
         }
 
-        fn new_shape(length: u32, array_elements: Option<usize>) -> Result<Self> {
+        /// A chain whose last member's publication is still pending, as
+        /// another per-object holder's appended member is.
+        fn with_pending_tail(length: u32) -> Result<Self> {
+            Self::new_shape(length, None, true)
+        }
+
+        fn new_shape(length: u32, array_elements: Option<usize>, pending_tail: bool) -> Result<Self> {
             let directory = tempfile::tempdir()?;
             let runtime = TransactionRegionRuntime::default();
             let attachment = runtime.attach_store_for_test();
@@ -645,6 +653,7 @@ mod tests {
             // users. Later targets observe the same initialized authority.
             log.bootstrap_publication_allocator(&runtime)?;
             let mut words = Vec::new();
+            let mut outcomes = Vec::new();
             let mut previous = None;
             let object = ObjectId { object_index: 7 };
             let publication_admission = runtime.begin_direct_chain_publication(false)?;
@@ -694,7 +703,10 @@ mod tests {
                     marker.data_block_generation,
                 )?;
                 let outcome = Arc::new(CommitRecord::pending());
-                outcome.commit(u64::from(transaction))?;
+                if !(pending_tail && transaction == length) {
+                    outcome.commit(u64::from(transaction))?;
+                }
+                outcomes.push(outcome.clone());
                 runtime.direct_chain().register_object_members(
                     key,
                     outcome,
@@ -718,14 +730,16 @@ mod tests {
                 previous = Some((reference, key));
             }
             drop(publication_admission);
-            let reader =
-                DirectUserAddressSpace::from_strict(log.direct_address_space(runtime.clone())?);
+            let strict = log.direct_address_space(runtime.clone())?;
+            let reader = DirectUserAddressSpace::from_strict(strict.clone());
             Ok(Self {
                 _directory: directory,
                 _attachment: attachment,
                 runtime,
                 reader,
                 words,
+                strict,
+                outcomes,
             })
         }
 
@@ -744,6 +758,45 @@ mod tests {
                 .source_lease_usage()?
                 .map_or(0, |usage| usage.live_leases))
         }
+    }
+
+    /// `RefDecided`: the reference tail of an object another commit is
+    /// appending to stops before the pending member, from any start; the
+    /// physical tail does not; once the member is decided the walk passes it.
+    #[test]
+    fn a_reference_tail_stops_before_a_pending_member() -> Result<()> {
+        let fixture = Fixture::with_pending_tail(3)?;
+        let permit = fixture.runtime.begin_user_transaction_region()?;
+        let admission = DirectSourceAdmission::User(&permit);
+        let space = &fixture.strict;
+        let words = &fixture.words;
+        assert_eq!(space.tail_before_pending(words[0], admission)?.reference(), words[1]);
+        assert_eq!(space.tail_before_pending(words[1], admission)?.reference(), words[1]);
+        // A walk that starts at the pending member cannot stop before it;
+        // callers start at a decided base (the directory names only decided
+        // members).
+        assert_eq!(space.tail_before_pending(words[2], admission)?.reference(), words[2]);
+        assert_eq!(space.tail(words[1], admission)?.reference(), words[2]);
+        // An aborted member is decided: it routes aliases, the walk passes it.
+        fixture.outcomes[2].abort()?;
+        assert_eq!(space.tail_before_pending(words[0], admission)?.reference(), words[2]);
+        assert_eq!(space.tail_before_pending(words[1], admission)?.reference(), words[2]);
+        Ok(())
+    }
+
+    /// A committed tail is reached as before.
+    #[test]
+    fn a_reference_tail_of_a_decided_chain_is_its_tail() -> Result<()> {
+        let fixture = Fixture::new(4)?;
+        let permit = fixture.runtime.begin_user_transaction_region()?;
+        let admission = DirectSourceAdmission::User(&permit);
+        for &start in &fixture.words {
+            assert_eq!(
+                fixture.strict.tail_before_pending(start, admission)?.reference(),
+                fixture.words[3]
+            );
+        }
+        Ok(())
     }
 
     fn scalar(value: i32) -> DirectObjectReadResult {

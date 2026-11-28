@@ -1281,6 +1281,16 @@ Contracts:
   publication whose stream the selected bundle abandons; that bundle's
   retirement discharges the bodies. Pending, committed or undischarged
   uncovered publications still refuse the move.
+- Chain publication admission (since `feat/zero-offset-gate-2026-11-28`,
+  `docs/shisoft/2026-11-28-zero-offset-gate.md`): a commit that only appends
+  versions to existing objects takes the gates of the objects it writes
+  (`region_runtime/direct_object_gates.rs`, ascending order) under a shared
+  hold of the region-wide direct-chain gate; a birth, a relocation of local
+  handles or a root change holds the region-wide gate exclusively. Chain
+  timestamps are reserved (single-version `DirectChain::reserve_timestamp`,
+  MVCC coordinator reservations), unique, and restart at the durable floor
+  on recovery. A record's word for an object its commit does not write names
+  a decided member (`DirectAddressSpace::tail_before_pending`).
 - An aborted *birth* (an uncommitted member with no predecessor and no
   successor) is not kept: the in-process abort forgets it from the registry
   and recovery drops it from the topology (rule B, M02 2.3.6), so the object
