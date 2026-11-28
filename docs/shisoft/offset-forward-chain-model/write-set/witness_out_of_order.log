@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 72 and seed 1 with 4 workers on 32 cores with 3641MB heap and 64MB offheap memory [pid: 979365] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-scaling-2026-11-28/docs/shisoft/offset-forward-chain-model/write-set/WriteSetChain.tla
+Running breadth-first search Model-Checking with fp 130 and seed 1 with 4 workers on 32 cores with 3641MB heap and 64MB offheap memory [pid: 2093201] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/zero-offset-gate-2026-11-28/docs/shisoft/offset-forward-chain-model/write-set/WriteSetChain.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Integers.tla
 Parsing file /tmp/FiniteSets.tla
@@ -12,9 +12,9 @@ Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module TLC
 Semantic processing of module WriteSetChain
-Starting... (2026-11-27 19:41:12)
+Starting... (2026-11-28 01:19:17)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-27 19:41:12.
+Finished computing initial states: 1 distinct state generated at 2026-11-28 01:19:17.
 Error: Invariant WitnessAbsent is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -245,7 +245,7 @@ State 12: <Publish line 144, col 5 to line 153, col 51 of module WriteSetChain>
 /\ installed = {<<1, oa>>, <<2, ob>>}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0))
 
-5176 states generated, 2259 distinct states found, 909 states left on queue.
+5025 states generated, 2186 distinct states found, 877 states left on queue.
 The depth of the complete state graph search is 12.
 The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 5 and the 95th percentile is 4).
-Finished in 00s at (2026-11-27 19:41:13)
+Finished in 00s at (2026-11-28 01:19:18)
