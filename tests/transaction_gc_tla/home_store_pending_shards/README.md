@@ -36,9 +36,10 @@ class.
   `ShardWork::SHRINKS`); then load the release mask, visit each set shard
   under its read lock, clear its bit only when the shard has no single-entry
   chain, and release what `R` allows under the write lock.
-- **Busy shards** (`SweepWait`): a sweep either waits for a shard or
-  candidate another thread holds (`Every`) or skips it (`SkipBusy`), so
-  both choices are explored whenever a lock is held. A skipped shard keeps
+- **Busy shards**: a sweep either waits for a shard or candidate another
+  thread holds (what the code does) or skips it (the `SweepWait::SkipBusy`
+  variant explored and reverted on the branch, see the design doc section
+  6), so both choices are explored whenever a lock is held. A skipped shard keeps
   its bit; an advance sweep that skipped anything requests the install
   service again at its end (`after_sweep_skipped`); a skipped release shard
   is left for the release sweep after the next drain.
