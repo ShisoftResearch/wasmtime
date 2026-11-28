@@ -132,6 +132,38 @@ impl PendingGranuleRedo {
     }
 }
 
+/// One undo or redo image ready to log (`StreamPublisher::publish_images_before_commit`).
+#[derive(Debug)]
+pub(crate) struct ImageRecord {
+    pub(crate) record: Vec<u8>,
+    pub(crate) logical_id: u64,
+    pub(crate) version: u32,
+    pub(crate) stream: DurableDataStream,
+    pub(crate) role: TxLogEntryRole,
+}
+
+impl ImageRecord {
+    pub(crate) fn undo(undo: &PendingGranuleUndo) -> Result<Self> {
+        Ok(Self {
+            record: encode_undo_data_record(undo)?,
+            logical_id: undo.logical_id,
+            version: undo.version,
+            stream: DurableDataStream::TMemoryUndo,
+            role: TxLogEntryRole::TMemoryUndo,
+        })
+    }
+
+    pub(crate) fn redo(redo: &PendingGranuleRedo) -> Result<Self> {
+        Ok(Self {
+            record: encode_redo_data_record(redo)?,
+            logical_id: redo.logical_id,
+            version: redo.version,
+            stream: DurableDataStream::RedoImage,
+            role: TxLogEntryRole::RedoImage,
+        })
+    }
+}
+
 pub(crate) fn encode_redo_data_record(redo: &PendingGranuleRedo) -> Result<Vec<u8>> {
     TMemory::encode_granule_redo_data_record(
         redo.logical_id,
@@ -1086,6 +1118,11 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     /// commit point). The default refuses.
     fn overwrite_object_home(&mut self, _write: &ObjectHomeWrite<'_>) -> Result<()> {
         bail!("this durable log backend does not support in-place object homes")
+    }
+    /// Make every earlier `overwrite_object_home` without `fence` durable.
+    /// The default has none to order.
+    fn fence_object_homes(&mut self) -> Result<()> {
+        Ok(())
     }
     /// Whether `overwrite_object_home` is supported. Only single-region
     /// native logs (`DurableRegionLog<R>`) say true; the others keep
@@ -2988,6 +3025,11 @@ impl TxDurableLog {
         self.storage.overwrite_object_home(write)
     }
 
+    /// Make the batch of unfenced `overwrite_object_home` writes durable.
+    pub(crate) fn fence_object_homes(&mut self) -> Result<()> {
+        self.storage.fence_object_homes()
+    }
+
     /// Retire a committed image-only transaction's log
     /// block. False when the block does not qualify or the backend cannot.
     pub(crate) fn retire_committed_image_log_block(
@@ -4030,6 +4072,10 @@ pub(crate) struct ObjectHomeWrite<'a> {
     pub(crate) logical_id: u64,
     pub(crate) home_version: u32,
     pub(crate) record: &'a [u8],
+    /// Fence after the write (durable on return). False for all but the
+    /// last write of a batch, whose fence makes them durable together; the
+    /// caller then fences before anything that relies on them.
+    pub(crate) fence: bool,
 }
 
 /// Validate that `write` targets a live committed object record with the same
@@ -4078,7 +4124,10 @@ where
     )?;
     region.write(record_offset, write.record)?;
     region.flush(record_offset, write.record.len())?;
-    region.fence()
+    if write.fence {
+        region.fence()?;
+    }
+    Ok(())
 }
 
 /// Offsets (`HomeAddressing::validate_home_frame`): the record at
@@ -4170,6 +4219,7 @@ where
                 logical_id: repair.logical_id,
                 home_version: home.version,
                 record: &repair.record,
+                fence: true,
             },
         )?;
     }
@@ -4754,6 +4804,10 @@ where
     /// block's arena while it rewrites the record.
     fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
         self.with_commit_handle(|this| this.region.overwrite_object_home(write))
+    }
+
+    fn fence_object_homes(&mut self) -> Result<()> {
+        self.with_commit_handle(|this| this.region.fence())
     }
 
     /// Always true, on both media; `TxDurableLog::supports_in_place_object_homes`
@@ -5645,6 +5699,60 @@ where
             durable_region_index: pointer.durable_region_index,
             role: TxLogEntryRole::TMemoryUndo,
         })
+    }
+
+    /// Make every image of a commit durable, then their log entries: all data
+    /// records, one flush and one fence, all entries, one flush and one fence
+    /// (the batched form of the per-image sequence, as Zero batches its
+    /// records). Recovery requires the body of a required image, so no entry
+    /// may become durable before its body: the first fence orders every body
+    /// before any entry. The caller writes no home until this returns.
+    pub(crate) fn publish_images_before_commit(
+        &mut self,
+        images: &[ImageRecord],
+    ) -> Result<Vec<PendingCommitLogEntry>> {
+        self.sink.validate_publication(self.stream_id, self.txid)?;
+        if images.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut pointers = Vec::with_capacity(images.len());
+        for image in images {
+            pointers.push(self.sink.append_data_record(&image.record, image.stream)?);
+        }
+        self.sink.flush_data()?;
+        self.sink.fence()?;
+        let mut markers = Vec::with_capacity(images.len());
+        for (image, pointer) in images.iter().zip(pointers) {
+            let receipt = self.sink.append_log_entry(
+                self.stream_id,
+                image.logical_id,
+                image.version,
+                self.txid << 1,
+                pointer.data_block,
+                pointer.data_offset,
+                pointer.data_block_generation,
+                false,
+                image.role,
+            )?;
+            ensure!(
+                receipt.region() == pointer.durable_region_index,
+                "data pointer region differs from actual log append region"
+            );
+            markers.push(PendingCommitLogEntry {
+                receipt,
+                logical_id: image.logical_id,
+                version: image.version,
+                chunk_start_block: pointer.chunk_start_block,
+                data_block: pointer.data_block,
+                data_offset: pointer.data_offset,
+                data_block_generation: pointer.data_block_generation,
+                durable_region_index: pointer.durable_region_index,
+                role: image.role,
+            });
+        }
+        self.sink.flush_log()?;
+        self.sink.fence()?;
+        Ok(markers)
     }
 
     /// Redo: make the after-image durable, then its log entry. The home is

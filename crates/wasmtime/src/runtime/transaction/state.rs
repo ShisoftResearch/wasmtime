@@ -2548,24 +2548,9 @@ impl TransactionState {
         txid: u32,
         undo: &PendingGranuleUndo,
     ) -> Result<PendingCommitLogEntry> {
-        let binding = self.publication_binding(stream_id, txid)?;
-        if let Some(lease) = self.active_publication.as_mut() {
-            ensure!(
-                lease.stream_id() == stream_id,
-                "tmemory undo stream does not match the active durable log segment lease"
-            );
-            lease.mark_uncommitted();
-            lease.image_logged = true;
-        }
-        self.uncommitted_publication_streams.insert(stream_id);
-        let mut sink = self.durable_log.bound_stream_sink(&binding)?;
-        let mut publisher = StreamPublisher::new(&mut sink, stream_id, txid);
-        let marker = publisher.publish_tmemory_undo_before_in_place_write(undo)?;
-        self.pending_linear_undo_chunks
-            .entry(stream_id)
-            .or_default()
-            .insert(persist::LinearUndoChunkId::from_marker(marker));
-        Ok(marker)
+        self.publish_tmemory_undo_images(stream_id, txid, core::slice::from_ref(undo))?
+            .pop()
+            .context("an undo image published no log entry")
     }
 
     /// Redo: log one granule's after-image before the commit point. Its chunk
@@ -2576,11 +2561,52 @@ impl TransactionState {
         txid: u32,
         redo: &persist::PendingGranuleRedo,
     ) -> Result<PendingCommitLogEntry> {
+        self.publish_tmemory_redo_images(stream_id, txid, core::slice::from_ref(redo))?
+            .pop()
+            .context("a redo image published no log entry")
+    }
+
+    /// Log every undo image of a commit at once (one fence for the bodies,
+    /// one for the entries); their chunks join `pending_linear_undo_chunks`.
+    pub(crate) fn publish_tmemory_undo_images(
+        &mut self,
+        stream_id: u32,
+        txid: u32,
+        images: &[PendingGranuleUndo],
+    ) -> Result<Vec<PendingCommitLogEntry>> {
+        let records = images
+            .iter()
+            .map(persist::ImageRecord::undo)
+            .collect::<Result<Vec<_>>>()?;
+        self.publish_image_records(stream_id, txid, &records)
+    }
+
+    /// Log every redo image of a commit at once; their chunks join
+    /// `pending_redo_chunks` until the install (`finish_tmemory_redo_install`).
+    pub(crate) fn publish_tmemory_redo_images(
+        &mut self,
+        stream_id: u32,
+        txid: u32,
+        images: &[persist::PendingGranuleRedo],
+    ) -> Result<Vec<PendingCommitLogEntry>> {
+        let records = images
+            .iter()
+            .map(persist::ImageRecord::redo)
+            .collect::<Result<Vec<_>>>()?;
+        self.publish_image_records(stream_id, txid, &records)
+    }
+
+    fn publish_image_records(
+        &mut self,
+        stream_id: u32,
+        txid: u32,
+        records: &[persist::ImageRecord],
+    ) -> Result<Vec<PendingCommitLogEntry>> {
         let binding = self.publication_binding(stream_id, txid)?;
         if let Some(lease) = self.active_publication.as_mut() {
             ensure!(
                 lease.stream_id() == stream_id,
-                "tmemory redo stream does not match the active durable log segment lease"
+                "image stream does not match the active durable log segment lease"
             );
             lease.mark_uncommitted();
             lease.image_logged = true;
@@ -2588,30 +2614,41 @@ impl TransactionState {
         self.uncommitted_publication_streams.insert(stream_id);
         let mut sink = self.durable_log.bound_stream_sink(&binding)?;
         let mut publisher = StreamPublisher::new(&mut sink, stream_id, txid);
-        let marker = publisher.publish_tmemory_redo_before_commit(redo)?;
-        self.pending_redo_chunks
-            .entry(stream_id)
-            .or_default()
-            .insert(persist::LinearUndoChunkId::from_marker(marker));
-        Ok(marker)
+        let markers = publisher.publish_images_before_commit(records)?;
+        for marker in &markers {
+            let pending = if marker.role == crate::runtime::vm::TxLogEntryRole::RedoImage {
+                &mut self.pending_redo_chunks
+            } else {
+                &mut self.pending_linear_undo_chunks
+            };
+            pending
+                .entry(stream_id)
+                .or_default()
+                .insert(persist::LinearUndoChunkId::from_marker(*marker));
+        }
+        Ok(markers)
     }
 
-    /// Undo/Redo logging: log one object's image before the commit point.
-    /// Undo logs the bytes the home holds now; Redo logs the bytes it will
-    /// hold. The image version comes from the runtime's object image clock.
-    pub(crate) fn publish_object_image_before_commit(
+    /// Undo/Redo logging: log every object image of a commit before the
+    /// commit point, at once. Undo logs the bytes each home holds now; Redo
+    /// logs the bytes it will hold. Each image version comes from the
+    /// runtime's object image clock.
+    pub(crate) fn publish_object_images_before_commit(
         &mut self,
         stream_id: u32,
         txid: u32,
-        update: &super::object_table::ObjectHomeUpdate,
-    ) -> Result<PendingCommitLogEntry> {
-        let version = self
+        updates: &[&super::object_table::ObjectHomeUpdate],
+    ) -> Result<Vec<PendingCommitLogEntry>> {
+        let runtime = self
             .shared_region_runtime
             .as_ref()
-            .context("in-place object homes require a shared region runtime")?
-            .next_object_image_version()?;
-        <super::SelectedLoggingScheme as super::LoggingScheme>::publish_object_image(
-            self, stream_id, txid, update, version,
+            .context("in-place object homes require a shared region runtime")?;
+        let versions = updates
+            .iter()
+            .map(|_| runtime.next_object_image_version())
+            .collect::<Result<Vec<_>>>()?;
+        <super::SelectedLoggingScheme as super::LoggingScheme>::publish_object_images(
+            self, stream_id, txid, updates, &versions,
         )
     }
 
@@ -2624,19 +2661,35 @@ impl TransactionState {
         txid: u32,
         update: &super::object_table::ObjectHomeUpdate,
     ) -> Result<()> {
-        self.overwrite_home_record(
-            stream_id,
-            txid,
-            update.data_record_offset,
-            update.logical_id,
-            update.home_version,
-            &update.after,
-        )?;
+        self.write_object_homes(stream_id, txid, core::slice::from_ref(update))
+    }
+
+    /// `write_object_home` for every home of a commit, durable together: each
+    /// is written and flushed, and the last write fences (M02 2.3: a home is
+    /// overwritten only after its image and entry are durable, which the
+    /// caller's image batch guarantees for all of them).
+    pub(crate) fn write_object_homes(
+        &mut self,
+        stream_id: u32,
+        txid: u32,
+        updates: &[super::object_table::ObjectHomeUpdate],
+    ) -> Result<()> {
+        for (index, update) in updates.iter().enumerate() {
+            self.overwrite_home_record(
+                stream_id,
+                txid,
+                update.data_record_offset,
+                update.logical_id,
+                update.home_version,
+                &update.after,
+                index + 1 == updates.len(),
+            )?;
+        }
         if let Some(runtime) = &self.shared_region_runtime {
             runtime.count_in_place(|counters| {
                 counters
                     .homes_written_in_place
-                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                    .fetch_add(updates.len() as u64, core::sync::atomic::Ordering::Relaxed);
             });
         }
         Ok(())
@@ -2659,6 +2712,7 @@ impl TransactionState {
             home.logical_id,
             home.home_version,
             before,
+            true,
         )
     }
 
@@ -2670,6 +2724,7 @@ impl TransactionState {
         logical_id: u64,
         home_version: u32,
         record: &[u8],
+        fence: bool,
     ) -> Result<()> {
         let binding = self.publication_binding(stream_id, txid)?;
         let mut sink = self.durable_log.bound_stream_sink(&binding)?;
@@ -2680,6 +2735,7 @@ impl TransactionState {
                 logical_id,
                 home_version,
                 record,
+                fence,
             },
         )
     }
@@ -2798,11 +2854,36 @@ impl TransactionState {
         home: &super::home_versions::HomeLoc,
         record: &[u8],
     ) -> Result<()> {
+        self.install_home_image_with(home, record, true)
+    }
+
+    /// `install_home_image` without its fence: one of a batch, made durable
+    /// together by `fence_installed_homes` before anything relies on them
+    /// (the commit's image chunks retire only after it).
+    pub(crate) fn install_home_image_unfenced(
+        &mut self,
+        home: &super::home_versions::HomeLoc,
+        record: &[u8],
+    ) -> Result<()> {
+        self.install_home_image_with(home, record, false)
+    }
+
+    pub(crate) fn fence_installed_homes(&mut self) -> Result<()> {
+        self.durable_log.fence_object_homes()
+    }
+
+    fn install_home_image_with(
+        &mut self,
+        home: &super::home_versions::HomeLoc,
+        record: &[u8],
+        fence: bool,
+    ) -> Result<()> {
         self.durable_log.overwrite_object_home(&persist::ObjectHomeWrite {
             data_record_offset: home.data_record_offset,
             logical_id: home.logical_id,
             home_version: home.home_version,
             record,
+            fence,
         })
     }
 
@@ -5678,67 +5759,50 @@ impl TransactionState {
             .collect::<Result<Vec<_>>>()?;
         if tmemory.backend() == TMemoryBackend::VMemory {
             tmemory.commit_staged_tmemory_granules_direct(&staged)?;
-        } else if <super::SelectedLoggingScheme as super::LoggingScheme>::HOMES_AFTER_COMMIT {
-            // Redo: after-images, then the commit point, then install, then
-            // retire. Homes are untouched until the transaction is committed.
-            let mut final_marker = None;
-            for (granule_index, bytes) in &staged {
-                let image =
-                    <super::SelectedLoggingScheme as super::LoggingScheme>::prepare_tmemory_image(
-                        tmemory,
-                        owner_instance.map(InstanceId::as_u32),
-                        memory_index,
-                        *granule_index,
-                        bytes,
-                    )?;
-                final_marker = Some(
-                    <super::SelectedLoggingScheme as super::LoggingScheme>::publish_tmemory_image(
-                        self, stream_id, txid, &image,
-                    )?,
-                );
-            }
-            super::cost_probe::mark("tm.log_images");
-            if let Some(marker) = final_marker {
-                self.publish_commit_lp(stream_id, txid, marker)?;
-            }
-            super::cost_probe::mark("tm.commit_point_rest");
-            for (granule_index, bytes) in &staged {
-                tmemory.commit_staged_tmemory_granule(*granule_index, bytes)?;
-            }
-            super::cost_probe::mark("tm.write_homes");
-            self.finish_tmemory_redo_install(stream_id);
         } else {
+            let redo = <super::SelectedLoggingScheme as super::LoggingScheme>::HOMES_AFTER_COMMIT;
+            // Every image, then (Undo) every home, then the commit point;
+            // Redo installs the homes after it, then retires. Images and
+            // homes are batched: one fence for the image bodies, one for
+            // their entries, one for the homes.
             let log_started = commit_phase_timer::start();
-            let mut final_marker = None;
-            for (granule_index, bytes) in &staged {
-                let image =
+            let images = staged
+                .iter()
+                .map(|(granule_index, bytes)| {
                     <super::SelectedLoggingScheme as super::LoggingScheme>::prepare_tmemory_image(
                         tmemory,
                         owner_instance.map(InstanceId::as_u32),
                         memory_index,
                         *granule_index,
                         bytes,
-                    )?;
-                final_marker = Some(
-                    <super::SelectedLoggingScheme as super::LoggingScheme>::publish_tmemory_image(
-                        self, stream_id, txid, &image,
-                    )?,
-                );
-            }
+                    )
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let final_marker =
+                <super::SelectedLoggingScheme as super::LoggingScheme>::publish_tmemory_images(
+                    self, stream_id, txid, &images,
+                )?
+                .last()
+                .copied();
             commit_phase_timer::stop("log_images", log_started);
             super::cost_probe::mark("tm.log_images");
-            let home_started = commit_phase_timer::start();
-            for (granule_index, bytes) in &staged {
-                tmemory.commit_staged_tmemory_granule(*granule_index, bytes)?;
+            if !redo {
+                let home_started = commit_phase_timer::start();
+                tmemory.commit_staged_tmemory_granules_direct(&staged)?;
+                commit_phase_timer::stop("write_homes", home_started);
+                super::cost_probe::mark("tm.write_homes");
             }
-            commit_phase_timer::stop("write_homes", home_started);
-            super::cost_probe::mark("tm.write_homes");
             let lp_started = commit_phase_timer::start();
             if let Some(marker) = final_marker {
                 self.publish_commit_lp(stream_id, txid, marker)?;
             }
             commit_phase_timer::stop("commit_point", lp_started);
             super::cost_probe::mark("tm.commit_point_rest");
+            if redo {
+                tmemory.commit_staged_tmemory_granules_direct(&staged)?;
+                super::cost_probe::mark("tm.write_homes");
+                self.finish_tmemory_redo_install(stream_id);
+            }
         }
 
         self.remove_staged_tmemory_granules_owned(owner_instance, memory_index)?;

@@ -207,23 +207,26 @@ pub(crate) trait LoggingScheme: 'static {
         home_updates: &mut Vec<ObjectHomeUpdate>,
     ) -> Result<()>;
 
-    /// Log one in-place home's image before the commit point: the bytes it
-    /// holds now (Undo, an undo before-image) or the bytes it will hold (Redo,
-    /// a redo after-image), on [`Self::IMAGE_LOG`]. Called only through
-    /// `TransactionState::publish_object_image_before_commit`, which takes
-    /// `version` from the region's object image clock (and fails without a
-    /// shared region runtime): by the single-version commit once per home
-    /// update after the publications (M02 2.3.3 step 8), and by the MVCC
-    /// commit's `install_mvcc_home_values`. The returned log entry is the
-    /// commit's newest marker; the last one carries the commit point. Zero has
-    /// no home updates, so its (undo) impl is never reached.
-    fn publish_object_image(
+    /// Log every in-place home's image of a commit before the commit point,
+    /// at once: the bytes each holds now (Undo, undo before-images) or the
+    /// bytes it will hold (Redo, redo after-images), on [`Self::IMAGE_LOG`];
+    /// every body, one flush and fence, every entry, one flush and fence
+    /// (`StreamPublisher::publish_images_before_commit`). `versions[i]` is the
+    /// image version of `updates[i]`. Called only through
+    /// `TransactionState::publish_object_images_before_commit`, which takes
+    /// the versions from the region's object image clock (and fails without
+    /// a shared region runtime): by the single-version commit after the
+    /// publications (M02 2.3.3 step 8), and by the MVCC commit's
+    /// `install_mvcc_home_values`. The last returned log entry is the
+    /// commit's newest marker; the last one carries the commit point. Zero
+    /// has no home updates, so its (undo) impl is never reached.
+    fn publish_object_images(
         state: &mut TransactionState,
         stream_id: u32,
         txid: u32,
-        update: &ObjectHomeUpdate,
-        version: u32,
-    ) -> Result<PendingCommitLogEntry>;
+        updates: &[&ObjectHomeUpdate],
+        versions: &[u32],
+    ) -> Result<Vec<PendingCommitLogEntry>>;
 
     /// The image logged for one linear-memory granule, built by
     /// [`Self::prepare_tmemory_image`] and consumed by
@@ -272,6 +275,17 @@ pub(crate) trait LoggingScheme: 'static {
         txid: u32,
         image: &Self::TMemoryImage,
     ) -> Result<PendingCommitLogEntry>;
+
+    /// [`Self::publish_tmemory_image`] for every granule image of a commit at
+    /// once: every body, one flush and fence, every entry, one flush and
+    /// fence. Returns the entries in order; the last is the commit's newest
+    /// marker.
+    fn publish_tmemory_images(
+        state: &mut TransactionState,
+        stream_id: u32,
+        txid: u32,
+        images: &[Self::TMemoryImage],
+    ) -> Result<Vec<PendingCommitLogEntry>>;
 }
 
 /// Undo images (Zero's linear memory, and Undo): the bytes a home holds now.
@@ -303,23 +317,24 @@ macro_rules! undo_image_hooks {
         type TMemoryImage = PendingGranuleUndo;
         const IMAGE_LOG: DurableDataStream = DurableDataStream::TMemoryUndo;
 
-        /// Logs `update.before` (the home's current bytes) as an undo image on
-        /// the `TMemoryUndo` stream, through the same writer as linear memory:
-        /// data record, flush, fence, log entry, flush, fence. The chunk joins
+        /// Logs each `update.before` (the home's current bytes) as an undo
+        /// image on the `TMemoryUndo` stream, through the same writer as
+        /// linear memory, batched. The chunks join
         /// `pending_linear_undo_chunks` until the commit resolves. Undo only:
         /// under Zero no home update exists, so this is never called.
-        fn publish_object_image(
+        fn publish_object_images(
             state: &mut TransactionState,
             stream_id: u32,
             txid: u32,
-            update: &ObjectHomeUpdate,
-            version: u32,
-        ) -> Result<PendingCommitLogEntry> {
-            state.publish_tmemory_undo_before_in_place_write(
-                stream_id,
-                txid,
-                &undo_object_image(update, version),
-            )
+            updates: &[&ObjectHomeUpdate],
+            versions: &[u32],
+        ) -> Result<Vec<PendingCommitLogEntry>> {
+            let images = updates
+                .iter()
+                .zip(versions)
+                .map(|(update, &version)| undo_object_image(update, version))
+                .collect::<Vec<_>>();
+            state.publish_tmemory_undo_images(stream_id, txid, &images)
         }
 
         /// Delegates to `TMemory::prepare_tmemory_undo_record`: checks the
@@ -349,6 +364,18 @@ macro_rules! undo_image_hooks {
             image: &PendingGranuleUndo,
         ) -> Result<PendingCommitLogEntry> {
             state.publish_tmemory_undo_before_in_place_write(stream_id, txid, image)
+        }
+
+        /// `TransactionState::publish_tmemory_undo_images`: every image, one
+        /// fence for the bodies and one for the entries. The caller writes
+        /// the granules only after this returns.
+        fn publish_tmemory_images(
+            state: &mut TransactionState,
+            stream_id: u32,
+            txid: u32,
+            images: &[PendingGranuleUndo],
+        ) -> Result<Vec<PendingCommitLogEntry>> {
+            state.publish_tmemory_undo_images(stream_id, txid, images)
         }
     };
 }
@@ -389,7 +416,7 @@ macro_rules! undo_image_hooks {
 /// read of the granule's committed bytes. On reads, `HOME_OVERLAY` and
 /// `VALIDATED_HOME_READS` are false and the region keeps no version store
 /// (`RegionHomeVersions::for_selected_scheme` returns `None`), so no read
-/// consults one. Never reached under Zero: `publish_object_image` (no home
+/// consults one. Never reached under Zero: `publish_object_images` (no home
 /// update), every `VersionStore` hook, and the in-place MVCC commit steps (no
 /// object is registered in a store).
 ///
@@ -494,7 +521,7 @@ impl LoggingScheme for ZeroLogging {
         Ok(())
     }
 
-    // Zero has no in-place object homes, so `publish_object_image` is never
+    // Zero has no in-place object homes, so `publish_object_images` is never
     // reached; it shares the undo path its linear memory uses.
     undo_image_hooks!();
 }
@@ -554,19 +581,24 @@ impl LoggingScheme for RedoLogging {
     type TMemoryImage = PendingGranuleRedo;
     const IMAGE_LOG: DurableDataStream = DurableDataStream::RedoImage;
 
-    /// Logs `update.after` (the bytes the home will hold) as a redo image on
-    /// the `RedoImage` stream (log role 3, data role 4): data record, flush,
-    /// fence, log entry, flush, fence. The chunk joins `pending_redo_chunks`
-    /// and stays there until every home of the transaction is installed
-    /// (`finish_tmemory_redo_install`). The home is not touched.
-    fn publish_object_image(
+    /// Logs each `update.after` (the bytes the home will hold) as a redo
+    /// image on the `RedoImage` stream (log role 3, data role 4), batched.
+    /// The chunks join `pending_redo_chunks` and stay there until every home
+    /// of the transaction is installed (`finish_tmemory_redo_install`). The
+    /// homes are not touched.
+    fn publish_object_images(
         state: &mut TransactionState,
         stream_id: u32,
         txid: u32,
-        update: &ObjectHomeUpdate,
-        version: u32,
-    ) -> Result<PendingCommitLogEntry> {
-        state.publish_tmemory_redo_before_commit(stream_id, txid, &redo_object_image(update, version))
+        updates: &[&ObjectHomeUpdate],
+        versions: &[u32],
+    ) -> Result<Vec<PendingCommitLogEntry>> {
+        let images = updates
+            .iter()
+            .zip(versions)
+            .map(|(update, &version)| redo_object_image(update, version))
+            .collect::<Vec<_>>();
+        state.publish_tmemory_redo_images(stream_id, txid, &images)
     }
 
     /// Delegates to `TMemory::prepare_tmemory_redo_record`: checks the granule
@@ -594,6 +626,17 @@ impl LoggingScheme for RedoLogging {
         image: &PendingGranuleRedo,
     ) -> Result<PendingCommitLogEntry> {
         state.publish_tmemory_redo_before_commit(stream_id, txid, image)
+    }
+
+    /// `TransactionState::publish_tmemory_redo_images`: every after-image,
+    /// one fence for the bodies and one for the entries.
+    fn publish_tmemory_images(
+        state: &mut TransactionState,
+        stream_id: u32,
+        txid: u32,
+        images: &[PendingGranuleRedo],
+    ) -> Result<Vec<PendingCommitLogEntry>> {
+        state.publish_tmemory_redo_images(stream_id, txid, images)
     }
 }
 

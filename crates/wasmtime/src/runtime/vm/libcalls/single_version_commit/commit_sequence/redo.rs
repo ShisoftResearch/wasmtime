@@ -105,7 +105,10 @@ impl DelayedInstallCommit {
             return Ok(None);
         };
         let state = store.store_opaque_mut().transaction_state_mut();
-        let mut writer = |home: &HomeLoc, record: &[u8]| state.install_home_image(home, record);
+        // Each home is written and flushed; one fence after the last makes
+        // them durable together, before the commit's image chunks retire.
+        let mut writer =
+            |home: &HomeLoc, record: &[u8]| state.install_home_image_unfenced(home, record);
         for id in &registered.entries {
             registered
                 .store
@@ -113,6 +116,10 @@ impl DelayedInstallCommit {
                 .map_err(|error| crate::format_err!("redo home install failed: {error}"))?;
             registered.store.release_collapsed_object(*id);
         }
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .fence_installed_homes()?;
         Ok(Some(registered.group))
     }
 }
@@ -180,13 +187,11 @@ impl CommitSequence for RedoLogging {
         // after every home of the transaction is installed.
         let group = homes.install(store)?;
         if group.is_none() {
-            // No version store: write the homes directly.
-            for update in object_homes {
-                store
-                    .store_opaque_mut()
-                    .transaction_state_mut()
-                    .write_object_home(stream_id, txid, update)?;
-            }
+            // No version store: write the homes directly, durable together.
+            store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .write_object_homes(stream_id, txid, object_homes)?;
         }
         #[cfg(test)]
         crate::runtime::transaction::cost_probe::mark("redo.install_object_homes");

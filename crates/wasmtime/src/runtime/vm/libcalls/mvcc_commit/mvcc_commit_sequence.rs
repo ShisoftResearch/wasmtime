@@ -123,16 +123,24 @@ pub(super) fn install_mvcc_home_values(
     };
     // Out-of-place entries have no home write: their new record is a
     // publication, installed after the commit point.
-    for entry in homes.entries.iter_mut().filter(|entry| !entry.logged) {
-        let Some(update) = entry.update.as_ref() else {
-            continue;
-        };
-        let marker = store
+    // Every image together: one fence for the bodies, one for the entries.
+    let updates = homes
+        .entries
+        .iter()
+        .filter(|entry| !entry.logged)
+        .filter_map(|entry| entry.update.as_ref())
+        .collect::<Vec<_>>();
+    if !updates.is_empty() {
+        let markers = store
             .store_opaque_mut()
             .transaction_state_mut()
-            .publish_object_image_before_commit(stream_id, txid, update)?;
-        terminal.final_marker = Some(marker);
-        entry.logged = true;
+            .publish_object_images_before_commit(stream_id, txid, &updates)?;
+        terminal.final_marker = markers.last().copied().or(terminal.final_marker);
+        for entry in homes.entries.iter_mut().filter(|entry| !entry.logged) {
+            if entry.update.is_some() {
+                entry.logged = true;
+            }
+        }
     }
     #[cfg(test)]
     visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterHomeImageLogged)?;

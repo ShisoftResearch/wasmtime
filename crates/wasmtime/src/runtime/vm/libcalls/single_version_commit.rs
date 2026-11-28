@@ -604,13 +604,18 @@ fn transaction_commit_single_version_certified(
     // Undo/Redo logging: committed objects change in place. Their images are
     // logged after the publications of new objects, so the last one carries
     // the commit point. Undo then overwrites the homes before the commit
-    // point; Redo overwrites them after it.
-    for update in &home_updates {
-        let marker = store
+    // point; Redo overwrites them after it. All images are logged together
+    // (one fence for their bodies, one for their entries).
+    if !home_updates.is_empty() {
+        let markers = store
             .store_opaque_mut()
             .transaction_state_mut()
-            .publish_object_image_before_commit(stream_id, txid, update)?;
-        final_marker = Some(marker);
+            .publish_object_images_before_commit(
+                stream_id,
+                txid,
+                &home_updates.iter().collect::<Vec<_>>(),
+            )?;
+        final_marker = markers.last().copied().or(final_marker);
     }
     step!("sv.object_images");
     <SelectedLoggingScheme as CommitSequence>::install_homes_before_commit(
@@ -813,16 +818,20 @@ fn commit_staged_tmemory_records(
         }
     }
 
-    let mut final_marker = None;
-    for image in &persistent_images {
-        let marker = {
-            let state = store.store_opaque_mut().transaction_state_mut();
-            <SelectedLoggingScheme as LoggingScheme>::publish_tmemory_image(
-                state, stream_id, txid, image,
-            )?
-        };
-        final_marker = Some(marker);
-    }
+    // Every image together: one fence for the bodies, one for the entries.
+    let final_marker = if persistent_images.is_empty() {
+        None
+    } else {
+        let state = store.store_opaque_mut().transaction_state_mut();
+        <SelectedLoggingScheme as LoggingScheme>::publish_tmemory_images(
+            state,
+            stream_id,
+            txid,
+            &persistent_images,
+        )?
+        .last()
+        .copied()
+    };
 
     let mut installs = RedoTMemoryInstalls::default();
     for (participant, staged) in &participants {

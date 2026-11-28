@@ -64,6 +64,14 @@ pub(crate) trait TMemoryBackendStorage: core::fmt::Debug + Send + Sync {
     fn granule_count(&self) -> usize;
     fn read_committed(&self, range: core::ops::Range<usize>) -> Result<Vec<u8>>;
     fn commit_range(&mut self, addr: usize, bytes: &[u8]) -> Result<()>;
+    /// `commit_range` for several ranges, durable together: a persistent
+    /// backend writes and flushes each and fences once.
+    fn commit_ranges(&mut self, ranges: &[(usize, &[u8])]) -> Result<()> {
+        for &(addr, bytes) in ranges {
+            self.commit_range(addr, bytes)?;
+        }
+        Ok(())
+    }
     fn read_within_capacity(&self, range: core::ops::Range<usize>) -> Result<Vec<u8>>;
     fn commit_range_within_capacity(&mut self, addr: usize, bytes: &[u8]) -> Result<()>;
     fn reserve_backing_capacity_to_pages(&mut self, new_pages: u64) -> Result<()>;
@@ -421,12 +429,27 @@ impl TMemory {
 
     pub(crate) fn commit_range(&mut self, addr: usize, bytes: &[u8]) -> Result<()> {
         self.storage.commit_range(addr, bytes)?;
-        if bytes.is_empty() {
+        self.note_committed_range(addr, bytes.len())
+    }
+
+    /// Several ranges, durable together (one fence on persistent backends):
+    /// the batched home write of a commit's granules.
+    pub(crate) fn commit_ranges(&mut self, ranges: &[(usize, &[u8])]) -> Result<()> {
+        self.storage.commit_ranges(ranges)?;
+        for &(addr, bytes) in ranges {
+            self.note_committed_range(addr, bytes.len())?;
+        }
+        Ok(())
+    }
+
+    /// A committed write of `len` bytes at `addr` is durable: bump the
+    /// versions of the granules it touched and clear their owner.
+    fn note_committed_range(&mut self, addr: usize, len: usize) -> Result<()> {
+        if len == 0 {
             return Ok(());
         }
-
         let end = addr
-            .checked_add(bytes.len())
+            .checked_add(len)
             .context("tmemory write address overflow")?;
         let last_byte = end - 1;
         let first_granule = addr / TMEMORY_GRANULE_SIZE;
@@ -536,14 +559,23 @@ impl TMemory {
         self.commit_range(range.start, bytes)
     }
 
+    /// Write every staged granule of a commit, durable together (one fence).
     pub(crate) fn commit_staged_tmemory_granules_direct(
         &mut self,
         staged: &[(u64, Vec<u8>)],
     ) -> Result<()> {
+        let mut ranges = Vec::with_capacity(staged.len());
         for (granule_index, bytes) in staged {
-            self.commit_staged_tmemory_granule(*granule_index, bytes)?;
+            let granule = usize::try_from(*granule_index)
+                .context("tmemory granule index does not fit host usize")?;
+            let range = tmemory_granule_range(granule, self.byte_len())?;
+            ensure!(
+                bytes.len() == range.end - range.start,
+                "tmemory staged granule length mismatch"
+            );
+            ranges.push((range.start, bytes.as_slice()));
         }
-        Ok(())
+        self.commit_ranges(&ranges)
     }
 
     #[cfg(feature = "transaction-mvcc")]
@@ -1358,6 +1390,18 @@ impl TMemoryBackendStorage for DaxPmemMemory {
         self.region.fence()
     }
 
+    fn commit_ranges(&mut self, ranges: &[(usize, &[u8])]) -> Result<()> {
+        for &(addr, bytes) in ranges {
+            let end = addr
+                .checked_add(bytes.len())
+                .context("tmemory write address overflow")?;
+            ensure!(end <= self.byte_len, "out of bounds tmemory access");
+            self.region.write(addr, bytes)?;
+            self.region.flush(addr, bytes.len())?;
+        }
+        self.region.fence()
+    }
+
     fn read_within_capacity(&self, range: core::ops::Range<usize>) -> Result<Vec<u8>> {
         ensure!(range.start <= range.end, "tmemory read invalid range");
         ensure!(
@@ -1682,6 +1726,23 @@ impl TMemoryBackendStorage for FileBackedMemory {
         self.region.write(addr, bytes)?;
         self.region.flush(addr, bytes.len())?;
         self.region.fence()
+    }
+
+    fn commit_ranges(&mut self, ranges: &[(usize, &[u8])]) -> Result<()> {
+        let mut written = false;
+        for &(addr, bytes) in ranges {
+            let end = addr
+                .checked_add(bytes.len())
+                .context("tmemory write address overflow")?;
+            ensure!(end <= self.byte_len, "out of bounds tmemory access");
+            if bytes.is_empty() {
+                continue;
+            }
+            self.region.write(addr, bytes)?;
+            self.region.flush(addr, bytes.len())?;
+            written = true;
+        }
+        if written { self.region.fence() } else { Ok(()) }
     }
 
     fn read_within_capacity(&self, range: core::ops::Range<usize>) -> Result<Vec<u8>> {
