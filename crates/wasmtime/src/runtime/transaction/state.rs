@@ -832,11 +832,6 @@ pub(crate) struct TransactionStateG<K: TransactionComponents> {
     /// pin held an image back). Store level, not part of the active workspace.
     /// See `defer_redo_retirement`.
     pub(super) deferred_redo_retirements: Vec<DeferredRedoRetirement>,
-    /// Delayed install under MVCC: the objects whose images this Store's
-    /// transaction committed but could not install, because its own
-    /// snapshot was still registered. Installed by this Store right after
-    /// that snapshot ends (`install_own_deferred_images`).
-    pub(super) own_deferred_installs: Vec<super::ObjectId>,
     /// Committed streams whose log block may be retired once a later stream
     /// of this state has committed (the newest stays durable, so reopen never
     /// issues an older stream name again). See `retire_committed_image_logs`.
@@ -1230,7 +1225,6 @@ impl<K: TransactionComponents> Default for TransactionStateG<K> {
             post_commit_linear_undo_chunks: BTreeMap::new(),
             committed_image_log_blocks: BTreeMap::new(),
             deferred_redo_retirements: Vec::new(),
-            own_deferred_installs: Vec::new(),
             retirable_image_logs: BTreeMap::new(),
             scratch: Vec::new(),
             pending_memory_store: None,
@@ -2768,39 +2762,16 @@ impl TransactionState {
     /// them; retirement is the same deferred path undo chunks take.
     pub(crate) fn finish_tmemory_redo_install(&mut self, stream_id: u32) {
         if let Some(chunks) = self.pending_redo_chunks.remove(&stream_id) {
-            self.retire_redo_chunks(stream_id, chunks, None);
+            self.retire_redo_chunks(stream_id, chunks);
         }
     }
 
-    /// The chunks of a completed deferred Redo retirement, then its group's
-    /// count (`retain_redo_group` at `retained_at_reset`), then the stream's
-    /// image-log retirement. The group is uncounted once its chunks are
-    /// retired (a failed chunk retirement is tracked by the deferred cleanup,
-    /// which also holds block retirement back) and before the block check:
-    /// counted until after it, the group held back the retirement it
-    /// completes, so a Store retired blocks only when some later check found
-    /// no group of the whole region outstanding.
-    fn retire_redo_chunks(
-        &mut self,
-        stream_id: u32,
-        chunks: BTreeSet<persist::LinearUndoChunkId>,
-        retained_at_reset: Option<u64>,
-    ) {
+    fn retire_redo_chunks(&mut self, stream_id: u32, chunks: BTreeSet<persist::LinearUndoChunkId>) {
         self.pending_linear_undo_chunks
             .entry(stream_id)
             .or_default()
             .extend(chunks);
-        self.finish_commit_lp_cleanup_with(stream_id, |state| {
-            if let (Some(epoch), Some(store)) = (
-                retained_at_reset,
-                state
-                    .shared_region_runtime
-                    .as_ref()
-                    .and_then(|runtime| runtime.home_versions()),
-            ) {
-                store.release_redo_group(epoch);
-            }
-        });
+        self.finish_commit_lp_cleanup(stream_id);
     }
 
     /// Redo, after the commit point: park the commit's redo chunks until the
@@ -2861,7 +2832,15 @@ impl TransactionState {
                 continue;
             }
             let done = self.deferred_redo_retirements.remove(at);
-            self.retire_redo_chunks(done.stream_id, done.chunks, done.retained_at_reset);
+            self.retire_redo_chunks(done.stream_id, done.chunks);
+            if let (Some(epoch), Some(store)) = (
+                done.retained_at_reset,
+                self.shared_region_runtime
+                    .as_ref()
+                    .and_then(|runtime| runtime.home_versions()),
+            ) {
+                store.release_redo_group(epoch);
+            }
             retired += 1;
         }
         retired
@@ -2908,62 +2887,12 @@ impl TransactionState {
         })
     }
 
-    /// Delayed install under MVCC, at the end of the transaction whose own
-    /// snapshot held its images back: install them now, one object (one
-    /// store shard) at a time, waiting for that shard only. Each committer
-    /// installs its own images as soon as its snapshot allows, instead of
-    /// leaving them to whichever drain visits their shard next, so its
-    /// install group (and the image-log retirement that waits for
-    /// outstanding groups) completes promptly, and the store-wide drain
-    /// that follows only meets images an older snapshot still holds back.
-    /// An image still held back, or a failed install, stays in the store
-    /// for the drains, as before.
-    pub(crate) fn note_own_deferred_installs(&mut self, objects: impl Iterator<Item = super::ObjectId>) {
-        self.own_deferred_installs.extend(objects);
-    }
-
-    fn install_own_deferred_images(&mut self) {
-        if self.own_deferred_installs.is_empty() {
-            return;
-        }
-        let objects = core::mem::take(&mut self.own_deferred_installs);
-        let Some(store) = self
-            .shared_region_runtime
-            .as_ref()
-            .and_then(|runtime| runtime.home_versions())
-            .cloned()
-        else {
-            return;
-        };
-        self.attach_home_store_source();
-        for id in objects {
-            if store
-                .publish_object_with(id, &mut |home, record| self.install_home_image(home, record))
-                .is_err()
-            {
-                store.request_install_service();
-            }
-        }
-    }
-
     /// Redo: install what an ended GC pin released, then retire the chunks of
     /// the commits that became fully installed. Runs in Store calls that own
     /// a sink: the end of each GC call, the compaction step, and a Store's
     /// own redo commits. Without a pin and without a request it does nothing
-    /// but poll this Store's deferred retirements. Visits every store shard
-    /// (`SweepWait::Every`): the GC, compaction and single-version callers
-    /// need everything the pins allow installed before they go on.
+    /// but poll this Store's deferred retirements.
     pub(crate) fn service_home_installs(&mut self) -> Result<()> {
-        self.service_home_installs_with(super::home_versions::SweepWait::Every)
-    }
-
-    /// `service_home_installs` with the drain's `wait`: the transaction-end
-    /// service skips store shards another thread holds
-    /// (`SweepWait::SkipBusy`) and asks for the service again.
-    pub(crate) fn service_home_installs_with(
-        &mut self,
-        wait: super::home_versions::SweepWait,
-    ) -> Result<()> {
         if !super::version_store::DEFERRED_INSTALLS {
             return Ok(());
         }
@@ -2976,16 +2905,13 @@ impl TransactionState {
         let mut result = Ok(());
         if runtime.take_install_service_request() {
             self.attach_home_store_source();
-            let drained = store.drain_installs_with(
-                &mut |home, record| self.install_home_image(home, record),
-                wait,
-            );
+            let drained = store.drain_installs_with(&mut |home, record| {
+                self.install_home_image(home, record)
+            });
             if drained.is_ok() {
                 // The visibility's release rule: under MVCC a collapsed
                 // chain stays while certification or the domains need it.
-                runtime
-                    .visibility()
-                    .release_collapsed_home_chains(&store, wait);
+                runtime.visibility().release_collapsed_home_chains(&store);
             }
             if let Err(error) = drained {
                 // Entries stay (they are only memory plus the durable log):
@@ -3230,13 +3156,6 @@ impl TransactionState {
     /// logged no image (or Redo before its install) leaves the stream as it
     /// is. See `docs/shisoft/logging-retirement-model/held_streams.py`.
     pub(crate) fn finish_commit_lp_cleanup(&mut self, stream_id: u32) {
-        self.finish_commit_lp_cleanup_with(stream_id, |_| {});
-    }
-
-    /// `finish_commit_lp_cleanup`, running `after_chunks` once the image
-    /// chunks are retired (or their retirement deferred) and before the
-    /// image-log retirement.
-    fn finish_commit_lp_cleanup_with(&mut self, stream_id: u32, after_chunks: impl FnOnce(&mut Self)) {
         let pending = self.pending_linear_undo_chunks.remove(&stream_id);
         let mut outcome = ImageStreamOutcome::NoImages;
         let mut chunk_starts = None;
@@ -3257,7 +3176,6 @@ impl TransactionState {
         }
         #[cfg(test)]
         super::cost_probe::mark("lp.image_chunk_cleanup");
-        after_chunks(self);
         self.retire_committed_image_logs(stream_id, outcome);
         #[cfg(test)]
         super::cost_probe::mark("lp.image_log_retire");
@@ -10336,20 +10254,13 @@ impl TransactionState {
         // reach its service point ever more rarely. The poll is local and
         // does nothing while no group of this Store is complete.
         if super::version_store::DEFERRED_INSTALLS && result.is_ok() {
-            self.install_own_deferred_images();
             if self
                 .shared_region_runtime
                 .as_ref()
                 .and_then(|runtime| runtime.home_versions())
                 .is_some_and(|store| store.install_service_requested())
             {
-                // Busy shards are left to the next service point: every
-                // transaction end comes here, and waiting behind another
-                // committer's install only delays work that drain or the
-                // next one does (`SweepWait::SkipBusy`).
-                let _ = self.service_home_installs_with(
-                    super::home_versions::SweepWait::SkipBusy,
-                );
+                let _ = self.service_home_installs();
             } else {
                 self.poll_redo_retirements();
             }

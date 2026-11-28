@@ -308,10 +308,7 @@ impl TransactionRegionRuntime {
         if unpinned {
             if let Some(home) = self.0.home_versions.as_ref() {
                 if <SelectedVersionStore as VersionStore>::drain_after_gc_unpin(&home.store) {
-                    self.0.visibility.release_collapsed_home_chains(
-                        &home.store,
-                        super::super::home_versions::SweepWait::Every,
-                    );
+                    self.0.visibility.release_collapsed_home_chains(&home.store);
                 }
             }
         }

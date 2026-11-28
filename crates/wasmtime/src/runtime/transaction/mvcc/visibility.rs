@@ -382,12 +382,9 @@ impl Visibility for MvccVisibility {
     fn release_collapsed_home_chains(
         &self,
         store: &crate::runtime::transaction::home_versions::SelectedHomeStore,
-        wait: crate::runtime::transaction::home_versions::SweepWait,
     ) -> usize {
         // A poisoned lock releases nothing: the chains are only memory and
         // the next drain or the recovery reset retries.
-        self.0
-            .release_collapsed_in_place_chains_of(store, wait)
-            .unwrap_or(0)
+        self.0.release_collapsed_in_place_chains_of(store).unwrap_or(0)
     }
 }
