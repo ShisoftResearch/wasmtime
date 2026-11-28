@@ -12,7 +12,22 @@ pub(crate) struct DirectRecordBatch {
     stream: u32,
     binding: Option<Arc<BoundPublication>>,
     _lease: Option<OwnedAppendLease>,
+    admission: BatchAdmission,
 }
+
+/// Which storage admission a batch was reserved under; its write takes the
+/// same one.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum BatchAdmission {
+    /// A transaction's own publication: the commit handle, as
+    /// `append_data_record` (commit admission; chunk allocation takes only
+    /// the arenas it allocates in).
+    Commit,
+    /// A moving GC cycle's copy: exclusive maintenance (operation lock,
+    /// drained commits, every arena, refreshed image).
+    Maintenance,
+}
+
 impl DirectRecordBatch {
     /// All physical destinations are available before serializing any edges.
     pub(crate) fn pointers(&self) -> &[DurableDataRecordPointer] {
@@ -42,7 +57,7 @@ impl<R: DurableRegionStorage> DurableRegionLog<R> {
         lengths: &[usize],
     ) -> Result<DirectRecordBatch> {
         let lease = self.acquire_publication_lease(0)?;
-        self.prepare_direct_records_with_lease(stream, lengths, Some(lease))
+        self.prepare_direct_records_with_lease(stream, lengths, Some(lease), BatchAdmission::Commit)
     }
     #[cfg(feature = "transaction-gc-offset-moving")]
     pub(super) fn prepare_native_gc_direct_records(
@@ -53,7 +68,12 @@ impl<R: DurableRegionStorage> DurableRegionLog<R> {
         preparation.validate()?;
         // The primary mapping is bound to this authenticated preparation. Its
         // native mutation guard independently checks the capture writer grant.
-        let mut batch = self.prepare_direct_records_with_lease(GC_COPY_STREAM, lengths, None)?;
+        let mut batch = self.prepare_direct_records_with_lease(
+            GC_COPY_STREAM,
+            lengths,
+            None,
+            BatchAdmission::Maintenance,
+        )?;
         batch.native.retain_gc_preparation(preparation)?;
         preparation.validate()?;
         Ok(batch)
@@ -63,9 +83,10 @@ impl<R: DurableRegionStorage> DurableRegionLog<R> {
         stream: u32,
         lengths: &[usize],
         lease: Option<OwnedAppendLease>,
+        admission: BatchAdmission,
     ) -> Result<DirectRecordBatch> {
         let physical_stream = DurableDataStream::ObjectPublication.file_backed_stream_id(stream)?;
-        self.with_shared_allocator_lock(|this| {
+        let reserve = |this: &mut Self| {
             if let Some(lease) = &lease {
                 lease.validate()?;
             }
@@ -78,15 +99,29 @@ impl<R: DurableRegionStorage> DurableRegionLog<R> {
                 stream,
                 binding: None,
                 _lease: lease,
+                admission,
             })
-        })
+        };
+        // A publication's reservation is its own commit work on its own
+        // stream, like an ordinary data append: the new chunk is allocated in
+        // this handle's arenas under their locks, and a stale arena is
+        // re-read from the image (`resync_arenas`). Exclusive maintenance
+        // here drained every worker's commits, locked every arena and
+        // refreshed the whole image (rebuilt whenever another worker had
+        // stored), once to reserve and once to write: about 3 ms per Zero
+        // offset commit at 1 worker and a point every worker serialized at.
+        match admission {
+            BatchAdmission::Commit => self.with_commit_handle(reserve),
+            BatchAdmission::Maintenance => self.with_shared_allocator_lock(reserve),
+        }
     }
     pub(super) fn write_native_direct_records(
         &mut self,
         batch: DirectRecordBatch,
         records: &[Vec<u8>],
     ) -> Result<Vec<DurableDataRecordPointer>> {
-        self.with_shared_storage_lock(|this| {
+        let admission = batch.admission;
+        let write = |this: &mut Self| {
             if let Some(lease) = &batch._lease {
                 lease.validate()?;
             }
@@ -95,7 +130,11 @@ impl<R: DurableRegionStorage> DurableRegionLog<R> {
                 this.pending_data_chunks.insert(at.chunk_start_block);
             }
             Ok(pointers)
-        })
+        };
+        match admission {
+            BatchAdmission::Commit => self.with_commit_handle(write),
+            BatchAdmission::Maintenance => self.with_shared_storage_lock(write),
+        }
     }
 }
 
