@@ -1,5 +1,5 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 48 and seed 1 with 8 workers on 32 cores with 7282MB heap and 64MB offheap memory [pid: 2094453] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Running breadth-first search Model-Checking with fp 13 and seed 1 with 8 workers on 32 cores with 7282MB heap and 64MB offheap memory [pid: 2477548] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
 Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/zero-offset-gate-2026-11-28/docs/shisoft/offset-forward-chain-model/write-set/GateProtocol.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Integers.tla
@@ -12,9 +12,9 @@ Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module TLC
 Semantic processing of module GateProtocol
-Starting... (2026-11-28 01:19:34)
+Starting... (2026-11-28 09:32:42)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-28 01:19:34.
+Finished computing initial states: 1 distinct state generated at 2026-11-28 09:32:42.
 Error: Invariant WitnessAbsent is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -41,8 +41,8 @@ State 1: <Initial predicate>
 /\ installed = {}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0))
 
-State 2: <Stage line 105, col 13 to line 110, col 55 of module GateProtocol>
-/\ phase = <<"unused", "staged", "unused">>
+State 2: <Stage line 108, col 13 to line 113, col 55 of module GateProtocol>
+/\ phase = <<"staged", "unused", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0)
 /\ running = TRUE
@@ -65,31 +65,31 @@ State 2: <Stage line 105, col 13 to line 110, col 55 of module GateProtocol>
 /\ installed = {}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0))
 
-State 3: <Stage line 105, col 13 to line 110, col 55 of module GateProtocol>
-/\ phase = <<"staged", "staged", "unused">>
+State 3: <Prepare line 118, col 15 to line 131, col 87 of module GateProtocol>
+/\ phase = <<"prepared", "unused", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0)
 /\ running = TRUE
 /\ prev = <<(oa :> 0 @@ ob :> 0), (oa :> 0 @@ ob :> 0), (oa :> 0 @@ ob :> 0)>>
 /\ gone0 = {}
-/\ clock = 0
+/\ clock = 1
 /\ bodies = {}
 /\ dropped = {}
-/\ ref = <<(oa :> -1 @@ ob :> -1), (oa :> -1 @@ ob :> -1), (oa :> -1 @@ ob :> -1)>>
+/\ ref = <<(oa :> -1 @@ ob :> 0), (oa :> -1 @@ ob :> -1), (oa :> -1 @@ ob :> -1)>>
 /\ excl = 0
 /\ observed = <<(oa :> 0 @@ ob :> 0), (oa :> 0 @@ ob :> 0), (oa :> 0 @@ ob :> 0)>>
 /\ horizon = 0
 /\ collects = 0
 /\ next = ( oa :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
   ob :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
-/\ reserved = <<0, 0, 0>>
+/\ reserved = <<1, 0, 0>>
 /\ crashes = 0
-/\ gate = (oa :> 0 @@ ob :> 0)
+/\ gate = (oa :> 1 @@ ob :> 0)
 /\ stamp = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0 @@ 3 :> 0)
 /\ installed = {}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0))
 
-State 4: <Prepare line 115, col 15 to line 128, col 87 of module GateProtocol>
+State 4: <Stage line 108, col 13 to line 113, col 55 of module GateProtocol>
 /\ phase = <<"prepared", "staged", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0)
@@ -113,7 +113,7 @@ State 4: <Prepare line 115, col 15 to line 128, col 87 of module GateProtocol>
 /\ installed = {}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0))
 
-State 5: <Prepare line 115, col 15 to line 128, col 87 of module GateProtocol>
+State 5: <Prepare line 118, col 15 to line 131, col 87 of module GateProtocol>
 /\ phase = <<"prepared", "prepared", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0)
@@ -137,7 +137,7 @@ State 5: <Prepare line 115, col 15 to line 128, col 87 of module GateProtocol>
 /\ installed = {}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0))
 
-State 6: <PersistBody line 137, col 5 to line 141, col 38 of module GateProtocol>
+State 6: <PersistBody line 140, col 5 to line 144, col 38 of module GateProtocol>
 /\ phase = <<"prepared", "prepared", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0)
@@ -161,7 +161,7 @@ State 6: <PersistBody line 137, col 5 to line 141, col 38 of module GateProtocol
 /\ installed = {}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0))
 
-State 7: <Install line 143, col 5 to line 150, col 90 of module GateProtocol>
+State 7: <Install line 146, col 5 to line 153, col 90 of module GateProtocol>
 /\ phase = <<"prepared", "prepared", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0)
@@ -185,7 +185,7 @@ State 7: <Install line 143, col 5 to line 150, col 90 of module GateProtocol>
 /\ installed = {<<2, ob>>}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0))
 
-State 8: <Seal line 152, col 5 to line 157, col 95 of module GateProtocol>
+State 8: <Seal line 155, col 5 to line 160, col 95 of module GateProtocol>
 /\ phase = <<"prepared", "sealed", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0)
@@ -209,7 +209,7 @@ State 8: <Seal line 152, col 5 to line 157, col 95 of module GateProtocol>
 /\ installed = {<<2, ob>>}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0))
 
-593 states generated, 256 distinct states found, 96 states left on queue.
-The depth of the complete state graph search is 10.
+537 states generated, 228 distinct states found, 84 states left on queue.
+The depth of the complete state graph search is 9.
 The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 4 and the 95th percentile is 3).
-Finished in 00s at (2026-11-28 01:19:34)
+Finished in 00s at (2026-11-28 09:32:42)

@@ -26,7 +26,10 @@
    (GC runs while commits hold gates), "dir-pending" (the directory names a
    birth when it is installed rather than once decided), "birth-shared" (a
    birth takes only per-object gates: breaks BirthAlone, while the chain
-   invariants alone, ChainSafety, still hold). *)
+   invariants alone, ChainSafety, still hold), "read-current" (a read by
+   object identity returns the newest installed member reachable from the
+   directory source instead of selecting at the snapshot: matrix finding F3,
+   2026-11-28, host reads of durable offset objects under MVCC). *)
 EXTENDS Naturals, Integers, FiniteSets, TLC
 CONSTANTS N, Objects, Shape, Fault, Witness, CrashLimit, CollectLimit
 Tx == 1..N
@@ -282,6 +285,15 @@ ChainOrder == \A t \in Tx, o \in Objects :
 ReadAgreement == running => \A o \in Objects : \A x \in Fwd(o, 0, N + 1), s \in horizon..watermark :
                     Read(o, x, s) = LatestAt(o, s)
 SnapshotStable == \A o \in Objects, v \in horizon..watermark : seen[o][v] = LatestAt(o, v)
+\* A read by object identity (a host read, or a Wasm read that falls back to
+\* the identity) starts at the directory source and must select like a read
+\* of any word (`read_durable_object_at_snapshot`). "read-current" returns
+\* the newest installed member instead, which may be pending or stamped
+\* above the snapshot.
+IdentityRead(o, s) == IF Fault = "read-current" THEN TailFrom(o, src[o], N + 1)
+                      ELSE Read(o, src[o], s)
+IdentityReadAgreement == running => \A o \in Objects : src[o] # None =>
+                           \A s \in horizon..watermark : IdentityRead(o, s) = LatestAt(o, s)
 \* An undecided reservation is above the watermark: the watermark never
 \* passes it, and a recovered clock never hands out a passed value again.
 PendingAboveWatermark == \A t \in Tx : phase[t] = "prepared" => reserved[t] > watermark
@@ -294,12 +306,12 @@ RefResolvable == \A t \in Tx : stamp[t] > 0 =>
                                    \/ ref[t][o] > 0 /\ <<ref[t][o], o>> \in bodies
 Safety == /\ TypeOK /\ GateExclusive /\ ExclusiveAlone /\ BirthAlone /\ NoFork /\ Ancestry
           /\ UniqueStamps /\ ChainOrder /\ ReadAgreement /\ SnapshotStable
-          /\ PendingAboveWatermark /\ RefDecided /\ RefResolvable
+          /\ IdentityReadAgreement /\ PendingAboveWatermark /\ RefDecided /\ RefResolvable
 \* Without the exclusive parent (fault birth-shared), births need not run
 \* alone; the chain invariants are checked on their own.
 ChainSafety == /\ TypeOK /\ GateExclusive /\ NoFork /\ Ancestry /\ UniqueStamps /\ ChainOrder
-               /\ ReadAgreement /\ SnapshotStable /\ PendingAboveWatermark /\ RefDecided
-               /\ RefResolvable
+               /\ ReadAgreement /\ SnapshotStable /\ IdentityReadAgreement
+               /\ PendingAboveWatermark /\ RefDecided /\ RefResolvable
 
 \* Witnesses (expected to be reachable: their negation is violated).
 Concurrent == \E t, u \in Tx : t # u /\ phase[t] = "prepared" /\ phase[u] = "prepared"

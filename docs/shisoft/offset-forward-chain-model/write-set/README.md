@@ -28,7 +28,11 @@ references and the directory). Configurations `gp_*.cfg`; shapes as above plus
 `birth` (t1 births c and writes a, t2 writes b and references c, t3 appends
 to c and references a) and `birth-free` (t2 references nothing). New
 invariants: `ExclusiveAlone`, `BirthAlone`, `PendingAboveWatermark`,
-`RefResolvable`, each with a mutant (`gp_bad_*`).
+`RefResolvable`, each with a mutant (`gp_bad_*`), and (2026-11-28, matrix
+finding F3) `IdentityReadAgreement`: a read by object identity starts at the
+directory source and selects at the snapshot like a read of any word; its
+mutant `gp_bad_read_current` returns the newest installed member instead, as
+host reads of durable offset objects under MVCC did.
 
 Run `python3 run_write_set.py` and `python3 run_gate_protocol.py` (TLC from
 `~/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar`);

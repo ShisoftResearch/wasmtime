@@ -1,5 +1,5 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 73 and seed 1 with 8 workers on 32 cores with 7282MB heap and 64MB offheap memory [pid: 2093504] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Running breadth-first search Model-Checking with fp 34 and seed 1 with 8 workers on 32 cores with 7282MB heap and 64MB offheap memory [pid: 2476631] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
 Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/zero-offset-gate-2026-11-28/docs/shisoft/offset-forward-chain-model/write-set/GateProtocol.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Integers.tla
@@ -12,9 +12,9 @@ Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module TLC
 Semantic processing of module GateProtocol
-Starting... (2026-11-28 01:19:21)
+Starting... (2026-11-28 09:32:27)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-28 01:19:21.
+Finished computing initial states: 1 distinct state generated at 2026-11-28 09:32:27.
 Error: Invariant RefResolvable is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -48,7 +48,7 @@ State 1: <Initial predicate>
 /\ installed = {}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0) @@ oc :> (0 :> 0))
 
-State 2: <Stage line 105, col 13 to line 110, col 55 of module GateProtocol>
+State 2: <Stage line 108, col 13 to line 113, col 55 of module GateProtocol>
 /\ phase = <<"unused", "staged", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0 @@ oc :> -1)
@@ -79,7 +79,7 @@ State 2: <Stage line 105, col 13 to line 110, col 55 of module GateProtocol>
 /\ installed = {}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0) @@ oc :> (0 :> 0))
 
-State 3: <Stage line 105, col 13 to line 110, col 55 of module GateProtocol>
+State 3: <Stage line 108, col 13 to line 113, col 55 of module GateProtocol>
 /\ phase = <<"staged", "staged", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0 @@ oc :> -1)
@@ -110,7 +110,7 @@ State 3: <Stage line 105, col 13 to line 110, col 55 of module GateProtocol>
 /\ installed = {}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0) @@ oc :> (0 :> 0))
 
-State 4: <Prepare line 115, col 15 to line 128, col 87 of module GateProtocol>
+State 4: <Prepare line 118, col 15 to line 131, col 87 of module GateProtocol>
 /\ phase = <<"prepared", "staged", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0 @@ oc :> -1)
@@ -141,7 +141,7 @@ State 4: <Prepare line 115, col 15 to line 128, col 87 of module GateProtocol>
 /\ installed = {}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0) @@ oc :> (0 :> 0))
 
-State 5: <PersistBody line 137, col 5 to line 141, col 38 of module GateProtocol>
+State 5: <PersistBody line 140, col 5 to line 144, col 38 of module GateProtocol>
 /\ phase = <<"prepared", "staged", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0 @@ oc :> -1)
@@ -172,7 +172,7 @@ State 5: <PersistBody line 137, col 5 to line 141, col 38 of module GateProtocol
 /\ installed = {}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0) @@ oc :> (0 :> 0))
 
-State 6: <Install line 143, col 5 to line 150, col 90 of module GateProtocol>
+State 6: <Install line 146, col 5 to line 153, col 90 of module GateProtocol>
 /\ phase = <<"prepared", "staged", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0 @@ oc :> 1)
@@ -203,7 +203,7 @@ State 6: <Install line 143, col 5 to line 150, col 90 of module GateProtocol>
 /\ installed = {<<1, oc>>}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0) @@ oc :> (0 :> 0))
 
-State 7: <Abort line 181, col 5 to line 192, col 85 of module GateProtocol>
+State 7: <Abort line 184, col 5 to line 195, col 85 of module GateProtocol>
 /\ phase = <<"aborted", "staged", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0 @@ oc :> 1)
@@ -234,7 +234,7 @@ State 7: <Abort line 181, col 5 to line 192, col 85 of module GateProtocol>
 /\ installed = {}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0) @@ oc :> (0 :> 0))
 
-State 8: <Prepare line 115, col 15 to line 128, col 87 of module GateProtocol>
+State 8: <Prepare line 118, col 15 to line 131, col 87 of module GateProtocol>
 /\ phase = <<"aborted", "prepared", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0 @@ oc :> 1)
@@ -265,7 +265,7 @@ State 8: <Prepare line 115, col 15 to line 128, col 87 of module GateProtocol>
 /\ installed = {}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0) @@ oc :> (0 :> 0))
 
-State 9: <PersistBody line 137, col 5 to line 141, col 38 of module GateProtocol>
+State 9: <PersistBody line 140, col 5 to line 144, col 38 of module GateProtocol>
 /\ phase = <<"aborted", "prepared", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0 @@ oc :> 1)
@@ -296,7 +296,7 @@ State 9: <PersistBody line 137, col 5 to line 141, col 38 of module GateProtocol
 /\ installed = {}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0) @@ oc :> (0 :> 0))
 
-State 10: <Install line 143, col 5 to line 150, col 90 of module GateProtocol>
+State 10: <Install line 146, col 5 to line 153, col 90 of module GateProtocol>
 /\ phase = <<"aborted", "prepared", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0 @@ oc :> 1)
@@ -327,7 +327,7 @@ State 10: <Install line 143, col 5 to line 150, col 90 of module GateProtocol>
 /\ installed = {<<2, ob>>}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0) @@ oc :> (0 :> 0))
 
-State 11: <Seal line 152, col 5 to line 157, col 95 of module GateProtocol>
+State 11: <Seal line 155, col 5 to line 160, col 95 of module GateProtocol>
 /\ phase = <<"aborted", "sealed", "unused">>
 /\ watermark = 0
 /\ src = (oa :> 0 @@ ob :> 0 @@ oc :> 1)
@@ -358,7 +358,7 @@ State 11: <Seal line 152, col 5 to line 157, col 95 of module GateProtocol>
 /\ installed = {<<2, ob>>}
 /\ seen = (oa :> (0 :> 0) @@ ob :> (0 :> 0) @@ oc :> (0 :> 0))
 
-2211 states generated, 1006 distinct states found, 300 states left on queue.
-The depth of the complete state graph search is 12.
-The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 6 and the 95th percentile is 3).
-Finished in 00s at (2026-11-28 01:19:21)
+2148 states generated, 971 distinct states found, 283 states left on queue.
+The depth of the complete state graph search is 11.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 5 and the 95th percentile is 3).
+Finished in 00s at (2026-11-28 09:32:27)
