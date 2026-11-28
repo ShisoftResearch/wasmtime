@@ -75,8 +75,18 @@ pub(crate) struct DirtyLines {
 /// One thread's count of completed fences. A line taken when the count was
 /// `n` is durable once the count exceeds `n`: the taker's CLWB ran before its
 /// flush returned, and that fence came after it.
+///
+/// Aligned to 128 bytes so the count, which its thread increments at every
+/// fence, shares no cache line (nor the adjacent-line prefetch pair) with
+/// the `Arc` reference counts, which other threads change when they drop an
+/// in-flight entry, or with whatever the allocator puts next to it.
+/// `ArcInner` is `repr(C)` with the two counts first, so the data starts 128
+/// bytes after them.
 #[derive(Debug, Default)]
+#[repr(align(128))]
 pub(crate) struct FenceClock(core::sync::atomic::AtomicU64);
+
+const _: () = assert!(core::mem::align_of::<FenceClock>() == 128);
 
 std::thread_local! {
     static THREAD_FENCES: std::sync::Arc<FenceClock> = Default::default();
@@ -108,6 +118,97 @@ struct InFlight {
     end: usize,
     taker: std::sync::Arc<FenceClock>,
     fences: u64,
+}
+
+/// What the in-flight scans of `take_for_write_back` did, for the
+/// wait-timer profile: counted per thread in test builds with the profile
+/// on, and recorded by `record` after the shard locks are released. In other
+/// builds every function here is empty, so the take loop has no counting
+/// code and its closures capture nothing for it.
+mod scan_counts {
+    use super::{FenceClock, InFlight, TakenLines};
+    use std::sync::Arc;
+
+    #[cfg(test)]
+    #[derive(Default)]
+    struct Counts {
+        /// In-flight entries found in the searched shards.
+        entries: u64,
+        /// Entries of other threads whose fence clock was loaded (all of
+        /// them: the scan reads every entry's clock).
+        foreign_loaded: u64,
+        /// Entries of other threads dropped (their taker had fenced).
+        foreign_dropped: u64,
+        /// Ranges written back for another thread's unfenced take.
+        foreign: alloc::vec::Vec<core::ops::Range<usize>>,
+    }
+
+    #[cfg(test)]
+    std::thread_local! {
+        static COUNTS: core::cell::RefCell<Counts> = Default::default();
+    }
+
+    #[cfg(test)]
+    fn foreign_entries(in_flight: &[InFlight], taker: &Arc<FenceClock>) -> u64 {
+        in_flight.iter().filter(|entry| !Arc::ptr_eq(&entry.taker, taker)).count() as u64
+    }
+
+    /// `taker`'s take is about to scan `in_flight`.
+    #[inline(always)]
+    pub(super) fn before(_in_flight: &[InFlight], _taker: &Arc<FenceClock>) {
+        #[cfg(test)]
+        if super::super::wait_timer::counting() {
+            let foreign = foreign_entries(_in_flight, _taker);
+            COUNTS.with(|counts| {
+                let mut counts = counts.borrow_mut();
+                counts.entries += _in_flight.len() as u64;
+                counts.foreign_loaded += foreign;
+                counts.foreign_dropped += foreign;
+            });
+        }
+    }
+
+    /// The scan kept `in_flight` (before this take's own entries are added)
+    /// and found `foreign` to write back.
+    #[inline(always)]
+    pub(super) fn after(_in_flight: &[InFlight], _taker: &Arc<FenceClock>, _foreign: &TakenLines) {
+        #[cfg(test)]
+        if super::super::wait_timer::counting() {
+            let kept = foreign_entries(_in_flight, _taker);
+            COUNTS.with(|counts| {
+                let mut counts = counts.borrow_mut();
+                counts.foreign_dropped = counts.foreign_dropped.saturating_sub(kept);
+                counts.foreign.extend(_foreign.iter().cloned());
+            });
+        }
+    }
+
+    /// Record and reset this thread's counts of one `take_for_write_back`
+    /// of `offset..`.
+    #[inline(always)]
+    pub(super) fn record(_offset: usize) {
+        #[cfg(test)]
+        if super::super::wait_timer::counting() {
+            use super::super::wait_timer::{count, indexed};
+            use super::LINE;
+            let counts = COUNTS.with(|counts| core::mem::take(&mut *counts.borrow_mut()));
+            let ranges = counts.foreign.len() as u64;
+            let lines = counts.foreign.iter().map(|range| range.len() / LINE).sum::<usize>();
+            count("n_inflight_entries", counts.entries);
+            count("n_inflight_foreign_loaded", counts.foreign_loaded);
+            count("n_inflight_foreign_dropped", counts.foreign_dropped);
+            count("n_inflight_foreign_ranges", ranges);
+            count("n_inflight_foreign_lines", lines as u64);
+            // Takes per block of the request, and foreign write-backs there.
+            count(indexed("n_take_block", _offset / super::super::BLOCK_SIZE), ranges);
+            // Which lines other threads' unfenced takes made this one write
+            // back.
+            for range in &counts.foreign {
+                let lines = (range.len() / LINE) as u64;
+                count(indexed("n_foreign_wb_at_line", range.start / LINE), lines);
+            }
+        }
+    }
 }
 
 fn line_range(offset: usize, len: usize) -> Option<Range<usize>> {
@@ -188,6 +289,7 @@ impl DirtyLines {
         let mut taken = TakenLines::new();
         self.take_each(offset, len, |range| taken.push(range));
         let mut foreign = TakenLines::new();
+        scan_counts::before(&self.in_flight, taker);
         self.in_flight.retain(|entry| {
             if entry.taker.0.load(Ordering::Acquire) > entry.fences {
                 return false;
@@ -200,6 +302,7 @@ impl DirtyLines {
             }
             true
         });
+        scan_counts::after(&self.in_flight, taker, &foreign);
         for range in taken {
             self.in_flight.push(InFlight {
                 start: range.start,
@@ -236,7 +339,8 @@ impl DirtyLines {
 /// The block-table area at the start of a file (below `fine_limit`, set by
 /// the region) is cut into `FINE_SPAN` pieces, one arena's block-table
 /// entries each; the rest into one piece per block. A piece's span index
-/// modulo `SHARDS` picks its shard; ranges are split at piece boundaries.
+/// picks its shard (`piece`: modulo `SHARDS`, blocks also turned per
+/// arena); ranges are split at piece boundaries.
 #[derive(Debug)]
 pub(crate) struct ShardedDirtyLines {
     shards: Box<[Shard]>,
@@ -246,6 +350,11 @@ pub(crate) struct ShardedDirtyLines {
 #[derive(Debug, Default)]
 #[repr(align(128))]
 struct Shard(std::sync::Mutex<DirtyLines>);
+
+const _: () = assert!(
+    ShardedDirtyLines::SHARDS.is_power_of_two()
+        && ShardedDirtyLines::SHARDS == super::arenas::DEFAULT_ARENA_BLOCKS
+);
 
 impl Default for ShardedDirtyLines {
     fn default() -> Self {
@@ -257,6 +366,8 @@ impl Default for ShardedDirtyLines {
 }
 
 impl ShardedDirtyLines {
+    /// A power of two (`piece` reverses bits), equal to the default arena
+    /// size in blocks.
     const SHARDS: usize = 64;
     /// 64 block-table entries of 32 bytes: one default arena.
     const FINE_SPAN: usize = 2 * 1024;
@@ -269,8 +380,17 @@ impl ShardedDirtyLines {
             (span % Self::SHARDS, ((span + 1) * Self::FINE_SPAN).min(fine_limit))
         } else {
             let span = at / Self::SPAN;
-            // Offset so coarse spans do not all start at shard 0.
-            ((span + Self::SHARDS / 2) % Self::SHARDS, (span + 1) * Self::SPAN)
+            // Offset so coarse spans do not all start at shard 0, and turn
+            // each run of `SHARDS` blocks (one default arena) by a rotation
+            // of its own: without it, block `i` of every arena falls in the
+            // same shard, and concurrent committers, each writing the first
+            // blocks of the arena it claimed, all lock that one shard. The
+            // rotation is the arena index with its bits reversed, so the
+            // first `2^k` arenas are spread `SHARDS / 2^k` shards apart.
+            // Arena 0 keeps the plain mapping.
+            let arena = span / Self::SHARDS % Self::SHARDS;
+            let turn = arena.reverse_bits() >> (usize::BITS - Self::SHARDS.trailing_zeros());
+            ((span + turn + Self::SHARDS / 2) % Self::SHARDS, (span + 1) * Self::SPAN)
         };
         (shard, piece_end.min(end))
     }
@@ -383,11 +503,14 @@ impl ShardedDirtyLines {
         let taker = thread_clock();
         let mut lines = TakenLines::new();
         self.for_each_piece(offset, len, |dirty, offset, len| {
-            dirty.take_for_write_back(offset, len, &taker, |range| match lines.last_mut() {
-                Some(last) if last.end == range.start => last.end = range.end,
-                _ => lines.push(range),
+            dirty.take_for_write_back(offset, len, &taker, |range| {
+                match lines.last_mut() {
+                    Some(last) if last.end == range.start => last.end = range.end,
+                    _ => lines.push(range),
+                }
             })
         })?;
+        scan_counts::record(offset);
         Ok(lines)
     }
 
@@ -476,6 +599,34 @@ mod tests {
         Ok(())
     }
 
+    /// The first blocks of different arenas fall in different shards: the
+    /// first eight blocks of each of 8 arenas, the first four of 16.
+    #[test]
+    fn arenas_first_blocks_spread_over_shards() {
+        let shard = |block: usize| {
+            ShardedDirtyLines::piece(block * ShardedDirtyLines::SPAN, usize::MAX, 0).0
+        };
+        let arena = |index: usize| index * ShardedDirtyLines::SHARDS;
+        for (arenas, blocks) in [(8, 8), (16, 4)] {
+            let mut shards = (0..arenas)
+                .flat_map(|a| (0..blocks).map(move |b| shard(arena(a) + b)))
+                .collect::<Vec<_>>();
+            shards.sort_unstable();
+            shards.dedup();
+            assert_eq!(shards.len(), arenas * blocks);
+        }
+        // Arena 0 keeps the plain mapping; any run of `SHARDS` blocks uses
+        // every shard once.
+        assert_eq!(shard(0), ShardedDirtyLines::SHARDS / 2);
+        for a in [0, 1, 5, 63, 64, 1000] {
+            let mut shards = (0..ShardedDirtyLines::SHARDS)
+                .map(|b| shard(arena(a) + b))
+                .collect::<Vec<_>>();
+            shards.sort_unstable();
+            assert_eq!(shards, (0..ShardedDirtyLines::SHARDS).collect::<Vec<_>>());
+        }
+    }
+
     /// A line taken for write-back stays in flight for other threads until
     /// its taker fences, also across a re-cut of the shards.
     #[test]
@@ -525,6 +676,96 @@ mod tests {
         })?;
         assert!(dirty.ranges()?.is_empty());
         Ok(())
+    }
+
+    /// `DirtyLines::take_for_write_back` by `clock`: the lines returned, as
+    /// a sorted list of single lines.
+    fn take_lines(
+        dirty: &mut DirtyLines,
+        clock: &std::sync::Arc<FenceClock>,
+        offset: usize,
+        len: usize,
+    ) -> Vec<usize> {
+        let mut lines = Vec::new();
+        dirty.take_for_write_back(offset, len, clock, |range| {
+            lines.extend(range.step_by(LINE).map(|at| at / LINE))
+        });
+        lines.sort_unstable();
+        lines.dedup();
+        lines
+    }
+
+    /// Random marks, takes and fences by four threads' clocks against a
+    /// per-line model of the module rule: a take returns the dirty lines of
+    /// its request and every line of it another clock took and has not
+    /// fenced since.
+    #[test]
+    fn random_takes_return_exactly_the_unfenced_foreign_lines() {
+        const LINES: usize = 64;
+        const CLOCKS: usize = 4;
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut next = move |bound: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % bound as u64) as usize
+        };
+        let clocks: Vec<std::sync::Arc<FenceClock>> =
+            (0..CLOCKS).map(|_| Default::default()).collect();
+        let mut fences = [0u64; CLOCKS];
+        let mut dirty = DirtyLines::default();
+        let mut dirty_model = [false; LINES];
+        // Per clock and line: the latest count at which it took the line.
+        let mut taken_at = [[None::<u64>; LINES]; CLOCKS];
+        let mut foreign_lines = 0;
+        for _ in 0..50_000 {
+            let offset = next(LINES) * LINE;
+            let len = (1 + next(6) * LINE).min(LINES * LINE - offset);
+            let lines = offset / LINE..(offset + len).div_ceil(LINE);
+            let clock = next(CLOCKS);
+            match next(4) {
+                0 => {
+                    dirty.mark(offset, len);
+                    lines.for_each(|line| dirty_model[line] = true);
+                }
+                1 => {
+                    clocks[clock].0.fetch_add(1, core::sync::atomic::Ordering::AcqRel);
+                    fences[clock] += 1;
+                }
+                _ => {
+                    let unfenced_elsewhere = |line: usize| {
+                        (0..CLOCKS).any(|other| {
+                            other != clock
+                                && taken_at[other][line].is_some_and(|at| at >= fences[other])
+                        })
+                    };
+                    let expected = lines
+                        .clone()
+                        .filter(|&line| dirty_model[line] || unfenced_elsewhere(line))
+                        .collect::<Vec<_>>();
+                    foreign_lines += lines
+                        .clone()
+                        .filter(|&line| !dirty_model[line] && unfenced_elsewhere(line))
+                        .count();
+                    for line in lines {
+                        if core::mem::take(&mut dirty_model[line]) {
+                            taken_at[clock][line] = Some(fences[clock]);
+                        }
+                    }
+                    assert_eq!(take_lines(&mut dirty, &clocks[clock], offset, len), expected);
+                }
+            }
+        }
+        // The other threads' unfenced lines were exercised.
+        assert!(foreign_lines > 0);
+    }
+
+    /// The fence count starts its own 128-byte block, past the `Arc` counts.
+    #[test]
+    fn fence_clock_is_off_the_arc_count_lines() {
+        let clock = thread_clock();
+        assert_eq!(std::sync::Arc::as_ptr(&clock) as usize % 128, 0);
+        assert_eq!(core::mem::size_of::<FenceClock>(), 128);
     }
 
     /// Random marks and takes against a per-line bitmap.

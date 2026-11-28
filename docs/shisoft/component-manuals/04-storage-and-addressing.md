@@ -175,6 +175,11 @@ write-back another thread has not fenced:
 - `PersistEngine::fence` advances the calling thread's fence count after the
   SFENCE (`dirty_lines::thread_fenced`). An in-flight entry taken before that
   fence is durable; the next flush that searches its shard drops it.
+  Reading another thread's count there is a cache miss under the shard
+  lock, so the dirty set keeps different committers in different shards
+  where it can: the shard of a block is turned per arena
+  (`ShardedDirtyLines::piece`), since block `i` of every arena used to share
+  one shard and each committer writes the first blocks of its own arena.
 - So after a thread's `flush` and `fence` of a range return, every line of
   the range that was stored to before the flush was written back by a CLWB
   that the thread's own fence, or a completed fence of another thread,
