@@ -955,6 +955,10 @@ pub(crate) struct TxDurableLog {
     // `DirectUserAddressSpace` is compiled in every build; only the offset
     // direct-read path fills the slot.
     direct_user_reader: Mutex<Option<direct_address::user_read::DirectUserAddressSpace>>,
+    /// The strict direct address space of this log, built once per runtime
+    /// (`direct_address_space`): building it takes the storage operation
+    /// lock, drains commits and locks every arena.
+    direct_strict_space: Mutex<Option<direct_address::DirectAddressSpace>>,
 }
 
 /// Storage backend for the transaction-owned durable log.
@@ -1183,8 +1187,10 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
         bail!("backend does not support direct record reservations")
     }
     /// Write the records of a batch `prepare_direct_records` or
-    /// `prepare_gc_direct_records` reserved, under the storage lock, and
-    /// return their pointers; the batch's lease is revalidated first. The
+    /// `prepare_gc_direct_records` reserved, under the admission it was
+    /// reserved under (a publication's under the commit handle, a moving
+    /// cycle's under exclusive maintenance), and return their pointers; the
+    /// batch's lease is revalidated first. The
     /// native writer flushes and fences the record bodies, then the chunk
     /// tails, so the records are durable on return (the chunks also join
     /// the pending data flush). Called by a bound sink's
@@ -2343,8 +2349,9 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
     /// Write a reserved batch and return the records' pointers: bodies
     /// flushed and fenced first, then the chunk tails flushed and fenced, so
     /// an interrupted write leaves valid empty or complete chunks. Called by
-    /// `DurableRegionLog::write_native_direct_records` under the storage
-    /// lock. The default refuses.
+    /// `DurableRegionLog::write_native_direct_records` under the batch's
+    /// admission (commit handle or exclusive maintenance). The default
+    /// refuses.
     fn write_direct_records(
         &mut self,
         _batch: crate::runtime::vm::block_region::direct_append::DirectRecordBatch,
@@ -3043,6 +3050,7 @@ impl TxDurableLog {
             publication_instance: publication_binding::next_instance(),
             publication_revision: AtomicU64::new(0),
             direct_user_reader: Mutex::new(None),
+            direct_strict_space: Mutex::new(None),
         }
     }
 
@@ -5790,6 +5798,8 @@ where
             } else {
                 Some(self.sink.prepare_direct_records(&lengths)?)
             };
+            #[cfg(test)]
+            super::cost_probe::mark("pa.prepare_records");
             let assigned = batch.as_ref().map_or(&[][..], |batch| batch.pointers());
             let serialized =
                 direct_graph::serialize_reserved_graph(publications, assigned, |id| {
@@ -5828,12 +5838,16 @@ where
                     )
                 })
                 .collect::<Result<Vec<_>>>()?;
+            #[cfg(test)]
+            super::cost_probe::mark("pa.serialize");
             let expected = assigned.to_vec();
             let actual = if let Some(batch) = batch {
                 self.sink.write_direct_records(batch, &object_records)?
             } else {
                 Vec::new()
             };
+            #[cfg(test)]
+            super::cost_probe::mark("pa.write_records");
             ensure!(
                 actual == expected,
                 "direct write differs from reserved graph destinations"

@@ -518,6 +518,11 @@ impl TransactionState {
 enum DirectCommitMode {
     Volatile,
     NativeNoMove,
+    /// In-place homes only (Undo/Redo, design D1): every written object is a
+    /// committed persistent object whose home is overwritten, and the commit
+    /// has no new object, promotion or root change. It publishes no chain
+    /// record, so it takes no direct-chain publication gate.
+    NativeInPlace,
     NativeGraph,
 }
 
@@ -537,6 +542,12 @@ impl PreparedDirectCommit {
         self.mode == DirectCommitMode::NativeGraph
     }
 
+    /// The direct-chain publication gate orders what chain publications
+    /// share: physical tail selection and forward-cell installs, registry
+    /// births, the chain timestamp and local-handle relocation. Only a
+    /// `NativeGraph` commit does any of that; an in-place commit runs like
+    /// an object-table commit, under its concurrency policy's write
+    /// exclusion alone.
     pub(crate) fn acquire(
         &self,
         state: &TransactionState,
@@ -580,6 +591,12 @@ impl PreparedDirectCommit {
                 "no-move commit gained pending graph work"
             );
         }
+        if self.mode == DirectCommitMode::NativeInPlace {
+            ensure!(
+                state.direct_commit_writes_only_homes(objects)?,
+                "in-place commit gained graph work after admission was classified"
+            );
+        }
         ensure!(
             self.mode == DirectCommitMode::Volatile
                 || self.rewrites_local_handles
@@ -596,7 +613,12 @@ impl PreparedDirectCommit {
         roots: &PersistentRootDelta,
     ) -> Result<()> {
         self.validate_backend(state)?;
-        if self.mode == DirectCommitMode::NativeNoMove {
+        // Checked before any durable effect: a commit that took no gate
+        // publishes no chain record, no root and no table or global word.
+        if matches!(
+            self.mode,
+            DirectCommitMode::NativeNoMove | DirectCommitMode::NativeInPlace
+        ) {
             ensure!(
                 roots.roots.is_empty()
                     && !publications
@@ -669,23 +691,38 @@ impl TransactionState {
             DirectCommitMode::Volatile
         } else if self.direct_commit_has_no_graph_work(objects)? {
             DirectCommitMode::NativeNoMove
+        } else if self.direct_commit_writes_only_homes(objects)? {
+            DirectCommitMode::NativeInPlace
         } else {
             DirectCommitMode::NativeGraph
         };
-        if mode == DirectCommitMode::NativeGraph {
+        // In-place commits keep the source lookups and pins of their homes,
+        // as graph commits do for their bases.
+        if matches!(
+            mode,
+            DirectCommitMode::NativeGraph | DirectCommitMode::NativeInPlace
+        ) {
             let runtime = self
                 .shared_region_runtime
                 .as_ref()
                 .context("direct publication requires shared runtime")?
                 .clone();
+            #[cfg(test)]
+            super::cost_probe::mark("dc.classify");
             let space = self.durable_log.direct_address_space(runtime.clone())?;
+            #[cfg(test)]
+            super::cost_probe::mark("dc.address_space");
             let permit = runtime.begin_user_transaction_region()?;
+            #[cfg(test)]
+            super::cost_probe::mark("dc.permit");
             let mut bases = BTreeMap::new();
             let mut pins = DirectSourcePins::default();
             for &object in self.staged_objects.keys() {
                 let source = runtime
                     .persistent_object_directory_entry(object)?
                     .and_then(|entry| entry.record_source);
+                #[cfg(test)]
+                super::cost_probe::mark("dc.directory");
                 let source = match source {
                     Some(source) => Some(source),
                     None if objects.live_slot(object).is_ok() => {
@@ -702,17 +739,52 @@ impl TransactionState {
                     bases.insert(object, record.reference());
                     pins.retain(record)?;
                 }
+                #[cfg(test)]
+                super::cost_probe::mark("dc.resolve_pin");
             }
             self.ext.chain_bases = bases;
             self.ext.chain_source_pins = pins;
         }
-        Ok(PreparedDirectCommit {
+        let prepared = PreparedDirectCommit {
             mode,
             backend: self.durable_log.publication_plan_identity(),
             transaction,
             rewrites_local_handles: mode == DirectCommitMode::NativeGraph
                 && self.direct_commit_rewrites_local_handles(objects)?,
-        })
+        };
+        #[cfg(test)]
+        super::cost_probe::mark("dc.rewrites");
+        Ok(prepared)
+    }
+
+    /// Whether every staged object is a committed persistent object that the
+    /// selected logging scheme overwrites in place (its home) and nothing
+    /// else of the commit enters the direct graph: no local or escaped
+    /// object, no promotion, no root change. Only in-place schemes on a log
+    /// that writes homes (`HOMES_NEED_IN_PLACE_LOG`: such a scheme never
+    /// creates a chain successor of an existing object) qualify.
+    fn direct_commit_writes_only_homes(&self, objects: &ObjectTable) -> Result<bool> {
+        if !crate::runtime::transaction::derived::HOMES_NEED_IN_PLACE_LOG
+            || !self.durable_log.supports_in_place_object_homes()
+            || self.staged_objects.is_empty()
+            || !self.local_object_table.slots.is_empty()
+            || !self.escaped_objects.is_empty()
+            || !self.pending_in_place_promotions().is_empty()
+        {
+            return Ok(false);
+        }
+        for &object in self.staged_objects.keys() {
+            // `ObjectTable::object_home_update` finds a home only through the
+            // slot's mapped record source; without one the object would be
+            // published as a new version.
+            if self.allocated_objects.contains(&object)
+                || !objects.is_persistent(object)?
+                || objects.persistent_record_source(object)?.is_none()
+            {
+                return Ok(false);
+            }
+        }
+        Ok(self.staged_persistent_root_delta(objects)?.roots.is_empty())
     }
 
     fn direct_commit_rewrites_local_handles(&self, objects: &ObjectTable) -> Result<bool> {

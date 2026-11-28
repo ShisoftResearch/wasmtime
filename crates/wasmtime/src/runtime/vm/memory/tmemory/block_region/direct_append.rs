@@ -1,9 +1,11 @@
 //! Reservations contain only native allocation metadata until the caller has
 //! serialized the graph against all assigned destinations. Empty framed chunks
 //! survive abandonment and consume their stream sequences even without an LP.
-//! As with ordinary native append, aliases require the canonical storage
-//! operation lock around each call. The durable-log adapter holds that lock
-//! across the complete preflight and write; serialization holds no such lock.
+//! As with ordinary native append, the caller admits each call: a
+//! publication's under its commit handle (commit admission; a new chunk is
+//! allocated only inside arenas held locked, so aliases allocate apart), a
+//! moving cycle's under exclusive maintenance. Serialization between the two
+//! calls holds neither; the batch keeps its native mutation guard.
 use super::*;
 
 #[derive(Debug)]

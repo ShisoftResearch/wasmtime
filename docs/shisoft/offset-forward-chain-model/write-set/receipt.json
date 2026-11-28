@@ -1,0 +1,159 @@
+{
+  "inputs": {
+    "WriteSetChain.tla": "72b719129e2ec37584d434a71e2f1d36de5eb89d5322cdb0d4da6158f80edd1b",
+    "run_write_set.py": "35a617deb0a960293b637375d7efd467b0122579d8d2c8dde3b544f685f5294d",
+    "bad_floor_plus_one.cfg": "614498bcc8a12419873da3486ad71111a5305113de6bc6b629dca7756d2a07ec",
+    "bad_fork.cfg": "730e5b92acb3fd16eba329a68d2e87084cc872c4afb0a4036126b057f481d698",
+    "bad_ref_pending.cfg": "36a2a7adfa29785e0d4cb469b1467f6ea6e9619528c526f9d6e2313a63ba4c14",
+    "bad_watermark_max.cfg": "834b2e42fcdb905bc3f66388b78195bf9fb6c57fa585307966c0204ea1e028a6",
+    "safe_disjoint.cfg": "06b6076ff81c8e8646769d6e3541a8822aba6e745ea2bb631f7ec6bdc4618afc",
+    "safe_disjoint_n4.cfg": "e6fb3ed1c372d780284457c4b957d1a6cdd674a7e9b63b5ba34c733b56e5f410",
+    "safe_overlap.cfg": "30d2f6aa627fc7b6ec1f90eb2652b96d6c8e4bbf7ff915cf1f2a31c51504ab24",
+    "safe_ref_pending_chain.cfg": "7c23834b6d90ea16eb15315d1e6f51c788167824b54a1e3361b8b1e073b5360a",
+    "safe_reserve_at_stage.cfg": "109e1f8dd2f5298ae798e3f932339253b764fbaa2c853e55dda1ef36a87e7ac9",
+    "safe_reserve_at_stage_disjoint.cfg": "eb8d2039be80a37b5141a09e4411818498149ed5109a770ad8c529a68f34fddd",
+    "safe_same.cfg": "52f74acc973e077ffce9aa30796b598547dc7ac48d2a739a85bac079b498cab7",
+    "witness_abort_gap.cfg": "a6c66a7dd05c661599dcabf96e23cb8e714abf5dab80a201e6c1be8257d19684",
+    "witness_concurrent.cfg": "b7713bd7c3d99c8ec22d4be18450644093c98d522db8b75965bdd8b1ae71d777",
+    "witness_out_of_order.cfg": "3dbfea6bc1d7d9fd1e6b244cb88d494c7a870969312114daab48815f4998605c",
+    "witness_ref_skips_pending.cfg": "b2883878aa9003d6fa37fd78a3fd176162cacf3acb22304349a73106718b845f"
+  },
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "runs": [
+    {
+      "config": "bad_floor_plus_one",
+      "invariant": "UniqueStamps",
+      "exit": 12,
+      "expected_exit": 12,
+      "matched": true,
+      "states": "2066 states generated, 1002 distinct states found, 402 states left on queue.",
+      "log_sha256": "59628cecc2dc66706838119def82b4a32b655b4833b40febffb45a576fc8e988"
+    },
+    {
+      "config": "bad_fork",
+      "invariant": "NoFork",
+      "exit": 12,
+      "expected_exit": 12,
+      "matched": true,
+      "states": "873 states generated, 436 distinct states found, 192 states left on queue.",
+      "log_sha256": "acdf9dcf118e4362c85d601b690327752464328335c43e1031e0dd6d8ee4ffa1"
+    },
+    {
+      "config": "bad_ref_pending",
+      "invariant": "RefDecided",
+      "exit": 12,
+      "expected_exit": 12,
+      "matched": true,
+      "states": "2955 states generated, 1312 distinct states found, 562 states left on queue.",
+      "log_sha256": "f5a2280b453bcf0bdc0b8da839b2a2ed98a46f3f0378e0b8a0f36cc7c2be097a"
+    },
+    {
+      "config": "bad_watermark_max",
+      "invariant": "SnapshotStable",
+      "exit": 12,
+      "expected_exit": 12,
+      "matched": true,
+      "states": "3382 states generated, 1606 distinct states found, 577 states left on queue.",
+      "log_sha256": "7a662b60031d1ec23a6848c37481bc3797c6e6183cd75b8bb628d91f364e4228"
+    },
+    {
+      "config": "safe_disjoint",
+      "invariant": "Safety",
+      "exit": 0,
+      "expected_exit": 0,
+      "matched": true,
+      "states": "261740 states generated, 87661 distinct states found, 0 states left on queue.",
+      "log_sha256": "046b4d3611f5596d15ce7bc7d009e851d22af370aa15a4f36ae7f2354ac0e52b"
+    },
+    {
+      "config": "safe_disjoint_n4",
+      "invariant": "Safety",
+      "exit": 0,
+      "expected_exit": 0,
+      "matched": true,
+      "states": "7496797 states generated, 2479208 distinct states found, 0 states left on queue.",
+      "log_sha256": "b07cee40191ea2d13d24823185dc7f94fbb30a04eb802297281fa7253bb01342"
+    },
+    {
+      "config": "safe_overlap",
+      "invariant": "Safety",
+      "exit": 0,
+      "expected_exit": 0,
+      "matched": true,
+      "states": "108658 states generated, 38987 distinct states found, 0 states left on queue.",
+      "log_sha256": "83bd1a584a3857055daced914f433a6b2daf53680080146d107963417b6c72f2"
+    },
+    {
+      "config": "safe_ref_pending_chain",
+      "invariant": "ChainSafety",
+      "exit": 0,
+      "expected_exit": 0,
+      "matched": true,
+      "states": "244754 states generated, 81129 distinct states found, 0 states left on queue.",
+      "log_sha256": "038c6a005ea182dbbd41fe61d825d3c27475d5b2949e404e1d356c9500f615b9"
+    },
+    {
+      "config": "safe_reserve_at_stage",
+      "invariant": "Safety",
+      "exit": 0,
+      "expected_exit": 0,
+      "matched": true,
+      "states": "203420 states generated, 74898 distinct states found, 0 states left on queue.",
+      "log_sha256": "c437d92fea8adaef13443ebbc068d3cc0881e1bd09294a2820d0d4bf31943ec6"
+    },
+    {
+      "config": "safe_reserve_at_stage_disjoint",
+      "invariant": "Safety",
+      "exit": 0,
+      "expected_exit": 0,
+      "matched": true,
+      "states": "408392 states generated, 141520 distinct states found, 0 states left on queue.",
+      "log_sha256": "ad8b1ea4a841598560c95ce4f517bca8255059719f2d7829d094484b3cf0e239"
+    },
+    {
+      "config": "safe_same",
+      "invariant": "Safety",
+      "exit": 0,
+      "expected_exit": 0,
+      "matched": true,
+      "states": "47454 states generated, 17299 distinct states found, 0 states left on queue.",
+      "log_sha256": "3379fb65786295a6acbeedf3abeac5e6c5b26a3d1abce99406f1e6fdff35df34"
+    },
+    {
+      "config": "witness_abort_gap",
+      "invariant": "WitnessAbsent",
+      "exit": 12,
+      "expected_exit": 12,
+      "matched": true,
+      "states": "3164 states generated, 1438 distinct states found, 647 states left on queue.",
+      "log_sha256": "f673dab2914e3af4685894dc5f30ec42a44c4b8e3c142c5fadbbcdb2d3bdba84"
+    },
+    {
+      "config": "witness_concurrent",
+      "invariant": "WitnessAbsent",
+      "exit": 12,
+      "expected_exit": 12,
+      "matched": true,
+      "states": "80 states generated, 43 distinct states found, 21 states left on queue.",
+      "log_sha256": "a961cde71567c86dc451539ac7afa0636d22b6a803d5d0eb3b188287aac3ffc0"
+    },
+    {
+      "config": "witness_out_of_order",
+      "invariant": "WitnessAbsent",
+      "exit": 12,
+      "expected_exit": 12,
+      "matched": true,
+      "states": "5176 states generated, 2259 distinct states found, 909 states left on queue.",
+      "log_sha256": "3c2e0c43dcbbce2f5a2de9a02af0d47e12dee3d30e68a7106fa5cf0a9935ffe8"
+    },
+    {
+      "config": "witness_ref_skips_pending",
+      "invariant": "WitnessAbsent",
+      "exit": 12,
+      "expected_exit": 12,
+      "matched": true,
+      "states": "3328 states generated, 1491 distinct states found, 651 states left on queue.",
+      "log_sha256": "faf1b979d7abab4c26946607a43ed0257f0454da3b2ffd344e1afbb660253792"
+    }
+  ]
+}

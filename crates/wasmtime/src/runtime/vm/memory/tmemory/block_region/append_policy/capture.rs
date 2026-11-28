@@ -8,7 +8,9 @@ use crate::runtime::transaction::{
 };
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+mod byte_access;
 mod initialization;
+pub(in super::super) use byte_access::ByteAccessStripes;
 pub(crate) use initialization::{ControlInitializationExclusion, InitializationReadObservation};
 
 #[derive(Default)]
@@ -42,7 +44,7 @@ pub(crate) struct NativeExclusion {
     operation: OnceLock<Arc<Mutex<()>>>,
     // Shared by independently opened mappings of the same actual backing,
     // including ownerless metadata readers and hard-link aliases.
-    mapping_bytes: std::sync::RwLock<()>,
+    mapping_bytes: ByteAccessStripes,
     /// Lines stored to through any mapping of this backing and not yet written
     /// back (see `dirty_lines`).
     dirty: super::super::dirty_lines::ShardedDirtyLines,
@@ -99,7 +101,7 @@ impl NativeExclusion {
             key: key.clone(),
             state: super::super::arenas::CachePadded(Mutex::new(NativeState::default())),
             operation: OnceLock::new(),
-            mapping_bytes: std::sync::RwLock::new(()),
+            mapping_bytes: ByteAccessStripes::default(),
             dirty: Default::default(),
             stores: Default::default(),
             journal: super::super::arenas::CachePadded(Mutex::new(Default::default())),
@@ -192,7 +194,9 @@ impl NativeExclusion {
     /// Byte-access exclusion is separate from admission and operation locks.
     /// Acquire it before a mapping's pointer lock, and retain both for the
     /// complete slice callback or copy. No admission mutex is held while waiting.
-    pub(in super::super) fn mapping_bytes(&self) -> &std::sync::RwLock<()> {
+    /// Striped by address (`ByteAccessStripes`): only accesses of a common
+    /// stripe exclude each other, and reads, or cell accesses, share one.
+    pub(in super::super) fn mapping_bytes(&self) -> &ByteAccessStripes {
         &self.mapping_bytes
     }
     /// Identity value only. This coordinator Arc is not a backing lifetime

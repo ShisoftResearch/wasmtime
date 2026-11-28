@@ -367,7 +367,7 @@ mod offset {
             .inner
             .native_exclusion
             .mapping_bytes()
-            .read()
+            .shared_cell(64)
             .unwrap();
         let (sent, received) = mpsc::channel();
         let worker = std::thread::spawn(move || {

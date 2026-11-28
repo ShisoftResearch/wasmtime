@@ -2787,6 +2787,8 @@ impl TransactionState {
         for layout in required_layouts {
             self.durable_log.ensure_type_layout_for(&binding, layout)?;
         }
+        #[cfg(test)]
+        super::cost_probe::mark("pr.layouts");
 
         let plan = SelectedCommitStaging::prepare_publication_plan(
             self,
@@ -2795,6 +2797,8 @@ impl TransactionState {
             txid,
             publications,
         )?;
+        #[cfg(test)]
+        super::cost_probe::mark("pr.chain_plan");
         let result = {
             let mut sink = self.durable_log.bound_stream_sink(&binding)?;
             SelectedCommitStaging::publish_object_publications(
@@ -2805,6 +2809,8 @@ impl TransactionState {
                 publications,
             )
         };
+        #[cfg(test)]
+        super::cost_probe::mark("pr.append");
         SelectedCommitStaging::settle_publication(self, publications, &result)?;
         result
     }

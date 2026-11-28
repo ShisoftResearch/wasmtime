@@ -865,6 +865,11 @@ mod tests {
         let granules = env("WASMTIME_TX_COST_GRANULES", 1);
         assert!(granules >= 1 && granules <= 32);
         let probe = std::env::var_os("WASMTIME_TX_COST_PROBE").is_some();
+        // `WASMTIME_TX_PROFILE_WAITS=1`: also time shared locks and
+        // persistence calls (`block_region::wait_timer`).
+        if std::env::var_os("WASMTIME_TX_PROFILE_WAITS").is_some() {
+            crate::runtime::vm::block_region::wait_timer::enable();
+        }
         let storage = BenchmarkStorage::new(BackendKind::OptanePmem).unwrap();
         let opened = Arc::new(Barrier::new(usize::try_from(workers).unwrap()));
         if probe {
@@ -909,14 +914,20 @@ mod tests {
                         run(&mut state, None);
                     }
                     let _ = cost_probe::take();
+                    let _ = crate::runtime::vm::block_region::wait_timer::take();
                     let started = std::time::Instant::now();
                     for _ in 0..commits {
                         run(&mut state, Some(&mut latencies));
                     }
                     let wall = started.elapsed();
                     let (begun, steps, events) = cost_probe::take();
+                    let waits = crate::runtime::vm::block_region::wait_timer::take()
+                        .into_iter()
+                        .map(|(what, calls, nanos)| format!("\"{what}\":[{calls},{nanos}]"))
+                        .collect::<Vec<_>>()
+                        .join(",");
                     format!(
-                        "COSTJSON {{\"kind\":\"tmemory\",{label},\"workers\":{workers},\"worker\":{worker},\"granules_per_commit\":{granules},\"commits\":{commits},\"wall_ns_per_commit\":{},{},\"probe\":{}}}",
+                        "COSTJSON {{\"kind\":\"tmemory\",{label},\"workers\":{workers},\"worker\":{worker},\"granules_per_commit\":{granules},\"commits\":{commits},\"wall_ns_per_commit\":{},{},\"waits\":{{{waits}}},\"probe\":{}}}",
                         wall.as_nanos() / u128::from(commits.max(1)),
                         cost_probe::latency_json(&mut latencies),
                         if probe {
