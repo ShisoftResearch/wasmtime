@@ -44,8 +44,8 @@ Paths are relative to `crates/wasmtime/src/runtime/` unless they start with
 - **Remaining limit: Zero on offsets.** Every Zero offset commit still passes
   the global direct-chain publication gate (and, under MVCC, the
   coordinator's single outstanding timestamp reservation). A per-object gate
-  design is written up and model-checked (section 5); it is **not
-  implemented** and is left for the user to decide on.
+  design is written up and model-checked (section 5); it was implemented
+  afterwards (`2026-11-28-zero-offset-gate.md`).
 
 Measured (section 4; 8 workers, Optane, node 0, 5 repetitions):
 
@@ -473,7 +473,17 @@ still dominated by the direct-chain gate (section 5).
 
 ## 5. Design note: a per-object publication gate for Zero on offsets
 
-**Status: modelled, not implemented.** Left for the user to decide on.
+**Status: implemented** (the user's decision of 2026-11-28) in
+`feat/zero-offset-gate-2026-11-28`; design, model mapping, safety argument
+and numbers in `2026-11-28-zero-offset-gate.md`. What the implementation
+changed against the proposal below: commits that birth objects or change
+roots keep the exclusive gate too (not only relocations and recovery); the
+MVCC coordinator publishes in timestamp order by making each publication wait
+for every smaller outstanding reservation (rather than a separate watermark
+advance); the model gained `GateProtocol.tla` for the exclusive parent,
+births and the directory, ordered publication as implemented, recovery of
+the clocks from the durable floor, and retention/moving GC. The text below is
+the design note as written before the implementation.
 
 ### Why
 
@@ -618,8 +628,8 @@ within it.
 
 - **Zero on offsets is serialized by the direct-chain publication gate**
   (and under MVCC by the coordinator's single outstanding reservation). The
-  per-object gate of section 5 is the design-level fix; it is modelled, not
-  implemented. Until then Zero offset commits do not scale with workers
+  per-object gate of section 5 is the design-level fix; implemented
+  afterwards in `2026-11-28-zero-offset-gate.md`. Until then Zero offset commits do not scale with workers
   (0.3x from 1 to 8 workers, section 4), although each commit is now 25-45x
   cheaper.
 - **One-worker linear memory, +2 µs per commit** (+5.6 %, section 4): the
