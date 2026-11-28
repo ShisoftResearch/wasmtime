@@ -1,0 +1,556 @@
+P-base-mvcc.table.zero-w8 rc=0 lines=8 secs=8.7 load=19.97 00:17:50
+P-base-mvcc.table.undo-w8 rc=0 lines=8 secs=8.8 load=21.73 00:17:59
+P-base-mvcc.table.redo-w8 rc=0 lines=8 secs=9.1 load=23.24 00:18:08
+profile done 00:18:08
+P-s1-sv.table.zero-w8 rc=0 lines=8 secs=8.7 load=25.03 00:18:16
+profile done 00:18:16
+P-base-sv.table.zero-w8 rc=0 lines=8 secs=9.2 load=24.45 00:18:35
+P-base-sv.table.undo-w8 rc=0 lines=8 secs=9.1 load=25.54 00:18:44
+P-base-sv.table.redo-w8 rc=0 lines=8 secs=9.2 load=25.90 00:18:53
+profile done 00:18:53
+P-s1-sv.table.zero-w1 rc=0 lines=1 secs=8.3 load=14.32 00:21:38
+P-s1-sv.table.undo-w1 rc=0 lines=1 secs=8.2 load=14.84 00:21:46
+P-s1-sv.table.redo-w1 rc=0 lines=1 secs=8.3 load=16.40 00:21:55
+P-s1-mvcc.table.zero-w1 rc=0 lines=1 secs=8.3 load=15.89 00:22:03
+P-s1-mvcc.table.undo-w1 rc=0 lines=1 secs=8.2 load=14.84 00:22:11
+P-s1-mvcc.table.redo-w1 rc=0 lines=1 secs=8.4 load=14.00 00:22:20
+profile done 00:22:20
+P-s1-sv.table.zero-w8 rc=0 lines=8 secs=8.6 load=13.44 00:22:28
+P-s1-sv.table.undo-w8 rc=0 lines=8 secs=8.6 load=13.39 00:22:37
+P-s1-sv.table.redo-w8 rc=0 lines=8 secs=8.8 load=12.87 00:22:46
+P-s1-mvcc.table.zero-w8 rc=0 lines=8 secs=8.7 load=14.00 00:22:54
+P-s1-mvcc.table.undo-w8 rc=0 lines=8 secs=8.8 load=15.04 00:23:03
+P-s1-mvcc.table.redo-w8 rc=0 lines=8 secs=10.1 load=18.23 00:23:13
+profile done 00:23:13
+P-s1-sv.table.zero-w16 rc=0 lines=16 secs=9.4 load=21.09 00:23:23
+P-s1-sv.table.undo-w16 rc=0 lines=16 secs=9.3 load=23.04 00:23:32
+P-s1-sv.table.redo-w16 rc=0 lines=16 secs=9.3 load=23.11 00:23:41
+P-s1-mvcc.table.zero-w16 rc=0 lines=16 secs=9.4 load=23.84 00:23:51
+P-s1-mvcc.table.undo-w16 rc=0 lines=16 secs=9.2 load=21.94 00:24:00
+P-s1-mvcc.table.redo-w16 rc=101 lines=0 secs=12.4 load=23.41 00:24:12
+profile done 00:24:12
+X-base-mvcc.table.redo-w16 rc=101 lines=0 secs=10.0 load=28.23 00:39:07
+one done 00:39:07
+X-base-mvcc.table.redo-w12 rc=0 lines=12 secs=9.1 load=28.10 00:39:16
+one done 00:39:16
+P-g4-mvcc.table.zero-w8 rc=0 lines=8 secs=8.7 load=16.67 01:11:45
+P-g4-mvcc.table.undo-w8 rc=0 lines=8 secs=9.0 load=19.26 01:11:54
+P-g4-mvcc.table.redo-w8 rc=0 lines=8 secs=8.9 load=23.18 01:12:03
+profile done 01:12:03
+P-g4-mvcc.table.zero-w16 rc=0 lines=16 secs=9.5 load=26.15 01:12:13
+P-g4-mvcc.table.undo-w16 rc=0 lines=16 secs=9.5 load=25.91 01:12:22
+P-g4-mvcc.table.redo-w16 rc=101 lines=0 secs=9.4 load=24.25 01:12:32
+profile done 01:12:32
+Q-s1-mvcc.table.redo-w8 rc=0 lines=8 secs=8.9 load=25.52 01:12:41
+one done 01:12:41
+Q-s1-mvcc.table.undo-w8 rc=0 lines=8 secs=9.0 load=26.83 01:12:50
+one done 01:12:50
+Q-g4-mvcc.table.redo-w8 rc=0 lines=8 secs=8.7 load=26.36 01:12:58
+one done 01:12:58
+Q-g4-mvcc.table.undo-w8 rc=0 lines=8 secs=8.6 load=24.77 01:13:07
+one done 01:13:07
+Q-s1-mvcc.table.redo-w16 rc=101 lines=0 secs=10.3 load=26.02 01:13:17
+one done 01:13:17
+Q-s1-mvcc.table.undo-w16 rc=0 lines=16 secs=9.4 load=28.88 01:13:27
+one done 01:13:27
+Q-g4-mvcc.table.redo-w16 rc=101 lines=0 secs=9.5 load=30.43 01:13:36
+one done 01:13:36
+Q-g4-mvcc.table.undo-w16 rc=0 lines=16 secs=9.4 load=28.50 01:13:46
+one done 01:13:46
+P-g4c-mvcc.table.redo-w8 rc=0 lines=8 secs=8.8 load=22.29 02:03:44
+profile done 02:03:44
+Q-g4c-mvcc.table.redo-w16 rc=0 lines=16 secs=9.4 load=22.46 02:03:54
+one done 02:03:54
+Q-g4c-mvcc.table.redo-w8 rc=0 lines=8 secs=8.7 load=22.43 02:04:03
+one done 02:04:03
+Q-g4b-mvcc.table.redo-w8 rc=0 lines=8 secs=8.7 load=22.80 02:04:11
+one done 02:04:11
+P-g4b-mvcc.table.redo-w8 rc=0 lines=8 secs=9.1 load=29.24 02:04:30
+profile done 02:04:30
+P-g4b-mvcc.table.redo-w16 rc=101 lines=0 secs=9.4 load=31.09 02:04:39
+profile done 02:04:39
+Q-g4b-mvcc.table.redo-w16 rc=101 lines=0 secs=9.2 load=28.91 02:04:48
+one done 02:04:48
+P-inst-sv.table.zero-w8 rc=0 lines=8 secs=9.2 load=19.42 02:32:40
+P-inst-sv.table.undo-w8 rc=0 lines=8 secs=8.9 load=19.05 02:32:49
+P-inst-sv.table.redo-w8 rc=0 lines=8 secs=8.9 load=18.27 02:32:58
+P-inst-mvcc.table.zero-w8 rc=0 lines=8 secs=8.6 load=16.54 02:33:07
+P-inst-mvcc.table.undo-w8 rc=0 lines=8 secs=8.7 load=17.16 02:33:15
+P-inst-mvcc.table.redo-w8 rc=0 lines=8 secs=9.9 load=17.55 02:33:25
+profile done 02:33:25
+P-fin-sv.table.zero-w8 rc=0 lines=8 secs=8.7 load=17.11 02:33:34
+P-fin-sv.table.undo-w8 rc=0 lines=8 secs=8.7 load=15.55 02:33:43
+P-fin-sv.table.redo-w8 rc=0 lines=8 secs=8.8 load=14.08 02:33:51
+P-fin-mvcc.table.zero-w8 rc=0 lines=8 secs=8.8 load=13.43 02:34:00
+P-fin-mvcc.table.undo-w8 rc=0 lines=8 secs=8.8 load=12.74 02:34:09
+P-fin-mvcc.table.redo-w8 rc=0 lines=8 secs=8.9 load=13.53 02:34:18
+profile done 02:34:18
+P-fin-sv.table.zero-w16 rc=0 lines=16 secs=9.1 load=16.13 02:34:27
+P-fin-sv.table.undo-w16 rc=0 lines=16 secs=9.1 load=14.57 02:34:36
+P-fin-sv.table.redo-w16 rc=0 lines=16 secs=9.2 load=15.98 02:34:45
+P-fin-mvcc.table.zero-w16 rc=0 lines=16 secs=9.3 load=16.54 02:34:55
+P-fin-mvcc.table.undo-w16 rc=0 lines=16 secs=9.3 load=19.90 02:35:04
+P-fin-mvcc.table.redo-w16 rc=0 lines=16 secs=9.4 load=19.65 02:35:13
+profile done 02:35:13
+T-base-sv.table.zero-w1-r1 rc=0 lines=1 secs=8.3 load=17.05 02:35:27
+T-fin-sv.table.zero-w1-r1 rc=0 lines=1 secs=8.3 load=17.29 02:35:35
+T-fin-sv.table.zero-w2-r1 rc=0 lines=2 secs=8.3 load=15.86 02:35:43
+T-base-sv.table.zero-w2-r1 rc=0 lines=2 secs=8.3 load=14.50 02:35:52
+T-base-sv.table.zero-w4-r1 rc=0 lines=4 secs=8.5 load=14.47 02:36:00
+T-fin-sv.table.zero-w4-r1 rc=0 lines=4 secs=8.3 load=15.32 02:36:09
+T-fin-sv.table.zero-w8-r1 rc=0 lines=8 secs=8.6 load=14.20 02:36:17
+T-base-sv.table.zero-w8-r1 rc=0 lines=8 secs=9.1 load=15.46 02:36:26
+T-base-sv.table.zero-w16-r1 rc=0 lines=16 secs=9.9 load=17.89 02:36:36
+T-fin-sv.table.zero-w16-r1 rc=0 lines=16 secs=9.0 load=20.09 02:36:45
+T-fin-sv.table.undo-w1-r1 rc=0 lines=1 secs=8.3 load=22.48 02:36:54
+T-base-sv.table.undo-w1-r1 rc=0 lines=1 secs=8.3 load=22.12 02:37:02
+T-base-sv.table.undo-w2-r1 rc=0 lines=2 secs=8.4 load=25.86 02:37:10
+T-fin-sv.table.undo-w2-r1 rc=0 lines=2 secs=8.3 load=26.84 02:37:19
+T-fin-sv.table.undo-w4-r1 rc=0 lines=4 secs=8.4 load=31.77 02:37:27
+T-base-sv.table.undo-w4-r1 rc=0 lines=4 secs=8.4 load=33.34 02:37:36
+T-base-sv.table.undo-w8-r1 rc=0 lines=8 secs=8.9 load=34.28 02:37:44
+T-fin-sv.table.undo-w8-r1 rc=0 lines=8 secs=8.5 load=34.44 02:37:53
+T-fin-sv.table.undo-w16-r1 rc=0 lines=16 secs=9.1 load=32.08 02:38:02
+T-base-sv.table.undo-w16-r1 rc=0 lines=16 secs=9.7 load=32.84 02:38:12
+T-base-sv.table.redo-w1-r1 rc=0 lines=1 secs=8.2 load=33.41 02:38:20
+T-fin-sv.table.redo-w1-r1 rc=0 lines=1 secs=8.5 load=33.56 02:38:28
+T-fin-sv.table.redo-w2-r1 rc=0 lines=2 secs=8.3 load=31.39 02:38:37
+T-base-sv.table.redo-w2-r1 rc=0 lines=2 secs=8.3 load=33.12 02:38:45
+T-base-sv.table.redo-w4-r1 rc=0 lines=4 secs=8.6 load=31.72 02:38:54
+T-fin-sv.table.redo-w4-r1 rc=0 lines=4 secs=8.3 load=31.56 02:39:02
+T-fin-sv.table.redo-w8-r1 rc=0 lines=8 secs=8.6 load=30.73 02:39:11
+T-base-sv.table.redo-w8-r1 rc=0 lines=8 secs=8.8 load=33.71 02:39:20
+T-base-sv.table.redo-w16-r1 rc=0 lines=16 secs=9.7 load=33.61 02:39:29
+T-fin-sv.table.redo-w16-r1 rc=0 lines=16 secs=8.9 load=34.65 02:39:38
+T-fin-mvcc.table.zero-w1-r1 rc=0 lines=1 secs=8.3 load=34.05 02:39:46
+T-base-mvcc.table.zero-w1-r1 rc=0 lines=1 secs=8.2 load=35.89 02:39:55
+T-base-mvcc.table.zero-w2-r1 rc=0 lines=2 secs=8.2 load=32.30 02:40:03
+T-fin-mvcc.table.zero-w2-r1 rc=0 lines=2 secs=8.3 load=31.61 02:40:11
+T-fin-mvcc.table.zero-w4-r1 rc=0 lines=4 secs=8.3 load=32.05 02:40:20
+T-base-mvcc.table.zero-w4-r1 rc=0 lines=4 secs=8.4 load=30.58 02:40:28
+T-base-mvcc.table.zero-w8-r1 rc=0 lines=8 secs=8.6 load=28.76 02:40:37
+T-fin-mvcc.table.zero-w8-r1 rc=0 lines=8 secs=8.7 load=31.02 02:40:45
+T-fin-mvcc.table.zero-w16-r1 rc=0 lines=16 secs=9.4 load=37.27 02:40:55
+T-base-mvcc.table.zero-w16-r1 rc=0 lines=16 secs=9.1 load=37.22 02:41:04
+T-base-mvcc.table.undo-w1-r1 rc=0 lines=1 secs=8.2 load=36.68 02:41:12
+T-fin-mvcc.table.undo-w1-r1 rc=0 lines=1 secs=8.3 load=36.22 02:41:20
+T-fin-mvcc.table.undo-w2-r1 rc=0 lines=2 secs=8.3 load=36.39 02:41:29
+T-base-mvcc.table.undo-w2-r1 rc=0 lines=2 secs=8.3 load=35.51 02:41:37
+T-base-mvcc.table.undo-w4-r1 rc=0 lines=4 secs=8.4 load=34.11 02:41:45
+T-fin-mvcc.table.undo-w4-r1 rc=0 lines=4 secs=8.4 load=32.70 02:41:54
+T-fin-mvcc.table.undo-w8-r1 rc=0 lines=8 secs=9.0 load=32.63 02:42:03
+T-base-mvcc.table.undo-w8-r1 rc=0 lines=8 secs=8.8 load=36.43 02:42:11
+T-base-mvcc.table.undo-w16-r1 rc=0 lines=16 secs=9.2 load=37.37 02:42:21
+T-fin-mvcc.table.undo-w16-r1 rc=0 lines=16 secs=9.2 load=37.82 02:42:30
+T-fin-mvcc.table.redo-w1-r1 rc=0 lines=1 secs=8.3 load=36.04 02:42:38
+T-base-mvcc.table.redo-w1-r1 rc=0 lines=1 secs=8.3 load=35.05 02:42:47
+T-base-mvcc.table.redo-w2-r1 rc=0 lines=2 secs=8.3 load=33.84 02:42:55
+T-fin-mvcc.table.redo-w2-r1 rc=0 lines=2 secs=8.4 load=31.69 02:43:03
+T-fin-mvcc.table.redo-w4-r1 rc=0 lines=4 secs=8.9 load=40.50 02:43:12
+T-base-mvcc.table.redo-w4-r1 rc=0 lines=4 secs=8.4 load=37.70 02:43:20
+T-base-mvcc.table.redo-w8-r1 rc=0 lines=8 secs=8.7 load=36.69 02:43:29
+T-fin-mvcc.table.redo-w8-r1 rc=0 lines=8 secs=8.7 load=37.15 02:43:38
+T-fin-mvcc.table.redo-w16-r1 rc=0 lines=16 secs=9.3 load=37.24 02:43:47
+T-base-mvcc.table.redo-w16-r1 rc=0 lines=16 secs=10.2 load=34.89 02:43:57
+sweep done 02:43:57
+T-fin-sv.table.zero-w1-r2 rc=0 lines=1 secs=8.4 load=42.99 02:44:11
+T-base-sv.table.zero-w1-r2 rc=0 lines=1 secs=8.3 load=43.07 02:44:19
+T-base-sv.table.zero-w2-r2 rc=0 lines=2 secs=8.3 load=42.65 02:44:27
+T-fin-sv.table.zero-w2-r2 rc=0 lines=2 secs=8.2 load=39.75 02:44:36
+T-fin-sv.table.zero-w4-r2 rc=0 lines=4 secs=8.4 load=40.65 02:44:44
+T-base-sv.table.zero-w4-r2 rc=0 lines=4 secs=8.5 load=42.38 02:44:52
+T-base-sv.table.zero-w8-r2 rc=0 lines=8 secs=8.9 load=41.75 02:45:01
+T-fin-sv.table.zero-w8-r2 rc=0 lines=8 secs=8.5 load=40.33 02:45:10
+T-fin-sv.table.zero-w16-r2 rc=0 lines=16 secs=9.1 load=37.73 02:45:19
+T-base-sv.table.zero-w16-r2 rc=0 lines=16 secs=9.9 load=34.90 02:45:29
+T-base-sv.table.undo-w1-r2 rc=0 lines=1 secs=8.3 load=33.40 02:45:37
+T-fin-sv.table.undo-w1-r2 rc=0 lines=1 secs=8.3 load=34.87 02:45:46
+T-fin-sv.table.undo-w2-r2 rc=0 lines=2 secs=8.4 load=34.96 02:45:54
+T-base-sv.table.undo-w2-r2 rc=0 lines=2 secs=8.4 load=36.11 02:46:02
+T-base-sv.table.undo-w4-r2 rc=0 lines=4 secs=8.6 load=34.11 02:46:11
+T-fin-sv.table.undo-w4-r2 rc=0 lines=4 secs=8.5 load=32.66 02:46:19
+T-fin-sv.table.undo-w8-r2 rc=0 lines=8 secs=8.6 load=35.13 02:46:28
+T-base-sv.table.undo-w8-r2 rc=0 lines=8 secs=8.8 load=34.65 02:46:37
+T-base-sv.table.undo-w16-r2 rc=0 lines=16 secs=9.7 load=32.40 02:46:47
+T-fin-sv.table.undo-w16-r2 rc=0 lines=16 secs=8.9 load=32.46 02:46:55
+T-fin-sv.table.redo-w1-r2 rc=0 lines=1 secs=8.3 load=33.71 02:47:04
+T-base-sv.table.redo-w1-r2 rc=0 lines=1 secs=8.3 load=37.71 02:47:12
+T-base-sv.table.redo-w2-r2 rc=0 lines=2 secs=8.4 load=37.95 02:47:20
+T-fin-sv.table.redo-w2-r2 rc=0 lines=2 secs=8.3 load=38.12 02:47:29
+T-fin-sv.table.redo-w4-r2 rc=0 lines=4 secs=8.5 load=39.34 02:47:37
+T-base-sv.table.redo-w4-r2 rc=0 lines=4 secs=8.4 load=42.49 02:47:46
+T-base-sv.table.redo-w8-r2 rc=0 lines=8 secs=8.8 load=42.69 02:47:54
+T-fin-sv.table.redo-w8-r2 rc=0 lines=8 secs=8.4 load=40.89 02:48:03
+T-fin-sv.table.redo-w16-r2 rc=0 lines=16 secs=9.0 load=39.86 02:48:12
+T-base-sv.table.redo-w16-r2 rc=0 lines=16 secs=9.7 load=38.99 02:48:22
+T-base-mvcc.table.zero-w1-r2 rc=0 lines=1 secs=8.2 load=38.03 02:48:30
+T-fin-mvcc.table.zero-w1-r2 rc=0 lines=1 secs=8.2 load=35.26 02:48:38
+T-fin-mvcc.table.zero-w2-r2 rc=0 lines=2 secs=8.3 load=33.23 02:48:46
+T-base-mvcc.table.zero-w2-r2 rc=0 lines=2 secs=8.3 load=33.53 02:48:55
+T-base-mvcc.table.zero-w4-r2 rc=0 lines=4 secs=8.3 load=32.40 02:49:03
+T-fin-mvcc.table.zero-w4-r2 rc=0 lines=4 secs=8.4 load=30.37 02:49:12
+T-fin-mvcc.table.zero-w8-r2 rc=0 lines=8 secs=8.5 load=29.54 02:49:20
+T-base-mvcc.table.zero-w8-r2 rc=0 lines=8 secs=8.5 load=27.90 02:49:29
+T-base-mvcc.table.zero-w16-r2 rc=0 lines=16 secs=9.3 load=25.44 02:49:38
+T-fin-mvcc.table.zero-w16-r2 rc=0 lines=16 secs=9.3 load=23.37 02:49:47
+T-fin-mvcc.table.undo-w1-r2 rc=0 lines=1 secs=8.2 load=22.70 02:49:55
+T-base-mvcc.table.undo-w1-r2 rc=0 lines=1 secs=8.1 load=21.05 02:50:03
+T-base-mvcc.table.undo-w2-r2 rc=0 lines=2 secs=8.2 load=19.59 02:50:12
+T-fin-mvcc.table.undo-w2-r2 rc=0 lines=2 secs=8.3 load=20.34 02:50:20
+T-fin-mvcc.table.undo-w4-r2 rc=0 lines=4 secs=8.4 load=19.05 02:50:28
+T-base-mvcc.table.undo-w4-r2 rc=0 lines=4 secs=8.4 load=19.34 02:50:37
+T-base-mvcc.table.undo-w8-r2 rc=0 lines=8 secs=8.5 load=18.99 02:50:45
+T-fin-mvcc.table.undo-w8-r2 rc=0 lines=8 secs=8.6 load=18.06 02:50:54
+T-fin-mvcc.table.undo-w16-r2 rc=0 lines=16 secs=9.2 load=16.98 02:51:03
+T-base-mvcc.table.undo-w16-r2 rc=0 lines=16 secs=9.1 load=15.68 02:51:12
+T-base-mvcc.table.redo-w1-r2 rc=0 lines=1 secs=8.1 load=15.23 02:51:20
+T-fin-mvcc.table.redo-w1-r2 rc=0 lines=1 secs=8.1 load=14.43 02:51:28
+T-fin-mvcc.table.redo-w2-r2 rc=0 lines=2 secs=8.1 load=13.90 02:51:37
+T-base-mvcc.table.redo-w2-r2 rc=0 lines=2 secs=8.2 load=13.67 02:51:45
+T-base-mvcc.table.redo-w4-r2 rc=0 lines=4 secs=8.3 load=13.41 02:51:53
+T-fin-mvcc.table.redo-w4-r2 rc=0 lines=4 secs=8.3 load=13.26 02:52:02
+T-fin-mvcc.table.redo-w8-r2 rc=0 lines=8 secs=8.6 load=13.16 02:52:10
+T-base-mvcc.table.redo-w8-r2 rc=0 lines=8 secs=8.7 load=19.17 02:52:19
+T-base-mvcc.table.redo-w16-r2 rc=0 lines=16 secs=10.0 load=19.21 02:52:29
+T-fin-mvcc.table.redo-w16-r2 rc=0 lines=16 secs=9.2 load=22.51 02:52:38
+sweep done 02:52:38
+T-base-sv.table.zero-w1-r3 rc=0 lines=1 secs=8.1 load=20.49 02:52:51
+T-fin-sv.table.zero-w1-r3 rc=0 lines=1 secs=8.3 load=19.81 02:53:00
+T-fin-sv.table.zero-w2-r3 rc=0 lines=2 secs=8.1 load=19.70 02:53:08
+T-base-sv.table.zero-w2-r3 rc=0 lines=2 secs=8.3 load=20.18 02:53:16
+T-base-sv.table.zero-w4-r3 rc=0 lines=4 secs=8.5 load=20.16 02:53:25
+T-fin-sv.table.zero-w4-r3 rc=0 lines=4 secs=8.4 load=19.68 02:53:33
+T-fin-sv.table.zero-w8-r3 rc=0 lines=8 secs=8.6 load=18.42 02:53:42
+T-base-sv.table.zero-w8-r3 rc=0 lines=8 secs=9.0 load=17.92 02:53:51
+T-base-sv.table.zero-w16-r3 rc=0 lines=16 secs=9.8 load=17.31 02:54:00
+T-fin-sv.table.zero-w16-r3 rc=0 lines=16 secs=8.9 load=17.05 02:54:09
+T-fin-sv.table.undo-w1-r3 rc=0 lines=1 secs=8.2 load=16.66 02:54:18
+T-base-sv.table.undo-w1-r3 rc=0 lines=1 secs=8.3 load=16.00 02:54:26
+T-base-sv.table.undo-w2-r3 rc=0 lines=2 secs=8.2 load=15.52 02:54:34
+T-fin-sv.table.undo-w2-r3 rc=0 lines=2 secs=8.2 load=14.30 02:54:42
+T-fin-sv.table.undo-w4-r3 rc=0 lines=4 secs=8.4 load=13.84 02:54:51
+T-base-sv.table.undo-w4-r3 rc=0 lines=4 secs=8.5 load=13.46 02:54:59
+T-base-sv.table.undo-w8-r3 rc=0 lines=8 secs=8.8 load=12.62 02:55:08
+T-fin-sv.table.undo-w8-r3 rc=0 lines=8 secs=8.5 load=19.91 02:55:17
+T-fin-sv.table.undo-w16-r3 rc=0 lines=16 secs=8.9 load=20.16 02:55:25
+T-base-sv.table.undo-w16-r3 rc=0 lines=16 secs=9.7 load=18.20 02:55:35
+T-base-sv.table.redo-w1-r3 rc=0 lines=1 secs=8.3 load=17.98 02:55:43
+T-fin-sv.table.redo-w1-r3 rc=0 lines=1 secs=8.3 load=16.14 02:55:52
+T-fin-sv.table.redo-w2-r3 rc=0 lines=2 secs=8.1 load=15.33 02:56:00
+T-base-sv.table.redo-w2-r3 rc=0 lines=2 secs=8.4 load=13.74 02:56:08
+T-base-sv.table.redo-w4-r3 rc=0 lines=4 secs=8.4 load=14.24 02:56:17
+T-fin-sv.table.redo-w4-r3 rc=0 lines=4 secs=8.3 load=13.66 02:56:25
+T-fin-sv.table.redo-w8-r3 rc=0 lines=8 secs=8.4 load=14.41 02:56:33
+T-base-sv.table.redo-w8-r3 rc=0 lines=8 secs=8.8 load=15.13 02:56:42
+T-base-sv.table.redo-w16-r3 rc=0 lines=16 secs=9.6 load=14.68 02:56:52
+T-fin-sv.table.redo-w16-r3 rc=0 lines=16 secs=8.9 load=16.96 02:57:01
+T-fin-mvcc.table.zero-w1-r3 rc=0 lines=1 secs=8.1 load=17.84 02:57:09
+T-base-mvcc.table.zero-w1-r3 rc=0 lines=1 secs=8.2 load=16.09 02:57:17
+T-base-mvcc.table.zero-w2-r3 rc=0 lines=2 secs=8.3 load=15.28 02:57:25
+T-fin-mvcc.table.zero-w2-r3 rc=0 lines=2 secs=8.3 load=14.00 02:57:34
+T-fin-mvcc.table.zero-w4-r3 rc=0 lines=4 secs=8.4 load=14.80 02:57:42
+T-base-mvcc.table.zero-w4-r3 rc=0 lines=4 secs=8.4 load=15.14 02:57:50
+T-base-mvcc.table.zero-w8-r3 rc=0 lines=8 secs=8.6 load=13.80 02:57:59
+T-fin-mvcc.table.zero-w8-r3 rc=0 lines=8 secs=8.7 load=14.74 02:58:08
+T-fin-mvcc.table.zero-w16-r3 rc=0 lines=16 secs=9.2 load=13.85 02:58:17
+T-base-mvcc.table.zero-w16-r3 rc=0 lines=16 secs=9.3 load=12.65 02:58:26
+T-base-mvcc.table.undo-w1-r3 rc=0 lines=1 secs=8.2 load=12.12 02:58:35
+T-fin-mvcc.table.undo-w1-r3 rc=0 lines=1 secs=8.2 load=11.34 02:58:43
+T-fin-mvcc.table.undo-w2-r3 rc=0 lines=2 secs=8.2 load=10.44 02:58:51
+T-base-mvcc.table.undo-w2-r3 rc=0 lines=2 secs=8.6 load=10.33 02:59:00
+T-base-mvcc.table.undo-w4-r3 rc=0 lines=4 secs=8.3 load=11.03 02:59:08
+T-fin-mvcc.table.undo-w4-r3 rc=0 lines=4 secs=8.5 load=11.02 02:59:16
+T-fin-mvcc.table.undo-w8-r3 rc=0 lines=8 secs=8.6 load=11.41 02:59:25
+T-base-mvcc.table.undo-w8-r3 rc=0 lines=8 secs=8.7 load=23.37 02:59:34
+T-base-mvcc.table.undo-w16-r3 rc=0 lines=16 secs=9.2 load=23.86 02:59:43
+T-fin-mvcc.table.undo-w16-r3 rc=0 lines=16 secs=9.3 load=26.56 02:59:52
+T-fin-mvcc.table.redo-w1-r3 rc=0 lines=1 secs=8.3 load=26.08 03:00:01
+T-base-mvcc.table.redo-w1-r3 rc=0 lines=1 secs=8.3 load=27.44 03:00:09
+T-base-mvcc.table.redo-w2-r3 rc=0 lines=2 secs=8.4 load=25.91 03:00:17
+T-fin-mvcc.table.redo-w2-r3 rc=0 lines=2 secs=8.4 load=24.01 03:00:26
+T-fin-mvcc.table.redo-w4-r3 rc=0 lines=4 secs=8.4 load=23.93 03:00:34
+T-base-mvcc.table.redo-w4-r3 rc=0 lines=4 secs=8.5 load=22.17 03:00:42
+T-base-mvcc.table.redo-w8-r3 rc=0 lines=8 secs=8.9 load=27.81 03:00:51
+T-fin-mvcc.table.redo-w8-r3 rc=0 lines=8 secs=8.7 load=28.87 03:01:00
+T-fin-mvcc.table.redo-w16-r3 rc=0 lines=16 secs=9.9 load=28.68 03:01:10
+T-base-mvcc.table.redo-w16-r3 rc=0 lines=16 secs=10.3 load=28.66 03:01:20
+sweep done 03:01:20
+T-fin-sv.table.zero-w1-r4 rc=0 lines=1 secs=8.1 load=25.23 03:01:33
+T-base-sv.table.zero-w1-r4 rc=0 lines=1 secs=8.1 load=22.96 03:01:42
+T-base-sv.table.zero-w2-r4 rc=0 lines=2 secs=8.2 load=22.32 03:01:50
+T-fin-sv.table.zero-w2-r4 rc=0 lines=2 secs=8.2 load=20.57 03:01:58
+T-fin-sv.table.zero-w4-r4 rc=0 lines=4 secs=8.2 load=18.49 03:02:06
+T-base-sv.table.zero-w4-r4 rc=0 lines=4 secs=8.4 load=17.97 03:02:15
+T-base-sv.table.zero-w8-r4 rc=0 lines=8 secs=8.9 load=16.45 03:02:23
+T-fin-sv.table.zero-w8-r4 rc=0 lines=8 secs=8.8 load=15.22 03:02:32
+T-fin-sv.table.zero-w16-r4 rc=0 lines=16 secs=9.0 load=15.08 03:02:41
+T-base-sv.table.zero-w16-r4 rc=0 lines=16 secs=9.9 load=18.33 03:02:51
+T-base-sv.table.undo-w1-r4 rc=0 lines=1 secs=8.1 load=17.42 03:02:59
+T-fin-sv.table.undo-w1-r4 rc=0 lines=1 secs=8.2 load=15.73 03:03:07
+T-fin-sv.table.undo-w2-r4 rc=0 lines=2 secs=8.2 load=15.03 03:03:16
+T-base-sv.table.undo-w2-r4 rc=0 lines=2 secs=8.4 load=14.23 03:03:24
+T-base-sv.table.undo-w4-r4 rc=0 lines=4 secs=8.4 load=13.28 03:03:32
+T-fin-sv.table.undo-w4-r4 rc=0 lines=4 secs=8.3 load=14.16 03:03:41
+T-fin-sv.table.undo-w8-r4 rc=0 lines=8 secs=8.5 load=13.51 03:03:49
+T-base-sv.table.undo-w8-r4 rc=0 lines=8 secs=8.8 load=12.28 03:03:58
+T-base-sv.table.undo-w16-r4 rc=0 lines=16 secs=9.7 load=11.32 03:04:08
+T-fin-sv.table.undo-w16-r4 rc=0 lines=16 secs=8.8 load=12.86 03:04:17
+T-fin-sv.table.redo-w1-r4 rc=0 lines=1 secs=8.5 load=12.39 03:04:25
+T-base-sv.table.redo-w1-r4 rc=0 lines=1 secs=8.1 load=13.57 03:04:33
+T-base-sv.table.redo-w2-r4 rc=0 lines=2 secs=8.4 load=12.64 03:04:42
+T-fin-sv.table.redo-w2-r4 rc=0 lines=2 secs=8.2 load=14.67 03:04:50
+T-fin-sv.table.redo-w4-r4 rc=0 lines=4 secs=8.5 load=14.97 03:04:58
+T-base-sv.table.redo-w4-r4 rc=0 lines=4 secs=8.4 load=19.91 03:05:07
+T-base-sv.table.redo-w8-r4 rc=0 lines=8 secs=8.8 load=20.80 03:05:15
+T-fin-sv.table.redo-w8-r4 rc=0 lines=8 secs=8.6 load=19.85 03:05:24
+T-fin-sv.table.redo-w16-r4 rc=0 lines=16 secs=8.9 load=19.39 03:05:33
+T-base-sv.table.redo-w16-r4 rc=0 lines=16 secs=9.7 load=19.60 03:05:43
+T-base-mvcc.table.zero-w1-r4 rc=0 lines=1 secs=8.2 load=18.43 03:05:51
+T-fin-mvcc.table.zero-w1-r4 rc=0 lines=1 secs=8.2 load=17.67 03:05:59
+T-fin-mvcc.table.zero-w2-r4 rc=0 lines=2 secs=8.2 load=16.55 03:06:07
+T-base-mvcc.table.zero-w2-r4 rc=0 lines=2 secs=8.2 load=16.03 03:06:15
+T-base-mvcc.table.zero-w4-r4 rc=0 lines=4 secs=8.2 load=14.95 03:06:24
+T-fin-mvcc.table.zero-w4-r4 rc=0 lines=4 secs=8.4 load=13.95 03:06:32
+T-fin-mvcc.table.zero-w8-r4 rc=0 lines=8 secs=8.6 load=14.70 03:06:41
+T-base-mvcc.table.zero-w8-r4 rc=0 lines=8 secs=8.7 load=18.41 03:06:49
+T-base-mvcc.table.zero-w16-r4 rc=0 lines=16 secs=9.3 load=19.14 03:06:59
+T-fin-mvcc.table.zero-w16-r4 rc=0 lines=16 secs=9.3 load=18.46 03:07:08
+T-fin-mvcc.table.undo-w1-r4 rc=0 lines=1 secs=8.3 load=18.43 03:07:16
+T-base-mvcc.table.undo-w1-r4 rc=0 lines=1 secs=8.3 load=18.64 03:07:25
+T-base-mvcc.table.undo-w2-r4 rc=0 lines=2 secs=8.3 load=17.52 03:07:33
+T-fin-mvcc.table.undo-w2-r4 rc=0 lines=2 secs=8.3 load=16.14 03:07:41
+T-fin-mvcc.table.undo-w4-r4 rc=0 lines=4 secs=8.3 load=15.73 03:07:49
+T-base-mvcc.table.undo-w4-r4 rc=0 lines=4 secs=8.2 load=14.23 03:07:58
+T-base-mvcc.table.undo-w8-r4 rc=0 lines=8 secs=8.6 load=13.52 03:08:06
+T-fin-mvcc.table.undo-w8-r4 rc=0 lines=8 secs=8.4 load=12.99 03:08:15
+T-fin-mvcc.table.undo-w16-r4 rc=0 lines=16 secs=9.1 load=12.31 03:08:24
+T-base-mvcc.table.undo-w16-r4 rc=0 lines=16 secs=9.3 load=12.43 03:08:33
+T-base-mvcc.table.redo-w1-r4 rc=0 lines=1 secs=8.2 load=12.00 03:08:41
+T-fin-mvcc.table.redo-w1-r4 rc=0 lines=1 secs=8.1 load=11.68 03:08:50
+T-fin-mvcc.table.redo-w2-r4 rc=0 lines=2 secs=8.2 load=11.28 03:08:58
+T-base-mvcc.table.redo-w2-r4 rc=0 lines=2 secs=8.2 load=10.60 03:09:06
+T-base-mvcc.table.redo-w4-r4 rc=0 lines=4 secs=8.3 load=10.88 03:09:14
+T-fin-mvcc.table.redo-w4-r4 rc=0 lines=4 secs=8.4 load=10.37 03:09:23
+T-fin-mvcc.table.redo-w8-r4 rc=0 lines=8 secs=8.7 load=9.85 03:09:31
+T-base-mvcc.table.redo-w8-r4 rc=0 lines=8 secs=8.8 load=9.78 03:09:40
+T-base-mvcc.table.redo-w16-r4 rc=0 lines=16 secs=10.3 load=10.12 03:09:50
+T-fin-mvcc.table.redo-w16-r4 rc=0 lines=16 secs=9.2 load=11.64 03:10:00
+sweep done 03:10:00
+T-base-sv.table.zero-w1-r5 rc=0 lines=1 secs=8.3 load=16.61 03:10:13
+T-fin-sv.table.zero-w1-r5 rc=0 lines=1 secs=8.2 load=16.74 03:10:21
+T-fin-sv.table.zero-w2-r5 rc=0 lines=2 secs=8.3 load=17.48 03:10:29
+T-base-sv.table.zero-w2-r5 rc=0 lines=2 secs=8.3 load=18.10 03:10:38
+T-base-sv.table.zero-w4-r5 rc=0 lines=4 secs=8.4 load=19.01 03:10:46
+T-fin-sv.table.zero-w4-r5 rc=0 lines=4 secs=8.3 load=18.29 03:10:55
+T-fin-sv.table.zero-w8-r5 rc=0 lines=8 secs=8.6 load=19.02 03:11:03
+T-base-sv.table.zero-w8-r5 rc=0 lines=8 secs=8.9 load=17.79 03:11:12
+T-base-sv.table.zero-w16-r5 rc=0 lines=16 secs=9.9 load=16.92 03:11:22
+T-fin-sv.table.zero-w16-r5 rc=0 lines=16 secs=9.0 load=18.48 03:11:31
+T-fin-sv.table.undo-w1-r5 rc=0 lines=1 secs=8.3 load=18.20 03:11:39
+T-base-sv.table.undo-w1-r5 rc=0 lines=1 secs=8.1 load=19.08 03:11:47
+T-base-sv.table.undo-w2-r5 rc=0 lines=2 secs=8.3 load=18.59 03:11:56
+T-fin-sv.table.undo-w2-r5 rc=0 lines=2 secs=8.2 load=18.71 03:12:04
+T-fin-sv.table.undo-w4-r5 rc=0 lines=4 secs=8.3 load=17.87 03:12:12
+T-base-sv.table.undo-w4-r5 rc=0 lines=4 secs=8.4 load=17.32 03:12:21
+T-base-sv.table.undo-w8-r5 rc=0 lines=8 secs=8.9 load=16.20 03:12:30
+T-fin-sv.table.undo-w8-r5 rc=0 lines=8 secs=8.4 load=17.33 03:12:38
+T-fin-sv.table.undo-w16-r5 rc=0 lines=16 secs=9.0 load=16.34 03:12:47
+T-base-sv.table.undo-w16-r5 rc=0 lines=16 secs=9.6 load=16.17 03:12:57
+T-base-sv.table.redo-w1-r5 rc=0 lines=1 secs=8.4 load=15.75 03:13:05
+T-fin-sv.table.redo-w1-r5 rc=0 lines=1 secs=8.1 load=14.79 03:13:13
+T-fin-sv.table.redo-w2-r5 rc=0 lines=2 secs=8.5 load=14.04 03:13:22
+T-base-sv.table.redo-w2-r5 rc=0 lines=2 secs=8.2 load=13.55 03:13:30
+T-base-sv.table.redo-w4-r5 rc=0 lines=4 secs=8.5 load=16.00 03:13:38
+T-fin-sv.table.redo-w4-r5 rc=0 lines=4 secs=8.3 load=15.22 03:13:47
+T-fin-sv.table.redo-w8-r5 rc=0 lines=8 secs=8.5 load=15.44 03:13:55
+T-base-sv.table.redo-w8-r5 rc=0 lines=8 secs=8.8 load=14.30 03:14:04
+T-base-sv.table.redo-w16-r5 rc=0 lines=16 secs=9.8 load=14.44 03:14:14
+T-fin-sv.table.redo-w16-r5 rc=0 lines=16 secs=8.9 load=14.09 03:14:23
+T-fin-mvcc.table.zero-w1-r5 rc=0 lines=1 secs=8.3 load=13.99 03:14:31
+T-base-mvcc.table.zero-w1-r5 rc=0 lines=1 secs=8.1 load=13.83 03:14:39
+T-base-mvcc.table.zero-w2-r5 rc=0 lines=2 secs=8.3 load=13.47 03:14:47
+T-fin-mvcc.table.zero-w2-r5 rc=0 lines=2 secs=8.3 load=13.19 03:14:56
+T-fin-mvcc.table.zero-w4-r5 rc=0 lines=4 secs=8.5 load=12.47 03:15:04
+T-base-mvcc.table.zero-w4-r5 rc=0 lines=4 secs=8.2 load=11.55 03:15:12
+T-base-mvcc.table.zero-w8-r5 rc=0 lines=8 secs=8.6 load=11.02 03:15:21
+T-fin-mvcc.table.zero-w8-r5 rc=0 lines=8 secs=8.5 load=10.46 03:15:29
+T-fin-mvcc.table.zero-w16-r5 rc=0 lines=16 secs=9.3 load=9.46 03:15:39
+T-base-mvcc.table.zero-w16-r5 rc=0 lines=16 secs=9.2 load=8.54 03:15:48
+T-base-mvcc.table.undo-w1-r5 rc=0 lines=1 secs=8.3 load=7.69 03:15:56
+T-fin-mvcc.table.undo-w1-r5 rc=0 lines=1 secs=8.2 load=7.31 03:16:04
+T-fin-mvcc.table.undo-w2-r5 rc=0 lines=2 secs=8.3 load=6.65 03:16:13
+T-base-mvcc.table.undo-w2-r5 rc=0 lines=2 secs=8.2 load=6.09 03:16:21
+T-base-mvcc.table.undo-w4-r5 rc=0 lines=4 secs=8.3 load=5.84 03:16:29
+T-fin-mvcc.table.undo-w4-r5 rc=0 lines=4 secs=8.5 load=5.40 03:16:38
+T-fin-mvcc.table.undo-w8-r5 rc=0 lines=8 secs=8.6 load=5.03 03:16:46
+T-base-mvcc.table.undo-w8-r5 rc=0 lines=8 secs=8.6 load=4.87 03:16:55
+T-base-mvcc.table.undo-w16-r5 rc=0 lines=16 secs=9.2 load=4.73 03:17:04
+T-fin-mvcc.table.undo-w16-r5 rc=0 lines=16 secs=9.1 load=4.46 03:17:13
+T-fin-mvcc.table.redo-w1-r5 rc=0 lines=1 secs=8.3 load=4.24 03:17:21
+T-base-mvcc.table.redo-w1-r5 rc=0 lines=1 secs=8.4 load=4.14 03:17:30
+T-base-mvcc.table.redo-w2-r5 rc=0 lines=2 secs=8.3 load=3.96 03:17:38
+T-fin-mvcc.table.redo-w2-r5 rc=0 lines=2 secs=8.2 load=5.58 03:17:46
+T-fin-mvcc.table.redo-w4-r5 rc=0 lines=4 secs=8.4 load=6.09 03:17:55
+T-base-mvcc.table.redo-w4-r5 rc=0 lines=4 secs=8.3 load=6.14 03:18:03
+T-base-mvcc.table.redo-w8-r5 rc=0 lines=8 secs=8.7 load=6.05 03:18:12
+T-fin-mvcc.table.redo-w8-r5 rc=0 lines=8 secs=8.6 load=5.81 03:18:20
+T-fin-mvcc.table.redo-w16-r5 rc=0 lines=16 secs=9.3 load=5.37 03:18:30
+T-base-mvcc.table.redo-w16-r5 rc=101 lines=0 secs=10.1 load=5.01 03:18:40
+sweep done 03:18:40
+final done 03:18:40
+L-fin-mvcc.table.redo-w8-c6000 rc=0 lines=8 secs=9.0 load=9.55 03:22:02
+one done 03:22:02
+L-base-mvcc.table.redo-w8-c6000 rc=0 lines=8 secs=9.3 load=9.72 03:22:11
+one done 03:22:11
+L-fin-mvcc.table.redo-w16-c4000 rc=0 lines=16 secs=9.6 load=9.00 03:22:21
+one done 03:22:21
+T-base-mvcc.table.undo-w4-r101 rc=0 lines=4 secs=8.3 load=8.27 03:22:43
+one done 03:22:43
+T-base-mvcc.table.zero-w1-r101 rc=0 lines=1 secs=8.1 load=8.78 03:22:51
+one done 03:22:51
+T-base-mvcc.table.redo-w1-r101 rc=0 lines=1 secs=8.2 load=9.20 03:22:59
+one done 03:22:59
+T-inst-mvcc.table.undo-w4-r101 rc=0 lines=4 secs=8.4 load=9.39 03:23:08
+one done 03:23:08
+T-inst-mvcc.table.zero-w1-r101 rc=0 lines=1 secs=8.2 load=9.09 03:23:16
+one done 03:23:16
+T-inst-mvcc.table.redo-w1-r101 rc=0 lines=1 secs=8.2 load=8.92 03:23:24
+one done 03:23:24
+T-s1-mvcc.table.undo-w4-r101 rc=0 lines=4 secs=8.4 load=8.55 03:23:33
+one done 03:23:33
+T-s1-mvcc.table.zero-w1-r101 rc=0 lines=1 secs=8.2 load=8.35 03:23:41
+one done 03:23:41
+T-s1-mvcc.table.redo-w1-r101 rc=0 lines=1 secs=8.3 load=7.84 03:23:49
+one done 03:23:49
+T-g5-mvcc.table.undo-w4-r101 rc=0 lines=4 secs=8.2 load=7.72 03:23:57
+one done 03:23:57
+T-g5-mvcc.table.zero-w1-r101 rc=0 lines=1 secs=8.1 load=7.75 03:24:05
+one done 03:24:05
+T-g5-mvcc.table.redo-w1-r101 rc=0 lines=1 secs=8.1 load=8.09 03:24:13
+one done 03:24:13
+T-fin-mvcc.table.undo-w4-r101 rc=0 lines=4 secs=8.5 load=8.23 03:24:22
+one done 03:24:22
+T-fin-mvcc.table.zero-w1-r101 rc=0 lines=1 secs=8.3 load=8.93 03:24:30
+one done 03:24:30
+T-fin-mvcc.table.redo-w1-r101 rc=0 lines=1 secs=8.2 load=10.15 03:24:38
+one done 03:24:38
+T-base-mvcc.table.undo-w4-r102 rc=0 lines=4 secs=8.2 load=11.90 03:24:47
+one done 03:24:47
+T-base-mvcc.table.zero-w1-r102 rc=0 lines=1 secs=8.2 load=12.79 03:24:55
+one done 03:24:55
+T-base-mvcc.table.redo-w1-r102 rc=0 lines=1 secs=8.3 load=12.27 03:25:03
+one done 03:25:03
+T-inst-mvcc.table.undo-w4-r102 rc=0 lines=4 secs=8.3 load=11.61 03:25:11
+one done 03:25:11
+T-inst-mvcc.table.zero-w1-r102 rc=0 lines=1 secs=8.1 load=11.48 03:25:20
+one done 03:25:20
+T-inst-mvcc.table.redo-w1-r102 rc=0 lines=1 secs=8.3 load=10.78 03:25:28
+one done 03:25:28
+T-s1-mvcc.table.undo-w4-r102 rc=0 lines=4 secs=8.4 load=10.37 03:25:36
+one done 03:25:36
+T-s1-mvcc.table.zero-w1-r102 rc=0 lines=1 secs=8.2 load=10.42 03:25:44
+one done 03:25:44
+T-s1-mvcc.table.redo-w1-r102 rc=0 lines=1 secs=8.2 load=10.41 03:25:53
+one done 03:25:53
+T-g5-mvcc.table.undo-w4-r102 rc=0 lines=4 secs=8.4 load=12.67 03:26:01
+one done 03:26:01
+T-g5-mvcc.table.zero-w1-r102 rc=0 lines=1 secs=8.4 load=14.38 03:26:09
+one done 03:26:09
+T-g5-mvcc.table.redo-w1-r102 rc=0 lines=1 secs=8.2 load=18.52 03:26:18
+one done 03:26:18
+T-fin-mvcc.table.undo-w4-r102 rc=0 lines=4 secs=8.4 load=21.51 03:26:26
+one done 03:26:26
+T-fin-mvcc.table.zero-w1-r102 rc=0 lines=1 secs=8.4 load=21.63 03:26:34
+one done 03:26:34
+T-fin-mvcc.table.redo-w1-r102 rc=0 lines=1 secs=8.4 load=23.35 03:26:43
+one done 03:26:43
+T-base-mvcc.table.undo-w4-r103 rc=0 lines=4 secs=8.5 load=23.81 03:26:51
+one done 03:26:51
+T-base-mvcc.table.zero-w1-r103 rc=0 lines=1 secs=8.2 load=23.98 03:27:00
+one done 03:27:00
+T-base-mvcc.table.redo-w1-r103 rc=0 lines=1 secs=8.1 load=23.53 03:27:08
+one done 03:27:08
+T-inst-mvcc.table.undo-w4-r103 rc=0 lines=4 secs=8.3 load=23.28 03:27:16
+one done 03:27:16
+T-inst-mvcc.table.zero-w1-r103 rc=0 lines=1 secs=8.2 load=22.29 03:27:24
+one done 03:27:24
+T-inst-mvcc.table.redo-w1-r103 rc=0 lines=1 secs=8.1 load=20.09 03:27:32
+one done 03:27:32
+T-s1-mvcc.table.undo-w4-r103 rc=0 lines=4 secs=8.3 load=19.53 03:27:41
+one done 03:27:41
+T-s1-mvcc.table.zero-w1-r103 rc=0 lines=1 secs=8.2 load=18.45 03:27:49
+one done 03:27:49
+T-s1-mvcc.table.redo-w1-r103 rc=0 lines=1 secs=8.3 load=18.16 03:27:57
+one done 03:27:57
+T-g5-mvcc.table.undo-w4-r103 rc=0 lines=4 secs=8.3 load=17.34 03:28:06
+one done 03:28:06
+T-g5-mvcc.table.zero-w1-r103 rc=0 lines=1 secs=8.1 load=18.58 03:28:14
+one done 03:28:14
+T-g5-mvcc.table.redo-w1-r103 rc=0 lines=1 secs=8.2 load=17.53 03:28:22
+one done 03:28:22
+T-fin-mvcc.table.undo-w4-r103 rc=0 lines=4 secs=8.2 load=16.53 03:28:30
+one done 03:28:30
+T-fin-mvcc.table.zero-w1-r103 rc=0 lines=1 secs=8.1 load=15.72 03:28:38
+one done 03:28:38
+T-fin-mvcc.table.redo-w1-r103 rc=0 lines=1 secs=8.2 load=13.91 03:28:47
+one done 03:28:47
+T-base-mvcc.table.undo-w4-r104 rc=0 lines=4 secs=8.4 load=13.12 03:28:55
+one done 03:28:55
+T-base-mvcc.table.zero-w1-r104 rc=0 lines=1 secs=8.1 load=13.64 03:29:03
+one done 03:29:03
+T-base-mvcc.table.redo-w1-r104 rc=0 lines=1 secs=8.1 load=12.38 03:29:11
+one done 03:29:11
+T-inst-mvcc.table.undo-w4-r104 rc=0 lines=4 secs=8.2 load=13.71 03:29:20
+one done 03:29:20
+T-inst-mvcc.table.zero-w1-r104 rc=0 lines=1 secs=8.1 load=14.39 03:29:28
+one done 03:29:28
+T-inst-mvcc.table.redo-w1-r104 rc=0 lines=1 secs=8.3 load=14.84 03:29:36
+one done 03:29:36
+T-s1-mvcc.table.undo-w4-r104 rc=0 lines=4 secs=8.5 load=16.24 03:29:44
+one done 03:29:44
+T-s1-mvcc.table.zero-w1-r104 rc=0 lines=1 secs=8.2 load=16.89 03:29:53
+one done 03:29:53
+T-s1-mvcc.table.redo-w1-r104 rc=0 lines=1 secs=8.1 load=17.62 03:30:01
+one done 03:30:01
+T-g5-mvcc.table.undo-w4-r104 rc=0 lines=4 secs=8.3 load=17.04 03:30:09
+one done 03:30:09
+T-g5-mvcc.table.zero-w1-r104 rc=0 lines=1 secs=8.2 load=16.12 03:30:17
+one done 03:30:17
+T-g5-mvcc.table.redo-w1-r104 rc=0 lines=1 secs=8.2 load=15.63 03:30:25
+one done 03:30:25
+T-fin-mvcc.table.undo-w4-r104 rc=0 lines=4 secs=8.3 load=14.68 03:30:34
+one done 03:30:34
+T-fin-mvcc.table.zero-w1-r104 rc=0 lines=1 secs=8.3 load=13.65 03:30:42
+one done 03:30:42
+T-fin-mvcc.table.redo-w1-r104 rc=0 lines=1 secs=8.1 load=13.11 03:30:50
+one done 03:30:50
+T-base-mvcc.table.undo-w4-r105 rc=0 lines=4 secs=8.3 load=11.86 03:30:58
+one done 03:30:58
+T-base-mvcc.table.zero-w1-r105 rc=0 lines=1 secs=8.0 load=11.12 03:31:07
+one done 03:31:07
+T-base-mvcc.table.redo-w1-r105 rc=0 lines=1 secs=8.3 load=13.28 03:31:15
+one done 03:31:15
+T-inst-mvcc.table.undo-w4-r105 rc=0 lines=4 secs=8.4 load=16.06 03:31:23
+one done 03:31:23
+T-inst-mvcc.table.zero-w1-r105 rc=0 lines=1 secs=8.2 load=16.15 03:31:32
+one done 03:31:32
+T-inst-mvcc.table.redo-w1-r105 rc=0 lines=1 secs=8.2 load=16.38 03:31:40
+one done 03:31:40
+T-s1-mvcc.table.undo-w4-r105 rc=0 lines=4 secs=8.4 load=15.66 03:31:48
+one done 03:31:48
+T-s1-mvcc.table.zero-w1-r105 rc=0 lines=1 secs=8.1 load=13.87 03:31:56
+one done 03:31:56
+T-s1-mvcc.table.redo-w1-r105 rc=0 lines=1 secs=8.1 load=13.08 03:32:05
+one done 03:32:05
+T-g5-mvcc.table.undo-w4-r105 rc=0 lines=4 secs=8.2 load=11.84 03:32:13
+one done 03:32:13
+T-g5-mvcc.table.zero-w1-r105 rc=0 lines=1 secs=8.3 load=10.63 03:32:21
+one done 03:32:21
+T-g5-mvcc.table.redo-w1-r105 rc=0 lines=1 secs=8.1 load=10.10 03:32:29
+one done 03:32:29
+T-fin-mvcc.table.undo-w4-r105 rc=0 lines=4 secs=8.4 load=9.56 03:32:38
+one done 03:32:38
+T-fin-mvcc.table.zero-w1-r105 rc=0 lines=1 secs=8.2 load=9.27 03:32:46
+one done 03:32:46
+T-fin-mvcc.table.redo-w1-r105 rc=0 lines=1 secs=8.3 load=10.92 03:32:54
+one done 03:32:54

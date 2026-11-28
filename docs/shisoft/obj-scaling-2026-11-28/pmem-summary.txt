@@ -1,0 +1,12 @@
+build zero rc=0
+build undo rc=0
+build redo rc=0
+pmem-zero rc=0 passed=7 failed=0 ignored=0 skips=0
+pmem-undo rc=0 passed=7 failed=0 ignored=0 skips=0
+pmem-redo rc=0 passed=7 failed=0 ignored=0 skips=0
+build zero rc=0
+build undo rc=0
+build redo rc=0
+pmem-zero rc=0 passed=7 failed=0 ignored=0 skips=0
+pmem-undo rc=0 passed=7 failed=0 ignored=0 skips=0
+pmem-redo rc=0 passed=7 failed=0 ignored=0 skips=0
