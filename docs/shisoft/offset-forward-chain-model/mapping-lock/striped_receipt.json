@@ -1,0 +1,81 @@
+{
+  "inputs": {
+    "StripedMappingCell.tla": "99914254f4e9d1e1f9e41a2bc55b2ab660c5b101c806339e0a15ff2d342ffc87",
+    "run_striped.py": "3e91ae751d42a12342e8b8fc751b038f74b7682437836ae7a9b445c47c7c8df4",
+    "striped_safe.cfg": "003d4b7fdf8fa12dd4a40a3e29f309443cbbf5c7e11da3897b0eca962d9949cc",
+    "striped_safe_reads_exclusive.cfg": "e70b11b4774dbfd6842230e26c149b826c6fa262c557b952f94831c5e08bbca4",
+    "striped_safe_hashed.cfg": "65af35fcfac2683a2fefae67d04a8f549d922fb41677442c48d4c802d689282f",
+    "striped_bad_first_only.cfg": "a7e65bb1626d5bfd5db2035801be4bcb6dd049bbeee1c96bdac2774df91c1232",
+    "striped_bad_symmetric_wait.cfg": "da2eb4999a19996c65194ef364823fb6e5353d6c9955041dad3056b6fd5aa0a7",
+    "striped_witness_disjoint.cfg": "6d9ec5f000005ad32473b46f8388a1b9cc030e2c166e4d58c12f9fa5d7bc7bc6",
+    "striped_witness_shared_cell.cfg": "b88b74e3c3e2b841dd16b2f6b31d7a0bc126f68909345a2e69e29656f5e21245",
+    "striped_witness_shared_read.cfg": "fb17667f1b81f7743126a5c030294e3accdcf7b58795fd10c51e8c43a6cb7796"
+  },
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "runs": [
+    {
+      "config": "striped_safe",
+      "exit": 0,
+      "expected_exit": 0,
+      "matched": true,
+      "states": "68233 states generated, 19494 distinct states found, 0 states left on queue.",
+      "log_sha256": "6b03c15f84c677cfe85c024a885f5b8fe9a8418e5ecd4429c74b4891eb60fe0e"
+    },
+    {
+      "config": "striped_safe_reads_exclusive",
+      "exit": 0,
+      "expected_exit": 0,
+      "matched": true,
+      "states": "148319 states generated, 37071 distinct states found, 0 states left on queue.",
+      "log_sha256": "8d5d03e47a48f58a2f71f814daf52fc0fc62d7e6e406e0a8760d859dc6af3532"
+    },
+    {
+      "config": "striped_safe_hashed",
+      "exit": 0,
+      "expected_exit": 0,
+      "matched": true,
+      "states": "77202 states generated, 22659 distinct states found, 0 states left on queue.",
+      "log_sha256": "16b2acea1f546607eba1d4af0d967868afc99a8bf9bc05e1c7dcb9786092b5c9"
+    },
+    {
+      "config": "striped_bad_first_only",
+      "exit": 12,
+      "expected_exit": 12,
+      "matched": true,
+      "states": "25 states generated, 25 distinct states found, 20 states left on queue.",
+      "log_sha256": "976ed3e0be0ffa1888178aba58816a94b940b5d23ea42ffe76e3b92d3821d8dc"
+    },
+    {
+      "config": "striped_bad_symmetric_wait",
+      "exit": 11,
+      "expected_exit": 11,
+      "matched": true,
+      "states": "157892 states generated, 32855 distinct states found, 5407 states left on queue.",
+      "log_sha256": "320d306021ca82288cf15279982edf33e7702ccd3c26385659c09288f01c8bc9"
+    },
+    {
+      "config": "striped_witness_disjoint",
+      "exit": 12,
+      "expected_exit": 12,
+      "matched": true,
+      "states": "13 states generated, 13 distinct states found, 10 states left on queue.",
+      "log_sha256": "4c37799047c9a51ff3765f1e75f7a5c58dd3cc9f434f464cf8925435c65273c1"
+    },
+    {
+      "config": "striped_witness_shared_cell",
+      "exit": 12,
+      "expected_exit": 12,
+      "matched": true,
+      "states": "50 states generated, 44 distinct states found, 36 states left on queue.",
+      "log_sha256": "6ef99ae85609c8d0e8b973d1b9349ffd01b41c0fa97b5144d9a86cfe619cfcd8"
+    },
+    {
+      "config": "striped_witness_shared_read",
+      "exit": 12,
+      "expected_exit": 12,
+      "matched": true,
+      "states": "196 states generated, 141 distinct states found, 108 states left on queue.",
+      "log_sha256": "b190e177719054ab503e1df03d8c2ee08a677544ec81f9bcedaf68c7078778f1"
+    }
+  ]
+}

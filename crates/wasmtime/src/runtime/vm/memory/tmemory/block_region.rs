@@ -433,10 +433,12 @@ impl StorageBackingPin {
 /// per-handle mutexes when no capture is installed), the backing's remap
 /// `RwLock` in write mode (so writers of one backing serialize and block
 /// mapped reads for the copy), and, under `transaction-address-offset`, the
-/// backing-wide `mapping_bytes` lock in write mode; it then marks dirty lines
-/// (a sharded lock) and bumps two counters. `with_mapped_slice` holds the
-/// remap lock in read mode and, under `transaction-address-offset`,
-/// `mapping_bytes` in write mode for the whole callback. A persist costs
+/// `mapping_bytes` stripes of its byte range for a write; it then marks
+/// dirty lines (a sharded lock) and bumps two counters. `with_mapped_slice`
+/// holds the remap lock in read mode and, under
+/// `transaction-address-offset`, the stripes of its range for a read (shared
+/// with other reads) for the whole callback. Only accesses that overlap share
+/// a stripe (`ByteAccessStripes`). A persist costs
 /// one `msync(MS_SYNC)` of the page-aligned range per `flush` (the whole range,
 /// not only its dirty lines) and one `fdatasync` per `fence`. Used directly
 /// on the FileBacked path; on the Optane path (the benchmark default) only its
@@ -1419,6 +1421,15 @@ macro_rules! image_refresh_methods {
                 self.native_exclusion.set_dirty_fine_limit(
                     reserved_metadata_blocks(self.num_blocks())? * BLOCK_SIZE,
                 )?;
+                // The header and block table hold no forward cell: their
+                // reads and writes (every commit's) need no byte-access
+                // exclusion, as in object-table builds.
+                #[cfg(feature = "transaction-address-offset")]
+                self.native_exclusion
+                    .mapping_bytes()
+                    .exempt_cell_free_prefix(
+                        reserved_metadata_blocks(self.num_blocks())? * BLOCK_SIZE,
+                    );
                 let table = self.arena_handle.clone();
                 for arena in 0..table.arena_count(self.num_blocks()) {
                     let version = table.version(arena)?;
@@ -2535,7 +2546,8 @@ impl FileBackedMapping {
             .store(unlink_on_drop, AtomicOrdering::Relaxed);
     }
 
-    /// Borrows mapped bytes under exclusive backing-byte exclusion in offset mode.
+    /// Borrows mapped bytes under backing-byte read exclusion in offset mode
+    /// (shared with other reads, never with a byte write or a cell access).
     /// Callbacks must finish before reentering mapped access to this backing;
     /// in particular, they cannot wait for a writer that needs this borrow.
     pub(crate) fn with_mapped_slice(
@@ -2551,16 +2563,20 @@ impl FileBackedMapping {
             offset,
             len,
         );
-        // Broad non-atomic scans must exclude shared-lock atomic cell writers,
-        // including writers through independently opened aliases. The local
-        // lock still pins this mapping against remaps for the whole callback.
+        // Broad non-atomic scans must exclude atomic cell writers and byte
+        // writers, including writers through independently opened aliases;
+        // other reads may share. The local lock still pins this mapping
+        // against remaps for the whole callback.
+        #[cfg(feature = "transaction-address-offset")]
+        let _bytes_timed = wait_timer::Timed::new("w_map_bytes_slice");
         #[cfg(feature = "transaction-address-offset")]
         let _bytes = self
             .inner
             .native_exclusion
             .mapping_bytes()
-            .write()
-            .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
+            .read(offset, len)?;
+        #[cfg(feature = "transaction-address-offset")]
+        drop(_bytes_timed);
         let memory = self.inner.memory_read();
         let end = offset
             .checked_add(len)
@@ -2612,12 +2628,15 @@ impl FileBackedMapping {
             bytes.len(),
         );
         #[cfg(feature = "transaction-address-offset")]
+        let _bytes_timed = wait_timer::Timed::new("w_map_bytes_write");
+        #[cfg(feature = "transaction-address-offset")]
         let _bytes = self
             .inner
             .native_exclusion
             .mapping_bytes()
-            .write()
-            .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
+            .exclusive(offset, bytes.len())?;
+        #[cfg(feature = "transaction-address-offset")]
+        drop(_bytes_timed);
         let memory = self.inner.memory_write();
         let end = offset
             .checked_add(bytes.len())
@@ -2680,12 +2699,15 @@ impl FileBackedMapping {
     fn store_atomic_word(&mut self, offset: usize, bytes: [u8; 8]) -> Result<()> {
         let _mutation = self.native_mutation_guard()?;
         #[cfg(feature = "transaction-address-offset")]
+        let _bytes_timed = wait_timer::Timed::new("w_map_bytes_atomic");
+        #[cfg(feature = "transaction-address-offset")]
         let _bytes = self
             .inner
             .native_exclusion
             .mapping_bytes()
-            .write()
-            .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
+            .exclusive(offset, 8)?;
+        #[cfg(feature = "transaction-address-offset")]
+        drop(_bytes_timed);
         let memory = self.inner.memory_write();
         ensure!(
             offset.checked_add(8).is_some_and(|end| end <= memory.len()),
@@ -3076,19 +3098,20 @@ impl DurableMappedBytes for FileBackedMapping {
 impl FileBackedMapping {
     /// RW cell access, distinct from the read-only immutable payload alias.
     /// The caller has authenticated an exact live cell (or quiescent storage).
-    /// Shared backing exclusion permits atomic accessors to overlap, while
-    /// broad non-atomic byte scans/copies take it exclusively.
+    /// Cell-class backing exclusion permits atomic accessors to overlap, while
+    /// non-atomic byte reads and writes of the same stripe exclude them.
     fn with_atomic_forward_cell<R>(
         &self,
         offset: usize,
         access: impl FnOnce(&AtomicU64) -> R,
     ) -> Result<R> {
+        let _bytes_timed = wait_timer::Timed::new("w_map_bytes_cell");
         let _bytes = self
             .inner
             .native_exclusion
             .mapping_bytes()
-            .read()
-            .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
+            .shared_cell(offset)?;
+        drop(_bytes_timed);
         let memory = self.inner.memory_read();
         let end = offset
             .checked_add(size_of::<u64>())

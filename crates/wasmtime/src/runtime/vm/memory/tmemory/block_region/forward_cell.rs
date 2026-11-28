@@ -195,11 +195,7 @@ fn conditional_forward_cell_propagates_byte_lock_poison() -> Result<()> {
     let owner = Arc::new(StorageExecutionOwner::new());
     owner.claim(vec![mapping.backing_lifetime_pin()?])?;
     let native = mapping.inner.native_exclusion.clone();
-    let _ = std::thread::spawn(move || {
-        let _guard = native.mapping_bytes().write().unwrap();
-        panic!("poison mapped byte access");
-    })
-    .join();
+    native.mapping_bytes().poison_for_test();
     let error = mapping
         .try_replace_rebuildable_forward_cell_with_owner(8, 1, 2, &owner)
         .unwrap_err();

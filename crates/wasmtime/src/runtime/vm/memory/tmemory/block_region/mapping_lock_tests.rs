@@ -1,6 +1,5 @@
 //! Independent mappings must share byte-access exclusion, not just admission.
 use super::*;
-use std::sync::TryLockError;
 use std::sync::mpsc::{self, TryRecvError};
 
 const CELL: usize = 64; // The live forwarding cell is eight-byte aligned.
@@ -47,18 +46,20 @@ fn independent_opens_share_exclusion_by_actual_backing_not_path() -> Result<()> 
     );
     metadata.with_mapped_slice(0, 128, &mut |bytes| {
         assert_eq!(&bytes[CELL..CELL + 8], &BEFORE.to_le_bytes());
-        assert!(matches!(
-            writer.inner.native_exclusion.mapping_bytes().try_write(),
-            Err(TryLockError::WouldBlock)
-        ));
-        // An unrelated file remains writable while the original is borrowed.
         assert!(
-            replacement
+            writer
                 .inner
                 .native_exclusion
                 .mapping_bytes()
-                .try_write()
-                .is_ok()
+                .copy_would_block(CELL, 8)
+        );
+        // An unrelated file remains writable while the original is borrowed.
+        assert!(
+            !replacement
+                .inner
+                .native_exclusion
+                .mapping_bytes()
+                .copy_would_block(CELL, 8)
         );
         Ok(())
     })?;
@@ -79,10 +80,13 @@ fn independent_broad_scan_excludes_an_owned_byte_writer() -> Result<()> {
     source.with_mapped_slice(0, 128, &mut |bytes| {
         assert_eq!(&bytes[CELL..CELL + 8], &BEFORE.to_le_bytes());
         let mut writer = writer.take().unwrap();
-        assert!(matches!(
-            writer.inner.native_exclusion.mapping_bytes().try_write(),
-            Err(TryLockError::WouldBlock)
-        ));
+        assert!(
+            writer
+                .inner
+                .native_exclusion
+                .mapping_bytes()
+                .copy_would_block(CELL, 8)
+        );
         let started_tx = started_tx.clone();
         let finished_tx = finished_tx.clone();
         worker = Some(std::thread::spawn(move || -> Result<()> {
@@ -117,7 +121,7 @@ fn independent_reader_cannot_observe_a_split_cell_copy() -> Result<()> {
             .inner
             .native_exclusion
             .mapping_bytes()
-            .write()
+            .exclusive(CELL, 8)
             .unwrap();
         let mut memory = writer.inner.memory.write();
         // SAFETY: byte-access exclusion covers every independent mapping; the
@@ -131,10 +135,7 @@ fn independent_reader_cannot_observe_a_split_cell_copy() -> Result<()> {
         Ok(())
     });
     half_rx.recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)?;
-    assert!(matches!(
-        native.mapping_bytes().try_read(),
-        Err(TryLockError::WouldBlock)
-    ));
+    assert!(native.mapping_bytes().cell_would_block(CELL));
 
     let (started_tx, started_rx) = mpsc::channel();
     let (observed_tx, observed_rx) = mpsc::channel();

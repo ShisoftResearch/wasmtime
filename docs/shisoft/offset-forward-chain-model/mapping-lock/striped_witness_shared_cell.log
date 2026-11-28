@@ -1,0 +1,62 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Warning: Please run the Java VM which executes TLC with a throughput optimized garbage collector by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 110 and seed 1 with 1 worker on 32 cores with 1024MB heap and 64MB offheap memory [pid: 1208853] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-scaling-2026-11-28/docs/shisoft/offset-forward-chain-model/mapping-lock/StripedMappingCell.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module StripedMappingCell
+Starting... (2026-11-27 20:09:12)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-27 20:09:12.
+Error: Invariant WitnessSharedCell is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ holders = (0 :> {} @@ 1 :> {})
+/\ next = [w1 |-> 1, w2 |-> 1, w3 |-> 1, r1 |-> 1, r2 |-> 1, a1 |-> 1, a2 |-> 1, a3 |-> 1]
+/\ waiting = (0 :> {} @@ 1 :> {})
+/\ pc = [ w1 |-> "idle",
+  w2 |-> "idle",
+  w3 |-> "idle",
+  r1 |-> "idle",
+  r2 |-> "idle",
+  a1 |-> "idle",
+  a2 |-> "idle",
+  a3 |-> "idle" ]
+
+State 2: <Acquire line 87, col 3 to line 91, col 83 of module StripedMappingCell>
+/\ holders = (0 :> {} @@ 1 :> {"a1"})
+/\ next = [w1 |-> 1, w2 |-> 1, w3 |-> 1, r1 |-> 1, r2 |-> 1, a1 |-> 2, a2 |-> 1, a3 |-> 1]
+/\ waiting = (0 :> {} @@ 1 :> {})
+/\ pc = [ w1 |-> "idle",
+  w2 |-> "idle",
+  w3 |-> "idle",
+  r1 |-> "idle",
+  r2 |-> "idle",
+  a1 |-> "in",
+  a2 |-> "idle",
+  a3 |-> "idle" ]
+
+State 3: <Acquire line 87, col 3 to line 91, col 83 of module StripedMappingCell>
+/\ holders = (0 :> {} @@ 1 :> {"a1", "a2"})
+/\ next = [w1 |-> 1, w2 |-> 1, w3 |-> 1, r1 |-> 1, r2 |-> 1, a1 |-> 2, a2 |-> 2, a3 |-> 1]
+/\ waiting = (0 :> {} @@ 1 :> {})
+/\ pc = [ w1 |-> "idle",
+  w2 |-> "idle",
+  w3 |-> "idle",
+  r1 |-> "idle",
+  r2 |-> "idle",
+  a1 |-> "in",
+  a2 |-> "in",
+  a3 |-> "idle" ]
+
+50 states generated, 44 distinct states found, 36 states left on queue.
+The depth of the complete state graph search is 3.
+The average outdegree of the complete state graph is 7 (minimum is 6, the maximum 8 and the 95th percentile is 8).
+Finished in 00s at (2026-11-27 20:09:12)
