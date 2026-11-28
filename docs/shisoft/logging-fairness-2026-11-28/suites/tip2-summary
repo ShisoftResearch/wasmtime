@@ -1,0 +1,8 @@
+undo+mvcc rc=0 test result: ok. 2690 passed; 0 failed; 59 ignored; 0 measured; 0 filtered out; finished in 496.89s secs=602
+redo+mvcc rc=0 test result: ok. 2684 passed; 0 failed; 59 ignored; 0 measured; 0 filtered out; finished in 494.86s secs=595
+offset+undo+mvcc rc=0 test result: ok. 2975 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 320.16s secs=427
+offset+redo+mvcc rc=0 test result: ok. 2974 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 316.47s secs=423
+gcmoving+redo+mvcc rc=0 test result: ok. 3011 passed; 0 failed; 63 ignored; 0 measured; 0 filtered out; finished in 285.18s secs=405
+parallel+undo+mvcc rc=0 test result: ok. 2699 passed; 0 failed; 61 ignored; 0 measured; 0 filtered out; finished in 395.46s secs=500
+timestamp-ordering+mvcc+offset+redo rc=0 test result: ok. 2949 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 318.74s secs=429
+ALLDONE

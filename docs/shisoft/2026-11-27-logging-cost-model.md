@@ -525,7 +525,9 @@ summary, binary md5s, scripts). Same harness and machine as section 4
 are the median over reps of the per-rep mean, with min..max (single slow reps
 occur in every tree; section 4 used the same statistic). Rebuilt
 baseline: `159d469c32` itself (`base`). Trees: `wt` = G1+G2, `g3` = G1-G3
-and G6, `g7` = `g3` + G7. The final branch adds one follow-up commit to `g3`
+and G6, `g7` = `g3` + G7 (sections 8.2-8.8 are measured on `159d469c32`;
+section 8.9 repeats the A/B, the suites and the scaling on the main line
+`9dbf63673c` after the rebase). The final branch adds one follow-up commit to `g3`
 (held streams end at a GC call and at Store drop, 8.1); it touches neither
 the commit path nor the profiles' measured loop, so the `g3` timings stand
 for it.
@@ -633,7 +635,9 @@ committed_overwrite_without_pins_leaves_the_store_empty}`,
 without_pins_the_install_happens_at_the_commit}`: registration counters and
 the store's reader attachment). Changing the store's contract in
 single-version builds is a design decision for the author; the patch is kept
-with the evidence (`g7-dropped.patch`).
+with the evidence (`g7-dropped.patch`). **Decision (2026-11-28): G7 stays
+dropped** — its gain is within noise and it changes the home version
+store's contract.
 
 ### 8.6 Correctness
 
@@ -791,3 +795,113 @@ it is not proven, and a read-loop profile is not possible on Selene (no
 perf). Options for the author: bisect further by moving the Store-drop
 retirement out of `store.rs` (for example into a `TxDurableLog` drop), or
 accept a layout shift as in the 2026-11-24 simplification round.
+
+### 8.9 Round 2: rebased onto the main line `9dbf63673c`
+
+The branch was rebased onto `9dbf63673c` (N1 shard spread, S1/G5/G4 object
+commit scaling, offset S2/S3/S5); the rebase applied without conflicts and
+the merged code needed no change. Every comparison below is against
+`9dbf63673c` itself (`main`), not `159d469c32`. Trees: `tip` = the rebased
+branch with the Store-drop retirement in `Drop for StoreOpaque`; `tipa` =
+`tip` with it moved into `Drop for TxDurableLog` (`60e9ad0e53`, option (a)
+of 8.8; no other change).
+
+**Zero A/B** (same protocol as 8.8; A/A `aamain` is a byte copy of `main`;
+`ab/ab-r2-matrix.txt`, `ab/ab-r2a-matrix.txt`; vs `main`, 95 % CI):
+
+| case | tip | tipa (final) | A/A (tip run / tipa run) |
+|---|---|---|---|
+| mvcc alias | +3.4 [+1.9, +4.6] | -0.0 [-1.1, +1.2] | +0.6 / +0.2 |
+| mvcc array_scalar | +2.3 [+0.1, +6.3] | -0.6 [-2.0, -0.1] | +0.6 / +0.6 |
+| mvcc cold_transactions | +2.5 [+1.7, +3.6] | +1.0 [-0.0, +1.9] | +0.2 / -0.0 |
+| mvcc round_robin | +3.2 [+0.7, +5.0] | +0.2 [-2.0, +1.8] | -0.9 / -0.4 |
+| mvcc scalar_cast | +5.0 [+2.8, +7.3] | -1.0 [-2.6, +2.0] | +1.3 / +0.3 |
+| mvcc scalar_precast | +3.4 [+1.2, +5.1] | +3.0 [+2.0, +4.3] | -0.7 / +1.1 |
+| offset alias | -1.1 [-2.4, +0.7] | +1.5 [-0.0, +2.6] | -1.4 / -0.2 |
+| offset array_scalar | +0.2 [-1.9, +2.6] | **+5.1 [+3.4, +6.9]** | +0.3 / +0.6 |
+| offset cold_transactions | +4.5 [+3.6, +5.9] | -0.7 [-1.4, -0.2] | -0.4 / -0.2 |
+| offset round_robin | -0.1 [-1.3, +1.9] | +2.3 [+1.2, +3.0] | -1.3 / -0.0 |
+| offset scalar_cast | +0.6 [-2.0, +1.8] | -0.7 [-2.7, +0.7] | -0.3 / -0.9 |
+| offset scalar_precast | +3.8 [+1.6, +5.5] | +2.5 [+0.3, +3.7] | +0.6 / -0.3 |
+| table cold_transactions | -5.5 [-6.4, -4.6] | -4.7 [-5.3, -4.2] | -0.8 / -0.2 |
+| table scalar_cast | -2.4 [-5.1, +0.0] | -0.9 [-1.7, +0.5] | -1.4 / -0.4 |
+
+With the retirement out of `store.rs`, 13 of 14 cases are within 3 % (the
+MVCC read cases recover completely); **one case, offset array_scalar, is
++5.1 %**, where `tip` was +0.2 %. The cases that move between `tip` and
+`tipa` (offset cold_transactions +4.5 -> -0.7, offset array_scalar +0.2 ->
++5.1) differ only in where a drop-time call lives, so the residual is code
+placement, not added work. Per the coordinator's instruction the A/B
+iteration stops here; the per-case numbers go to the author.
+
+**Object-commit scaling on `9dbf63673c`** (`lf-sweep.sh`, `sweep-r2.md`;
+object table, K = 1, 2000 commits + 200 warmup, probe off, 5 reps, order
+rotated per rep, each rep under `timing-guard.sh`; `tip` binaries, whose
+commit path equals `tipa`'s). Median of the per-rep mean commit latency, µs,
+with the 95 % t-interval of the mean:
+
+| cell | workers | main | tip | tip vs main |
+|---|---|---|---|---|
+| SV Zero | 1 / 8 / 16 | 22.1 / 28.4 / 40.6 | 21.6 / 26.4 / 40.9 | -2.5 / -7.2 / +0.8 % |
+| SV Undo | 1 / 8 / 16 | 37.1 / 47.1 / 61.4 | 24.7 / 34.0 / 40.9 | **-33 / -28 / -33 %** |
+| SV Redo | 1 / 8 / 16 | 37.7 / 48.3 / 65.5 | 25.8 / 31.9 / 39.5 | **-32 / -34 / -40 %** |
+| MVCC Zero | 1 / 8 / 16 | 26.7 / 47.9 / 147.2 | 26.9 / 44.9 / 145.1 | +0.7 / -6.2 / -1.4 % |
+| MVCC Undo | 1 / 8 / 16 | 43.3 / 66.0 / 164.0 | 29.9 / 57.0 / **243.8** | -31 / -14 / **+49 %** |
+| MVCC Redo | 1 / 8 / 16 | 45.5 / 86.1 / 208.3 | 47.3 / 89.2 / 194.8 | +4.0 / +3.6 / -6.5 % |
+
+CIs (full table in `sweep-r2.md`): SV cells ±0.5-2.8 µs except single slow
+reps (SV Undo 1 worker 23.4..36.4); MVCC Undo 16 workers 164.7 ± 10.2 (main)
+against 245.8 ± 5.7 (tip). With S1 the post-commit GC observation is gone, so
+the single-version cells are no longer dominated by it (section 4.3's ~190 µs
+at 8 workers is outdated): at 8 and 16 workers SV Undo and Redo are now at
+or below Zero's latency plus the home write (Undo 40.9 vs Zero 40.9 µs at 16).
+
+**MVCC Undo at 16 workers** (diagnostic, `diag16/`, probe and wait timers,
+2 reps each): the tip's commit spends less in persistence (`io_flush` 14 µs
+in 5 flushes against 19 µs in 15) but 4 x 34-36 µs waiting on the shared
+MVCC domains mutex (`w_mvcc_domains` at `domains.rs:338/507/931`, `gc.rs:149`)
+against 4 x 9-10 µs on main: shorter persistence gaps let more committers
+reach that one mutex at once, and the queue convoys (`mv.cleanup` 79 against
+34 µs, `mv.prepare` 50 against 18, `mv.certification` 42 against 13). The
+cost is the MVCC coordinator's shared lock, not logging work; the main line
+since `ec24bbd4c6` shards those domains by key (below).
+
+**MVCC scaling on `ec24bbd4c6`** (the branch rebased once more, onto the
+sharded MVCC domains; `tip2` vs `main2` = `ec24bbd4c6`; `sweep-r3.md`, same
+protocol):
+
+| cell | workers | main2 | tip2 | tip2 vs main2 |
+|---|---|---|---|---|
+| MVCC Zero | 1 / 8 / 16 | 26.1 / 38.0 / 69.4 | 27.1 / 38.0 / 67.0 | +3.7 / 0.0 / -3.5 % |
+| MVCC Undo | 1 / 8 / 16 | 43.6 / 59.4 / 86.7 | 29.5 / 47.6 / 74.3 | **-32 / -20 / -14 %** |
+| MVCC Redo | 1 / 8 / 16 | 45.4 / 82.3 / 153.7 | 46.2 / 80.0 / 156.6 | +1.9 / -2.8 / +1.9 % |
+
+With the domains sharded the 16-worker MVCC Undo convoy is gone: the branch
+is 14 % faster there. MVCC Zero 1 worker: means 29.3 ± 9.0 (main2, one slow
+rep) and 27.8 ± 3.0 µs, within noise. MVCC Redo gains nothing: its installs
+wait for the committer's own snapshot, so each commit defers its install
+and ends its image stream (the old per-commit path); that cost is inherent
+to Redo under MVCC (3.5) as long as installs are deferred.
+
+**Suites, round 2** (`suites/`; every row rc=0, 0 failed). On `9dbf63673c`
+(`tip`): undo 2513 / 61, redo 2516 / 61, offset+undo+mvcc 2971 / 60,
+offset+redo+mvcc 2970 / 60, gcmoving+redo+mvcc 3007 / 63, parallel+undo+mvcc
+2695 / 61, optimistic-validation+offset+undo 2745 / 62,
+timestamp-ordering+mvcc+offset+redo 2945 / 60, offset 2757 / 23, offset+mvcc
+2934 / 24, mvcc 2664 / 24, parallel+mvcc
+2669 / 26, nowait-abort+mvcc 2638 / 24, wound-wait+mvcc 2649 / 24. On
+`tipa`: undo, redo, offset+redo+mvcc, offset+undo+mvcc pass with the same
+counts. On `ec24bbd4c6` (`tip2`), the MVCC Undo/Redo rows: undo+mvcc
+2690 / 59, redo+mvcc 2684 / 59, offset+undo+mvcc 2975 / 60,
+offset+redo+mvcc 2974 / 60, gcmoving+redo+mvcc 3011 / 63,
+parallel+undo+mvcc 2699 / 61, timestamp-ordering+mvcc+offset+redo
+2949 / 60. Test lists of the release optane builds (SV and MVCC x Zero,
+Undo, Redo) against `9dbf63673c`: nothing removed, exactly the 6 (Undo,
+Redo) or 3 (Zero) new tests added (`lists-tip-vs-main.txt`).
+
+**PMEM** (`tipa` release binaries, real fsdax): Zero / Undo / Redo
+7 / 7 / 7, 0 skips.
+
+**Bases used:** Zero A/B, the 1/8/16 sweep of all six cells, the 16-worker
+diagnostic and the 15 lib rows: `9dbf63673c`. MVCC sweep and the 7 MVCC
+Undo/Redo lib rows: `ec24bbd4c6`. Sections 8.2-8.8: `159d469c32`.

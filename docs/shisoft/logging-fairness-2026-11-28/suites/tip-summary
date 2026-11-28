@@ -1,0 +1,16 @@
+undo rc=0 test result: ok. 2513 passed; 0 failed; 61 ignored; 0 measured; 0 filtered out; finished in 448.56s secs=573
+redo rc=0 test result: ok. 2516 passed; 0 failed; 61 ignored; 0 measured; 0 filtered out; finished in 409.66s secs=542
+offset+undo+mvcc rc=0 test result: ok. 2971 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 351.23s secs=507
+offset+redo+mvcc rc=0 test result: ok. 2970 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 405.76s secs=548
+gcmoving+redo+mvcc rc=0 test result: ok. 3007 passed; 0 failed; 63 ignored; 0 measured; 0 filtered out; finished in 288.96s secs=425
+parallel+undo+mvcc rc=0 test result: ok. 2695 passed; 0 failed; 61 ignored; 0 measured; 0 filtered out; finished in 405.01s secs=524
+optimistic-validation+offset+undo rc=0 test result: ok. 2745 passed; 0 failed; 62 ignored; 0 measured; 0 filtered out; finished in 331.60s secs=455
+timestamp-ordering+mvcc+offset+redo rc=0 test result: ok. 2945 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 315.73s secs=433
+offset rc=0 test result: ok. 2757 passed; 0 failed; 23 ignored; 0 measured; 0 filtered out; finished in 448.51s secs=570
+offset+mvcc rc=0 test result: ok. 2934 passed; 0 failed; 24 ignored; 0 measured; 0 filtered out; finished in 415.19s secs=537
+gcmoving rc=0 test result: ok. 2793 passed; 0 failed; 25 ignored; 0 measured; 0 filtered out; finished in 849.13s secs=979
+mvcc rc=0 test result: ok. 2664 passed; 0 failed; 24 ignored; 0 measured; 0 filtered out; finished in 715.32s secs=825
+parallel+mvcc rc=0 test result: ok. 2669 passed; 0 failed; 26 ignored; 0 measured; 0 filtered out; finished in 660.99s secs=772
+nowait-abort+mvcc rc=0 test result: ok. 2638 passed; 0 failed; 24 ignored; 0 measured; 0 filtered out; finished in 715.08s secs=826
+wound-wait+mvcc rc=0 test result: ok. 2649 passed; 0 failed; 24 ignored; 0 measured; 0 filtered out; finished in 691.18s secs=794
+ALLDONE

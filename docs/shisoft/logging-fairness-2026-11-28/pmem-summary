@@ -1,3 +1,6 @@
 pmem-zero rc=0 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 2532 filtered out; finished in 0.32s skips=0
 pmem-undo rc=0 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 2569 filtered out; finished in 0.27s skips=0
 pmem-redo rc=0 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 2572 filtered out; finished in 0.39s skips=0
+pmem-zero rc=0 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 2552 filtered out; finished in 0.30s skips=0
+pmem-undo rc=0 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 2589 filtered out; finished in 0.29s skips=0
+pmem-redo rc=0 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 2592 filtered out; finished in 0.35s skips=0
