@@ -129,24 +129,39 @@ history of a run), not a steady state.
 
 ## 2. How to run it
 
-On Selene (builds on node 1, timing on node 0 under the timing guard):
+On Selene (protocol of 2026-11-28: benchmarks have the machine to
+themselves). Builds and functional tests run on node 1 under
+`build-guard.sh`, which waits while any benchmark holds `TIMING.lock`;
+timing runs are pinned to node 0 (the harness's `--exec-prefix`) under
+`timing-guard2.sh`, which takes the lock and waits until the **whole
+machine** is idle (all CPUs < 3 % busy). The real run starts only after the
+other agents' work on Selene is finished.
 
 ```sh
 R=/mnt/nvme-scratch/shisoft/matrix-harness-20261128
 M="python3 $R/wasmtime/scripts/transaction-matrix-bench.py"
-# 1. build all 48 combinations (or select with --visibility/--addressing/--logging/--cc/--builds)
-$M build --tree $R/wasmtime --target-dir $R/target --bin-dir $R/bin --jobs 24 [--clean-target]
+# 1. build the plan's 39 combinations (or the whole grid without --plan, or a selection)
+bash /mnt/nvme-scratch/shisoft/build-guard.sh \
+  $M build --plan reduced --tree $R/wasmtime --target-dir $R/target --bin-dir $R/bin --jobs 24 --clean-target
 # 2. what will run, and what is not admitted
-$M plan [--list]
-# 3. one batch (< 30 min), e.g. one repetition of a selection
-bash /mnt/nvme-scratch/shisoft/timing-guard.sh matrix \
-  $M run --bin-dir $R/bin --results $R/results/full.jsonl \
-     --pmem-dir /mnt/wasmtime-optane-gc/wasmtime-dcpmm/matrix-full --remove-pmem-dir \
-     --repetitions 1 --rep-offset 0 --warmup-ms 1000 --measure-ms 5000 [selection]
-# 4. summary
-$M report $R/results/full.jsonl --output $R/results/full.md
-$M estimate $R/results/full.jsonl [selection] --repetitions 5
+$M plan --plan reduced [--list]
+# 3. one batch (< 30 min), e.g. one repetition of one part
+bash /mnt/nvme-scratch/shisoft/timing-guard2.sh matrix \
+  $M run --plan A --bin-dir $R/bin --results $R/results/real.jsonl \
+     --pmem-dir /mnt/wasmtime-optane-gc/wasmtime-dcpmm/matrix-real --remove-pmem-dir \
+     --repetitions 1 --rep-offset 0
+# 4. summary (includes the "Best combination" section)
+$M report $R/results/real.jsonl --output $R/results/real.md
+$M estimate $R/results/slice.jsonl --plan reduced
 ```
+
+(`build` already pins itself to node 1 with `nice -n 10`, `--build-prefix`.)
+With `--plan`, the plan supplies the selection and each part's warmup,
+measurement and repetition count; selection options (`--visibility sv`,
+`--workers 16`, ...) narrow it, `--warmup-ms`/`--measure-ms` override it (a
+functional check of a plan at a tiny size), and `--repetitions N
+--rep-offset K` runs repetition indices K..K+N-1 of every part that has
+them. The plans are listed in section 5.3.
 
 `build` writes `bin/mx-<build>` and `bin/builds.json` (per build: source
 revision from `MATRIX_REVISION` written by the sync, binary md5, features,
@@ -164,7 +179,7 @@ line per invocation, and one `result` line per (cell, repetition), or one
 per not-admitted cell (`rep: null`). Result fields: `cell`, the axes
 (`build`, `visibility`, `addressing`, `logging`, `cc`, `data_kind`,
 `workload`, `read_ratio`, `gc`, `workers`), `rep`, `build_revision`,
-`binary_md5`, `status` (`ok`, `invariant-failed`, `error`, `timeout`,
+`binary_md5`, `status` (`ok`, `invariant-failed`, `log-exhausted`, `error`, `timeout`,
 `not-admitted`, `build-missing`), `invariant` (`pass`, `fail`, `not-run`),
 `invariant_checks` (what was checked), `commits_per_s` (committed logical
 operations per second, read-only ones included), `attempts_per_s`,
@@ -228,26 +243,95 @@ writes one table per group: rows are builds, columns are worker counts.
 
 ## 4. Smoke test (all 48 builds, tiny size)
 
-**Not done yet (handed back early).** State at hand-back (2026-11-28 11:01
-Selene time):
+All 48 builds built (`bin/builds.json`: 48 `ok`, ~92-138 s each on node 1,
+source `db325e5527` = main `783d4572e9` + harness). Smoke: the four
+(visibility, addressing) groups, 1 repetition, 1 and 4 workers, 50 ms
+warmup + 200 ms measurement, **a 256-block (128 MiB) log**
+(`--pmem-log-blocks 256`), Optane, node 0 (`mx-smoke.sh`; the sv-table
+batch under `timing-guard.sh`, the other three under `timing-guard2.sh`).
+Results: `results/smoke.jsonl` on Selene (3,072 lines).
 
-- Harness unit tests pass in the release build `sv-table-zero-lockbased`
-  (59 benchmark tests, including `object_cells_run_and_check_their_invariants`:
-  every object workload at 4 workers GC off and at 1 worker GC on,
-  file-backed; and the new histogram test). Python tests:
-  `python3 -m unittest scripts/tests/test_transaction_matrix_bench.py` (5)
-  and the CC bench tests pass.
-- Functional orchestrator run of that build on file-backed storage, node 1,
-  1 and 4 workers, 50 + 200 ms: 52 cells `ok`, every invariant passed,
-  12 cells `not-admitted` (object, GC on, 4 workers).
-- The 48 builds were running on Selene node 1 (`build-all.log`; 12 done,
-  ~100 s each, none failed so far), and the first smoke batch (all 12
-  `sv-table-*` builds, 624 runs) was queued behind the timing lock
-  (`smoke-launch.log`, `results/smoke-sv-table.log`).
+| group | ok | log exhausted, or its cascade | invariant-failed | not-admitted |
+|---|---|---|---|---|
+| sv-table | 624 | 0 | 0 | 144 |
+| sv-offset | 492 | 132 | 0 | 144 |
+| mvcc-table | 614 | 10 | 0 | 144 |
+| mvcc-offset | 477 | 139 | **8** | 144 |
+| total | 2,207 | 281 | **8** | 576 |
 
-Remaining: run `mx-smoke.sh <tag> --visibility <v> --addressing <a>` for the
-four (visibility, addressing) groups (624 runs each, about 15-20 min per
-batch), then `report results/smoke.jsonl`, and fill this section.
+No timeouts, and no harness errors. (The 281 were recorded as `error` by
+this run; the harness now records the direct ones as `log-exhausted`.)
+Every linear-memory cell of every build passed, and so did every object cell
+of Zero on table, Undo (all four groups) and Redo single-version. Every
+non-`ok` line is in one of three runtime findings:
+
+**F1. Zero on offsets uses one 512 KiB log block per write commit, and an
+exhausted log leaves the region in recovery** (all 8 Zero-offset builds,
+both visibilities, all CCs, 1 and 4 workers: 260 of the 281). With 256
+blocks the 1-worker cells stop after about 250 write commits
+(`transactional DAX PMEM block region is out of contiguous chunks`, then
+`the benchmark transaction failed to abort: durable publication outcome
+requires recovery ... discard the Store`; 182 lines, 176 of them at 1
+worker); at 4 workers the other workers then fail with `direct publication
+requires storage recovery` (45), `durable persistent GC must finish/be
+resumed before mutation` or `optimistic certification recovery required`
+(33), with progress counters that sum to about the log's 256 blocks. It is not the smoke's small log: at the
+**default 4096-block log** (repro batch `results/repro-offset.jsonl`, 1 s +
+5 s) `sv-offset-zero-lockbased` and `mvcc-offset-zero-lockbased` stop after
+4,090 write commits (about 0.1 s at 1 worker), with GC off and with GC on
+(the GC cadence of 4096 write commits never fires first), and 4 workers
+after about 1,000 commits each; in the same batch Zero on table commits
+218,400 and Undo on offsets 162,964 in 5 s. The quarantine-on-exhaustion
+part is fixed on `feat/zero-offset-gate-2026-11-28` (`56e8633798`, a direct
+batch whose reservation failed aborts); the block-per-commit use is not.
+Reproduction: `transaction-matrix-bench.py run --builds
+sv-offset-zero-lockbased --data-kinds object --workloads disjoint-writes
+--read-ratios 0 --gc off --workers 1 --repetitions 1 --warmup-ms 1000
+--measure-ms 5000` (default log) fails with `last progress: worker-0=4090`.
+
+**F2. MVCC Redo keeps a block per commit at 4 workers** (21 lines:
+`mvcc-{table,offset}-redo-*`, object cells, 4 workers, clean `out of
+contiguous chunks` errors without recovery). This is the known main-line
+behaviour pinned by `4f7f6bf833` ("leftover test keeps a block per commit
+under MVCC Redo"), which `fix/mvcc-redo-drain-2026-11-28` addresses.
+
+**F3. Snapshot violation: MVCC + offsets + Zero, bank audit** (the 8
+`invariant-failed`: `mvcc-offset-zero-{lockbased,optimistic,timestamp,wound-wait}`,
+`object/bank`, 50 % and 95 % reads, 4 workers, GC off). A committed
+read-only audit of the 64 accounts summed 64,001 or 63,999, i.e. it saw one
+side of a committed transfer. These fail after 4-38 operations per worker,
+far from log exhaustion, under every CC policy, so it is the MVCC read
+path on offsets (snapshot visibility of direct-chain publications), not a
+CC or capacity effect. Single-version offsets and MVCC on table pass the
+same cells. This is in the area `feat/zero-offset-gate-2026-11-28` reworks
+(MVCC chain timestamps and the offset publication gate); whether it fixes
+it is not checked here. Reproduction: `run --builds
+mvcc-offset-zero-lockbased --data-kinds object --workloads bank
+--read-ratios 50 --gc off --workers 4 --repetitions 1 --warmup-ms 50
+--measure-ms 200 --pmem-log-blocks 256` (repro at the default log size:
+section 4.1).
+
+### 4.1 Further runtime finding from the repro batches
+
+**F4. Zero's commits are about 100x slower after its first persistent GC.**
+Object disjoint writes, 1 worker, GC on (`results/repro-gc.jsonl`, 1 s +
+3 s): `sv-table-zero-lockbased` commits 275-333/s with a p50 of 3.0-3.7 ms
+at 256, 1,024 and 4,096 log blocks, against 43,900/s (p50 22.5 µs) with GC
+off and 44,400/s with GC on but a cadence that never fires
+(`--gc-commit-interval 100000000`). The first GC runs during the warmup
+(after 4,096 write commits, about 0.1 s); from then on every commit costs
+about 3 ms, so no second GC is reached in the window (`gc_calls` 0). Undo on
+table is not affected: 27,000/s with GC on, 19-20 GCs of about 53 ms in
+3 s (max pause 64-67 ms). Undo on offsets is (231/s with GC on in
+`repro-offset.jsonl`). The log size does not matter, so it is per-commit
+work after a cycle, not log scanning. Reproduction: `run --builds
+sv-table-zero-lockbased --data-kinds object --workloads disjoint-writes
+--read-ratios 0 --gc on --workers 1 --repetitions 1 --warmup-ms 1000
+--measure-ms 3000`, then the same with `--gc-commit-interval 100000000`.
+In the smoke this did not fail a cell; it shows as Zero's GC-on
+throughput.
+
+None of the four is fixed here (production code); all four are reported.
 
 ## 5. Realistic slice and full-run estimate
 
@@ -268,9 +352,44 @@ measured by the slice, `estimate` computes it from the results):
 
 ## 6. Open items
 
-- **GC with several workers on objects** needs a production entry point
-  (durable persistent GC with several attached Stores, or a quiescence
-  protocol that detaches them); until then those cells are not admitted.
+- **GC with several workers on objects is not admitted, so Zero's deferred
+  GC cost is measured at one worker only.** Every object worker is its own
+  Store attached to the shared region runtime, and
+  `RegionRuntime::begin_gc_with_policy` (`region_runtime.rs`, reached from
+  `Store::transaction_persistent_gc` with `durable = true`) refuses with
+  `"durable persistent GC requires exactly one attached Store"` while
+  `attached_stores != 1`. The same one-Store condition guards direct source
+  leases for GC and `begin_direct_reference_relocation` (the offset moving
+  epoch). The multi-worker Zero cells therefore show Zero's commit path
+  without its collection of superseded versions; the 1-worker GC-on cells
+  show that cost, and the 4/16-worker GC-off cells run on a log large
+  enough to hold the whole window's history (bounded, not steady state).
+  A production entry point for GC with several Stores, which this branch
+  does not implement, would need:
+  1. **Region-wide quiescence, not one Store's.** Today the check is
+     `user_commits() == 0` plus closing user admission. With several Stores,
+     every attached Store has to reach a safepoint (no open transaction, no
+     held read/write acquisitions, no snapshot) and stay there, and attach
+     and detach must be blocked for the cycle.
+  2. **Roots from every Store.** The cycle traces from the calling Store's
+     roots and state; each attached Store's persistent roots and live host
+     references would have to be enumerated into the same mark.
+  3. **Relocation fan-out.** A moving or offset-relocating collector updates
+     the direct references of the one Store; with several, each Store's
+     cached direct references and offset translations would have to be
+     updated or invalidated (the collective generation bump is the existing
+     hook) before that Store resumes.
+  4. **Per-Store deferred work.** After the cycle the calling Store services
+     delayed home installs with its own sink and retires idle held image
+     streams; every participating Store's deferred installs and streams need
+     the same service (or a region-owned sink).
+  5. **Recovery.** The durable GC progress and control publications assume
+     one participant; an interrupted cycle with several attached Stores would
+     need a recovery rule for which Store resumes it.
+  The alternative is a protocol that detaches all but one Store for the
+  cycle and re-attaches them after, which keeps the collector unchanged but
+  makes GC a stop-the-world pause for every worker (that pause is what the
+  benchmark would then measure).
 - The full matrix runs after `feat/zero-offset-gate-2026-11-28` and
   `fix/mvcc-redo-drain-2026-11-28` merge; rebuild all 48 then (the binaries
   of this branch are built from `783d4572e9` plus the harness).
