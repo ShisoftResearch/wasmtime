@@ -33,7 +33,6 @@ pub(crate) enum DirectReferenceRead {
 }
 
 impl DirectReferenceRead {
-    #[cfg(test)]
     pub(crate) fn into_value_and_abi(self) -> Result<(ObjectValue, Option<ObjectValueAbi>)> {
         Ok(match self {
             Self::ScalarAbi(abi) => (abi.to_object_value()?, Some(abi)),
@@ -112,6 +111,51 @@ impl TransactionState {
             homes.as_deref(),
         )?;
         Ok(Some(DirectReferenceRead::Value(value.into_value()?, abi)))
+    }
+
+    /// A read by identity of a durable object under MVCC
+    /// (`ObjectAccessAddressing::read_durable_object`): the member of its
+    /// physical chain visible at the snapshot, selected exactly as a direct
+    /// read of the object's word selects it (walk to the chain's tail, then
+    /// back to the newest member committed at or before the snapshot).
+    /// `None` when the object has no persistent record yet (the visibility
+    /// layer's volatile-period history answers then).
+    ///
+    /// Why the current record is not enough: it is the newest *installed*
+    /// member. An MVCC commit installs its directory entries before it
+    /// publishes its timestamp, one object at a time, and every later
+    /// commit replaces them again, so a reader at snapshot `s` could see a
+    /// version stamped above `s` for one object and the version at `s` for
+    /// another (one side of a transfer). Every member stamped at or below
+    /// `s` is decided and reachable from the record: ordered publication
+    /// sets the visible timestamp only past decided prefixes, a member is
+    /// installed (its forward cell set) before its decision, and GC keeps
+    /// what a live snapshot can select.
+    #[inline(never)]
+    pub(crate) fn read_durable_object_at_snapshot(
+        &mut self,
+        objects: &mut ObjectTable,
+        object: ObjectId,
+        request: ObjectRead,
+    ) -> Result<Option<ObjectReadResult>> {
+        let Some(raw) = self.direct_persistent_reference_for_object(objects, object)? else {
+            return Ok(None);
+        };
+        Ok(match request {
+            ObjectRead::Payload => Some(ObjectReadResult::Payload(
+                self.read_payload_from_direct_reference(objects, raw)?,
+            )),
+            ObjectRead::ArrayLen => self
+                .read_direct_array_len(objects, raw)?
+                .map(ObjectReadResult::Len),
+            ObjectRead::StructField(_) | ObjectRead::ArrayElement(_) => self
+                .read_direct_reference_value(objects, raw, request)?
+                .map(|read| {
+                    read.into_value_and_abi()
+                        .map(|(value, _)| ObjectReadResult::Value(value))
+                })
+                .transpose()?,
+        })
     }
 
     /// Copies the snapshot-visible source into the transaction's write

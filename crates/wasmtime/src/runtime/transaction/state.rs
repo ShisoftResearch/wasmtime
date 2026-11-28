@@ -6013,6 +6013,11 @@ impl TransactionState {
             );
             let version = self.current_object_version_for_granule(granule, object_table)?;
             self.validate_active_read(granule, version)?;
+            if let Some(result) =
+                SelectedAddressing::read_durable_object(self, object_table, object_id, request)?
+            {
+                return Ok(result);
+            }
         }
         self.active_visibility_read_context()?
             .read_object_request(object_id, request, || {

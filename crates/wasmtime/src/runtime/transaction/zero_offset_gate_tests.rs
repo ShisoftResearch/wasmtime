@@ -713,20 +713,17 @@ fn transact<R>(
 /// Regression (2026-11-28, matrix harness finding F3): under MVCC on offsets
 /// with Zero, a committed read-only audit of all accounts summed one more or
 /// one less than the total, i.e. saw one side of a committed transfer. Host
-/// reads of a durable object fell back to the object table's current
-/// record, the newest installed chain member, which a concurrent commit
-/// installs before its timestamp is published and which later commits keep
-/// replacing; the snapshot never applied. Workers transfer between random
-/// accounts and audit; every committed audit must see the exact total.
-///
-/// OPEN (2026-11-28): fails in every MVCC offset build (about 10 of 319
-/// committed audits off by one), passes single-version; it fails on the main
-/// line `783d4572e9` too. Snapshot selection for host reads of a durable
-/// object whose current record is pending or newer than the snapshot was
-/// tried and did not remove it (`docs/shisoft/2026-11-28-zero-offset-gate.md`,
-/// section 8). Ignored until the cause is found.
+/// reads of a durable object returned the object table's current record,
+/// the newest installed chain member, which a concurrent commit installs
+/// before its timestamp is published and which later commits keep
+/// replacing; the snapshot never applied (a trace of the failing run found
+/// 59 of 319 audits reading at least one version stamped above their
+/// snapshot, 7 of them with a wrong sum). Such reads now select along the
+/// physical chain like a read of the object's word
+/// (`ObjectAccessAddressing::read_durable_object`). Workers transfer between
+/// random accounts and audit; every committed audit must see the exact
+/// total. Without the fix it fails in every MVCC offset Zero build.
 #[test]
-#[ignore = "F3 open: MVCC offset Zero audits see one side of a transfer"]
 fn bank_audits_see_one_snapshot_of_concurrent_transfers() -> Result<()> {
     const WORKERS: usize = 4;
     const OPERATIONS: usize = 150;

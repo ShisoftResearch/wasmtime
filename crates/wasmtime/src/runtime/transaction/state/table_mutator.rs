@@ -634,6 +634,16 @@ mod object_access {
                 None => Ok(None),
             }
         }
+        /// Always `None`: the MVCC domains hold the object table's history.
+        #[inline(always)]
+        fn read_durable_object(
+            _state: &mut TransactionStateG<Self::Components>,
+            _objects: &mut ObjectTable,
+            _object: ObjectId,
+            _request: ObjectRead,
+        ) -> Result<Option<ObjectReadResult>> {
+            Ok(None)
+        }
     }
 }
 

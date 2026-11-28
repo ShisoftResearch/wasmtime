@@ -719,6 +719,22 @@ impl ObjectAccessAddressing for PersistentOffset {
     ) -> Result<Option<ObjectReadResult>> {
         Ok(None)
     }
+    /// Under MVCC the snapshot-visible member of the object's physical chain
+    /// (`read_durable_object_at_snapshot`); single-version builds compile to
+    /// `None`.
+    #[inline(always)]
+    fn read_durable_object(
+        state: &mut TransactionStateG<Self::Components>,
+        objects: &mut ObjectTable,
+        object: ObjectId,
+        request: ObjectRead,
+    ) -> Result<Option<ObjectReadResult>> {
+        use crate::runtime::transaction::visibility::{SelectedVisibility, Visibility};
+        if !<SelectedVisibility as Visibility>::MULTIVERSION {
+            return Ok(None);
+        }
+        state.read_durable_object_at_snapshot(objects, object, request)
+    }
 }
 
 /// The offsets' recovery staging (`RecoveryStaging`, `Addressing::Recovery`
