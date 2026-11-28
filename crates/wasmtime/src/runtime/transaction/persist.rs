@@ -5694,12 +5694,14 @@ pub(crate) struct StreamPublisher<'a, S> {
 /// (`TransactionState::settle_direct_publication`). Any later failure of a
 /// batch may have left such a body (a retry would fork the chain), so it
 /// still quarantines.
+/// It displays the reservation error's own message, so the error text a
+/// caller sees is unchanged.
 #[derive(Debug)]
-pub(crate) struct DirectBatchNotWritten;
+pub(crate) struct DirectBatchNotWritten(String);
 
 impl core::fmt::Display for DirectBatchNotWritten {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        formatter.write_str("no record of the direct batch was written")
+        formatter.write_str(&self.0)
     }
 }
 
@@ -5976,7 +5978,10 @@ where
                 Some(
                     self.sink
                         .prepare_direct_records(&lengths)
-                        .map_err(|error| error.context(DirectBatchNotWritten))?,
+                        .map_err(|error| {
+                            let message = error.to_string();
+                            error.context(DirectBatchNotWritten(message))
+                        })?,
                 )
             };
             #[cfg(test)]
