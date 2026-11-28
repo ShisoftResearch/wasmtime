@@ -719,9 +719,13 @@ impl ObjectAccessAddressing for PersistentOffset {
     ) -> Result<Option<ObjectReadResult>> {
         Ok(None)
     }
-    /// Under MVCC the snapshot-visible member of the object's physical chain
-    /// (`read_durable_object_at_snapshot`); single-version builds compile to
-    /// `None`.
+    /// Under MVCC with Zero the snapshot-visible member of the object's
+    /// physical chain (`read_durable_object_at_snapshot`); single-version
+    /// builds and the in-place schemes compile to `None`. Undo/Redo keep an
+    /// object's versions in the home version store, which the visibility
+    /// layer already selects at the snapshot (`in_place::select`); taking
+    /// the chain path there too cost an MVCC Undo commit of the profile 50 %
+    /// at 16 workers (2026-11-28 sweep, `evidence/sweep-tip/`).
     #[inline(always)]
     fn read_durable_object(
         state: &mut TransactionStateG<Self::Components>,
@@ -730,7 +734,10 @@ impl ObjectAccessAddressing for PersistentOffset {
         request: ObjectRead,
     ) -> Result<Option<ObjectReadResult>> {
         use crate::runtime::transaction::visibility::{SelectedVisibility, Visibility};
-        if !<SelectedVisibility as Visibility>::MULTIVERSION {
+        use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
+        if !<SelectedVisibility as Visibility>::MULTIVERSION
+            || <SelectedLoggingScheme as LoggingScheme>::IN_PLACE_OBJECTS
+        {
             return Ok(None);
         }
         state.read_durable_object_at_snapshot(objects, object, request)

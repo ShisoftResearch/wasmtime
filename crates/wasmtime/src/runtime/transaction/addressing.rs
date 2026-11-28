@@ -1024,9 +1024,11 @@ pub(crate) trait ObjectAccessAddressing: Addressing {
     /// installed member, which a commit installs before its timestamp is
     /// published and later commits keep replacing; so the read selects
     /// along the chain like a direct read of the object's word
-    /// (2026-11-28, matrix finding F3). Single-version offsets and the
-    /// object table: always `None` (the current record is the version the
-    /// concurrency policy admits; the MVCC domains hold the table's history).
+    /// (2026-11-28, matrix finding F3). Single-version offsets, the in-place
+    /// schemes (Undo/Redo: the home version store answers through the
+    /// visibility layer) and the object table: always `None` (the current
+    /// record is the version the concurrency policy admits; the MVCC domains
+    /// hold the table's history).
     fn read_durable_object(
         state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
