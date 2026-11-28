@@ -75,8 +75,18 @@ pub(crate) struct DirtyLines {
 /// One thread's count of completed fences. A line taken when the count was
 /// `n` is durable once the count exceeds `n`: the taker's CLWB ran before its
 /// flush returned, and that fence came after it.
+///
+/// Aligned to 128 bytes so the count, which its thread increments at every
+/// fence, shares no cache line (nor the adjacent-line prefetch pair) with
+/// the `Arc` reference counts, which other threads change when they drop an
+/// in-flight entry, or with whatever the allocator puts next to it.
+/// `ArcInner` is `repr(C)` with the two counts first, so the data starts 128
+/// bytes after them.
 #[derive(Debug, Default)]
+#[repr(align(128))]
 pub(crate) struct FenceClock(core::sync::atomic::AtomicU64);
+
+const _: () = assert!(core::mem::align_of::<FenceClock>() == 128);
 
 std::thread_local! {
     static THREAD_FENCES: std::sync::Arc<FenceClock> = Default::default();
@@ -287,7 +297,8 @@ impl DirtyLines {
 /// The block-table area at the start of a file (below `fine_limit`, set by
 /// the region) is cut into `FINE_SPAN` pieces, one arena's block-table
 /// entries each; the rest into one piece per block. A piece's span index
-/// modulo `SHARDS` picks its shard; ranges are split at piece boundaries.
+/// picks its shard (`piece`: modulo `SHARDS`, blocks also turned per
+/// arena); ranges are split at piece boundaries.
 #[derive(Debug)]
 pub(crate) struct ShardedDirtyLines {
     shards: Box<[Shard]>,
@@ -624,6 +635,96 @@ mod tests {
         })?;
         assert!(dirty.ranges()?.is_empty());
         Ok(())
+    }
+
+    /// `DirtyLines::take_for_write_back` by `clock`: the lines returned, as
+    /// a sorted list of single lines.
+    fn take_lines(
+        dirty: &mut DirtyLines,
+        clock: &std::sync::Arc<FenceClock>,
+        offset: usize,
+        len: usize,
+    ) -> Vec<usize> {
+        let mut lines = Vec::new();
+        dirty.take_for_write_back(offset, len, clock, &mut ScanCounts::default(), |range| {
+            lines.extend(range.step_by(LINE).map(|at| at / LINE))
+        });
+        lines.sort_unstable();
+        lines.dedup();
+        lines
+    }
+
+    /// Random marks, takes and fences by four threads' clocks against a
+    /// per-line model of the module rule: a take returns the dirty lines of
+    /// its request and every line of it another clock took and has not
+    /// fenced since.
+    #[test]
+    fn random_takes_return_exactly_the_unfenced_foreign_lines() {
+        const LINES: usize = 64;
+        const CLOCKS: usize = 4;
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut next = move |bound: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % bound as u64) as usize
+        };
+        let clocks: Vec<std::sync::Arc<FenceClock>> =
+            (0..CLOCKS).map(|_| Default::default()).collect();
+        let mut fences = [0u64; CLOCKS];
+        let mut dirty = DirtyLines::default();
+        let mut dirty_model = [false; LINES];
+        // Per clock and line: the latest count at which it took the line.
+        let mut taken_at = [[None::<u64>; LINES]; CLOCKS];
+        let mut foreign_lines = 0;
+        for _ in 0..50_000 {
+            let offset = next(LINES) * LINE;
+            let len = (1 + next(6) * LINE).min(LINES * LINE - offset);
+            let lines = offset / LINE..(offset + len).div_ceil(LINE);
+            let clock = next(CLOCKS);
+            match next(4) {
+                0 => {
+                    dirty.mark(offset, len);
+                    lines.for_each(|line| dirty_model[line] = true);
+                }
+                1 => {
+                    clocks[clock].0.fetch_add(1, core::sync::atomic::Ordering::AcqRel);
+                    fences[clock] += 1;
+                }
+                _ => {
+                    let unfenced_elsewhere = |line: usize| {
+                        (0..CLOCKS).any(|other| {
+                            other != clock
+                                && taken_at[other][line].is_some_and(|at| at >= fences[other])
+                        })
+                    };
+                    let expected = lines
+                        .clone()
+                        .filter(|&line| dirty_model[line] || unfenced_elsewhere(line))
+                        .collect::<Vec<_>>();
+                    foreign_lines += lines
+                        .clone()
+                        .filter(|&line| !dirty_model[line] && unfenced_elsewhere(line))
+                        .count();
+                    for line in lines {
+                        if core::mem::take(&mut dirty_model[line]) {
+                            taken_at[clock][line] = Some(fences[clock]);
+                        }
+                    }
+                    assert_eq!(take_lines(&mut dirty, &clocks[clock], offset, len), expected);
+                }
+            }
+        }
+        // The other threads' unfenced lines were exercised.
+        assert!(foreign_lines > 0);
+    }
+
+    /// The fence count starts its own 128-byte block, past the `Arc` counts.
+    #[test]
+    fn fence_clock_is_off_the_arc_count_lines() {
+        let clock = thread_clock();
+        assert_eq!(std::sync::Arc::as_ptr(&clock) as usize % 128, 0);
+        assert_eq!(core::mem::size_of::<FenceClock>(), 128);
     }
 
     /// Random marks and takes against a per-line bitmap.
