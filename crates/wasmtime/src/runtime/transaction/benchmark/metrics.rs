@@ -3,25 +3,51 @@ use serde_derive::Serialize;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+/// Log-linear latency histogram: 16 buckets per power of two, so a reported
+/// percentile (the upper bound of its bucket) is at most 1/16 (6.25 %) above
+/// the true sample. Power-of-two buckets alone could not tell apart cells
+/// that differ by less than 2x, which is most of the comparison matrix.
 #[derive(Clone, Debug)]
 pub(super) struct LatencyHistogram {
-    buckets: [u64; 64],
+    buckets: Vec<u64>,
     samples: u64,
 }
+
+const SUB_BUCKET_BITS: u32 = 4;
+const SUB_BUCKETS: usize = 1 << SUB_BUCKET_BITS;
+const HISTOGRAM_BUCKETS: usize = (64 - SUB_BUCKET_BITS as usize + 1) * SUB_BUCKETS;
 
 impl Default for LatencyHistogram {
     fn default() -> Self {
         Self {
-            buckets: [0; 64],
+            buckets: vec![0; HISTOGRAM_BUCKETS],
             samples: 0,
         }
     }
 }
 
+fn bucket_index(nanos: u64) -> usize {
+    if nanos < SUB_BUCKETS as u64 {
+        return nanos as usize;
+    }
+    let octave = 63 - nanos.leading_zeros();
+    let sub = (nanos >> (octave - SUB_BUCKET_BITS)) as usize & (SUB_BUCKETS - 1);
+    (octave - SUB_BUCKET_BITS + 1) as usize * SUB_BUCKETS + sub
+}
+
+fn bucket_upper_bound(index: usize) -> u64 {
+    if index < SUB_BUCKETS {
+        return index as u64;
+    }
+    let shift = (index / SUB_BUCKETS - 1) as u32;
+    let lower = ((SUB_BUCKETS + index % SUB_BUCKETS) as u64) << shift;
+    lower.saturating_add((1u64 << shift) - 1)
+}
+
 impl LatencyHistogram {
     pub(super) fn record(&mut self, elapsed: Duration) -> Result<()> {
         let nanos = u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX).max(1);
-        let bucket = (63 - nanos.leading_zeros()) as usize;
+        let bucket = bucket_index(nanos);
         let bucket_count = checked_add(self.buckets[bucket], 1, "latency bucket")?;
         let samples = checked_add(self.samples, 1, "latency samples")?;
         self.buckets[bucket] = bucket_count;
@@ -30,9 +56,9 @@ impl LatencyHistogram {
     }
 
     fn merge(&mut self, other: &Self) -> Result<()> {
-        let mut buckets = self.buckets;
-        for (bucket, other_bucket) in buckets.iter_mut().zip(other.buckets) {
-            *bucket = checked_add(*bucket, other_bucket, "latency bucket")?;
+        let mut buckets = self.buckets.clone();
+        for (bucket, other_bucket) in buckets.iter_mut().zip(&other.buckets) {
+            *bucket = checked_add(*bucket, *other_bucket, "latency bucket")?;
         }
         let samples = checked_add(self.samples, other.samples, "latency samples")?;
         self.buckets = buckets;
@@ -56,11 +82,7 @@ impl LatencyHistogram {
         for (bucket, count) in self.buckets.iter().enumerate() {
             seen += count;
             if seen >= target {
-                return Some(if bucket == 63 {
-                    u64::MAX
-                } else {
-                    (1u64 << (bucket + 1)) - 1
-                });
+                return Some(bucket_upper_bound(bucket));
             }
         }
         unreachable!("histogram sample count must equal the sum of its buckets")
@@ -423,6 +445,23 @@ fn percentile_requires_enough_samples_and_returns_nanoseconds() {
     let mut sparse = LatencyHistogram::default();
     sparse.record(Duration::from_nanos(7)).unwrap();
     assert_eq!(sparse.percentile(0.50), None);
+}
+
+#[test]
+fn log_linear_buckets_bound_each_sample_within_a_sixteenth() {
+    for nanos in [1u64, 15, 16, 17, 31, 32, 33, 1_000, 65_535, 1 << 40, u64::MAX] {
+        let index = bucket_index(nanos);
+        assert!(index < HISTOGRAM_BUCKETS, "{nanos}");
+        let upper = bucket_upper_bound(index);
+        assert!(upper >= nanos, "{nanos} -> {upper}");
+        assert!(
+            (upper - nanos) as f64 <= nanos as f64 / SUB_BUCKETS as f64,
+            "{nanos} -> {upper}"
+        );
+        if index > 0 {
+            assert!(bucket_upper_bound(index - 1) < nanos, "{nanos}");
+        }
+    }
 }
 
 #[test]
