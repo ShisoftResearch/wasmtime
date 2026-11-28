@@ -3186,6 +3186,9 @@ impl TransactionState {
     /// cleanup first, so a failure leaves them for any state to retry, and
     /// so they stay counted as outstanding (`image_chunks_outstanding`) until
     /// retired.
+    // Rare (a stream ends, a GC call, a Store drop): out of line.
+    #[cold]
+    #[inline(never)]
     fn retire_image_chunks_now(
         &mut self,
         stream_id: u32,
@@ -3290,6 +3293,9 @@ impl TransactionState {
     /// install ends it too: its chunks retire with the deferred retirement,
     /// once the install is done, since the deferred commit's images share
     /// them.
+    // Rare (a stream ends, a GC call, a Store drop): out of line.
+    #[cold]
+    #[inline(never)]
     fn settle_held_images_at_end(&mut self, publication: &mut ActivePublication) {
         let stream_id = publication.stream_id();
         let Some(lease) = publication.lease.as_mut().filter(|lease| lease.holds_images) else {
@@ -3335,6 +3341,9 @@ impl TransactionState {
     /// A held stream left without ending (its lease was rebound to a fresh
     /// name): its log block closes now, retirable once its chunks are retired
     /// (by a taker) and a later stream commits.
+    // Rare (a stream ends, a GC call, a Store drop): out of line.
+    #[cold]
+    #[inline(never)]
     fn close_image_log(&mut self, stream_id: u32, runtime: &TransactionRegionRuntime) {
         if let Some((_, close)) = self.retirable_image_logs.get_mut(&stream_id) {
             if close.is_none() {
@@ -3440,6 +3449,9 @@ impl TransactionState {
 
     /// Whether a held image stream born before `close` still holds a block
     /// that closed then, after taking (retiring) the idle ones.
+    // Rare (a stream ends, a GC call, a Store drop): out of line.
+    #[cold]
+    #[inline(never)]
     fn held_image_stream_blocks(&mut self, runtime: &TransactionRegionRuntime, close: u64) -> bool {
         if !runtime.held_image_streams_born_before(close).unwrap_or(true) {
             return false;
@@ -3456,6 +3468,9 @@ impl TransactionState {
     /// clean shutdown leaves no image chunk live (reopen would otherwise hold
     /// image-log retirement back for a leftover, `note_leftover_image_chunks`).
     /// A stream busy in a transaction keeps its chunks for recovery.
+    // Rare (a stream ends, a GC call, a Store drop): out of line.
+    #[cold]
+    #[inline(never)]
     pub(crate) fn end_held_image_stream(&mut self) {
         let Some(lease) = self.held_log_segment.as_mut().filter(|lease| lease.holds_images) else {
             return;
@@ -3475,6 +3490,9 @@ impl TransactionState {
     /// Retire the chunks of every idle held image stream of this durable log
     /// (this state's own included): the moving GC needs every image body
     /// retired. Their owners' next images open fresh chunks.
+    // Rare (a stream ends, a GC call, a Store drop): out of line.
+    #[cold]
+    #[inline(never)]
     pub(crate) fn take_idle_held_image_streams(&mut self) {
         let Some(runtime) = self.shared_region_runtime.clone() else {
             return;

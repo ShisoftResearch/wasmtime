@@ -535,9 +535,6 @@ struct TransactionRegionRuntimeInner {
     log_segments: Mutex<DurableLogSegmentRegistry>,
     log_streams: log_streams::LogStreams,
     deferred_linear_undo_cleanup: undo_cleanup::DeferredCleanupShards,
-    /// Image chunks that Stores' held streams keep live across commits; see
-    /// `held_images`.
-    held_image_streams: held_images::HeldImageStreams,
     /// RAM-only version store for in-place homes (`None` under Zero). Never
     /// persisted; see `home_store`.
     home_versions: Option<RegionHomeVersions>,
@@ -571,6 +568,10 @@ struct TransactionRegionRuntimeInner {
     direct_reference_relocation_changed: std::sync::Condvar,
     direct_chain_publication_changed: std::sync::Condvar,
     persistent_gc_policy: Mutex<Arc<dyn TransactionPersistentGc>>,
+    /// Image chunks that Stores' held streams keep live across commits; see
+    /// `held_images`. Last, after the fields every transaction reads, so
+    /// their cache-line placement is as before.
+    held_image_streams: held_images::HeldImageStreams,
     #[cfg(test)]
     optimistic_certification_gate_for_test: Mutex<Option<Arc<TransactionTestGate>>>,
     /// Whether a gate was ever set, so commits in test builds skip the
