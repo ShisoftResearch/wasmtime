@@ -719,13 +719,16 @@ impl ObjectAccessAddressing for PersistentOffset {
     ) -> Result<Option<ObjectReadResult>> {
         Ok(None)
     }
-    /// Under MVCC with Zero the snapshot-visible member of the object's
-    /// physical chain (`read_durable_object_at_snapshot`); single-version
-    /// builds and the in-place schemes compile to `None`. Undo/Redo keep an
-    /// object's versions in the home version store, which the visibility
-    /// layer already selects at the snapshot (`in_place::select`); taking
-    /// the chain path there too cost an MVCC Undo commit of the profile 50 %
-    /// at 16 workers (2026-11-28 sweep, `evidence/sweep-tip/`).
+    /// Under MVCC the snapshot-visible member of the object's physical chain
+    /// (`read_durable_object_at_snapshot`); single-version builds compile to
+    /// `None`. Undo/Redo keep an object's later versions in the home version
+    /// store, which the visibility layer selects at the snapshot
+    /// (`in_place::select`), so they take the chain path only where that
+    /// layer is wrong: a snapshot older than the home's birth, or a volatile
+    /// history from before a promotion (`in_place_identity_read_needs_word`).
+    /// Taking the chain path for every Undo/Redo read cost an MVCC Undo
+    /// commit of the profile 50 % at 16 workers (2026-11-28 sweep,
+    /// `evidence/sweep-tip/`).
     #[inline(always)]
     fn read_durable_object(
         state: &mut TransactionStateG<Self::Components>,
@@ -735,8 +738,11 @@ impl ObjectAccessAddressing for PersistentOffset {
     ) -> Result<Option<ObjectReadResult>> {
         use crate::runtime::transaction::visibility::{SelectedVisibility, Visibility};
         use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
-        if !<SelectedVisibility as Visibility>::MULTIVERSION
-            || <SelectedLoggingScheme as LoggingScheme>::IN_PLACE_OBJECTS
+        if !<SelectedVisibility as Visibility>::MULTIVERSION {
+            return Ok(None);
+        }
+        if <SelectedLoggingScheme as LoggingScheme>::IN_PLACE_OBJECTS
+            && !state.in_place_identity_read_needs_word(object)?
         {
             return Ok(None);
         }

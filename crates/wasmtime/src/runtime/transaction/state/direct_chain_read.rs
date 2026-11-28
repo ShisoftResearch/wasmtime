@@ -172,6 +172,50 @@ impl TransactionState {
         })
     }
 
+    /// Whether a read by identity of the in-place home `object` (MVCC with
+    /// Undo or Redo) must select through the object's word
+    /// (`read_durable_object_at_snapshot`) instead of the visibility layer.
+    ///
+    /// The visibility layer (`in_place::select`: the home version store,
+    /// the MVCC domains, else the home) does not know when the home was
+    /// born: a graph commit (birth or promotion) writes the home as a chain
+    /// record, which the domains drop. So it is wrong in exactly two cases,
+    /// both of which the word path's birth check gets right
+    /// (`graph_commit_read_tests`):
+    ///
+    /// - the snapshot is older than the home's birth: with no store chain it
+    ///   returns the home, and with one the first pre-image, stamped with the
+    ///   coordinator baseline, both versions the snapshot must not see;
+    /// - the domains hold a version visible at the snapshot, i.e. the
+    ///   object's volatile history before its promotion: it shadows the
+    ///   promotion's version and every later in-place one while the store
+    ///   has no chain for the object.
+    ///
+    /// Otherwise the visibility layer is right and cheaper (it needs no
+    /// leased source admission, `40e8372d6d`). Births and promotions are the
+    /// only chain members of an in-place home, so the registry's newest
+    /// committed timestamp of the object is its birth.
+    pub(crate) fn in_place_identity_read_needs_word(&mut self, object: ObjectId) -> Result<bool> {
+        if !self.has_native_direct_storage() {
+            return Ok(false);
+        }
+        let Some(runtime) = self.shared_region_runtime.clone() else {
+            return Ok(false);
+        };
+        let context = self.active_visibility_read_context()?;
+        if runtime
+            .direct_chain()
+            .latest_object_timestamp(object)?
+            .is_some_and(|born| born > context.snapshot)
+        {
+            return Ok(true);
+        }
+        Ok(context
+            .visibility
+            .read_object_history(context.snapshot, object, ObjectRead::Payload)?
+            .is_some())
+    }
+
     /// Copies the snapshot-visible source into the transaction's write
     /// workspace. This does not introduce another committed payload history.
     pub(crate) fn prepare_direct_write_source(
