@@ -2768,16 +2768,39 @@ impl TransactionState {
     /// them; retirement is the same deferred path undo chunks take.
     pub(crate) fn finish_tmemory_redo_install(&mut self, stream_id: u32) {
         if let Some(chunks) = self.pending_redo_chunks.remove(&stream_id) {
-            self.retire_redo_chunks(stream_id, chunks);
+            self.retire_redo_chunks(stream_id, chunks, None);
         }
     }
 
-    fn retire_redo_chunks(&mut self, stream_id: u32, chunks: BTreeSet<persist::LinearUndoChunkId>) {
+    /// The chunks of a completed deferred Redo retirement, then its group's
+    /// count (`retain_redo_group` at `retained_at_reset`), then the stream's
+    /// image-log retirement. The group is uncounted once its chunks are
+    /// retired (a failed chunk retirement is tracked by the deferred cleanup,
+    /// which also holds block retirement back) and before the block check:
+    /// counted until after it, the group held back the retirement it
+    /// completes, so a Store retired blocks only when some later check found
+    /// no group of the whole region outstanding.
+    fn retire_redo_chunks(
+        &mut self,
+        stream_id: u32,
+        chunks: BTreeSet<persist::LinearUndoChunkId>,
+        retained_at_reset: Option<u64>,
+    ) {
         self.pending_linear_undo_chunks
             .entry(stream_id)
             .or_default()
             .extend(chunks);
-        self.finish_commit_lp_cleanup(stream_id);
+        self.finish_commit_lp_cleanup_with(stream_id, |state| {
+            if let (Some(epoch), Some(store)) = (
+                retained_at_reset,
+                state
+                    .shared_region_runtime
+                    .as_ref()
+                    .and_then(|runtime| runtime.home_versions()),
+            ) {
+                store.release_redo_group(epoch);
+            }
+        });
     }
 
     /// Redo, after the commit point: park the commit's redo chunks until the
@@ -2838,15 +2861,7 @@ impl TransactionState {
                 continue;
             }
             let done = self.deferred_redo_retirements.remove(at);
-            self.retire_redo_chunks(done.stream_id, done.chunks);
-            if let (Some(epoch), Some(store)) = (
-                done.retained_at_reset,
-                self.shared_region_runtime
-                    .as_ref()
-                    .and_then(|runtime| runtime.home_versions()),
-            ) {
-                store.release_redo_group(epoch);
-            }
+            self.retire_redo_chunks(done.stream_id, done.chunks, done.retained_at_reset);
             retired += 1;
         }
         retired
@@ -3215,6 +3230,13 @@ impl TransactionState {
     /// logged no image (or Redo before its install) leaves the stream as it
     /// is. See `docs/shisoft/logging-retirement-model/held_streams.py`.
     pub(crate) fn finish_commit_lp_cleanup(&mut self, stream_id: u32) {
+        self.finish_commit_lp_cleanup_with(stream_id, |_| {});
+    }
+
+    /// `finish_commit_lp_cleanup`, running `after_chunks` once the image
+    /// chunks are retired (or their retirement deferred) and before the
+    /// image-log retirement.
+    fn finish_commit_lp_cleanup_with(&mut self, stream_id: u32, after_chunks: impl FnOnce(&mut Self)) {
         let pending = self.pending_linear_undo_chunks.remove(&stream_id);
         let mut outcome = ImageStreamOutcome::NoImages;
         let mut chunk_starts = None;
@@ -3235,6 +3257,7 @@ impl TransactionState {
         }
         #[cfg(test)]
         super::cost_probe::mark("lp.image_chunk_cleanup");
+        after_chunks(self);
         self.retire_committed_image_logs(stream_id, outcome);
         #[cfg(test)]
         super::cost_probe::mark("lp.image_log_retire");
