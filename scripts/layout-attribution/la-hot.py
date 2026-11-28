@@ -8,8 +8,9 @@ the doc for the cross-check against llvm-cov export) and classifies every instru
   process  nonzero in BIG but not growing (setup, compile, warmup, validation)
   cold     instrumented, never executed
 Names: mangled (the profile name, `file;` prefix of internal symbols dropped; rustc forces v0 mangling with
--C instrument-coverage, the release build uses legacy mangling), demangled+renamed, and the mangling-independent
-`key` of la_common.coarse(); `names` maps each key to its highest class (hot > process > cold). The profile must
+-C instrument-coverage; rustc 1.100 release builds use v0 as well, so normalized names usually match exactly), demangled+renamed, and the mangling-independent
+`key` of la_common.coarse(); `fine` maps each normalized name, `names` each coarse key, to its highest class
+(hot > process > cold). The profile must
 be merged without -sparse, so that instrumented functions that never ran are present as cold.
 Coverage counters are inserted before inlining, so an executed function counts even where it is inlined; a
 release symbol that la-discmp.py reports changed is on the path iff its normalized name is hot here (the
@@ -53,6 +54,10 @@ rank = {'cold': 0, 'process': 1, 'hot': 2}
 for m, e in fn.items():
     if rank[e['class']] >= rank.get(names.get(e['key'], 'cold'), 0):
         names[e['key']] = e['class']
-save_json(a.out, {'small': a.small, 'big': a.big, 'functions': fn, 'names': names})
+fine = {}
+for m, e in fn.items():
+    if rank[e['class']] >= rank.get(fine.get(e['name'], 'cold'), 0):
+        fine[e['name']] = e['class']
+save_json(a.out, {'small': a.small, 'big': a.big, 'functions': fn, 'names': names, 'fine': fine})
 c = {k: sum(1 for v in names.values() if v == k) for k in rank}
 print(f'{len(fn)} instrumented symbols, {len(names)} names: {c}')

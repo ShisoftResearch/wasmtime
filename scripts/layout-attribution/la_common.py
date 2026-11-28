@@ -10,7 +10,8 @@ Disassembly parsing and normalization. Successor of rh-discmp.py/rh-norm.py and 
     every other immediate and displacement is kept;
   * loose: strict + every hex literal erased (the rh-discmp level).
   A function that differs strictly but not loosely differs only in constants ("imm-only").
-- names are demangled (legacy Rust mangling via c++filt), `::h<16 hex>` hashes stripped, then an optional
+- names are demangled (c++filt; rustc 1.100 emits v0 mangling), `::h<16 hex>` hashes and v0 crate
+  disambiguators `[hex]` stripped, then an optional
   rename table (regex, replacement) is applied, so moved/renamed functions can be matched.
 Each name maps to a sorted multiset of body hashes (generic instances share a demangled name).
 """
@@ -37,8 +38,14 @@ def load_renames(path):
     return out
 
 
+CRATE_DIS = re.compile(r'\[[0-9a-f]{1,16}\]')
+LLVM_SUFFIX = re.compile(r'( \()?\.llvm\.\d+\)?$')  # local symbols promoted by LLVM carry a per-build hash
+
+
 def norm_name(n, renames=()):
-    n = HASH.sub('', n)
+    """Demangled name -> comparable name: legacy `::h<hash>` and v0 crate disambiguators `crate[hex]` (they
+    depend on the build path and flags, so they differ between two trees of the same code) dropped, renames applied."""
+    n = LLVM_SUFFIX.sub('', CRATE_DIS.sub('', HASH.sub('', n)))
     for rx, rep in renames:
         n = rx.sub(rep, n)
     return n
@@ -54,16 +61,17 @@ def demangle_all(names):
     return dict(zip(names, out[:len(names)]))
 
 
-def norm_ins(ins, self_name, renames, loose):
-    """One objdump instruction (no address/raw bytes) -> normalized text, and the direct callee (or None)."""
+def norm_ins(ins, self_name, renames, loose, dm=None):
+    """One objdump instruction (no address/raw bytes) -> normalized text, and the direct callee (or None).
+    dm maps mangled symbol names to demangled ones (objdump prints call targets mangled)."""
     ins = re.sub(r'\s+', ' ', ins.strip())
     callee = None
     m = TARGET.match(ins)
     if m:
         sym = m.group('sym'); op = m.group('op')
         base, _, off = sym.partition('+')
-        b = norm_name(base, renames)
-        if base == self_name:
+        b = norm_name(dm.get(base, base) if dm else base, renames)
+        if base == self_name or b == self_norm(self_name, renames, dm):
             ins = f'{op} <.+{off or "0x0"}>'
         else:
             ins = f'{op} <{b}{"+?" if off else ""}>'
@@ -103,7 +111,13 @@ def disassemble(path, renames=(), keep_bodies=None):
     if cur is not None:
         raw.append((cur, body))
     p.wait()
-    dm = demangle_all(sorted({m for m, _ in raw}))
+    syms = {m for m, _ in raw}
+    for _, lines in raw:
+        for ins in lines:
+            t = TARGET.match(re.sub(r'\s+', ' ', ins.strip()))
+            if t:
+                syms.add(t.group('sym').partition('+')[0])
+    dm = demangle_all(sorted(syms))
     out = {}
     bodies = {}
     for mangled, lines in raw:
@@ -111,8 +125,8 @@ def disassemble(path, renames=(), keep_bodies=None):
         name = norm_name(demangled, renames)
         sb = []; lb = []; callees = set()
         for ins in lines:
-            s, c = norm_ins(ins, demangled, renames, False)
-            l, _ = norm_ins(ins, demangled, renames, True)
+            s, c = norm_ins(ins, mangled, renames, False, dm)
+            l, _ = norm_ins(ins, mangled, renames, True, dm)
             if c:
                 callees.add(c)
             sb.append(s); lb.append(l)
@@ -133,6 +147,15 @@ def disassemble(path, renames=(), keep_bodies=None):
         for k in ('strict', 'loose', 'mangled', 'ninsn'):
             e[k] = [e[k][i] for i in order]
     return out, bodies
+
+
+_SELF = {}
+
+
+def self_norm(n, renames, dm):
+    if n not in _SELF:
+        _SELF[n] = norm_name(dm.get(n, n) if dm else n, renames)
+    return _SELF[n]
 
 
 def collapse_nops(b):

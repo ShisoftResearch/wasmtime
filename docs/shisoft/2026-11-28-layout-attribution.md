@@ -80,3 +80,43 @@ For a Zero A/B case (variant `offset | mvcc | table`, harness case) that regress
 - Trees on Selene are `git archive` copies without `docs/` and `reports/` (0.5 GB, no build input), made over
   the slow link as a copy of an existing tree plus the differing paths, and verified file by file against
   `git ls-tree` with `git hash-object` (`la-mktree.sh`).
+
+## Priority case: zero-offset-gate, table cold_transactions (blocks a merge)
+
+`feat/zero-offset-gate-2026-11-28` tip `ba527b6c0b` against its merge base, the main line `85afd4f89d`. The
+branch's own A/B measured +9.4% [+7.3, +10.9]. It also measured +7.4% after moving the new fields to the end of
+their structs. Evidence: Selene `ev/gate/` (runs, jit-table.json, cov/) and `ev/gate/final/` (disassembly
+diffs, hot sets, statistics, verdict).
+
+| case | changed fns (all) | executed changed (hot / maybe) | JIT changed | default link | randomized tip/base | base layout spread | verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| table cold_transactions | 354 | 30 / 2 | 0 | -2.0 [-6.0, +5.7] | -0.4 [-3.2, +1.7] | 6.7% (CV 2.0%) | **layout (b)** |
+
+(10 random layouts plus the unshuffled link per tree, 5 runs of 4000 transactions each; 165 runs, all ok.)
+
+- **Executed changed code.** 27 of the 30 hot changed functions are `imm-only`: field offsets moved because
+  the gate fields grew `TransactionRegionRuntime` and the table `TransactionStateG` (e.g. `0xc760 -> 0xc790`,
+  admission flags `0x44 -> 0x54`). `ensure_collective_source_admission` and
+  `ensure_durable_gc_mutation_allowed` have reordered blocks with the same calls. The one instruction-level
+  addition is in `begin_user_transaction_region`. Base reads the `user_permits::thread_stripe::STRIPE`
+  thread-local inline (`mov %fs:0x0,%rax; lea -0x3a0(%rax),%rcx; cmpb $0x0,-0x398(%rax); mov (%rcx),%rdi`).
+  Tip calls std's outlined accessor `thread_stripe::STRIPE::{K#0}::{closure#1}` (22 instructions; `xor %edi,%edi;
+  call; test %rax,%rax; mov (%rax),%rdi`). That is one call and return per transaction, about 1-2 ns of a
+  transaction of about 5 us. The two `maybe` functions are std TLS accessor closures without coverage
+  counters. CURRENT_TRANSACTION's accessor differs only in its TLS offset (`-0x3c8 -> -0x3a0`); it is out of
+  line in both builds. `ObjectHeap::prepare_record`/`commit_record` (inlining of `RecordCells::prepare` and
+  `insert_prepared`) are changed but not executed by this case.
+- **Guest code**: all 64 guest symbols identical.
+- **Timing**: the layout-randomized difference is -0.4% [-3.2, +1.7]. With the same commits built in this
+  campaign's directories, the unshuffled link gives -2.0% [-6.0, +5.7], so the branch's +9.4% does not
+  reproduce. The case is very layout sensitive: base's unshuffled link (4547 ns/call) is about 9% faster than
+  the mean of its random layouts (about 5010 ns/call), and its layouts spread 6.7%.
+- **Targeted experiment** (scratch commit `ab10949e7f`, never merged): `#[inline]` on `fn thread_stripe()` does
+  not restore the inline TLS read. The tip still calls the same std accessor, because the outlined code is
+  std's lazy-initialization path of the `thread_local!`, not `thread_stripe`. Timing: +0.0% [-2.3, +2.7] vs
+  base, +0.4% [-1.6, +3.5] vs tip. Restoring the inline read would need a const-initialized thread-local
+  without lazy init (e.g. a `Cell<usize>` that starts at `usize::MAX` and is assigned on first use). That is
+  untested and not needed: the call has no measurable cost.
+- **Verdict**: layout (b). Code on the path differs (field offsets, one outlined TLS accessor call), but the
+  layout-randomized comparison includes 0 and stays under the 3% bar. The +9.4% is a link-order effect of this
+  particular build.

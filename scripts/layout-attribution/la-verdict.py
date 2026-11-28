@@ -56,28 +56,32 @@ for key in cases:
     v, c = key.split()
     dis = get(DIS.get(v, DIS.get('*')))
     diff = {n: d for n, d in dis['diff'].items() if d['status'] != 'renamed'}
-    hot, proc, instr = set(), set(), set(); covok = []
+    rank = {'cold': 0, 'process': 1, 'hot': 2}; fine, crs = {}, {}; covok = []
     for t in (a.base, a.tip):
         p = os.path.join(a.covdir, f'{t}-{v}-{c}.hot.json')
         if not os.path.exists(p):
             continue
-        covok.append(t); h = get(p)['names']
-        instr |= set(h)
-        hot |= {n for n, k in h.items() if k == 'hot'}; proc |= {n for n, k in h.items() if k == 'process'}
+        covok.append(t); h = get(p)
+        for src, dst in ((h.get('fine', {}), fine), (h['names'], crs)):
+            for n, k in src.items():
+                if rank[k] >= rank.get(dst.get(n, 'cold'), 0):
+                    dst[n] = k
     G = dis['graph']; K = {}
-    key = lambda n: K[n] if n in K else K.setdefault(n, coarse(n))
+    # class of a release name: exact normalized name if coverage has it, else its coarse key (None: uninstrumented)
+    cls = lambda n: K[n] if n in K else K.setdefault(n, fine.get(n) or crs.get(coarse(n)))
+    hot = {'hot'}; proc = {'process'}; instr = {'hot', 'process', 'cold'}
     # uninstrumented closure from hot functions (release names; coverage keys are mangling-independent)
-    stack = [n for n in G if key(n) in hot]; seen = set(stack); maybe = set()
+    stack = [n for n in G if cls(n) in hot]; seen = set(stack); maybe = set()
     while stack:
         n = stack.pop()
         for m in G.get(n, ()):
-            if m in seen or key(m) in instr:
+            if m in seen or cls(m) in instr:
                 continue
             seen.add(m); stack.append(m)
             if m in diff:
                 maybe.add(m)
-    on = sorted(n for n in diff if key(n) in hot)
-    procd = sorted(n for n in diff if key(n) in proc and key(n) not in hot)
+    on = sorted(n for n in diff if cls(n) in hot)
+    procd = sorted(n for n in diff if cls(n) in proc and cls(n) not in hot)
     jit = []
     if v in JIT or '*' in JIT:
         jj = get(JIT.get(v, JIT.get('*')))
@@ -99,7 +103,8 @@ for key in cases:
             verdict = 'abstraction gain'
         else:
             verdict = 'unresolved'
-    rows.append({'case': key, 'verdict': verdict, 'changed_total': len(diff), 'changed_hot': on, 'changed_maybe': sorted(maybe),
+    imm = sorted(n for n in on if diff[n].get('imm_only'))
+    rows.append({'case': key, 'verdict': verdict, 'changed_total': len(diff), 'changed_hot': on, 'changed_hot_imm_only': imm, 'changed_maybe': sorted(maybe),
                  'changed_process_only': procd, 'jit_changed': jit, 'coverage': covok, 'stats': st})
 f = lambda x: '-' if not x else f"{x['pct']:+.1f} [{x['lo']:+.1f}, {x['hi']:+.1f}]"
 print(f'base {a.base}, tip {a.tip}\n')
@@ -112,7 +117,9 @@ for r in rows:
 for r in rows:
     if r['changed_hot'] or r['changed_maybe'] or r['jit_changed']:
         print(f"\n{r['case']}:")
-        for n in r['changed_hot'][:a.show]: print(f'  hot   {n[:200]}')
+        imm = set(r['changed_hot_imm_only'])
+        print(f"  {len(r['changed_hot'])} hot changed, {len(imm)} of them imm-only (only constants differ)")
+        for n in r['changed_hot'][:a.show]: print(f"  hot{'(imm)' if n in imm else '     '} {n[:200]}")
         if len(r['changed_hot']) > a.show: print(f"  ... {len(r['changed_hot']) - a.show} more hot")
         for n in r['changed_maybe'][:a.show]: print(f'  maybe {n[:200]}')
         for n in r['jit_changed'][:a.show]: print(f'  jit   {n}')
