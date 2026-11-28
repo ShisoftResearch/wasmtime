@@ -2977,8 +2977,20 @@ impl TransactionState {
     /// the commits that became fully installed. Runs in Store calls that own
     /// a sink: the end of each GC call, the compaction step, and a Store's
     /// own redo commits. Without a pin and without a request it does nothing
-    /// but poll this Store's deferred retirements.
+    /// but poll this Store's deferred retirements. Visits every store shard
+    /// (`SweepWait::Every`): the GC, compaction and single-version callers
+    /// need everything the pins allow installed before they go on.
     pub(crate) fn service_home_installs(&mut self) -> Result<()> {
+        self.service_home_installs_with(super::home_versions::SweepWait::Every)
+    }
+
+    /// `service_home_installs` with the drain's `wait`: the transaction-end
+    /// service skips store shards another thread holds
+    /// (`SweepWait::SkipBusy`) and asks for the service again.
+    pub(crate) fn service_home_installs_with(
+        &mut self,
+        wait: super::home_versions::SweepWait,
+    ) -> Result<()> {
         if !super::version_store::DEFERRED_INSTALLS {
             return Ok(());
         }
@@ -2991,13 +3003,16 @@ impl TransactionState {
         let mut result = Ok(());
         if runtime.take_install_service_request() {
             self.attach_home_store_source();
-            let drained = store.drain_installs_with(&mut |home, record| {
-                self.install_home_image(home, record)
-            });
+            let drained = store.drain_installs_with(
+                &mut |home, record| self.install_home_image(home, record),
+                wait,
+            );
             if drained.is_ok() {
                 // The visibility's release rule: under MVCC a collapsed
                 // chain stays while certification or the domains need it.
-                runtime.visibility().release_collapsed_home_chains(&store);
+                runtime
+                    .visibility()
+                    .release_collapsed_home_chains(&store, wait);
             }
             if let Err(error) = drained {
                 // Entries stay (they are only memory plus the durable log):
@@ -10385,7 +10400,13 @@ impl TransactionState {
                 .and_then(|runtime| runtime.home_versions())
                 .is_some_and(|store| store.install_service_requested())
             {
-                let _ = self.service_home_installs();
+                // Busy shards are left to the next service point: every
+                // transaction end comes here, and waiting behind another
+                // committer's install only delays work that drain or the
+                // next one does (`SweepWait::SkipBusy`).
+                let _ = self.service_home_installs_with(
+                    super::home_versions::SweepWait::SkipBusy,
+                );
             } else {
                 self.poll_redo_retirements();
             }
