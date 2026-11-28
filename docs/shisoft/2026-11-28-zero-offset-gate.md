@@ -34,7 +34,8 @@ Paths are relative to `crates/wasmtime/src/runtime/` unless they start with
   write stops before the first pending member of that object's chain
   (`DirectAddressSpace::tail_before_pending`).
 - **Model.** `WriteSetChain.tla` (15 configurations, rerun, all as before) and
-  a new `GateProtocol.tla` (17 configurations, all as expected) for what the
+  a new `GateProtocol.tla` (22 configurations since the directory-order
+  follow-up of section 5.1, all as expected) for what the
   first model left out: the exclusive parent and births, the object
   directory, ordered publication as implemented, recovery of the clock from
   the durable floor with rule B, and retention/moving GC with exclusive
@@ -55,6 +56,11 @@ Paths are relative to `crates/wasmtime/src/runtime/` unless they start with
   the one visible at the snapshot (59 of 319 audits in a trace read a
   version stamped above their snapshot). It now selects along the chain like
   a read of the object's word. On the main line too; not caused by the gate.
+- **Follow-up** (section 8.4): the model takes the implemented directory
+  order (one invariant was too strict, no code fault); MVCC Undo/Redo
+  identity reads of born or promoted homes returned versions to snapshots
+  older than the object (fixed, `graph_commit_read_tests`); the harness
+  test's GC check no longer depends on timing.
 - **Tests:** section 7.
 
 ## 2. What the global gate protected, and how each is kept
@@ -237,7 +243,8 @@ Models: `docs/shisoft/offset-forward-chain-model/write-set/WriteSetChain.tla`
 | `PersistBody` | the direct record batch (`StreamPublisher::with_direct_chain`) |
 | `Install` | `install_direct_chain_members`: `register_object_members`, then `install_successor` |
 | `Seal` | the commit LP (`publish_transaction_commit_authority`) |
-| `Publish` (GateProtocol: ordered) | single-version `commit_owned_direct_chain_after_lp` + `finish_direct_chain_outcome` (`observe_timestamp`); MVCC `PendingCommitRegistration::publish` (`lock_for_publication`); directory update after the decision (`install_committed_mapped_object_publications`); `Release` = guard drop |
+| `DirInstall` (section 5.1) | MVCC: `force_complete_mvcc_commit` (`vm/libcalls/mvcc_commit.rs`), one `install_committed_mapped_object_publications` per durable publication (`durable_publications_installed`), after the LP and before `publish_mvcc_record_and_cleanup`; single-version installs them after its decision (`single_version_commit.rs`, after `after_commit_lp`), the earlier abstraction (`dir-at-publish`) |
+| `Publish` (GateProtocol: ordered) | single-version `commit_owned_direct_chain_after_lp` + `finish_direct_chain_outcome` (`observe_timestamp`); MVCC `PendingCommitRegistration::publish` (`lock_for_publication`), after every `DirInstall` of the commit; `Release` = guard drop |
 | `Abort` | `abort_direct_chain_outcome`: coordinator abort (burns the reservation), `forget_aborted_births` (rule B in process) |
 | `Advance` (WriteSetChain) | folded into the ordered `publish` |
 | `Collect` | persistent GC, moving GC, checkpoint install, all with `user_commits() == 0`; normalization rewrites aliases (`prepare_normalized_checkpoint`) |
@@ -250,10 +257,11 @@ Models: `docs/shisoft/offset-forward-chain-model/write-set/WriteSetChain.tla`
 | `UniqueStamps` | `bad_floor_plus_one` | reserving clocks | `reserved_chain_timestamps_are_unique_before_any_commit`, `concurrent_chain_reservations_are_unique`, `several_reservations_are_outstanding_and_distinct`, `an_aborted_reservation_is_never_reissued`, stress tests |
 | `ChainOrder` | — | reservation under the gate | stress tests (`assert_chain_timestamps`) |
 | `ReadAgreement`, `SnapshotStable` | `bad_watermark_max`, `gp_bad_unordered_publish` | ordered `publish` | `publication_waits_for_every_smaller_reservation`, `snapshots_see_only_decided_prefixes_under_concurrent_publication`, `competing_reservations_coexist_and_publish_in_order` |
-| `RefDecided` | `bad_ref_pending` | `tail_before_pending` | `collective::tests::a_reference_tail_stops_before_a_pending_member`, `a_reference_tail_of_a_decided_chain_is_its_tail` |
+| `RefDecided` (a sealed member counts, 5.1), `RefSealedPublishesFirst` (new, 5.1) | `bad_ref_pending` | `tail_before_pending` | `collective::tests::a_reference_tail_stops_before_a_pending_member`, `a_reference_tail_of_a_decided_chain_is_its_tail` |
 | `ExclusiveAlone`, `BirthAlone` (new) | `gp_bad_birth_shared` | exclusive parent | `the_exclusive_gate_excludes_per_object_holders_both_ways`, `in_place_offset_tests::a_home_only_commit_takes_no_publication_gate` (a promotion waits) |
 | `PendingAboveWatermark` (new) | `gp_bad_clock_from_visible` | recovered clock = durable floor | `chain_timestamps_restart_above_the_durable_floor_under_every_cut`, `the_chain_clock_restarts_at_the_recovered_floor_and_survives_checkpoints`, coordinator recovery tests |
 | `RefResolvable` (new) | `gp_bad_collect_with_holders`, `gp_bad_dir_pending` | GC needs `user_commits() == 0`; directory updated after decision | `quarantine_cancels_object_gate_waiters_and_retains_the_owner`; existing GC admission tests |
+| `IdentityReadAgreement` (8.1) | `gp_bad_read_current`, `gp_bad_read_directory` (5.1) | `read_durable_object_at_snapshot` (Zero), home version store and domains (Undo/Redo) | `bank_audits_see_one_snapshot_of_concurrent_transfers`, `graph_commit_read_tests` (section 7) |
 
 Findings of the new model:
 
@@ -273,6 +281,52 @@ Findings of the new model:
 - Ordered publication makes every snapshot a decided prefix; without the wait
   a later-committing smaller timestamp changes a passed snapshot
   (`gp_bad_unordered_publish`).
+
+### 5.1 Directory order (follow-up, 2026-11-28)
+
+Until this follow-up the model moved the directory at `Publish`. The MVCC
+code installs each written object's directory entry after the commit point
+and before it publishes its timestamp, one publication at a time, while the
+commit still holds its gates (`force_complete_mvcc_commit`: the loop over
+`terminal.durable_publications`, each
+`install_committed_mapped_object_publications` →
+`install_committed_transaction_object_directory_entries` for one
+publication, then `publish_mvcc_record_and_cleanup` → `pending.publish()`).
+The member's `CommitRecord` is the MVCC commit's record
+(`stage_native_commit_history` registers it as the chain publication's
+outcome), so it stays pending until that publish.
+
+`GateProtocol.tla` now has `DirInstall(t, o)` (sealed, one object at a
+time, `listed`), `Publish` requires every entry of the commit and no longer
+touches the directory; `Fault = "dir-at-publish"` keeps the earlier
+abstraction for comparison. Results (`receipt_gate_protocol.json`, 22
+configurations, all as expected):
+
+- Exactly one invariant failed in the safe configurations: `RefDecided`.
+  A commit preparing between another commit's `DirInstall` and its
+  `Publish` takes a reference tail that starts at that sealed, unpublished
+  member: `tail_before_pending` (`persist/direct_address.rs`) checks the
+  successors of its start, not the start itself (`gp_witness_ref_sealed`
+  reaches it; `gp_safe_ref_sealed_absent_at_publish`: never under the
+  earlier order). Real-code consequence, checked: none. The member's commit
+  point is durable, so it cannot abort (the code force-completes or
+  quarantines after the LP; in the model `Abort` needs "prepared") and
+  recovery commits it (`Orphans` needs stamp 0); its reservation is smaller
+  than the referencing commit's (it was sealed before that commit reserved),
+  so ordered publication publishes it first, and GC runs with no holder.
+  The model was too strict: `RefDecided` now accepts a sealed member, and
+  the new `RefSealedPublishesFirst` checks the ordering that makes it safe.
+- Every other invariant, including `IdentityReadAgreement` and
+  `SnapshotStable`, holds unchanged in all seven safe configurations.
+  `gp_safe_read_directory_at_publish` (the earlier order) explores exactly
+  the old `gp_safe_disjoint` state space (19,032 states), as it should.
+- New mutant `gp_bad_read_directory`: a read by identity that, at the
+  newest snapshot, takes the directory entry as the visible version without
+  selecting violates `IdentityReadAgreement` (7 states: t1 seals, installs
+  its entry, the reader at watermark 0 returns t1). Under the earlier order
+  the same reader passes every invariant
+  (`gp_safe_read_directory_at_publish`): only the implemented order exposes
+  such a shortcut, which is what the F3 fallback was.
 
 ## 6. Numbers
 
@@ -424,6 +478,11 @@ Added (all offset-only modules, so object-table builds gain none):
 - `zero_offset_gate_tests` (+6): disjoint and overlapping stress, the
   every-cut chain-timestamp test, the 16-worker regression, the F1
   regression and the F3 regression (section 8.1; ignored until `7d3e9d79c3`).
+- `graph_commit_read_tests` (+2, every build, section 8.4):
+  `snapshots_read_the_versions_of_born_and_promoted_objects_by_identity_and_word`,
+  `audits_over_born_accounts_see_one_snapshot`.
+- Changed in 8.4: `benchmark::object::tests::object_cells_run_and_check_their_invariants`
+  (whole-cell GC accounting, no longer timing-dependent).
 - Changed for F1 (section 8): `direct_append_dead_reservation_reopen_consumes_sequences`,
   `direct_append_interrupted_payload_leaves_empty_parseable_tail` (assert the
   append into the empty current chunk), `automatic_gc_pinned_source_defers_reclamation_then_completes`
@@ -842,6 +901,67 @@ gates; a later reservation (after the record batch, before the LP) would
 shorten the wait but needs the chain timestamp in the record body before
 the batch is written, so it is a design change and not attempted here.
 
+### 8.4 Follow-up before the merge: directory order, graph-commit reads, harness test
+
+Commits `4e7c80ec9e` (model), `ff286b9c10` (harness test), `e0eace8111`
+(read fix and tests). Evidence on Selene:
+`evidence/suites-g5-pre-fix/`, `suites-g5-fix1/`, `suites-g5-fix2/`,
+`suites-g5-targeted/` (targeted runs while the tests were written),
+`suites-g5/` (the full suites), tree `g5` = `e0eace8111` (`suites-g5.note`).
+
+**Model** (section 5.1): the directory entries are installed one object at a
+time after the commit point and before publication, as the code does. One
+invariant, `RefDecided`, was too strict (a reference tail can start at a
+sealed, unpublished member, which cannot abort); relaxed, with
+`RefSealedPublishesFirst` added. Everything else, including
+`IdentityReadAgreement` and `SnapshotStable`, holds. New mutant
+`gp_bad_read_directory`. No code change was needed for the model.
+
+**Graph-commit reads under MVCC Undo/Redo (bug, fixed).** New tests
+`graph_commit_read_tests` (every build; section 7). On MVCC Undo offsets
+the first one failed before the fix (`suites-g5-pre-fix`): a snapshot taken
+before a birth read the born child by identity as 5 (the first pre-image of
+its later in-place update, stamped with the coordinator baseline), and the
+object promoted later as 10. Cause: an Undo/Redo identity read goes through
+the visibility layer (`in_place::select`: home version store, domains, else
+the home), which does not know when the home was born; a graph commit
+writes the home as a chain record, which the domains drop. With no store
+chain the home itself answered (a version of an object that did not exist
+at the snapshot); with one, the baseline-stamped pre-image did. The Wasm
+path (the object's word: `select_version_from` checks the birth member
+first, `read_in_place_home`) was right. Fix (`addressing/offset.rs`,
+`state/direct_chain_read.rs`): `read_durable_object` takes the word path
+for in-place homes as well, but only where the visibility layer is wrong
+(`in_place_identity_read_needs_word`): the region's chain registry stamps
+the object above the snapshot (an in-place home's only chain member is its
+birth, D1), or the domains hold a version visible at the snapshot (volatile
+history from before a promotion would shadow the home). Every other read
+keeps the cheaper path of `40e8372d6d`; the added cost is one registry
+lookup (`latest_object_timestamp`, the registry mutex, which MVCC
+certification already takes per written object) and one domains-shard
+lookup per Undo/Redo MVCC host read. Not timed (no timing in this round).
+After the fix the tests pass in every row they were run in (targeted, then
+full suites below). Zero (the F3 path), the object table (domains keep every
+version) and single-version builds were already right.
+
+Found while writing the test, not fixed: a snapshot older than a promotion
+finds no version of the promoted object by either path, although before
+the promotion it read the volatile object (volatile objects are read as
+they currently are; even a committed update of the volatile object is not
+reachable at the snapshot once it is persistent). Same in Zero, Undo and
+Redo; the test pins the behaviour. Also: an unlinked persistent object with
+no snapshot left that sees it may lose its Store slot ("object table slot
+is not live") in Zero and Redo but not in Undo; garbage, not part of the
+contract, and the test no longer reads it.
+
+**Harness test** (`ff286b9c10`): the cell counts every GC call (warm-up and
+measurement, test only, `CellGcTotals`) and the test checks the exact
+cadence over the whole cell (`calls == write_commits / gc_commit_interval`)
+and at least one call; a cell with fewer than `gc_commit_interval` write
+commits cannot have called GC yet and runs again with twice the window (at
+most six runs). The measured barrier count is still recorded and must not
+exceed the calls. Passed in all seven targeted rows and in the full suites.
+
 **What is left**
 
 1. The object table's `cold_transactions` A/B case is +7 to +9 % at the tip
@@ -850,24 +970,19 @@ the batch is written, so it is a design change and not attempted here.
    functions (a lost inlining of the `STRIPE` thread-local accessor in
    `begin_user_transaction_region`), which the layout-attribution round
    (`tools/layout-attribution-2026-11-28`) should confirm or refute.
-2. The harness test `object_cells_run_and_check_their_invariants` fails on
-   the main line too (8.2); its owner should make the GC-on check robust.
-3. F3 for in-place schemes: after `40e8372d6d` an MVCC Undo/Redo read by
-   identity again uses the visibility layer (home version store). An object
-   whose newest version is a chain record of a graph commit (a birth or
-   promotion) and that a reader reaches by identity at an older snapshot is
-   not covered by a test; the bank cells, which only update existing
-   objects, pass in every MVCC offset build.
+2. Done (8.4): the harness test's GC check.
+3. Done (8.4): graph-commit reads under MVCC Undo/Redo were wrong for
+   snapshots older than the graph commit; fixed and tested. Open: a
+   snapshot older than a promotion finds no version of the promoted object
+   (volatile objects carry no history a snapshot reaches after promotion),
+   in every MVCC offset build; and the cost of the fix's two lookups per
+   Undo/Redo MVCC host read is not measured.
 4. MVCC Zero flattens from 8 to 16 workers (8.3): ordered publication waits
    for reservations taken before the durable batch; moving the reservation is
    a design change.
-5. The MVCC implementation installs directory entries after the LP and
-   before the coordinator publishes (`force_complete_mvcc_commit`), while
-   `GateProtocol.tla` updates the directory at `Publish`. A reference tail
-   can therefore start at a sealed but unpublished member (its LP is
-   durable, so it is decided for recovery); the model's `RefDecided` counts
-   only published members. Not a known fault, but the model should take the
-   implemented order.
+5. Done (5.1): `GateProtocol.tla` installs directory entries as the code
+   does; `RefDecided` accepts sealed members, `RefSealedPublishesFirst`
+   added, new mutant `gp_bad_read_directory`; no code fault.
 6. Undo/Redo promotions cannot run concurrently in the multi-Store profile
    (relocation needs exactly one attached Store), before or after this
    change.
