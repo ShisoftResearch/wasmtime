@@ -451,6 +451,13 @@ pub(crate) struct PersistentGcCommitDelta {
 #[derive(Clone, Debug)]
 pub(crate) struct PersistentGcState {
     shared_epoch: Option<u64>,
+    /// `Some` while the mark waits to restart from the roots: a commit
+    /// invalidated it, and it is seeded when a GC step next uses it
+    /// (`TransactionState::seed_restarted_persistent_gc_mark`), not by the
+    /// commit. The flag is whether to seed even if no root is left (a commit
+    /// that brought roots or edges would have started a mark from none).
+    /// Holds no reachability while pending.
+    restart: Option<bool>,
     reachable: BTreeSet<ObjectId>,
     grey: Vec<ObjectId>,
     dangling_refs: Vec<DanglingObjectRef>,
@@ -475,6 +482,7 @@ impl PersistentObjectMarkReport {
 }
 
 impl PersistentGcState {
+    #[cfg(test)]
     pub(crate) fn new<I>(objects: &mut ObjectTable, roots: I) -> Result<Self>
     where
         I: IntoIterator<Item = ObjectId>,
@@ -482,6 +490,7 @@ impl PersistentGcState {
         ensure_marker_inactive()?;
         let mut state = Self {
             shared_epoch: None,
+            restart: None,
             reachable: BTreeSet::new(),
             grey: Vec::new(),
             dangling_refs: Vec::new(),
@@ -493,6 +502,36 @@ impl PersistentGcState {
         Ok(state)
     }
 
+    /// A mark that restarts from the roots when it is next used. A commit
+    /// that invalidates the mark leaves this instead of rebuilding it: the
+    /// rebuild reads every root through the region's shared object
+    /// directory, so doing it per commit cost O(roots) shared-lock
+    /// acquisitions on every commit, and the next invalidating commit (every
+    /// commit that publishes or overwrites an object) dropped it again.
+    pub(crate) fn restart_pending(seed_without_roots: bool) -> Self {
+        Self {
+            shared_epoch: None,
+            restart: Some(seed_without_roots),
+            reachable: BTreeSet::new(),
+            grey: Vec::new(),
+            dangling_refs: Vec::new(),
+            invalid_roots: Vec::new(),
+        }
+    }
+
+    /// `Some(seed_without_roots)` while the restart is pending.
+    pub(crate) fn pending_restart(&self) -> Option<bool> {
+        self.restart
+    }
+
+    /// Fold another invalidating commit into a pending restart.
+    pub(crate) fn request_restart(&mut self, seed_without_roots: bool) {
+        debug_assert!(self.restart.is_some(), "only a pending mark merges restarts");
+        if let Some(pending) = self.restart.as_mut() {
+            *pending |= seed_without_roots;
+        }
+    }
+
     pub(crate) fn observe_commit_delta(
         &mut self,
         objects: &mut ObjectTable,
@@ -500,6 +539,10 @@ impl PersistentGcState {
         budget: PersistentGcBudget,
     ) -> Result<PersistentGcStepReport> {
         ensure_marker_inactive()?;
+        ensure!(
+            self.restart.is_none(),
+            "a persistent mark restart must be seeded from the roots before it observes a commit"
+        );
         for &root in &delta.new_roots {
             self.seed_root(objects, root)?;
         }
@@ -517,6 +560,10 @@ impl PersistentGcState {
         budget: PersistentGcBudget,
     ) -> Result<PersistentGcStepReport> {
         ensure_marker_inactive()?;
+        ensure!(
+            self.restart.is_none(),
+            "a persistent mark restart must be seeded from the roots before it steps"
+        );
         ensure!(
             budget.objects != 0 || self.grey.is_empty(),
             "persistent object marker budget must scan at least one object"
@@ -577,7 +624,7 @@ impl PersistentGcState {
     pub(crate) fn into_report(self, objects: &ObjectTable) -> Result<PersistentObjectMarkReport> {
         ensure_marker_inactive()?;
         ensure!(
-            self.is_complete(),
+            self.restart.is_none() && self.is_complete(),
             "persistent object marker cannot report with pending work"
         );
         let unreachable_persistent = objects

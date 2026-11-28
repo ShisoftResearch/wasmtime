@@ -6192,33 +6192,46 @@ impl TransactionState {
             self.active.is_none() && current_thread_transaction().is_none(),
             "persistent object marker cannot run while a transaction is active"
         );
-        let shared_epoch = self.current_shared_persistent_gc_epoch()?;
-        if delta.invalidates_reachable_cache {
-            self.persistent_gc_state = None;
-        }
-        self.reset_stale_shared_persistent_gc_state(shared_epoch);
-        let committed_roots = if self.persistent_gc_state.is_none() {
-            Some(self.persistent_root_ids()?)
-        } else {
-            None
-        };
-        if self.persistent_gc_state.is_none()
-            && delta.new_roots.is_empty()
-            && delta.edges.is_empty()
-            && committed_roots.as_ref().is_none_or(BTreeSet::is_empty)
-        {
+        // A commit that invalidates the mark (every commit that publishes or
+        // overwrites an object, or changes a root), or finds no mark, leaves
+        // a restart from the roots for the next GC step instead of seeding
+        // it here. Seeding reads every root through the region's shared
+        // object directory: per commit that was O(roots) acquisitions of one
+        // region-wide mutex, which serialised concurrent committers, for a
+        // mark the next such commit dropped again. The restart seeds from
+        // the roots current when it runs, which reflect this commit, so no
+        // GC step sees less than the eager restart gave it. No shared lock
+        // is taken on this path. (The incremental GC steps that seed a mark
+        // are test-only, so production commits only ever take this path.)
+        let restart = delta.invalidates_reachable_cache
+            || self
+                .persistent_gc_state
+                .as_ref()
+                .is_none_or(|state| state.pending_restart().is_some());
+        if restart {
+            let seed_without_roots = !delta.new_roots.is_empty() || !delta.edges.is_empty();
+            match self.persistent_gc_state.as_mut() {
+                Some(state) if state.pending_restart().is_some() => {
+                    state.request_restart(seed_without_roots)
+                }
+                _ => {
+                    self.persistent_gc_state =
+                        Some(PersistentGcState::restart_pending(seed_without_roots))
+                }
+            }
             return Ok(PersistentGcStepReport::default());
         }
-        let state = match self.persistent_gc_state.as_mut() {
-            Some(state) => state,
-            None => self
-                .persistent_gc_state
-                .insert(Self::new_persistent_gc_state_for_epoch(
-                    object_table,
-                    committed_roots.unwrap_or_default(),
-                    shared_epoch,
-                )?),
-        };
+        // A seeded mark and a commit that changed nothing it traced: one
+        // bounded step, unless the shared epoch moved on, which restarts it.
+        let shared_epoch = self.current_shared_persistent_gc_epoch()?;
+        if self.reset_stale_shared_persistent_gc_state(shared_epoch) {
+            self.persistent_gc_state = Some(PersistentGcState::restart_pending(false));
+            return Ok(PersistentGcStepReport::default());
+        }
+        let state = self
+            .persistent_gc_state
+            .as_mut()
+            .context("a seeded persistent mark observes the commit")?;
         if shared_epoch.is_some() {
             state.set_shared_epoch(shared_epoch);
         }
@@ -8604,6 +8617,14 @@ impl TransactionState {
         budget: PersistentGcBudget,
     ) -> Result<PersistentGcStepReport> {
         let shared_epoch = self.current_shared_persistent_gc_epoch()?;
+        // A pending restart starts the mark from the roots, as no mark does.
+        if self
+            .persistent_gc_state
+            .as_ref()
+            .is_some_and(|state| state.pending_restart().is_some())
+        {
+            self.persistent_gc_state = None;
+        }
         self.reset_stale_shared_persistent_gc_state(shared_epoch);
         let roots = if self.persistent_gc_state.is_none() {
             Some(self.persistent_root_ids()?)
@@ -8645,6 +8666,7 @@ impl TransactionState {
         objects: &mut ObjectTable,
     ) -> Result<Option<PersistentMarkSweepReport>> {
         let shared_epoch = self.current_shared_persistent_gc_epoch()?;
+        self.seed_restarted_persistent_gc_mark(objects, shared_epoch)?;
         let rebuild_stale_state = self.reset_stale_shared_persistent_gc_state(shared_epoch);
         let mut state = match self.persistent_gc_state.take() {
             Some(state) => state,
@@ -8677,20 +8699,52 @@ impl TransactionState {
             .transpose()
     }
 
+    /// Drop a seeded mark of an older shared GC epoch. A pending restart is
+    /// never stale: it is seeded at the epoch current when it runs.
     fn reset_stale_shared_persistent_gc_state(&mut self, shared_epoch: Option<u64>) -> bool {
         let Some(shared_epoch) = shared_epoch else {
             return false;
         };
-        let stale = self
-            .persistent_gc_state
-            .as_ref()
-            .is_some_and(|state| state.shared_epoch() != Some(shared_epoch));
+        let stale = self.persistent_gc_state.as_ref().is_some_and(|state| {
+            state.pending_restart().is_none() && state.shared_epoch() != Some(shared_epoch)
+        });
         if stale {
             self.persistent_gc_state = None;
         }
         stale
     }
 
+    /// Seed a mark whose restart a commit left pending
+    /// (`PersistentGcState::restart_pending`) from the current roots. With no
+    /// root left it leaves no mark, unless a deferred commit brought roots or
+    /// edges: the same outcome the commit's own restart had.
+    #[cfg(test)]
+    fn seed_restarted_persistent_gc_mark(
+        &mut self,
+        object_table: &mut ObjectTable,
+        shared_epoch: Option<u64>,
+    ) -> Result<()> {
+        let Some(seed_without_roots) = self
+            .persistent_gc_state
+            .as_ref()
+            .and_then(PersistentGcState::pending_restart)
+        else {
+            return Ok(());
+        };
+        self.persistent_gc_state = None;
+        let roots = self.persistent_root_ids()?;
+        if roots.is_empty() && !seed_without_roots {
+            return Ok(());
+        }
+        self.persistent_gc_state = Some(Self::new_persistent_gc_state_for_epoch(
+            object_table,
+            roots,
+            shared_epoch,
+        )?);
+        Ok(())
+    }
+
+    #[cfg(test)]
     fn new_persistent_gc_state_for_epoch(
         object_table: &mut ObjectTable,
         roots: BTreeSet<ObjectId>,
