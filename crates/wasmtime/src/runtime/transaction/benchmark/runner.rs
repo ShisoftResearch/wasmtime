@@ -1,4 +1,4 @@
-use super::config::{BenchmarkRequest, CellSpec, MAX_BENCHMARK_PHASE_MS, WorkloadKind};
+use super::config::{BenchmarkRequest, CellSpec, DataKind, MAX_BENCHMARK_PHASE_MS, WorkloadKind};
 use super::metrics::{
     CellAggregateInput, CellMetrics, CounterWindow, GcMetrics, InPlaceMetrics, VersionMetrics,
     WorkerMetrics,
@@ -22,7 +22,7 @@ use std::sync::{Arc, Condvar, Mutex, RwLock, RwLockReadGuard, TryLockError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-fn checked_deadline(start: Instant, duration: Duration, description: &str) -> Result<Instant> {
+pub(super) fn checked_deadline(start: Instant, duration: Duration, description: &str) -> Result<Instant> {
     start
         .checked_add(duration)
         .with_context(|| format!("{description} duration exceeds the supported Instant range"))
@@ -130,24 +130,24 @@ struct PhaseTimes {
     measurement_deadline: Option<Instant>,
 }
 
-struct CellPhases {
+pub(super) struct CellPhases {
     rendezvous: Arc<CancellableRendezvous>,
     times: Mutex<PhaseTimes>,
 }
 
 impl CellPhases {
-    fn new(participants: usize, cancelled: Arc<AtomicBool>) -> Self {
+    pub(super) fn new(participants: usize, cancelled: Arc<AtomicBool>) -> Self {
         Self {
             rendezvous: Arc::new(CancellableRendezvous::new(participants, cancelled)),
             times: Mutex::new(PhaseTimes::default()),
         }
     }
 
-    fn rendezvous(&self) -> Arc<CancellableRendezvous> {
+    pub(super) fn rendezvous(&self) -> Arc<CancellableRendezvous> {
         self.rendezvous.clone()
     }
 
-    fn begin_warmup(&self, duration: Duration, watchdog_deadline: Instant) -> Result<Instant> {
+    pub(super) fn begin_warmup(&self, duration: Duration, watchdog_deadline: Instant) -> Result<Instant> {
         let leader = self.rendezvous.wait_for_leader(watchdog_deadline)?;
         if leader {
             let warmup_deadline = checked_deadline(Instant::now(), duration, "benchmark warmup")?;
@@ -164,7 +164,7 @@ impl CellPhases {
             .context("benchmark warmup deadline was not initialized")
     }
 
-    fn begin_measurement(
+    pub(super) fn begin_measurement(
         &self,
         duration: Duration,
         watchdog_deadline: Instant,
@@ -193,7 +193,7 @@ impl CellPhases {
             .context("benchmark measurement deadline was not initialized")
     }
 
-    fn measurement_elapsed(&self) -> Result<Duration> {
+    pub(super) fn measurement_elapsed(&self) -> Result<Duration> {
         Ok(self
             .times
             .lock()
@@ -217,10 +217,18 @@ pub(super) struct MaintenanceGate {
     maintenance: Mutex<MaintenanceState>,
     storage: Arc<BenchmarkStorage>,
     interval: u64,
+    /// GC off (`BenchmarkRequest::gc`): no barrier inside the measurement
+    /// window. The warmup and final barriers still run, outside it, so both
+    /// passes start from the same pruned state and report residency alike.
+    in_window: bool,
 }
 
 impl MaintenanceGate {
     fn new(storage: Arc<BenchmarkStorage>, interval: u64) -> Result<Self> {
+        Self::with_window_gc(storage, interval, true)
+    }
+
+    fn with_window_gc(storage: Arc<BenchmarkStorage>, interval: u64, in_window: bool) -> Result<Self> {
         ensure!(interval > 0, "GC commit interval must be nonzero");
         Ok(Self {
             attempts: RwLock::new(()),
@@ -230,6 +238,7 @@ impl MaintenanceGate {
             }),
             storage,
             interval,
+            in_window,
         })
     }
 
@@ -240,6 +249,9 @@ impl MaintenanceGate {
     }
 
     pub(super) fn after_write_commit(&self) -> Result<()> {
+        if !self.in_window {
+            return Ok(());
+        }
         let mut state = self
             .maintenance
             .lock()
@@ -470,13 +482,16 @@ fn retry_logical_operation(
 }
 
 #[derive(Debug, Default)]
-struct WorkerReport {
-    index: usize,
-    metrics: WorkerMetrics,
-    restore: WorkerMetrics,
-    schedules: u64,
-    observed_pairs: Vec<[u64; 2]>,
-    final_pairs: Vec<[u64; 2]>,
+pub(super) struct WorkerReport {
+    pub(super) index: usize,
+    pub(super) metrics: WorkerMetrics,
+    /// Object cells: write commits over warmup and measurement, for the
+    /// final-state check.
+    pub(super) write_commits: u64,
+    pub(super) restore: WorkerMetrics,
+    pub(super) schedules: u64,
+    pub(super) observed_pairs: Vec<[u64; 2]>,
+    pub(super) final_pairs: Vec<[u64; 2]>,
 }
 
 type WorkerFn = Box<dyn FnOnce() -> Result<WorkerReport> + Send + 'static>;
@@ -494,14 +509,14 @@ impl WorkerSpawner for SystemWorkerSpawner {
     }
 }
 
-struct WorkerJob {
+pub(super) struct WorkerJob {
     name: String,
     progress: Arc<AtomicU64>,
     run: WorkerFn,
 }
 
 impl WorkerJob {
-    fn injected(
+    pub(super) fn injected(
         name: impl Into<String>,
         progress: Arc<AtomicU64>,
         run: impl FnOnce() -> Result<WorkerReport> + Send + 'static,
@@ -525,7 +540,7 @@ struct WorkerEvent {
     outcome: WorkerOutcome,
 }
 
-struct RunningWorker {
+pub(super) struct RunningWorker {
     name: String,
     progress: Arc<AtomicU64>,
     handle: Option<JoinHandle<()>>,
@@ -600,7 +615,7 @@ fn panic_payload(payload: Box<dyn Any + Send>) -> String {
 /// has no timed phase. Its schedule count bounds its work, and a loaded host
 /// slows each step but adds none, so it uses [`StallWatchdog`], which fails
 /// only when no worker makes progress for a while.
-trait CellWatchdog {
+pub(super) trait CellWatchdog {
     /// When the supervisor next wakes to look at the workers, given their
     /// progress counters at `now`, or `None` if it gives up now.
     fn next_check(&mut self, running: &[RunningWorker], now: Instant) -> Option<Instant>;
@@ -709,7 +724,7 @@ impl CellWatchdog for StallWatchdog {
     }
 }
 
-fn supervise_jobs(
+pub(super) fn supervise_jobs(
     spec: &CellSpec,
     phase: &str,
     jobs: Vec<WorkerJob>,
@@ -917,6 +932,7 @@ fn cell_name(spec: &CellSpec) -> String {
             WorkloadKind::ReadOnly => "read-only",
             WorkloadKind::DisjointWrites => "disjoint-writes",
             WorkloadKind::HotKey => "hot-key",
+            WorkloadKind::Bank => "bank",
             WorkloadKind::WriteSkew => "write-skew",
         },
         spec.workers,
@@ -1173,11 +1189,15 @@ pub(super) fn run_cell(request: &BenchmarkRequest, spec: &CellSpec) -> Result<Ce
         spec.workers > 0,
         "benchmark cell worker count must be nonzero"
     );
+    if spec.data_kind == DataKind::Object {
+        return super::object::run_object_cell(request, spec);
+    }
     let storage = BenchmarkStorage::new(spec.backend)?;
     let workload = Arc::new(WorkloadState::initialize(&storage, spec)?);
-    let maintenance = Arc::new(MaintenanceGate::new(
+    let maintenance = Arc::new(MaintenanceGate::with_window_gc(
         storage.clone(),
         request.gc_commit_interval,
+        spec.gc,
     )?);
     let cancelled = Arc::new(AtomicBool::new(false));
     let pairs = if spec.workload == WorkloadKind::WriteSkew {
@@ -1592,7 +1612,7 @@ fn finish_cell(
     })
 }
 
-fn version_metrics_between(
+pub(super) fn version_metrics_between(
     start: VersionCounterSnapshot,
     end: VersionCounterSnapshot,
     barrier_pruned: u64,
@@ -1611,7 +1631,7 @@ fn version_metrics_between(
     })
 }
 
-fn in_place_metrics_between(
+pub(super) fn in_place_metrics_between(
     start: VersionCounterSnapshot,
     end: VersionCounterSnapshot,
 ) -> Result<InPlaceMetrics> {
@@ -1659,7 +1679,7 @@ fn in_place_metrics_between(
 }
 
 /// Step 7's GC-beside-snapshot counters over the window (MVCC builds).
-fn mvcc_gc_metrics_between(
+pub(super) fn mvcc_gc_metrics_between(
     start: VersionCounterSnapshot,
     end: VersionCounterSnapshot,
 ) -> Result<Option<CounterWindow>> {
@@ -1707,6 +1727,9 @@ mod tests {
             seed: 0x5eed,
             gc_commit_interval,
             include_tfunc_control: false,
+            data_kinds: vec![crate::runtime::transaction::benchmark::config::DataKind::LinearMemory],
+            read_ratios: vec![0],
+            gc: true,
         }
     }
 
@@ -1717,12 +1740,16 @@ mod tests {
             concurrency_control: compiled_concurrency_control_name().to_string(),
             logging_scheme: crate::runtime::transaction::benchmark::config::compiled_logging_scheme_name()
                 .to_string(),
+            addressing: "table".to_string(),
             compiled_features: compiled_transaction_features()
                 .iter()
                 .map(|feature| (*feature).to_string())
                 .collect(),
             backend: BackendKind::Vmemory,
             workload,
+            data_kind: crate::runtime::transaction::benchmark::config::DataKind::LinearMemory,
+            read_ratio_percent: None,
+            gc: true,
             workers,
             repetition: 0,
             seed: 0x5eed,

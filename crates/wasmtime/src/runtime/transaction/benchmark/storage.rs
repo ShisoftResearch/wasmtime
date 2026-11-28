@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const CONFLICT_MARKERS: &[&str] = &[
+pub(super) const CONFLICT_MARKERS: &[&str] = &[
     "transaction read conflict",
     "transaction write conflict",
     "transaction conflict would wait",
@@ -234,10 +234,13 @@ impl BenchmarkStorage {
     /// every worker its own instance over the shared file, as separate Stores
     /// do: concurrency control lives in the shared region runtime, record
     /// versions in the file's shared counters, so workers never share a lock.
-    /// Volatile memory has no shared file, and the MVCC benchmark path may
-    /// resize its instance, so both keep the one shared instance.
+    /// That holds under MVCC too (snapshot versions live in the shared MVCC
+    /// runtime, not in the instance); with one shared instance its mutex
+    /// serialized the MVCC kernel's workers (cost model, section 6 item 3).
+    /// Volatile memory has no shared file, so it keeps the one shared
+    /// instance.
     fn worker_tmemory(&self) -> Result<Arc<Mutex<TMemory>>> {
-        if !self.backend.is_durable() || cfg!(feature = "transaction-mvcc") {
+        if !self.backend.is_durable() {
             return Ok(self.tmemory.clone());
         }
         std::thread_local! {
@@ -401,64 +404,14 @@ impl BenchmarkStorage {
     }
 
     pub(super) fn version_counter_snapshot(&self) -> Result<VersionCounterSnapshot> {
-        #[cfg(feature = "transaction-mvcc")]
-        let (resident, opportunistically_pruned) = {
-            let visibility = self.runtime.visibility_for_test();
-            (
-                u64::try_from(visibility.runtime().total_version_count_for_test()?)
-                    .context("benchmark resident MVCC version count does not fit u64")?,
-                visibility.opportunistically_pruned_version_count_for_test(),
-            )
-        };
-        #[cfg(not(feature = "transaction-mvcc"))]
-        let (resident, opportunistically_pruned) = (0, 0);
-
-        Ok(VersionCounterSnapshot {
-            created: self.mvcc_versions_created.load(Ordering::Relaxed),
-            resident,
-            opportunistically_pruned,
-            home_store: self.runtime.home_store_counters(),
-            rule_b: self.runtime.direct_chain().counters(),
-            #[cfg(feature = "transaction-mvcc")]
-            mvcc_gc: self.runtime.visibility_for_test().gc_snapshot_counters()?,
-        })
+        runtime_version_counter_snapshot(
+            &self.runtime,
+            self.mvcc_versions_created.load(Ordering::Relaxed),
+        )
     }
 
     pub(super) fn validate_lifecycle(&self) -> Result<()> {
-        #[cfg(any(
-            not(feature = "transaction-cc-strict-2pl"),
-            feature = "transaction-mvcc"
-        ))]
-        {
-            #[cfg(feature = "transaction-mvcc")]
-            let (acquired, active_permits) = self.runtime.mvcc_certification_counts_for_test()?;
-            #[cfg(not(feature = "transaction-mvcc"))]
-            let (acquired, active_permits) =
-                self.runtime.optimistic_certification_counts_for_test()?;
-            ensure!(
-                active_permits == 0,
-                "benchmark leaked lifecycle resources (active certification permits: {active_permits}; acquired certification permits: {acquired})"
-            );
-        }
-        #[cfg(feature = "transaction-mvcc")]
-        {
-            let (active, begun, finished, dropped) = self
-                .runtime
-                .visibility_for_test()
-                .snapshot_lifecycle_counts_for_test()?;
-            ensure!(
-                finished
-                    .checked_add(dropped)
-                    .and_then(|completed| completed.checked_add(active))
-                    == Some(begun),
-                "benchmark snapshot lifecycle is inconsistent (active: {active}, begun: {begun}, finished: {finished}, dropped: {dropped})"
-            );
-            ensure!(
-                active == 0,
-                "benchmark leaked lifecycle resources (active snapshots: {active}; begun: {begun}; finished: {finished}; dropped: {dropped})"
-            );
-        }
-        Ok(())
+        validate_runtime_lifecycle(&self.runtime)
     }
 
     pub(super) fn run_gc_barrier(&self) -> Result<GcBarrierObservation> {
@@ -513,6 +466,73 @@ impl BenchmarkStorage {
                 .context("benchmark opportunistic MVCC pruning counter regressed")?,
         })
     }
+}
+
+/// The version and in-place store counters of `runtime`; `created` is the
+/// caller's count of MVCC versions its commits created.
+pub(super) fn runtime_version_counter_snapshot(
+runtime: &TransactionRegionRuntime,
+created: u64,
+) -> Result<VersionCounterSnapshot> {
+    #[cfg(feature = "transaction-mvcc")]
+    let (resident, opportunistically_pruned) = {
+        let visibility = runtime.visibility_for_test();
+        (
+            u64::try_from(visibility.runtime().total_version_count_for_test()?)
+                .context("benchmark resident MVCC version count does not fit u64")?,
+            visibility.opportunistically_pruned_version_count_for_test(),
+        )
+    };
+    #[cfg(not(feature = "transaction-mvcc"))]
+    let (resident, opportunistically_pruned) = (0, 0);
+
+    Ok(VersionCounterSnapshot {
+        created,
+        resident,
+        opportunistically_pruned,
+        home_store: runtime.home_store_counters(),
+        rule_b: runtime.direct_chain().counters(),
+        #[cfg(feature = "transaction-mvcc")]
+        mvcc_gc: runtime.visibility_for_test().gc_snapshot_counters()?,
+    })
+}
+
+/// Fail if `runtime` holds a certification permit or snapshot that a
+/// finished cell should have released.
+pub(super) fn validate_runtime_lifecycle(runtime: &TransactionRegionRuntime) -> Result<()> {
+    #[cfg(any(
+        not(feature = "transaction-cc-strict-2pl"),
+        feature = "transaction-mvcc"
+    ))]
+    {
+        #[cfg(feature = "transaction-mvcc")]
+        let (acquired, active_permits) = runtime.mvcc_certification_counts_for_test()?;
+        #[cfg(not(feature = "transaction-mvcc"))]
+        let (acquired, active_permits) =
+            runtime.optimistic_certification_counts_for_test()?;
+        ensure!(
+            active_permits == 0,
+            "benchmark leaked lifecycle resources (active certification permits: {active_permits}; acquired certification permits: {acquired})"
+        );
+    }
+    #[cfg(feature = "transaction-mvcc")]
+    {
+        let (active, begun, finished, dropped) = runtime
+            .visibility_for_test()
+            .snapshot_lifecycle_counts_for_test()?;
+        ensure!(
+            finished
+                .checked_add(dropped)
+                .and_then(|completed| completed.checked_add(active))
+                == Some(begun),
+            "benchmark snapshot lifecycle is inconsistent (active: {active}, begun: {begun}, finished: {finished}, dropped: {dropped})"
+        );
+        ensure!(
+            active == 0,
+            "benchmark leaked lifecycle resources (active snapshots: {active}; begun: {begun}; finished: {finished}; dropped: {dropped})"
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]
