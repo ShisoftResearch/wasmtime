@@ -354,7 +354,7 @@ one per cell (`base` = `783d4572e9`, `c1` = `e56f80192d`, whose crates tree
 the branch tip has), `logging_cost_object_commit_profile`, 2000 commits per
 worker after 200 warmup, data in `docs/shisoft/mvcc-redo-drain-2026-11-28/`
 (raw logs on Selene in `/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/evidence/`
-until cleanup).
+until cleanup; removed at the end, the summaries here are what remains).
 
 Two caveats on conditions. The first profile batch and sweep rep 1 (before
 11:30) ran under the old guard while other agents' builds and tests ran on
@@ -448,7 +448,8 @@ line's `--list` (`suite-summary.txt`):
 | timestamp-ordering + mvcc + offset + redo | 2952 / 60 | 3009 (60) | +3 |
 | redo + mvcc | 2687 / 59 | 2743 (59) | +3 |
 | undo | 2516 / 61 | 2574 (61) | +3 |
-REDO_ROWS
+| undo + mvcc | 2693 / 59 | 2749 (59) | +3 |
+| redo | 2519 / 61 | 2577 (61) | +3 |
 
 0 failed in every row; the only list difference in each is the three
 tests of section 5. No compiler warning in `home_versions.rs` in any row.
@@ -457,7 +458,9 @@ summary loop was stopped for the protocol change; their results come from
 the complete logs.) The store tests, the in-place suites and the MVCC
 suites also passed on every reverted follow-up before it was measured.
 
-PMEM_ROW
+Real-PMEM rows (`--ignored optane_home dax_pmem_fsdax`, fsdax, c1 tree):
+Zero / Undo / Redo 7 / 7 / 7, 0 skips (`pmem-summary.txt`), as the final
+matrix.
 
 TLA+: `home_store_pending_shards` 9 of 9 as expected (section 4). The
 `inplace_version_store` suite was not re-run (it does not model the

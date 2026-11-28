@@ -58,3 +58,16 @@ suite c1 parallel+mvcc rc=0 base_tests=2699 base_ignored=26 tip_tests=2702 test 
   LISTDIFF parallel+mvcc > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
   LISTDIFF parallel+mvcc > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
   warnings-tip parallel+mvcc 98
+suite c1 redo rc=0 base_tests=2577 base_ignored=61 tip_tests=2580 test result: ok. 2519 passed; 0 failed; 61 ignored; 0 measured; 0 filtered out; finished in 448.49s secs=809
+  LISTDIFF redo > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF redo > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF redo > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  warnings-tip redo 98
+lane 8 done 16:50:13
+suite c1 undo+mvcc rc=0 base_tests=2749 base_ignored=59 tip_tests=2752 test result: ok. 2693 passed; 0 failed; 59 ignored; 0 measured; 0 filtered out; finished in 561.66s secs=902
+  LISTDIFF undo+mvcc > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF undo+mvcc > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF undo+mvcc > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  warnings-tip undo+mvcc 99
+lane 9 done 16:51:57
+final1 suites done 16:56:14
