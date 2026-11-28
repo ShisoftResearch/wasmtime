@@ -983,13 +983,27 @@ impl<K: HomeKey> HomeVersionStore<K> {
 
     // -- locking helpers
 
+    #[track_caller]
     fn read_shard(&self, index: usize) -> RwLockReadGuard<'_, ShardState<K>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new(
+            crate::runtime::vm::block_region::wait_timer::site(
+                "w_home_shard_read",
+                core::panic::Location::caller(),
+            ),
+        );
         self.shards[index]
             .read()
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    #[track_caller]
     fn write_shard(&self, index: usize) -> RwLockWriteGuard<'_, ShardState<K>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new(
+            crate::runtime::vm::block_region::wait_timer::site(
+                "w_home_shard_write",
+                core::panic::Location::caller(),
+            ),
+        );
         self.shards[index]
             .write()
             .unwrap_or_else(PoisonError::into_inner)
@@ -2758,16 +2772,8 @@ impl<K: HomeKey> HomeVersionStore<K> {
                 .chains
                 .iter()
                 .filter(|(_, object)| {
-                    let collapsed_stamp = if object.chain.len() == 1 && object.groups.is_empty() {
-                        object.chain.iter().next().and_then(|version| {
-                            matches!(version.value, HomeBody::InHome)
-                                .then(|| is_committed(&version.commit))
-                                .flatten()
-                        })
-                    } else {
-                        None
-                    };
-                    collapsed_stamp.is_some_and(|stamp| releasable(object.object, stamp))
+                    Self::collapsed_stamp(object)
+                        .is_some_and(|stamp| releasable(object.object, stamp))
                 })
                 .map(|(key, object)| (*key, object.object))
                 .collect();
@@ -2779,6 +2785,74 @@ impl<K: HomeKey> HomeVersionStore<K> {
             if gone != 0 {
                 self.bump_generation(index);
                 released += gone;
+            }
+        }
+        self.counters
+            .chains_resident
+            .fetch_sub(released as u64, Ordering::Relaxed);
+        released
+    }
+
+    /// The stamp of a chain collapsed to its single committed `InHome` entry
+    /// with no install group left, the only chains a release may drop.
+    fn collapsed_stamp(object: &ObjChain) -> Option<Stamp> {
+        if object.chain.len() != 1 || !object.groups.is_empty() {
+            return None;
+        }
+        object.chain.iter().next().and_then(|version| {
+            matches!(version.value, HomeBody::InHome)
+                .then(|| is_committed(&version.commit))
+                .flatten()
+        })
+    }
+
+    /// The objects whose chains are collapsed (`collapsed_stamp`) at a stamp
+    /// at or below `max_stamp`, found under the shard read locks only. A
+    /// candidate list for `release_collapsed_objects_where`, which decides
+    /// each one again under its shard's write lock, so a chain that changed
+    /// in between is kept.
+    pub(crate) fn collapsed_chain_candidates(&self, max_stamp: Stamp) -> Vec<ObjectId> {
+        let mut candidates = Vec::new();
+        for index in 0..SHARDS {
+            let shard = self.read_shard(index);
+            candidates.extend(
+                shard
+                    .chains
+                    .values()
+                    .filter(|object| Self::collapsed_stamp(object).is_some_and(|s| s <= max_stamp))
+                    .map(|object| object.object),
+            );
+        }
+        candidates
+    }
+
+    /// `release_collapsed_chains_where` for the listed objects only: each
+    /// chain is dropped when, under its shard's write lock, it is collapsed
+    /// and `releasable(id, stamp)` holds. Returns the number released.
+    pub(crate) fn release_collapsed_objects_where(
+        &self,
+        objects: &[ObjectId],
+        mut releasable: impl FnMut(ObjectId, Stamp) -> bool,
+    ) -> usize {
+        let mut released = 0;
+        for &id in objects {
+            let Some(key) = self.key_of(id) else {
+                continue;
+            };
+            let index = key.shard();
+            let mut shard = self.write_shard(index);
+            let doomed = shard
+                .chains
+                .get(&key)
+                .is_some_and(|object| {
+                    object.object == id
+                        && Self::collapsed_stamp(object).is_some_and(|stamp| releasable(id, stamp))
+                });
+            if doomed {
+                shard.chains.remove(&key);
+                self.unindex_chain(id);
+                self.bump_generation(index);
+                released += 1;
             }
         }
         self.counters
@@ -3062,6 +3136,37 @@ mod tests {
         assert_eq!(env.store.release_collapsed_chains_where(|id, stamp| id == ID && stamp == 1), 1);
         assert_eq!(env.store.chain_len(ID), 0);
         assert!(env.store.is_drained());
+    }
+
+    /// The two-phase release (scan under read locks, then decide each
+    /// candidate under its write lock) releases what the one-pass sweep
+    /// would, and keeps a candidate whose chain changed after the scan.
+    #[test]
+    fn collapsed_candidates_are_decided_again_under_the_write_lock() {
+        let env = undo_env();
+        env.undo_commit(1);
+        assert!(env.store.collapsed_chain_candidates(0).is_empty(), "stamp 1 is above 0");
+        assert_eq!(env.store.collapsed_chain_candidates(1), vec![ID]);
+        // The chain changes after the scan: a new commit registers.
+        let pending = env.undo_begin(2);
+        assert_eq!(env.store.release_collapsed_objects_where(&[ID], |_, _| true), 0);
+        assert_eq!(env.store.chain_len(ID), 2, "a pending writer's chain is kept");
+        env.undo_finish(&pending, 2);
+        let candidates = env.store.collapsed_chain_candidates(2);
+        assert_eq!(candidates, vec![ID]);
+        assert_eq!(
+            env.store.release_collapsed_objects_where(&candidates, |_, stamp| stamp < 2),
+            0,
+            "the predicate is applied"
+        );
+        assert_eq!(
+            env.store.release_collapsed_objects_where(&candidates, |id, stamp| id == ID && stamp == 2),
+            1
+        );
+        assert_eq!(env.store.chain_len(ID), 0);
+        assert_eq!(env.store.release_collapsed_objects_where(&candidates, |_, _| true), 0);
+        assert!(env.store.is_drained());
+        assert_eq!(env.store.snapshot().chains_resident, 0);
     }
 
     #[test]

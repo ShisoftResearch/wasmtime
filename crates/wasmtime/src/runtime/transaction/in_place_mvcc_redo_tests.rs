@@ -85,6 +85,53 @@ fn snapshots_read_uninstalled_images_and_installs_follow_the_horizon() -> Result
     Ok(())
 }
 
+/// Scaling fix G4: another Store's drain installs this Store's image and
+/// takes the region's one drain request. This Store's next transaction end,
+/// with no request pending, still retires the chunks of the commit whose
+/// image was installed; before, only a service point polled them, and a
+/// transaction end reached one only while a request was pending.
+#[test]
+fn a_transaction_end_retires_its_stores_commits_installed_elsewhere() -> Result<()> {
+    let _clear = clear_current_thread_transaction_on_drop_for_test();
+    let directory = tempfile::tempdir()?;
+    let (engine, module) = module()?;
+    let (mut store, instance) =
+        super::in_place_home_tests::open(&engine, &module, directory.path(), true)?;
+    call(&mut store, &instance, "seed", 1)?;
+    let mut other = Store::new(&engine, ());
+    other.adopt_shared_runtime_for_test(runtime(&store))?;
+    other
+        .transaction_object_table_mut()
+        .install_recovered_type_layouts(store.transaction_object_table().type_layouts())?;
+    let _other_instance = Instance::new(&mut other, &module, &[])?;
+    let retained = |store: &Store<()>| counters(store).redo_groups_retained;
+
+    // The other Store's snapshot holds the image of 2 back.
+    let pin = begin_suspended(&mut other)?;
+    call(&mut store, &instance, "set", 2)?;
+    assert_eq!(home_pair(&store)?, (1, 1));
+    assert_eq!(retained(&store), 1);
+    // Its end: its own drain installs 2 and takes the request. The group is
+    // complete, but only this Store can retire its chunks.
+    finish(&mut other, pin)?;
+    assert_eq!(home_pair(&store)?, (2, 2));
+    assert_eq!(retained(&store), 1);
+    let home = runtime(&store);
+    let home = home.home_versions().unwrap();
+    assert!(!home.install_service_requested());
+    assert_eq!(home.uninstalled_entries(), 0);
+
+    // A transaction of this Store that writes nothing: no request is made
+    // (nothing is uninstalled), and its end retires the group.
+    let idle = begin_suspended(&mut store)?;
+    finish(&mut store, idle)?;
+    let done = counters(&store);
+    assert_eq!(done.redo_groups_retained, 0, "{done:?}");
+    assert_eq!(done.preimage_entries, 0, "{done:?}");
+    assert_eq!(get(&mut store, &instance)?, (2, 2));
+    Ok(())
+}
+
 /// Rule 7 (`witness_redo_mvcc_conflict_uninstalled`): certification sees a
 /// committed image that is not installed: the home still holds the version
 /// the late transaction read, only the store knows of the newer commit.

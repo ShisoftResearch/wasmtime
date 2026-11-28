@@ -1,0 +1,103 @@
+base sv.table.zero features=transaction-storage-optane start 23:37:30
+base sv.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/b67542d28c8ec2a5/out/wasmtime-b67542d28c8ec2a5 end 23:40:08
+base sv.table.undo features=transaction-storage-optane,transaction-logging-undo start 23:40:08
+base sv.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/58f8d7555ded5470/out/wasmtime-58f8d7555ded5470 end 23:41:52
+base sv.table.redo features=transaction-storage-optane,transaction-logging-redo start 23:41:52
+base sv.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/7b8a92dd1580df17/out/wasmtime-7b8a92dd1580df17 end 23:43:36
+base mvcc.table.zero features=transaction-storage-optane,transaction-mvcc start 23:43:36
+base mvcc.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/9f5cf043883aed5e/out/wasmtime-9f5cf043883aed5e end 23:45:19
+base mvcc.table.undo features=transaction-storage-optane,transaction-mvcc,transaction-logging-undo start 23:45:19
+base mvcc.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/7227de84d3db8e16/out/wasmtime-7227de84d3db8e16 end 23:47:07
+base mvcc.table.redo features=transaction-storage-optane,transaction-mvcc,transaction-logging-redo start 23:47:07
+base mvcc.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/6195acecd555d96c/out/wasmtime-6195acecd555d96c end 23:48:45
+base done 23:48:45
+s1 sv.table.zero features=transaction-storage-optane start 23:50:03
+s1 sv.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/b67542d28c8ec2a5/out/wasmtime-b67542d28c8ec2a5 end 23:53:01
+s1 done 23:53:01
+inst sv.table.zero features=transaction-storage-optane start 23:56:47
+inst sv.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/b67542d28c8ec2a5/out/wasmtime-b67542d28c8ec2a5 end 23:59:19
+inst sv.table.undo features=transaction-storage-optane,transaction-logging-undo start 23:59:19
+inst sv.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/58f8d7555ded5470/out/wasmtime-58f8d7555ded5470 end 00:00:50
+inst sv.table.redo features=transaction-storage-optane,transaction-logging-redo start 00:00:50
+inst sv.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/7b8a92dd1580df17/out/wasmtime-7b8a92dd1580df17 end 00:02:38
+inst mvcc.table.zero features=transaction-storage-optane,transaction-mvcc start 00:02:38
+inst mvcc.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/9f5cf043883aed5e/out/wasmtime-9f5cf043883aed5e end 00:04:24
+inst mvcc.table.undo features=transaction-storage-optane,transaction-mvcc,transaction-logging-undo start 00:04:24
+inst mvcc.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/7227de84d3db8e16/out/wasmtime-7227de84d3db8e16 end 00:06:10
+inst mvcc.table.redo features=transaction-storage-optane,transaction-mvcc,transaction-logging-redo start 00:06:10
+inst mvcc.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/6195acecd555d96c/out/wasmtime-6195acecd555d96c end 00:07:53
+inst done 00:07:53
+s1 sv.table.zero features=transaction-storage-optane start 00:07:53
+s1 sv.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/b67542d28c8ec2a5/out/wasmtime-b67542d28c8ec2a5 end 00:09:37
+s1 sv.table.undo features=transaction-storage-optane,transaction-logging-undo start 00:09:37
+s1 sv.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/58f8d7555ded5470/out/wasmtime-58f8d7555ded5470 end 00:11:12
+s1 sv.table.redo features=transaction-storage-optane,transaction-logging-redo start 00:11:12
+s1 sv.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/7b8a92dd1580df17/out/wasmtime-7b8a92dd1580df17 end 00:12:46
+s1 mvcc.table.zero features=transaction-storage-optane,transaction-mvcc start 00:12:46
+s1 mvcc.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/9f5cf043883aed5e/out/wasmtime-9f5cf043883aed5e end 00:14:24
+s1 mvcc.table.undo features=transaction-storage-optane,transaction-mvcc,transaction-logging-undo start 00:14:24
+s1 mvcc.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/7227de84d3db8e16/out/wasmtime-7227de84d3db8e16 end 00:16:11
+s1 mvcc.table.redo features=transaction-storage-optane,transaction-mvcc,transaction-logging-redo start 00:16:11
+s1 mvcc.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/6195acecd555d96c/out/wasmtime-6195acecd555d96c end 00:17:56
+s1 done 00:17:56
+g5 sv.table.zero features=transaction-storage-optane start 00:20:31
+g5 sv.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/b67542d28c8ec2a5/out/wasmtime-b67542d28c8ec2a5 end 00:22:01
+g5 sv.table.undo features=transaction-storage-optane,transaction-logging-undo start 00:22:01
+g5 sv.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/58f8d7555ded5470/out/wasmtime-58f8d7555ded5470 end 00:23:39
+g5 sv.table.redo features=transaction-storage-optane,transaction-logging-redo start 00:23:39
+g5 sv.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/7b8a92dd1580df17/out/wasmtime-7b8a92dd1580df17 end 00:25:28
+g5 mvcc.table.zero features=transaction-storage-optane,transaction-mvcc start 00:25:28
+g5 mvcc.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/9f5cf043883aed5e/out/wasmtime-9f5cf043883aed5e end 00:27:25
+g5 mvcc.table.undo features=transaction-storage-optane,transaction-mvcc,transaction-logging-undo start 00:27:26
+g5 mvcc.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/7227de84d3db8e16/out/wasmtime-7227de84d3db8e16 end 00:29:15
+g5 mvcc.table.redo features=transaction-storage-optane,transaction-mvcc,transaction-logging-redo start 00:29:15
+g5 mvcc.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/6195acecd555d96c/out/wasmtime-6195acecd555d96c end 00:31:13
+g5 done 00:31:13
+check transaction-storage-optane rc=0
+check transaction-storage-optane,transaction-logging-undo rc=0
+check transaction-storage-optane,transaction-mvcc,transaction-logging-redo rc=0
+g4 mvcc.table.redo features=transaction-storage-optane,transaction-mvcc,transaction-logging-redo start 00:33:58
+g4 mvcc.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/6195acecd555d96c/out/wasmtime-6195acecd555d96c end 00:35:46
+g4 mvcc.table.undo features=transaction-storage-optane,transaction-mvcc,transaction-logging-undo start 00:35:46
+g4 mvcc.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/7227de84d3db8e16/out/wasmtime-7227de84d3db8e16 end 00:37:27
+g4 mvcc.table.zero features=transaction-storage-optane,transaction-mvcc start 00:37:27
+g4 mvcc.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/9f5cf043883aed5e/out/wasmtime-9f5cf043883aed5e end 00:39:03
+g4 sv.table.redo features=transaction-storage-optane,transaction-logging-redo start 00:39:03
+g4 sv.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/7b8a92dd1580df17/out/wasmtime-7b8a92dd1580df17 end 00:40:33
+g4 sv.table.undo features=transaction-storage-optane,transaction-logging-undo start 00:40:34
+g4 sv.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/58f8d7555ded5470/out/wasmtime-58f8d7555ded5470 end 00:42:22
+g4 sv.table.zero features=transaction-storage-optane start 00:42:22
+g4 sv.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/b67542d28c8ec2a5/out/wasmtime-b67542d28c8ec2a5 end 00:44:22
+g4 done 00:44:22
+g4b mvcc.table.redo features=transaction-storage-optane,transaction-mvcc,transaction-logging-redo start 01:17:14
+g4b mvcc.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/6195acecd555d96c/out/wasmtime-6195acecd555d96c end 01:20:04
+g4b done 01:20:04
+g4c mvcc.table.redo features=transaction-storage-optane,transaction-mvcc,transaction-logging-redo start 01:27:13
+g4c mvcc.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/6195acecd555d96c/out/wasmtime-6195acecd555d96c end 01:29:30
+g4c done 01:29:31
+fin sv.table.zero features=transaction-storage-optane start 01:48:34
+fin sv.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/b67542d28c8ec2a5/out/wasmtime-b67542d28c8ec2a5 end 01:50:21
+fin sv.table.undo features=transaction-storage-optane,transaction-logging-undo start 01:50:22
+fin sv.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/58f8d7555ded5470/out/wasmtime-58f8d7555ded5470 end 01:51:54
+fin sv.table.redo features=transaction-storage-optane,transaction-logging-redo start 01:51:54
+fin sv.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/7b8a92dd1580df17/out/wasmtime-7b8a92dd1580df17 end 01:53:56
+fin mvcc.table.zero features=transaction-storage-optane,transaction-mvcc start 01:53:57
+fin mvcc.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/9f5cf043883aed5e/out/wasmtime-9f5cf043883aed5e end 01:55:48
+fin mvcc.table.undo features=transaction-storage-optane,transaction-mvcc,transaction-logging-undo start 01:55:48
+fin mvcc.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/7227de84d3db8e16/out/wasmtime-7227de84d3db8e16 end 01:57:33
+fin mvcc.table.redo features=transaction-storage-optane,transaction-mvcc,transaction-logging-redo start 01:57:33
+fin mvcc.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/6195acecd555d96c/out/wasmtime-6195acecd555d96c end 01:59:12
+fin done 01:59:12
+fin sv.table.zero features=transaction-storage-optane start 02:06:24
+fin sv.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/b67542d28c8ec2a5/out/wasmtime-b67542d28c8ec2a5 end 02:06:24
+fin sv.table.undo features=transaction-storage-optane,transaction-logging-undo start 02:06:24
+fin sv.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/58f8d7555ded5470/out/wasmtime-58f8d7555ded5470 end 02:06:25
+fin sv.table.redo features=transaction-storage-optane,transaction-logging-redo start 02:06:25
+fin sv.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/7b8a92dd1580df17/out/wasmtime-7b8a92dd1580df17 end 02:06:25
+fin mvcc.table.zero features=transaction-storage-optane,transaction-mvcc start 02:06:25
+fin mvcc.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/9f5cf043883aed5e/out/wasmtime-9f5cf043883aed5e end 02:08:15
+fin mvcc.table.undo features=transaction-storage-optane,transaction-mvcc,transaction-logging-undo start 02:08:15
+fin mvcc.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/7227de84d3db8e16/out/wasmtime-7227de84d3db8e16 end 02:09:49
+fin mvcc.table.redo features=transaction-storage-optane,transaction-mvcc,transaction-logging-redo start 02:09:49
+fin mvcc.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/obj-scaling-20261128/target/release/build/wasmtime/6195acecd555d96c/out/wasmtime-6195acecd555d96c end 02:11:45
+fin done 02:11:45

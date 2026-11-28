@@ -910,7 +910,14 @@ impl MvccCommitTestHook {
 }
 
 impl MvccDomains {
+    #[track_caller]
     pub(super) fn lock(&self) -> Result<MutexGuard<'_, MvccDomainState>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new(
+            crate::runtime::vm::block_region::wait_timer::site(
+                "w_mvcc_domains",
+                core::panic::Location::caller(),
+            ),
+        );
         self.state
             .lock()
             .map_err(|_| crate::format_err!("MVCC domain lock is poisoned"))

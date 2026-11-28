@@ -228,8 +228,21 @@ impl MvccRuntime {
     ) -> Result<usize> {
         // Coordinator first and released, then domains, then shards.
         let horizon = self.coordinator.pruning_horizon()?;
+        // Find the collapsed chains under the shard read locks first and take
+        // the domains lock only to decide those. The install service runs
+        // this after every drain, which under Redo is the end of most
+        // transactions: holding the region-wide domains mutex across a
+        // write-lock sweep of every shard serialised every committer's
+        // prepare, reads and certification behind it. Each chain is still
+        // released only under the domains lock and its shard's write lock,
+        // with the same predicate; one that collapses after the scan waits
+        // for the next release, as one collapsing after a sweep always did.
+        let candidates = store.collapsed_chain_candidates(horizon);
+        if candidates.is_empty() {
+            return Ok(0);
+        }
         let state = self.domains.lock()?;
-        Ok(store.release_collapsed_chains_where(|object, stamp| {
+        Ok(store.release_collapsed_objects_where(&candidates, |object, stamp| {
             stamp <= horizon && !state.objects.chains.contains_key(&object)
         }))
     }

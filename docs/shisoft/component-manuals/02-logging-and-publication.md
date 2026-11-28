@@ -393,7 +393,8 @@ Object images reuse the two tmemory paths with the object's packed id and
 domain (`TStruct`/`TArray`). The image version comes from
 `TransactionRegionRuntime::next_object_image_version()`
 (`transaction/region_runtime.rs`), a clock seeded above every image
-version in the log. Under Redo the after-bytes are logged, otherwise the
+version in the log: recording the recovered floor raises the clock to it,
+so issuing a version is one atomic step and takes no lock. Under Redo the after-bytes are logged, otherwise the
 before-bytes. `write_object_home` calls `overwrite_object_home_in_region`
 (`transaction/persist.rs`). It checks that the target header has the
 same logical id, home version, role `TObjectPub` and length; that the block is

@@ -19279,18 +19279,38 @@ fn persistent_gc_after_commit_observer_stores_marker_progress() {
     state.stage_global(0, GlobalSnapshot::GcRef(0x561)).unwrap();
     let delta = state.persistent_gc_commit_delta(&objects, &[]).unwrap();
     assert_eq!(delta.new_roots, object_set([root]));
+    let root_delta = state.staged_persistent_root_delta_for_test(&objects).unwrap();
 
-    state.complete_commit().unwrap();
+    state
+        .complete_commit_with_persistent_root_delta_for_test(root_delta)
+        .unwrap();
 
+    // The commit brought a root, which invalidates the mark: the commit
+    // leaves the restart to the next GC step.
     assert_eq!(
         state
             .observe_persistent_gc_commit_delta_after_commit(&mut objects, &delta)
+            .unwrap(),
+        PersistentGcStepReport::default()
+    );
+    assert_eq!(
+        state
+            .persistent_gc_state
+            .as_ref()
+            .and_then(PersistentGcState::pending_restart),
+        Some(true)
+    );
+    // The step seeds from the committed roots, which hold the new root.
+    assert_eq!(
+        state
+            .persistent_gc_maintenance_step_for_test(&mut objects, PersistentGcBudget::objects(1))
             .unwrap(),
         PersistentGcStepReport {
             scanned_objects: 1,
             enqueued_objects: 1,
         }
     );
+    // A commit that changes nothing the mark traced steps the seeded mark.
     assert_eq!(
         state
             .observe_persistent_gc_commit_delta_after_commit(
@@ -19662,11 +19682,23 @@ fn persistent_gc_commit_sequence_observes_edges_only_after_commit() {
     state.stage_global(0, GlobalSnapshot::GcRef(0x572)).unwrap();
     let initial_delta = state.persistent_gc_commit_delta(&objects, &[]).unwrap();
     assert_eq!(initial_delta.new_roots, object_set([root]));
-    state.complete_commit().unwrap();
+    let root_delta = state.staged_persistent_root_delta_for_test(&objects).unwrap();
+    state
+        .complete_commit_with_persistent_root_delta_for_test(root_delta)
+        .unwrap();
     assert_eq!(
         state
             .observe_persistent_gc_commit_delta_after_commit(&mut objects, &initial_delta)
             .unwrap(),
+        PersistentGcStepReport::default()
+    );
+    let step = |state: &mut TransactionState, objects: &mut ObjectTable| {
+        state
+            .persistent_gc_maintenance_step_for_test(objects, PersistentGcBudget::objects(1))
+            .unwrap()
+    };
+    assert_eq!(
+        step(&mut state, &mut objects),
         PersistentGcStepReport {
             scanned_objects: 1,
             enqueued_objects: 1,
@@ -19706,11 +19738,27 @@ fn persistent_gc_commit_sequence_observes_edges_only_after_commit() {
     );
 
     state.complete_commit().unwrap();
+    // The edge commit invalidates the mark; the restart it leaves starts
+    // again from the roots at the next step.
     assert_eq!(
         state
             .observe_persistent_gc_commit_delta_after_commit(&mut objects, &edge_delta)
             .unwrap(),
         PersistentGcStepReport::default()
+    );
+    assert_eq!(
+        state
+            .persistent_gc_state
+            .as_ref()
+            .and_then(PersistentGcState::pending_restart),
+        Some(true)
+    );
+    assert_eq!(
+        step(&mut state, &mut objects),
+        PersistentGcStepReport {
+            scanned_objects: 1,
+            enqueued_objects: 1,
+        }
     );
 }
 
@@ -19750,11 +19798,20 @@ fn persistent_gc_best_effort_observer_does_not_report_post_commit_failure() {
     let mut state = TransactionState::new_for_test(TransactionId::from_raw(581));
     state.stage_global(0, GlobalSnapshot::GcRef(0x582)).unwrap();
     let delta = state.persistent_gc_commit_delta(&objects, &[]).unwrap();
-    state.complete_commit().unwrap();
+    let root_delta = state.staged_persistent_root_delta_for_test(&objects).unwrap();
+    state
+        .complete_commit_with_persistent_root_delta_for_test(root_delta)
+        .unwrap();
 
     assert_eq!(
         state
             .observe_persistent_gc_commit_delta_after_commit(&mut objects, &delta)
+            .unwrap(),
+        PersistentGcStepReport::default()
+    );
+    assert_eq!(
+        state
+            .persistent_gc_maintenance_step_for_test(&mut objects, PersistentGcBudget::objects(1))
             .unwrap(),
         PersistentGcStepReport {
             scanned_objects: 1,
@@ -19781,18 +19838,38 @@ fn persistent_gc_commit_delta_invalidates_cached_reachability_on_root_removal() 
         .allocate_persistent_struct_for_gc_ref(0x584, vec![ObjectValue::I32(8)])
         .unwrap();
     let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+    let step = |state: &mut TransactionState, objects: &mut ObjectTable| {
+        state
+            .persistent_gc_maintenance_step_for_test(objects, PersistentGcBudget::objects(1))
+            .unwrap()
+    };
     let mut state = TransactionState::new_for_test(TransactionId::from_raw(583));
     state.stage_global(0, GlobalSnapshot::GcRef(0x583)).unwrap();
     let initial_delta = state.persistent_gc_commit_delta(&objects, &[]).unwrap();
-    state.complete_commit().unwrap();
+    let root_delta = state.staged_persistent_root_delta_for_test(&objects).unwrap();
+    state
+        .complete_commit_with_persistent_root_delta_for_test(root_delta)
+        .unwrap();
     assert_eq!(
         state
             .observe_persistent_gc_commit_delta_after_commit(&mut objects, &initial_delta)
             .unwrap(),
+        PersistentGcStepReport::default()
+    );
+    assert_eq!(
+        step(&mut state, &mut objects),
         PersistentGcStepReport {
             scanned_objects: 1,
             enqueued_objects: 0,
         }
+    );
+    assert_eq!(
+        state
+            .persistent_gc_state
+            .as_ref()
+            .map(|mark| mark.pending_restart()),
+        Some(None),
+        "the root is marked"
     );
 
     state.begin().unwrap();
@@ -19800,7 +19877,10 @@ fn persistent_gc_commit_delta_invalidates_cached_reachability_on_root_removal() 
     let removal_delta = state.persistent_gc_commit_delta(&objects, &[]).unwrap();
     assert!(removal_delta.invalidates_reachable_cache);
     assert!(removal_delta.new_roots.is_empty());
-    state.complete_commit().unwrap();
+    let root_delta = state.staged_persistent_root_delta_for_test(&objects).unwrap();
+    state
+        .complete_commit_with_persistent_root_delta_for_test(root_delta)
+        .unwrap();
     assert_eq!(
         state
             .observe_persistent_gc_commit_delta_after_commit(&mut objects, &removal_delta)
@@ -19828,6 +19908,221 @@ fn persistent_gc_commit_delta_invalidates_cached_reachability_on_root_removal() 
             .observe_persistent_gc_commit_delta_after_commit(&mut objects, &edge_delta)
             .unwrap(),
         PersistentGcStepReport::default()
+    );
+    // The removed root's marked state did not survive: the restart finds no
+    // root, so the edge out of the old root reaches nothing.
+    assert_eq!(step(&mut state, &mut objects), PersistentGcStepReport::default());
+    let report = state
+        .finish_persistent_gc_cycle_and_sweep_for_test(&mut objects)
+        .unwrap()
+        .expect("the maintenance step started a mark");
+    assert!(report.mark.reachable.is_empty());
+}
+
+#[test]
+fn object_image_versions_stay_above_every_recorded_floor() {
+    let dir = tempfile::tempdir().unwrap();
+    let runtime = TransactionRegionRuntime::new_for_test();
+    // No storage configured: no floor applies.
+    runtime.record_file_backed_tmemory_version_floor(500).unwrap();
+    assert_eq!(runtime.next_object_image_version().unwrap(), 1);
+
+    let engine = crate::Engine::default();
+    let mut store = crate::Store::new(&engine, ());
+    store.set_transaction_region_runtime_for_test(runtime.clone());
+    store
+        .transaction_create_file_backed_storage_for_test(
+            dir.path().join("memory"),
+            dir.path().join("log"),
+            64,
+        )
+        .unwrap();
+    assert_eq!(runtime.next_object_image_version().unwrap(), 2);
+    // A recovered floor lifts the clock above it, once.
+    runtime.record_file_backed_tmemory_version_floor(1000).unwrap();
+    assert_eq!(runtime.shared_file_backed_tmemory_version_floor().unwrap(), 1000);
+    assert_eq!(runtime.next_object_image_version().unwrap(), 1001);
+    assert_eq!(runtime.next_object_image_version().unwrap(), 1002);
+    // A lower floor never moves the clock back.
+    runtime.record_file_backed_tmemory_version_floor(10).unwrap();
+    assert_eq!(runtime.next_object_image_version().unwrap(), 1003);
+    runtime.record_file_backed_tmemory_version_floor(5000).unwrap();
+    assert_eq!(runtime.next_object_image_version().unwrap(), 5001);
+
+    // Versions issued concurrently are distinct and above the floor.
+    let issued = std::thread::scope(|scope| {
+        let handles = (0..8)
+            .map(|_| {
+                let runtime = runtime.clone();
+                scope.spawn(move || {
+                    (0..1000)
+                        .map(|_| runtime.next_object_image_version().unwrap())
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect::<Vec<_>>();
+        handles
+            .into_iter()
+            .flat_map(|handle| handle.join().unwrap())
+            .collect::<BTreeSet<_>>()
+    });
+    assert_eq!(issued.len(), 8000);
+    assert_eq!(issued.first().copied(), Some(5002));
+    assert_eq!(issued.last().copied(), Some(13001));
+}
+
+#[test]
+fn persistent_gc_invalidating_commits_leave_one_restart_from_the_current_roots() {
+    let mut objects = ObjectTable::default();
+    let first_child = objects
+        .allocate_persistent_struct_for_gc_ref(0x590, vec![ObjectValue::I32(1)])
+        .unwrap();
+    let first = objects
+        .allocate_persistent_struct_for_gc_ref(0x591, vec![ObjectValue::Ref(Some(first_child))])
+        .unwrap();
+    let second_child = objects
+        .allocate_persistent_struct_for_gc_ref(0x592, vec![ObjectValue::I32(2)])
+        .unwrap();
+    let second = objects
+        .allocate_persistent_struct_for_gc_ref(0x593, vec![ObjectValue::Ref(Some(second_child))])
+        .unwrap();
+    let garbage = objects
+        .allocate_persistent_struct_for_gc_ref(0x594, vec![ObjectValue::I32(3)])
+        .unwrap();
+    let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+    let mut state = TransactionState::new_for_test(TransactionId::from_raw(590));
+    // A commit with nothing to observe in a Store without roots leaves no
+    // mark to finish, as the eager restart did.
+    state.complete_commit().unwrap();
+    assert_eq!(
+        state
+            .observe_persistent_gc_commit_delta_after_commit(
+                &mut objects,
+                &PersistentGcCommitDelta::default(),
+            )
+            .unwrap(),
+        PersistentGcStepReport::default()
+    );
+    assert!(
+        state
+            .finish_persistent_gc_cycle_and_sweep_for_test(&mut objects)
+            .unwrap()
+            .is_none()
+    );
+
+    // Two invalidating commits, each bringing a root, fold into one restart.
+    for (index, gc_ref) in [(0, 0x591), (1, 0x593)] {
+        state.begin().unwrap();
+        state.stage_global(index, GlobalSnapshot::GcRef(gc_ref)).unwrap();
+        let delta = state.persistent_gc_commit_delta(&objects, &[]).unwrap();
+        assert!(delta.invalidates_reachable_cache);
+        let root_delta = state.staged_persistent_root_delta_for_test(&objects).unwrap();
+        state
+            .complete_commit_with_persistent_root_delta_for_test(root_delta)
+            .unwrap();
+        assert_eq!(
+            state
+                .observe_persistent_gc_commit_delta_after_commit(&mut objects, &delta)
+                .unwrap(),
+            PersistentGcStepReport::default()
+        );
+        assert_eq!(
+            state
+                .persistent_gc_state
+                .as_ref()
+                .and_then(PersistentGcState::pending_restart),
+            Some(true)
+        );
+    }
+    // A commit that changes nothing traced keeps the restart pending: it
+    // does no marking work of its own.
+    assert_eq!(
+        state
+            .observe_persistent_gc_commit_delta_after_commit(
+                &mut objects,
+                &PersistentGcCommitDelta::default(),
+            )
+            .unwrap(),
+        PersistentGcStepReport::default()
+    );
+
+    let report = state
+        .finish_persistent_gc_cycle_and_sweep_for_test(&mut objects)
+        .unwrap()
+        .expect("the pending restart is finished from the roots");
+    assert_eq!(
+        report.mark.reachable,
+        object_set([first, first_child, second, second_child])
+    );
+    assert_eq!(report.sweep.removed_objects, vec![garbage]);
+    assert!(state.persistent_gc_state.is_none());
+}
+
+#[test]
+fn persistent_gc_pending_restart_seeds_at_the_current_shared_epoch() {
+    let runtime = TransactionRegionRuntime::default();
+    let mut objects = ObjectTable::default();
+    let root = objects
+        .allocate_persistent_struct_for_gc_ref(0x598, vec![ObjectValue::I32(1)])
+        .unwrap();
+    let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+    let mut state = TransactionState::default();
+    state.set_shared_region_runtime(Some(runtime.clone()));
+    state.install_recovered_persistent_roots([root]).unwrap();
+    state
+        .persistent_gc_maintenance_step_for_test(&mut objects, PersistentGcBudget::objects(1))
+        .unwrap();
+    let old_epoch = runtime.persistent_gc_epoch().unwrap();
+    assert_eq!(
+        state.persistent_gc_state.as_ref().unwrap().shared_epoch(),
+        Some(old_epoch)
+    );
+
+    let invalidating = PersistentGcCommitDelta {
+        invalidates_reachable_cache: true,
+        ..PersistentGcCommitDelta::default()
+    };
+    assert_eq!(
+        state
+            .observe_persistent_gc_commit_delta_after_commit(&mut objects, &invalidating)
+            .unwrap(),
+        PersistentGcStepReport::default()
+    );
+    runtime
+        .set_persistent_gc_policy_for_test(Arc::new(CurrentStatePersistentGc))
+        .unwrap();
+    let new_epoch = runtime.persistent_gc_epoch().unwrap();
+    assert_eq!(new_epoch, old_epoch + 1);
+    // A pending restart is not stale: it stays pending across the epoch
+    // change and is seeded at the epoch current when it runs.
+    assert_eq!(
+        state
+            .observe_persistent_gc_commit_delta_after_commit(
+                &mut objects,
+                &PersistentGcCommitDelta::default(),
+            )
+            .unwrap(),
+        PersistentGcStepReport::default()
+    );
+    assert_eq!(
+        state
+            .persistent_gc_state
+            .as_ref()
+            .and_then(PersistentGcState::pending_restart),
+        Some(false)
+    );
+    assert_eq!(
+        state
+            .persistent_gc_maintenance_step_for_test(&mut objects, PersistentGcBudget::objects(1))
+            .unwrap(),
+        PersistentGcStepReport {
+            scanned_objects: 1,
+            enqueued_objects: 0,
+        }
+    );
+    assert_eq!(
+        state.persistent_gc_state.as_ref().unwrap().shared_epoch(),
+        Some(new_epoch)
     );
 }
 

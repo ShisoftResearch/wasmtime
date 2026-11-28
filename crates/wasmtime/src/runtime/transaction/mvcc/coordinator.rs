@@ -547,7 +547,14 @@ impl MvccCoordinator {
         ))
     }
 
+    #[track_caller]
     fn lock(&self) -> Result<MutexGuard<'_, CoordinatorState>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new(
+            crate::runtime::vm::block_region::wait_timer::site(
+                "w_mvcc_coordinator",
+                core::panic::Location::caller(),
+            ),
+        );
         self.state
             .lock()
             .map_err(|_| crate::format_err!("MVCC coordinator lock is poisoned"))
@@ -738,6 +745,8 @@ impl PendingCommitRegistration {
             .state
             .as_ref()
             .context("pending commit registration is no longer active")?;
+        let _timed =
+            crate::runtime::vm::block_region::wait_timer::Timed::new("w_mvcc_coordinator_publish");
         let state = state
             .lock()
             .map_err(|_| crate::format_err!("MVCC coordinator lock is poisoned"))?;

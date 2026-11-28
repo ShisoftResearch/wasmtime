@@ -220,6 +220,15 @@ compaction. The state and the region runtime hold it as
 `CurrentStatePersistentGc`, and tests install a recording policy
 (`set_persistent_gc_policy_for_test`). There is no `Selected*` alias.
 
+The incremental mark lives in the state (`persistent_gc_state`). After each
+single-version commit the state observes the commit's delta
+(`observe_persistent_gc_commit_delta_after_commit`): a seeded mark takes one
+bounded step, and a commit that invalidates it (any publication, in-place
+overwrite or root change) leaves a restart that the next incremental step
+seeds from the then-current roots (`PersistentGcState::restart_pending`).
+Commits never seed a mark: seeding reads every root through the region's
+shared object directory.
+
 ```rust
 pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
     fn mvcc_mode(&self) -> GcMvccMode;               // CurrentStateOnly | MvccCompliant
