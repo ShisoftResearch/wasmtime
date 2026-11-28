@@ -504,6 +504,11 @@ def _loadavg() -> float | None:
 def classify_failure(message: str) -> str:
     if "invariant violated" in message:
         return "invariant-failed"
+    if "out of contiguous chunks" in message:
+        # The cell's fixed log ran out of space (no GC in the window, or GC
+        # too late for the scheme's log use): a capacity result, recorded
+        # apart from other errors.
+        return "log-exhausted"
     if "watchdog" in message:
         return "timeout"
     if "not admitted" in message:

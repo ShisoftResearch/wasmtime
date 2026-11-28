@@ -77,6 +77,10 @@ class MatrixBenchTests(unittest.TestCase):
         self.assertEqual("invariant-failed", matrix.classify_failure("invariant violated: x"))
         self.assertEqual("timeout", matrix.classify_failure("cell watchdog timed out"))
         self.assertEqual("error", matrix.classify_failure("boom"))
+        self.assertEqual(
+            "log-exhausted",
+            matrix.classify_failure("worker worker-0 failed: transactional DAX PMEM block region is out of contiguous chunks"),
+        )
 
     def test_named_plans_have_the_approved_shape(self):
         def plan(name, **explicit):
