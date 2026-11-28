@@ -903,11 +903,13 @@ the batch is written, so it is a design change and not attempted here.
 
 ### 8.4 Follow-up before the merge: directory order, graph-commit reads, harness test
 
-Commits `4e7c80ec9e` (model), `ff286b9c10` (harness test), `e0eace8111`
-(read fix and tests). Evidence on Selene:
+Commits `4e7c80ec9e` (model), `ff286b9c10` and `78d3c2bf8a` (harness
+test), `e0eace8111` (read fix and tests). Evidence on Selene:
 `evidence/suites-g5-pre-fix/`, `suites-g5-fix1/`, `suites-g5-fix2/`,
 `suites-g5-targeted/` (targeted runs while the tests were written),
-`suites-g5/` (the full suites), tree `g5` = `e0eace8111` (`suites-g5.note`).
+`suites-g5-full-ff286b/` (the first full run, stopped after the offset row
+for the watchdog finding below), `suites-g5/` (the full suites), tree `g5`
+= `78d3c2bf8a` (`suites-g5.note`).
 
 **Model** (section 5.1): the directory entries are installed one object at a
 time after the commit point and before publication, as the code does. One
@@ -960,16 +962,21 @@ cadence over the whole cell (`calls == write_commits / gc_commit_interval`)
 and at least one call; a cell with fewer than `gc_commit_interval` write
 commits cannot have called GC yet and runs again with twice the window (at
 most six runs). The measured barrier count is still recorded and must not
-exceed the calls. Passed in all seven targeted rows and in the full suites.
+exceed the calls. Passed in all seven targeted rows; the first full offset
+suite then failed it differently: `cell watchdog timed out` (hot-key, GC
+on, 36 operations done). With GC on a cell overruns its phases by up to one
+GC call, and under the loaded suite one call took longer than the timed
+cell's 5 s grace. In this test the watchdog is only a hang guard, so
+`78d3c2bf8a` gives the test's cells the stall guard's 300 s bound
+(`CELL_GRACE_FOR_TEST`, test only); the invariant and GC checks are
+unchanged.
 
 **What is left**
 
-1. The object table's `cold_transactions` A/B case is +7 to +9 % at the tip
-   and the one placement attempt did not remove it (8.2); the disassembly
-   shows only inlining and register-allocation changes in unchanged
-   functions (a lost inlining of the `STRIPE` thread-local accessor in
-   `begin_user_transaction_region`), which the layout-attribution round
-   (`tools/layout-attribution-2026-11-28`) should confirm or refute.
+1. Cleared: the object table's `cold_transactions` A/B case (+7 to +9 %
+   at the tip, 8.2) is layout. The layout-attribution protocol
+   (`tools/layout-attribution-2026-11-28`: coverage-executed set, JIT diff,
+   10 shuffled link orders) gives -0.4 % [-3.2, +1.7]; no code change.
 2. Done (8.4): the harness test's GC check.
 3. Done (8.4): graph-commit reads under MVCC Undo/Redo were wrong for
    snapshots older than the graph commit; fixed and tested. Open: a
