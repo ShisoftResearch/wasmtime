@@ -81,6 +81,10 @@ struct CellGcTotals {
 std::thread_local! {
     static LAST_CELL_GC_TOTALS: std::cell::Cell<Option<CellGcTotals>> =
         const { std::cell::Cell::new(None) };
+    /// A test's watchdog grace for the cells it runs on this thread, in
+    /// place of the timed cell's (`run_object_cell`).
+    static CELL_GRACE_FOR_TEST: std::cell::Cell<Option<Duration>> =
+        const { std::cell::Cell::new(None) };
 }
 
 fn program() -> String {
@@ -686,6 +690,8 @@ pub(super) fn run_object_cell(request: &BenchmarkRequest, spec: &CellSpec) -> Re
         .context("benchmark requested duration overflow")?;
     // The same fixed watchdog as the linear-memory cells (`run_cell`).
     let grace = Duration::from_secs(5).max(requested.saturating_mul(2));
+    #[cfg(test)]
+    let grace = CELL_GRACE_FOR_TEST.with(|test| test.get()).unwrap_or(grace);
     let watchdog_duration = requested
         .checked_add(grace)
         .context("benchmark watchdog duration overflow")?;
@@ -881,9 +887,22 @@ mod tests {
     /// longer than the 100 ms window. A cell that wrote fewer than
     /// `gc_commit_interval` times (a loaded debug suite) cannot have called
     /// GC yet, so it runs again with twice the window until it has.
+    ///
+    /// The cell's watchdog is only a hang guard here: a cell overruns its
+    /// phases by up to one GC call, which took over the timed cell's 5 s
+    /// grace under a loaded debug suite (`cell watchdog timed out`), so the
+    /// test grants the stall guard's bound instead.
     #[test]
     fn object_cells_run_and_check_their_invariants() -> Result<()> {
         let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+        CELL_GRACE_FOR_TEST.with(|grace| grace.set(Some(Duration::from_secs(300))));
+        struct ResetGrace;
+        impl Drop for ResetGrace {
+            fn drop(&mut self) {
+                CELL_GRACE_FOR_TEST.with(|grace| grace.set(None));
+            }
+        }
+        let _reset = ResetGrace;
         for (workers, gc) in [(4, false), (1, true)] {
             let mut request = request(workers, gc);
             for entry in request.clone().cells(64) {
