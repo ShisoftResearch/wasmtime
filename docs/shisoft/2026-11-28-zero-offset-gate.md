@@ -39,17 +39,22 @@ Paths are relative to `crates/wasmtime/src/runtime/` unless they start with
   directory, ordered publication as implemented, recovery of the clock from
   the durable floor with rule B, and retention/moving GC with exclusive
   maintenance admission. One mutant per new invariant.
-- **Numbers** (section 6, against `783d4572e9`): single-version Zero at 8
-  workers 51,147 against 3,968 commits/s (4.17x the 1-worker throughput,
-  base 0.32x); MVCC Zero 41,109 against 3,719 (4.04x, base 0.32x); Undo/Redo
-  unchanged. The first A/B failed the 3 % bar on the 6 MVCC cases (+3.5 to
-  +11.4 %), traced to codegen partitioning and addressed; the final A/B had
-  not finished (section 8).
+- **Numbers** (section 8.2, tip against the main line `f0ab1d38fb`):
+  single-version Zero at 8 workers 51.9 thousand against 4.0 thousand
+  commits/s, MVCC Zero 43.3 against 3.8 thousand; Undo/Redo unchanged. The
+  14-case Zero A/B: 13 cases within 3 % (the MVCC cases that failed the first
+  A/B now within, worst +2.8 %); the object table's `cold_transactions` +8.5
+  to +9.4 %, not removed by one placement attempt; its disassembly shows only
+  inlining changes in unchanged functions (8.2). Section 6 keeps the earlier
+  numbers against `783d4572e9`.
 - **Also fixed:** the 16-worker failure (section 4b: a failed batch
   reservation quarantined the region) and matrix finding F1 (a log block
   per Zero offset commit, section 8).
-- **Open:** matrix finding F3 (MVCC offset Zero audits see one side of a
-  transfer; on the main line too; section 8).
+- **F3 fixed** (section 8.1, `7d3e9d79c3`): under MVCC a read by identity
+  of a durable offset object returned the newest installed chain member, not
+  the one visible at the snapshot (59 of 319 audits in a trace read a
+  version stamped above their snapshot). It now selects along the chain like
+  a read of the object's word. On the main line too; not caused by the gate.
 - **Tests:** section 7.
 
 ## 2. What the global gate protected, and how each is kept
@@ -416,9 +421,14 @@ Added (all offset-only modules, so object-table builds gain none):
 - `region_runtime::direct_object_gates::tests` (+5): the gates.
 - `persist::direct_address::user_read::collective::tests` (+2): the
   reference tail.
-- `zero_offset_gate_tests` (+6, 1 ignored): disjoint and overlapping
-  stress, the every-cut chain-timestamp test, the 16-worker regression, the
-  F1 regression, and the ignored F3 regression (section 8).
+- `zero_offset_gate_tests` (+6): disjoint and overlapping stress, the
+  every-cut chain-timestamp test, the 16-worker regression, the F1
+  regression and the F3 regression (section 8.1; ignored until `7d3e9d79c3`).
+- Changed for F1 (section 8): `direct_append_dead_reservation_reopen_consumes_sequences`,
+  `direct_append_interrupted_payload_leaves_empty_parseable_tail` (assert the
+  append into the empty current chunk), `automatic_gc_pinned_source_defers_reclamation_then_completes`
+  (fresh chunks, test only); for F3: `staged_persistent_object_publication_does_not_replace_live_mapped_record`
+  (begins on the region).
 
 Results:
 
@@ -452,39 +462,414 @@ overwrites those bytes before publishing past them. Tests: the every-cut
 chain-timestamp test cuts inside such an append (SV and MVCC, 50 cuts each,
 pass); `zero_offset_commits_share_the_current_chunk` (2,000 commits in 256
 blocks); the 16-worker test commits 160/160 per worker in 2,048 blocks.
-Not yet measured: the F1 commit came after the sweeps and the A/B.
 
-**F3 (open).** MVCC + offsets + Zero: a committed read-only audit sees one
-side of a committed transfer. Regression test
-`bank_audits_see_one_snapshot_of_concurrent_transfers` (host-side reads, as
-the matrix harness does): about 10 of 319 committed audits off by one in
-every MVCC offset build, 0 in single-version builds; it fails the same
-way without this branch's changes to the coordinator (so it is on the main
-line, as the coordinator reported). Found so far: a host read of a durable
-offset object under MVCC falls back to the object table's current record
-(`read_canonical_object_request` → `current_read_snapshot`), the newest
-installed chain member, which a commit installs before its timestamp is
-published; the snapshot is applied only on the Wasm read path
-(`direct_mutator`). Selecting the member visible at the snapshot in that
-fallback (walking predecessor words when the current record is pending or
-newer than the snapshot) was implemented and tested: it did **not** remove
-the failures (9-10 wrong sums with and without it), so it was reverted and
-the cause is elsewhere (candidates: the audit's snapshot timestamp versus
-the coordinator's published prefix on host-begun transactions, or the
-write side). The test is `#[ignore]`d with this reason.
+**F1 measured** (tip `feca1940ea`, matrix harness `mx-*` release binaries,
+Optane fsdax, node 0, under `timing-guard3.sh`; `evidence/f1/`). Object
+disjoint writes, GC off, 1 s warm-up + 10 s:
+
+| build | workers | default 4,096-block log | commits/s | commits in the run | 64-block log: commits until full | blocks per commit |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| sv-offset-zero-lockbased | 1 | ok | 16,814 | 168,145 | 148,822 | 0.00043 |
+| sv-offset-zero-lockbased | 8 | ok | 57,798 | 579,249 | | |
+| sv-offset-zero-lockbased | 16 | ok | 51,725 | 518,230 | 95,874 | 0.00067 |
+| mvcc-offset-zero-lockbased | 1 | ok | 13,555 | 135,550 | not full after 10.2 s (136,836) | < 0.00047 |
+| mvcc-offset-zero-lockbased | 8 | ok | 50,351 | 504,448 | | |
+| mvcc-offset-zero-lockbased | 16 | ok | 47,753 | 478,603 | 95,408 | 0.00067 |
+
+Before F1 a commit took one 512 KiB block (the default log held about 4,090
+commits, harness finding F1); now about 1,500 (16 workers, each stream keeps
+its own current chunk) to 2,300 (1 worker) commits share a block, and no
+sustained run exhausts the default log. The "commits until full" counts
+include setup and warm-up (64 blocks / commits). The F3 harness repro (bank,
+4 workers, 50 and 95 % reads, lockbased and optimistic, 3 s) passes its
+invariant in all four cells (`evidence/f1/bank.jsonl`).
+
+**F1 follow-up (this round).** The full suites at the tip showed four tests
+that relied on one chunk per commit, in every Zero offset row:
+
+- `direct_append_dead_reservation_reopen_consumes_sequences` and
+  `direct_append_interrupted_payload_leaves_empty_parseable_tail`: after a
+  dead or interrupted reservation the stream's current chunk is empty (tail at
+  the header), and the next batch now appends into it instead of taking the
+  next sequence. The behaviour is the one F1 intends (the torn bytes past the
+  tail are overwritten and published only after they persist); the tests now
+  assert it.
+- `direct_gc_interleaving_preserves_e_and_retires_old_physical_copies`: small
+  records were packed after an oversized array in the array's own
+  multi-block allocation, so the array's extent could no longer retire with
+  the array. Fixed in the code: a batch appends only into a single-block
+  current chunk; an oversized record keeps its allocation to itself, as the
+  allocator's comment always said.
+- `automatic_gc_pinned_source_defers_reclamation_then_completes`: its subject
+  is a source chunk only a lease keeps alive, which needs the replaced root
+  alone in its chunk; with packing the replacement shares it. The test now
+  takes fresh chunks (`fresh_direct_chunks_on_this_thread_for_test`, test
+  only, the layout before F1).
+
+Space: with packing a chunk retires only when every record in it is dead
+(non-moving GC keeps each object's anchor). Each retained chunk still holds
+at least one live record, so the number of retained chunks is at most the
+number of live records, the bound one chunk per commit had; packing never
+retains more chunks than before.
+
+**F3 (fixed, section 8.1).** MVCC + offsets + Zero: a committed read-only
+audit saw one side of a committed transfer.
+
+### 8.1 F3: cause and fix
+
+**Instrumented run** (`evidence/f3-trace1.log`, the tree at `990309cfb0`
+plus test-only probes, `zf-instrument.patch`; analysis `zf-an.py`): every
+transfer logged its commit timestamp (set by `PendingCommitRegistration::publish`
+on its thread), every audit its snapshot and, per account, the value read,
+which branch of `MvccRuntime::read_object_request` answered and the record
+version of the object table's current record. 319 committed audits, 131
+committed transfers, 7 wrong sums (all above the total: +1, +2). Matching
+each read against the accounts' histories by timestamp: **59 of the 319
+audits read at least one version stamped above their snapshot**, mostly the
+next one or two timestamps to publish (snapshot 54 read the values of
+timestamp 55 for two accounts; snapshot 72 those of 73), all through branch
+"no domains chain, `current()`". When both sides of the newer transfer were
+read the sum happened to be right (52 audits); when only one was, it was off
+by one (7). No read returned a version older than the snapshot's.
+
+**Cause.** A durable MVCC commit on offsets keeps no RAM history of its
+object versions: `stage_native_commit_history` drops them from the MVCC
+domains because they live in the physical chain. A host read by identity
+(`TransactionState::read_object_request` → `read_canonical_object_request`)
+asks the visibility layer, which finds no chain and calls the fallback
+`ObjectTable::current_read_snapshot`: the object's current record, i.e. the
+newest *installed* member. An MVCC commit installs its directory entries
+after its LP and before `pending.publish()`, one publication at a time
+(`force_complete_mvcc_commit`), and every later commit replaces them again,
+so the current record is regularly a member stamped above the reader's
+snapshot, pending or already published. The snapshot was applied only on the
+Wasm path (`direct_mutator`, `read_selected_direct_request`), which walks the
+chain. Not a protocol gap: the protocol (select along the chain at the
+snapshot) was right and modelled (`ReadAgreement`); the identity read did
+not implement it. Single-version builds are unaffected (the current record is
+what the CC policy admits), MVCC on the object table keeps its history in the
+domains, and MVCC Undo/Redo in-place homes are answered by the home version
+store (`in_place::select`) before the fallback, which is why those cells
+passed. Undo/Redo graph commits (births, promotions) append chain members
+exactly like Zero; whether a reader can reach such a member by identity at
+an older snapshot is open (section 8, "What is left").
+
+The previous attempt (snapshot selection inside the fallback, section 8 of
+the earlier version of this report) is not in the tree; the trace shows the
+fallback answering with newer versions, so whatever that attempt selected
+was not reached or not effective. The fix below replaces the fallback for
+durable offset objects instead of patching it.
+
+**Fix** (`addressing.rs`, `addressing/offset.rs`, `state/table_mutator.rs`,
+`state.rs`, `state/direct_chain_read.rs`). A new hook
+`ObjectAccessAddressing::read_durable_object`, called by the canonical read
+after the read permission and validation of a persistent object: the
+object table returns `None` (inline, no code), single-version offsets and
+the in-place schemes compile to `None` (`40e8372d6d`: Undo/Redo keep their
+versions in the home version store, which the visibility layer selects at
+the snapshot; taking the chain path there cost MVCC Undo 50 % at 16 workers,
+8.2), MVCC offsets with Zero call
+`TransactionState::read_durable_object_at_snapshot`, which takes the
+object's word (`direct_persistent_reference_for_object`) and reads it
+exactly as a Wasm read of that word does (`read_payload_from_direct_reference`,
+`read_direct_array_len`, `read_direct_reference_value`:
+`select_version_from`, then the home version store for in-place homes, then
+the volatile-period domains history when no physical member is visible).
+`None` keeps the old path: when the reading Store's own log does not map
+the region (`has_native_direct_storage`: an in-memory observer of a shared
+runtime in the fixtures, whose commits keep their history in the domains),
+when the region's chain registry has no member of the object
+(`DirectChain::has_object`: a persistent record published outside a chain),
+or when the object has no persistent record yet. The first full suite run at
+the fix (`suites-f3/offset-mvcc.log`) failed four fixture tests on exactly
+these cases ("durable backend does not expose mapped GC readers"), which the
+first two conditions now route to the old path; a fifth fixture,
+`staged_persistent_object_publication_does_not_replace_live_mapped_record`,
+began its second transaction with `TransactionState::begin` (the state's own
+visibility, whose snapshot is 0) on a state attached to a region whose
+coordinator stamps the chain; it now begins on the region
+(`begin_with_region_runtime`), as every production entry does.
+
+**Safety argument.** A reader at snapshot `s` must get, for every object,
+the newest member committed at a timestamp `<= s`. (1) Every member stamped
+`<= s` is decided when the snapshot is taken: ordered publication moves the
+visible timestamp only past decided prefixes (`PendingAboveWatermark`), and
+`s` is a visible timestamp. (2) Every such member is reachable from the word
+of the current record: members are installed (forward cell) before their
+decision, so `select_version_from` walks forward to the tail and backward by
+predecessor words; the current record may be older than `s` (walk forward)
+or newer (walk back). (3) Nothing the walk needs is collected: GC runs with
+no user holder and keeps what a live snapshot selects (`RefResolvable`,
+unchanged). (4) The selection stops at the first committed member `<= s`
+walking back from the tail; chain timestamps increase along the chain
+(`ChainOrder`), so it is the newest one. This is the Wasm read path's
+argument; the host path now uses the same code.
+
+**Model.** `GateProtocol.tla` gains `IdentityReadAgreement` (a read by
+identity starts at the directory source and must equal `LatestAt` at every
+retained snapshot) in `Safety`/`ChainSafety`, and the mutant
+`gp_bad_read_current` (the read returns the newest installed member, as the
+old fallback did), which violates it (TLC, 40 states). All 18 configurations
+as expected (`receipt_gate_protocol.json`).
+
+**Regression test.** `bank_audits_see_one_snapshot_of_concurrent_transfers`
+is no longer ignored. Without the fix (`f3-trace1.log`, and the previous
+agent's runs) 7 to 10 wrong sums per run in every MVCC offset build; with
+the fix: see 8.2.
+
+### 8.2 Final verification at the tip
+
+Trees on Selene verified file by file against git (`zf-verify.sh`: blob
+hashes of every tracked file outside `docs/` and `reports/`): `f3` =
+`feca1940ea`, `f4` = `40e8372d6d`, `basem` = the main line `f0ab1d38fb`
+(the harness merge on top of `783d4572e9`; it changes only test code and
+scripts). Builds and suites under `build-guard.sh`/`build-guard2.sh`, timing
+under `timing-guard2.sh`/`timing-guard3.sh` (the v3 protocol arrived during
+the run). Evidence: `evidence/suites-f3*`, `suites-f4*`, `suites-basem*`,
+`listdiff-tip.txt`, `sweep-tip*`, `ab-final-t`, `ab-final-p`, `f1`,
+`diag-tip`, `f3/` (the F3 traces and probes).
+
+**Lib suites** (the 10 offset rows and 5 MVCC rows of
+`2026-11-27-final-matrix.md`, debug, node 1, `--test-threads 16`):
+
+| row | passed | failed | ignored |
+| --- | ---: | ---: | ---: |
+| offset | 2,777 | 1 | 23 |
+| offset-mvcc | 2,962 | 1 | 24 |
+| offset-undo | 2,787 | 1 | 62 |
+| offset-redo | 2,794 | 1 | 62 |
+| offset-undo-mvcc | 2,999 (also at `40e8372d6d`: 2,999) | 1 | 60 |
+| offset-redo-mvcc | 2,998 (at `40e8372d6d`: 2,998) | 1 | 60 |
+| gcmoving | 2,813 | 1 | 25 |
+| gcmoving-redo-mvcc | 3,035 (at `40e8372d6d`: 3,035) | 1 | 63 |
+| ov-offset-undo | 2,765 | 1 | 62 |
+| to-mvcc-offset-redo | 2,973 (at `40e8372d6d`: 2,973) | 1 | 60 |
+| mvcc | 2,670 | 1 | 24 |
+| parallel-mvcc | 2,676 | 0 | 26 |
+| parallel-undo-mvcc | 2,701 | 1 | 61 |
+| nowait-abort-mvcc | 2,644 | 1 | 24 |
+| wound-wait-mvcc | 2,655 | 1 | 24 |
+
+At `feca1940ea`; the four MVCC Undo/Redo offset rows, the only ones
+`40e8372d6d` changes (the added condition is a constant everywhere else),
+reran at `40e8372d6d` with the same counts. The one failure in every row is
+the same test, below (parallel-mvcc passed it this time). Before the fixes of this round the first full run at
+`7d3e9d79c3` (`suites-f3-old7d3e`) had 10 failures in offset-mvcc and 5 to 7
+in the other offset rows: the F1 layout tests and F3 fixture tests above.
+
+
+**Test names against the main line** (`zg-listdiff.py`, tip run logs
+against `basem --list`): every offset row gains this branch's tests (18 in
+single-version rows, 24 in MVCC rows: the clock, gate, reference-tail,
+coordinator and `zero_offset_gate_tests` tests); the MVCC offset rows lose
+the two renamed coordinator tests (section 7). Every row also "loses" its
+`#[should_panic]` tests (7, 8 with `externalized_offset_cannot_cache_an_unrooted_word`),
+which the run log prints as `test ... - should panic ... ok` and the
+script's pattern does not match; they ran and passed. No other name differs.
+
+**The one failing test**, in every row including the object-table MVCC
+rows, is the harness's `benchmark::object::tests::object_cells_run_and_check_their_invariants`
+(merged with `f0ab1d38fb`). It is not caused by this branch: it fails on the
+main line too (`basem`, offset-MVCC, `suites-basem`: the write-skew cell
+with GC on recorded 0 GC barriers). With GC on the cell calls a persistent
+GC every 16 write commits but counts a call only inside its 100 ms window,
+and one call takes 1.2 to 1.9 s in a debug build (printed with a test-only
+probe, `zf-cellprint.py`), so a cell whose 16th write falls outside the
+window has 0 barriers and the test's `barriers > 0` fails; under a loaded
+suite it almost always does. Left to the harness's owner (a window long
+enough for one call, or a barrier check only when the window saw 16
+writes).
+
+**Zero A/B, 14 cases** (`ab-final-t`, tip `feca1940ea` = `f3` against
+`basem`, `aabasem` the A/A copy; protocol of `2026-11-23-small-correctness-fixes.md`,
+CPU 14, cold 3 x 20, warm 3 x 6, table warm 3 x 6, pooled; under
+`timing-guard3.sh`):
+
+| case | A/A | tip |
+| --- | ---: | ---: |
+| mvcc alias | +0.8 % | +1.1 % [-1.1, +2.8] |
+| mvcc array_scalar | -1.2 % | -3.8 % |
+| mvcc cold_transactions | -0.3 % | +1.9 % |
+| mvcc round_robin | +1.3 % | +0.0 % |
+| mvcc scalar_cast | +0.3 % | -5.2 % [-7.2, -2.6] |
+| mvcc scalar_precast | +0.3 % | +2.8 % |
+| offset alias | +0.5 % | -4.0 % |
+| offset array_scalar | -0.4 % | -4.3 % |
+| offset cold_transactions | +0.8 % | -0.3 % |
+| offset round_robin | -0.5 % | -5.8 % [-7.1, -4.4] |
+| offset scalar_cast | -0.1 % | -4.3 % |
+| offset scalar_precast | +2.0 % | -0.6 % |
+| table cold_transactions | +0.3 % | **+9.4 % [+7.3, +10.9]** |
+| table scalar_cast | -0.7 % | -1.5 % |
+
+`40e8372d6d` changes no code of these Zero binaries (its condition is a
+constant false under Zero), so this A/B stands for the tip. The six MVCC
+cases that failed the first A/B (+3.5 to +11.4 %) are within
+3 % now (worst +2.8 %): `79ca630744`'s inlining of `revalidate_collective`
+is confirmed (the informational A/B of `79ca630744` against `783d4572e9`,
+`ab-final-q`, agrees: MVCC worst +2.4 %). The F3 read path does not show in
+these cases (their reads are Wasm reads of words). One case fails: the
+object table's `cold_transactions` (+5.3 % already in `ab-final-q`). The
+object-table build runs none of the changed code on that path (the gates,
+the chain clock and the F3 read are offset code; the hook is an inline
+`None` there); what it shares is the region runtime's layout:
+`TransactionRegionRuntimeInner` gained the `direct_object_gates` field and
+`GcCoordinationState` two counters, in the middle of both structs.
+One placement attempt (`ab-final-p`, tree `f5` = `f4` with both moved to
+the end of their structs, `placement-attempt.patch`; table cases only,
+same protocol, `basem`, `aabasem`, `f3`, `f5` in one run): `cold_transactions`
+`f3` +8.5 % [+6.6, +9.8] (reproduced), `f5` +7.4 % [+6.1, +8.4], step
+`f5`/`f3` -1.0 % [-2.2, +0.7]; `scalar_cast` -1.1 % and -1.4 %. The
+placement does not explain it, so it was not committed. **The table
+`cold_transactions` case stays over the bar (+7 to +9 %), unexplained**;
+it is a per-transaction begin/commit cost of an object-table build that
+executes none of the changed functions, the same kind of effect as the first
+A/B's MVCC cases (codegen partitioning), and was not chased further here.
+
+**Disassembly of the failing case** (user rule of 2026-11-28: a regression
+over 3 % must be shown to be layout, not abstraction cost).
+`rh-discmp.py` (normalized `objdump -d`: addresses, immediates, padding and
+symbol hashes erased) of the table harness binaries `basem-table` against
+`f3-table` (`evidence/discmp/table.txt`): 162 of 8,382 `wasmtime` functions
+differ. On the `cold_transactions` path (every transaction begins, stages
+and commits an object; executed set read from the code, not measured with
+coverage):
+
+- `TransactionRegionRuntime::begin_user_transaction_region` (every begin):
+  **lost inlining**. The tip calls the thread-local accessor
+  `user_permits::thread_stripe::STRIPE::{closure#1}::call_once` out of line
+  on the main path (`xor %edi,%edi; call ...`, twice), which the main line
+  inlined; plus register-allocation changes (178 → 183 instructions, 16 → 20
+  calls). `user_permits.rs` is unchanged by this branch.
+- `ObjectHeap::prepare_record` and `ObjectHeap::commit_record`: **gained
+  inlining**: the main line called `RecordCells::prepare` and
+  `RecordCells::insert_prepared` out of line (both exist only in the base
+  binary); the tip inlines them (104 → 235 and 32 → 170 instructions).
+  `object_heap` is unchanged by this branch.
+- The `region_runtime` functions that lock `gc_state` differ in register
+  allocation (the struct gained fields); none gained a call on that path.
+
+No function on the path gained code from this branch (no new branch, no
+indirect call, no unfolded constant); the differences are inlining decisions
+and register allocation in unchanged source, i.e. codegen partitioning. Whether
+the lost `STRIPE` inlining alone accounts for the +8 % (about 400 ns per
+transaction, more than one call costs) is not established; the layout-attribution
+agent's protocol (coverage, `--shuffle-sections`) is the place to settle it.
+`79ca630744`'s restored inlining is confirmed in the MVCC harness binaries
+(`evidence/discmp/revalidate_collective.txt`): `revalidate_collective` has
+its own symbol and one call site in `fix` (`d4fbdfb81c`), none in `fixq`
+(`79ca630744`) or the tip; the main line (`783d4572e9`, `f0ab1d38fb`) calls it
+out of line, which is why several MVCC cases are faster at the tip.
+
+**Worker sweep** (`sweep-tip`: tip `feca1940ea` against `basem`, all six
+cells; `sweep-tip2`: tip `40e8372d6d`, the three MVCC cells, after the
+Undo/Redo fix below; protocol of section 6, 5 repetitions each, paired CIs,
+all runs rc=0). Single-version rows from `sweep-tip`, MVCC rows from
+`sweep-tip2`:
+
+| cell | workers | main µs | tip µs | paired % [95% CI] | main commits/s | tip commits/s | main scaling [CI] | tip scaling [CI] |
+| --- | ---: | ---: | ---: | --- | ---: | ---: | --- | --- |
+| sv.offset.redo | 1 | 44.9 | 39.6 | -1.1 [-23.3, +17.7] | 20,104 | 22,885 | 1.00 [0.84, 1.19] | 1.00 [0.75, 1.34] |
+| sv.offset.redo | 2 | 45.6 | 45.4 | +4.0 [-14.7, +28.3] | 39,769 | 40,024 | 1.98 [1.74, 2.30] | 1.75 [1.44, 2.34] |
+| sv.offset.redo | 4 | 56.6 | 58.4 | +9.6 [-15.6, +22.0] | 69,563 | 66,583 | 3.46 [3.08, 4.19] | 2.91 [2.42, 4.29] |
+| sv.offset.redo | 8 | 56.9 | 58.9 | +4.9 [-7.9, +8.8] | 126,324 | 122,565 | 6.28 [5.57, 7.34] | 5.36 [5.27, 7.25] |
+| sv.offset.redo | 16 | 96.9 | 97.5 | +0.0 [-1.1, +1.0] | 150,516 | 149,786 | 7.49 [6.66, 8.57] | 6.55 [6.47, 8.83] |
+| sv.offset.undo | 1 | 41.0 | 41.2 | -4.7 [-18.4, +5.6] | 22,080 | 21,829 | 1.00 [0.80, 1.25] | 1.00 [0.82, 1.22] |
+| sv.offset.undo | 2 | 44.8 | 43.7 | +0.4 [-20.4, +21.8] | 40,491 | 41,371 | 1.83 [1.50, 2.33] | 1.90 [1.49, 2.31] |
+| sv.offset.undo | 4 | 55.8 | 52.9 | -5.2 [-16.1, +22.8] | 63,678 | 71,097 | 2.88 [2.77, 4.26] | 3.26 [2.88, 3.97] |
+| sv.offset.undo | 8 | 57.2 | 55.4 | -1.3 [-7.6, -0.6] | 126,284 | 130,039 | 5.72 [5.45, 7.15] | 5.96 [5.45, 7.26] |
+| sv.offset.undo | 16 | 97.7 | 97.8 | +1.4 [-1.1, +5.3] | 150,448 | 149,960 | 6.81 [6.57, 8.40] | 6.87 [6.13, 8.37] |
+| sv.offset.zero | 1 | 75.1 | 68.9 | -8.8 [-11.3, +29.4] | 12,714 | 13,726 | 1.00 [0.96, 1.04] | 1.00 [0.71, 1.41] |
+| sv.offset.zero | 2 | 244.7 | 72.4 | -69.4 [-74.5, -66.3] | 7,961 | 26,231 | 0.63 [0.56, 0.73] | 1.91 [1.84, 2.69] |
+| sv.offset.zero | 4 | 980.9 | 89.1 | -90.7 [-91.2, -89.0] | 4,023 | 42,843 | 0.32 [0.31, 0.39] | 3.12 [3.02, 4.39] |
+| sv.offset.zero | 8 | 1983.8 | 150.3 | -92.3 [-92.5, -91.4] | 4,007 | 51,880 | 0.32 [0.31, 0.38] | 3.78 [3.66, 5.32] |
+| sv.offset.zero | 16 | 3756.7 | 332.0 | -91.2 [-92.0, -90.7] | 4,280 | 47,546 | 0.34 [0.30, 0.36] | 3.46 [3.32, 4.87] |
+| mvcc.offset.redo | 1 | 67.7 | 69.0 | -0.3 [-6.1, +5.2] | 13,789 | 13,524 | 1.00 [0.88, 1.13] | 1.00 [0.90, 1.11] |
+| mvcc.offset.redo | 2 | 86.8 | 92.9 | +1.3 [-5.3, +16.9] | 21,613 | 20,203 | 1.57 [1.41, 1.78] | 1.49 [1.44, 1.66] |
+| mvcc.offset.redo | 4 | 95.8 | 94.3 | +0.3 [-5.1, +10.5] | 39,606 | 40,423 | 2.87 [2.81, 3.25] | 2.99 [2.66, 3.32] |
+| mvcc.offset.redo | 8 | 132.3 | 123.5 | -4.2 [-15.3, +8.5] | 58,998 | 61,744 | 4.28 [4.25, 4.98] | 4.57 [4.34, 5.14] |
+| mvcc.offset.redo | 16 | 211.0 | 205.2 | +6.1 [-17.5, +16.3] | 73,348 | 76,138 | 5.32 [4.91, 6.31] | 5.63 [5.06, 6.26] |
+| mvcc.offset.undo | 1 | 48.2 | 52.2 | +10.4 [-2.2, +24.9] | 18,810 | 17,257 | 1.00 [0.93, 1.07] | 1.00 [0.76, 1.32] |
+| mvcc.offset.undo | 2 | 54.1 | 53.7 | -0.6 [-19.1, +4.6] | 33,399 | 33,664 | 1.78 [1.50, 1.89] | 1.95 [1.69, 2.34] |
+| mvcc.offset.undo | 4 | 58.5 | 67.8 | +11.5 [-0.6, +27.6] | 61,756 | 55,500 | 3.28 [2.95, 3.50] | 3.22 [2.70, 3.90] |
+| mvcc.offset.undo | 8 | 70.6 | 68.1 | -1.9 [-6.1, +1.1] | 102,235 | 105,391 | 5.44 [5.18, 5.81] | 6.11 [5.30, 7.29] |
+| mvcc.offset.undo | 16 | 108.6 | 109.2 | -1.0 [-4.0, +3.1] | 132,485 | 131,577 | 7.04 [6.67, 7.51] | 7.62 [6.62, 9.06] |
+| mvcc.offset.zero | 1 | 81.6 | 69.9 | -14.4 [-21.4, -14.1] | 11,648 | 12,807 | 1.00 [0.91, 1.10] | 1.00 [0.99, 1.01] |
+| mvcc.offset.zero | 2 | 256.4 | 86.2 | -65.0 [-72.4, -52.9] | 7,579 | 20,788 | 0.65 [0.55, 0.78] | 1.62 [1.39, 1.73] |
+| mvcc.offset.zero | 4 | 1078.6 | 99.0 | -90.8 [-91.1, -90.5] | 3,654 | 36,131 | 0.31 [0.31, 0.34] | 2.82 [2.77, 2.92] |
+| mvcc.offset.zero | 8 | 2111.6 | 166.6 | -92.3 [-92.7, -87.7] | 3,768 | 43,280 | 0.32 [0.31, 0.47] | 3.38 [3.05, 3.51] |
+| mvcc.offset.zero | 16 | 4084.3 | 471.3 | -89.0 [-90.0, -88.2] | 3,925 | 31,149 | 0.34 [0.30, 0.37] | 2.43 [2.34, 2.91] |
+
+- Zero: single-version 51.9 thousand commits/s at 8 workers against 4.0
+  thousand (latency -92 %), MVCC 43.3 thousand against 3.8 thousand
+  (-92 %); at 1 worker both tip cells are faster (-9 %, -14 %, CIs wide for
+  single-version). Scaling at 16: 3.46x and 2.43x (section 8.3).
+- Undo/Redo: no significant change, except that `sweep-tip` at `feca1940ea`
+  measured **MVCC Undo +50 % [+46, +52] at 16 workers** (throughput 134.9 to
+  70.9 thousand/s; +4.6 % at 8) and MVCC Redo's throughput down at 8 and 16:
+  the F3 chain read was taken for every MVCC offset read, including Undo/Redo
+  homes, a leased source admission per host read (the profile reads each
+  object before writing it). `40e8372d6d` restricts it to Zero (the
+  in-place schemes' versions are in the home version store, which the
+  visibility layer already selects at the snapshot); `sweep-tip2`: MVCC
+  Undo -1.0 % [-4.0, +3.1] and Redo +6.1 % [-17.5, +16.3] at 16 (throughput
+  131.6 and 76.1 thousand/s against 132.5 and 73.3).
+
+### 8.3 Why MVCC Zero flattens from 8 to 16 workers (investigated, not changed)
+
+Wait profile at the tip (`evidence/diag-tip/`, `zg-diag`-style runs of the
+tip sweep binaries, probe and wait timers on, node 0, 300 commits after 100
+warm-up, one object per commit; the timers add cost), per commit:
+
+| cell | 8 workers | 16 workers | grows most (8 → 16) |
+| --- | ---: | ---: | --- |
+| sv Zero | 208 µs | 351 µs | `sv.publish_records` 73 → 139, `pr.chain_plan` 31 → 58, `w_map_bytes_slice` 25 → 36 |
+| MVCC Zero | 227 µs | 494 µs | `mv.publish_records` 74 → 160, `pr.chain_plan` 31 → 65, `mv.record_stamp` 6 → 44 (`w_mvcc_coordinator_publish` 5 → 40), `w_rt_gc_state` (`acquire_source_lease`) 2 → 9 |
+
+Two parts. (1) Shared with single-version: the commit's own durable work
+(the direct record batch: write, flush, the chunk tail; the chain plan's
+reads of mapped bytes) about doubles from 8 to 16 workers in both cells, the
+Optane persistence ceiling already measured on Selene (raw persistence
+scales about 1.2x from 1 to 8 threads); single-version Zero flattens too
+(4.17x to 3.82x in the sweep, 57.8 to 51.7 thousand commits/s in the
+harness). (2) MVCC only: ordered publication. A commit reserves its
+timestamp at prepare (`stage_native_commit_history`), before that durable
+work, and publishes only after every smaller reservation has published, so
+at 16 workers each commit waits on average about 40 µs for slower
+predecessors still writing (5 µs at 8): the convoy grows with the number of
+commits in flight. Its cause is where the reservation is taken, not the
+gates; a later reservation (after the record batch, before the LP) would
+shorten the wait but needs the chain timestamp in the record body before
+the batch is written, so it is a design change and not attempted here.
 
 **What is left**
 
-1. F3: find the cause (above), fix it, un-ignore the test.
-2. Measure F1 (sweep and A/B at the tip; it changes the commit path's
-   flushes and fences).
-3. Rerun the 15 lib suites at the tip `990309cfb0` with the base lists at
-   `783d4572e9` and compare name sets (`zg-listdiff.py`), and finish the
-   final A/B (`ab-final-q`); then the Undo/Redo and MVCC offset rows the
-   fairness and domains merges touch.
-4. MVCC Zero flattens from 8 to 16 workers (ordered publication waits).
-5. Undo/Redo promotions cannot run concurrently in the multi-Store profile
+1. The object table's `cold_transactions` A/B case is +7 to +9 % at the tip
+   and the one placement attempt did not remove it (8.2); the disassembly
+   shows only inlining and register-allocation changes in unchanged
+   functions (a lost inlining of the `STRIPE` thread-local accessor in
+   `begin_user_transaction_region`), which the layout-attribution round
+   (`tools/layout-attribution-2026-11-28`) should confirm or refute.
+2. The harness test `object_cells_run_and_check_their_invariants` fails on
+   the main line too (8.2); its owner should make the GC-on check robust.
+3. F3 for in-place schemes: after `40e8372d6d` an MVCC Undo/Redo read by
+   identity again uses the visibility layer (home version store). An object
+   whose newest version is a chain record of a graph commit (a birth or
+   promotion) and that a reader reaches by identity at an older snapshot is
+   not covered by a test; the bank cells, which only update existing
+   objects, pass in every MVCC offset build.
+4. MVCC Zero flattens from 8 to 16 workers (8.3): ordered publication waits
+   for reservations taken before the durable batch; moving the reservation is
+   a design change.
+5. The MVCC implementation installs directory entries after the LP and
+   before the coordinator publishes (`force_complete_mvcc_commit`), while
+   `GateProtocol.tla` updates the directory at `Publish`. A reference tail
+   can therefore start at a sealed but unpublished member (its LP is
+   durable, so it is decided for recovery); the model's `RefDecided` counts
+   only published members. Not a known fault, but the model should take the
+   implemented order.
+6. Undo/Redo promotions cannot run concurrently in the multi-Store profile
    (relocation needs exactly one attached Store), before or after this
    change.
-6. The interface reference page should be regenerated after the merge
+7. The interface reference page should be regenerated after the merge
    (`interface-reference-page` rule); not done here.
