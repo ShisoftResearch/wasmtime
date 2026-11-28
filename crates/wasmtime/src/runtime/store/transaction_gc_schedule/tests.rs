@@ -575,6 +575,12 @@ fn automatic_gc_idle_poll_drains_explicit_request_without_guest_calls() -> Resul
 #[test]
 fn automatic_gc_pinned_source_defers_reclamation_then_completes() -> Result<()> {
     use crate::runtime::transaction::SourceKey;
+    // The subject is a source chunk that only the lease keeps: each commit
+    // takes its own chunk, so the replaced root's chunk holds nothing live.
+    // With direct batches packed into the current chunk (F1) the replacement
+    // would share it.
+    let _fresh_chunks =
+        crate::runtime::vm::block_region::direct_append::fresh_direct_chunks_on_this_thread_for_test();
     let directory = tempfile::tempdir()?;
     let (engine, module) = engine_module()?;
     let (mut store, instance) = seed(&engine, &module, directory.path())?;

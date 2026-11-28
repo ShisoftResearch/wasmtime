@@ -19,6 +19,36 @@ struct ChunkClaim {
     end: usize,
 }
 
+#[cfg(test)]
+std::thread_local! {
+    static FRESH_DIRECT_CHUNKS: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Test-only: while the guard lives, direct batches prepared on this thread
+/// take fresh chunks instead of appending into the stream's current chunk,
+/// the layout before 2026-11-28 (matrix finding F1). For tests whose subject
+/// is the retirement of a chunk that holds only one object's dead versions:
+/// with packing, a chunk retires only once every record in it is dead.
+#[cfg(test)]
+pub(crate) fn fresh_direct_chunks_on_this_thread_for_test() -> impl Drop {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            FRESH_DIRECT_CHUNKS.with(|flag| flag.set(self.0));
+        }
+    }
+    Reset(FRESH_DIRECT_CHUNKS.with(|flag| flag.replace(true)))
+}
+
+#[inline(always)]
+fn appends_into_current_chunk() -> bool {
+    #[cfg(test)]
+    if FRESH_DIRECT_CHUNKS.with(|flag| flag.get()) {
+        return false;
+    }
+    true
+}
+
 /// Owned, single-use capability. Moving a backend is supported; independently
 /// opening the same image does not grant ownership of this reservation.
 #[derive(Debug)]
@@ -101,9 +131,18 @@ macro_rules! direct_methods {
                 // next batch overwrites the same bytes before publishing past
                 // them. The tail check above proved this chunk is the
                 // stream's current ObjectData tail.
-                if let Some(block) = state.current_data_chunk_start {
-                    let header = self.data_chunk_header(block)?;
+                // A multi-block chunk is an oversized record's allocation of its
+                // own: nothing is packed after it, so it retires (and its
+                // extent is reused) with that record alone.
+                let mut current = None;
+                if let Some(block) = state.current_data_chunk_start.filter(|_| appends_into_current_chunk()) {
                     let meta = self.current_block_meta(block)?;
+                    if meta.chunk_blocks == 1 {
+                        current = Some((block, meta));
+                    }
+                }
+                if let Some((block, meta)) = current {
+                    let header = self.data_chunk_header(block)?;
                     let tail = usize::try_from(header.tail_block_delta)?
                         .checked_mul(BLOCK_SIZE)
                         .and_then(|offset| offset.checked_add(header.tail_in_block as usize))
@@ -375,16 +414,16 @@ mod tests {
         let batch = region
             .prepare_direct_records(stream, &[bytes.len()])
             .unwrap();
-        assert_eq!(
-            batch.chunks[0].header.chunk_seq,
-            claims.last().unwrap().1 + 1
-        );
+        // The dead reservation's last chunk is the stream's current chunk,
+        // empty: the next batch appends into it at its header tail (F1).
+        assert_eq!(batch.chunks[0].header.chunk_seq, claims.last().unwrap().1);
+        assert_eq!(batch.locations()[0].chunk_start_block, claims.last().unwrap().0);
         region.write_direct_records(batch, &[bytes]).unwrap();
         drop(region);
         let region =
             FileBackedMemoryBlockRegion::open_for_test(&dir.path().join("direct")).unwrap();
         let inventory = ControlPhysicalInventory::scan(&region.view(), 0).unwrap();
-        assert_eq!(inventory.streams[&2].object_chunks.len(), 3);
+        assert_eq!(inventory.streams[&2].object_chunks.len(), 2);
         assert!(
             recover_region_part(
                 &region.view(),
@@ -518,7 +557,11 @@ mod tests {
         let next = region
             .prepare_direct_records(stream, &[bytes.len()])
             .unwrap();
-        assert_eq!(next.chunks[0].header.chunk_seq, header.chunk_seq + 1);
+        // The interrupted chunk is still the stream's current chunk with its
+        // tail at the header: the next batch overwrites the torn bytes there
+        // and publishes past them only after they persist (F1).
+        assert_eq!(next.chunks[0].header.chunk_seq, header.chunk_seq);
+        assert_eq!(next.locations()[0].chunk_start_block, chunk);
         region.write_direct_records(next, &[bytes]).unwrap();
         assert!(
             recover_region_part(
