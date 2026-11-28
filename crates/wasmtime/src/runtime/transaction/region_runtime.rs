@@ -2021,6 +2021,10 @@ impl TransactionRegionRuntime {
         rewrites_local_handles: bool,
     ) -> Result<DirectChainPublicationGuard> {
         let user = self.begin_user_transaction_region()?;
+        #[cfg(test)]
+        crate::runtime::transaction::cost_probe::mark("dc.gate_permit");
+        let _timed =
+            crate::runtime::vm::block_region::wait_timer::Timed::new("w_direct_chain_gate");
         let mut state = self.lock_gc_state()?;
         while state.direct_chain_publication_active {
             ensure!(
@@ -2041,6 +2045,9 @@ impl TransactionRegionRuntime {
         );
         state.direct_chain_publication_active = true;
         drop(state);
+        drop(_timed);
+        #[cfg(test)]
+        crate::runtime::transaction::cost_probe::mark("dc.gate_wait");
         let mut guard = DirectChainPublicationGuard {
             runtime: self.clone(),
             _relocation: None,

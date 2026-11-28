@@ -68,6 +68,57 @@ fn a_promotion_commit_keeps_the_parent_home() -> Result<()> {
     Ok(())
 }
 
+/// A commit that only overwrites homes takes no direct-chain publication gate
+/// (2026-11-28, `DirectCommitMode::NativeInPlace`): it publishes no chain
+/// record, so it commits while another owner holds the gate. A commit that
+/// promotes a new object still waits for the gate.
+#[test]
+fn a_home_only_commit_takes_no_publication_gate() -> Result<()> {
+    use std::sync::mpsc;
+    use std::time::Duration;
+    let (engine, module) = link_module()?;
+    let directory = tempfile::tempdir()?;
+    let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+    call(&mut store, &instance, "seed", 1)?;
+    let runtime = store
+        .transaction_state()
+        .shared_region_runtime_for_publication()
+        .context("a persistent Store has a shared runtime")?
+        .clone();
+    let gate = runtime.begin_direct_chain_publication(false)?;
+    let (done_tx, done_rx) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let _clear = super::clear_current_thread_transaction_on_drop_for_test();
+        let mut run = |name: &str, value: i32| {
+            let result = call(&mut store, &instance, name, value).map_err(|e| format!("{e:?}"));
+            done_tx.send((name.to_string(), result)).unwrap();
+        };
+        // Home-only: the child's field.
+        run("set_child", 7);
+        // Promotion: a new child under the root.
+        run("link", 2);
+        (store, instance)
+    });
+    let home_only = done_rx.recv_timeout(super::TRANSACTION_TEST_GATE_TIMEOUT);
+    let promotion_waited = done_rx.recv_timeout(Duration::from_millis(200)).is_err();
+    // Release before asserting, so a regression cannot leave the worker blocked.
+    drop(gate);
+    let promotion = done_rx.recv_timeout(super::TRANSACTION_TEST_GATE_TIMEOUT);
+    let (mut store, instance) = worker.join().unwrap();
+    let (name, result) = home_only.context("a home-only commit waited for the gate")?;
+    assert_eq!(name, "set_child");
+    result.map_err(|e| crate::format_err!("{e}"))?;
+    assert!(
+        promotion_waited,
+        "a promotion commit did not wait for the gate"
+    );
+    let (name, result) = promotion?;
+    assert_eq!(name, "link");
+    result.map_err(|e| crate::format_err!("{e}"))?;
+    assert_eq!(get(&mut store, &instance)?, (2, 102));
+    Ok(())
+}
+
 /// The frame check refuses a record that is not a singleton chain: a home
 /// whose forward cell names a successor.
 #[test]
