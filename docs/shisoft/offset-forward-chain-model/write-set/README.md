@@ -17,8 +17,9 @@ crash). Safe configurations allow one crash.
 
 `GateProtocol.tla` models the protocol as implemented, adding what the first
 model leaves out: the region-wide gate as an exclusive parent (births run
-alone), the object directory (references start at a source the directory
-updates after a decision), ordered publication as the MVCC coordinator does
+alone), the object directory (references start at the directory source,
+which an MVCC commit installs object by object after its commit point and
+before it publishes, `DirInstall`), ordered publication as the MVCC coordinator does
 it (a sealed commit publishes once every smaller reservation is decided),
 recovery as implemented (the RAM clock restarts at the greatest durable
 committed timestamp; rule B drops orphan births, in process at abort and at
@@ -33,6 +34,23 @@ finding F3) `IdentityReadAgreement`: a read by object identity starts at the
 directory source and selects at the snapshot like a read of any word; its
 mutant `gp_bad_read_current` returns the newest installed member instead, as
 host reads of durable offset objects under MVCC did.
+
+Directory order (2026-11-28, follow-up). Until then the model moved the
+directory at `Publish`; the code installs each entry after the commit point
+and before `pending.publish()` (`force_complete_mvcc_commit`). With the
+implemented order a reference tail can start at a sealed, unpublished member
+(`gp_witness_ref_sealed`; never under the earlier order,
+`gp_safe_ref_sealed_absent_at_publish`), which the old `RefDecided` rejected.
+Such a member cannot abort and recovery commits it, so `RefDecided` now
+accepts sealed members, and `RefSealedPublishesFirst` checks what makes that
+safe (the referenced member's timestamp is below the referencing commit's
+reservation, so it publishes first). Every other invariant, including
+`IdentityReadAgreement` and `SnapshotStable`, holds unchanged. Mutant
+`gp_bad_read_directory`: a read by identity that takes the directory entry
+as the version at the newest snapshot without selecting violates
+`IdentityReadAgreement`; under the earlier order the same reader passes
+(`gp_safe_read_directory_at_publish`), so only the implemented order exposes
+it. Fault `dir-at-publish` keeps the earlier abstraction for comparison.
 
 Run `python3 run_write_set.py` and `python3 run_gate_protocol.py` (TLC from
 `~/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar`);
