@@ -236,6 +236,8 @@ pub(super) struct DirectChainGateCounts {
     pub(super) max_shared: u64,
 }
 
-#[cfg(test)]
+// The guard's `Drop` (which releases the gates) is offset-only, as the
+// region-wide gate's always was.
+#[cfg(all(test, feature = "transaction-address-offset"))]
 #[path = "direct_object_gate_tests.rs"]
 mod tests;
