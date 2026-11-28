@@ -1,0 +1,129 @@
+24239 matching functions, 128 differ
+only-base <alloc::vec::Vec<alloc::sync::Arc<wasmtime::runtime::vm::memory::tmemory::block_region::append_policy::AppendPolicySlot>> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<alloc::sync::Arc<wasmtime::runtime::vm::m
+only-work <alloc::vec::Vec<alloc::sync::Arc<wasmtime::runtime::vm::memory::tmemory::block_region::append_policy::AppendPolicySlot>> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<alloc::sync::Arc<wasmtime::runtime::vm::m
+only-work <alloc::vec::Vec<alloc::sync::Arc<wasmtime::runtime::vm::memory::tmemory::block_region::append_policy::AppendPolicySlot>> as core::ops::drop::Drop>::drop
+changed   <anyhow::Error>::construct::<alloc::collections::TryReserveError>
+changed   <anyhow::Error>::construct::<anyhow::wrapper::MessageError<&str>>
+changed   <anyhow::Error>::construct::<core::alloc::layout::LayoutError>
+changed   <anyhow::Error>::construct::<core::num::error::TryFromIntError>
+changed   <anyhow::Error>::construct::<core::str::error::Utf8Error>
+changed   <anyhow::Error>::construct::<object::read::Error>
+changed   <anyhow::Error>::construct::<postcard::error::Error>
+changed   <anyhow::Error>::construct::<rustix::backend::io::errno::Errno>
+changed   <anyhow::Error>::construct::<wasmtime::runtime::exception::ThrownException>
+changed   <anyhow::Error>::construct::<wasmtime::runtime::gc::GcHeapOutOfMemory<()>>
+changed   <anyhow::Error>::construct::<wasmtime::runtime::store::gc::GcHeapGrowthFailed>
+changed   <anyhow::Error>::construct::<wasmtime::runtime::transaction::durable_gc::GcError>
+changed   <anyhow::Error>::construct::<wasmtime::runtime::vm::byte_count::ByteCountOutOfBounds>
+changed   <anyhow::Error>::construct::<wasmtime::runtime::vm::memory::tmemory::block_region::control_reservation::ControlSpaceDeficit>
+changed   <anyhow::Error>::construct::<wasmtime_environ::obj::ObjectCrateErrorWrapper>
+changed   <anyhow::Error>::construct::<wasmtime_environ::trap_encoding::Trap>
+changed   <cranelift_bforest::path::Path<cranelift_bforest::map::MapTypes<u32, wasmtime_internal_core::slab::Id>>>::insert
+changed   <cranelift_bforest::path::Path<cranelift_bforest::map::MapTypes<usize, wasmtime_internal_core::slab::Id>>>::insert
+changed   <cranelift_bforest::path::Path<cranelift_bforest::map::MapTypes<wasmtime::runtime::code::EngineCodePC, wasmtime_internal_core::slab::Id>>>::insert
+changed   <cranelift_bforest::path::Path<cranelift_bforest::map::MapTypes<wasmtime::runtime::code::StoreCodePC, wasmtime_internal_core::slab::Id>>>::insert
+changed   <cranelift_bforest::path::Path<cranelift_bforest::map::MapTypes<wasmtime::runtime::module::registry::RegisteredModuleId, wasmtime_internal_core::slab::Id>>>::insert
+changed   <std::sync::lazy_lock::LazyLock<std::backtrace::Capture, std::backtrace::helper::lazy_resolve::{closure#0}> as core::ops::drop::Drop>::drop
+changed   <wasmtime::runtime::transaction::direct_chain::DirectChain>::preserve_uncovered_checkpoint_members::<<wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::prepare_checkpoint_direct_chain::{closure#2
+changed   <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::durable_stream_issuer_is_current
+changed   <wasmtime::runtime::vm::traphandlers::backtrace::Backtrace>::new_with_trap_state
+changed   <wasmtime::runtime::vm::traphandlers::backtrace::Backtrace>::trace_with_trap_state::<<wasmtime::runtime::vm::traphandlers::backtrace::Backtrace>::trace<<wasmtime::runtime::store::StoreOpaque>::collect_transaction_objects
+changed   <wasmtime::runtime::vm::traphandlers::backtrace::Backtrace>::trace_with_trap_state::<<wasmtime::runtime::vm::traphandlers::backtrace::Backtrace>::trace<<wasmtime::runtime::store::StoreOpaque>::collect_transaction_stack_r
+changed   <wasmtime::runtime::vm::traphandlers::backtrace::Backtrace>::trace_with_trap_state::<<wasmtime::runtime::vm::traphandlers::backtrace::Backtrace>::trace<<wasmtime::runtime::store::StoreOpaque>::trace_wasm_stack_roots::{cl
+changed   anyhow::error::context_chain_drop_rest::<&str>
+changed   anyhow::error::context_chain_drop_rest::<alloc::string::String>
+changed   anyhow::error::context_chain_drop_rest::<wasmtime::runtime::store::gc::GcHeapGrowthFailed>
+changed   anyhow::error::context_chain_drop_rest::<wasmtime::runtime::trap::WasmBacktrace>
+changed   anyhow::error::context_chain_drop_rest::<wasmtime::runtime::vm::WasmFault>
+changed   anyhow::error::context_chain_drop_rest::<wasmtime_internal_core::error::error::Error>
+changed   anyhow::error::object_drop::<alloc::ffi::c_str::NulError>
+changed   anyhow::error::object_drop::<anyhow::error::ContextError<alloc::string::String, anyhow::Error>>
+changed   anyhow::error::object_drop::<anyhow::error::ContextError<wasmtime::runtime::store::gc::GcHeapGrowthFailed, anyhow::Error>>
+changed   anyhow::error::object_drop::<anyhow::error::ContextError<wasmtime::runtime::trap::WasmBacktrace, anyhow::Error>>
+changed   anyhow::error::object_drop::<anyhow::error::ContextError<wasmtime::runtime::vm::WasmFault, anyhow::Error>>
+changed   anyhow::error::object_drop::<anyhow::error::ContextError<wasmtime_internal_core::error::error::Error, anyhow::Error>>
+changed   anyhow::error::object_drop::<anyhow::wrapper::MessageError<&str>>
+changed   anyhow::error::object_drop::<anyhow::wrapper::MessageError<alloc::string::String>>
+changed   anyhow::error::object_drop::<anyhow::wrapper::MessageError<wasmtime_internal_core::error::context::ContextError<alloc::string::String>>>
+changed   anyhow::error::object_drop::<anyhow::wrapper::MessageError<wasmtime_internal_core::error::context::ContextError<wasmtime::runtime::store::gc::GcHeapGrowthFailed>>>
+changed   anyhow::error::object_drop::<anyhow::wrapper::MessageError<wasmtime_internal_core::error::context::ContextError<wasmtime::runtime::vm::WasmFault>>>
+changed   anyhow::error::object_drop::<core::io::error::Error>
+changed   anyhow::error::object_drop::<memfd::errors::Error>
+changed   anyhow::error::object_drop::<wasmtime::runtime::bug::WasmtimeBug>
+changed   anyhow::error::object_drop::<wasmtime::runtime::gc::GcHeapOutOfMemory<()>>
+changed   anyhow::error::object_drop::<wasmtime::runtime::gc::GcHeapOutOfMemory<wasmtime::runtime::transaction::durable_ref::TransactionExternalizedRefHostData>>
+changed   anyhow::error::object_drop::<wasmtime::runtime::vm::memory::tmemory::block_region::control_reservation::ControlSpaceDeficit>
+changed   anyhow::error::object_drop::<wasmtime_environ::types::SizeOverflow>
+changed   anyhow::error::object_drop::<wat::Error>
+changed   anyhow::error::object_drop_front::<wasmtime::runtime::bug::WasmtimeBug>
+changed   anyhow::error::object_drop_front::<wasmtime_environ::types::SizeOverflow>
+changed   anyhow::error::object_drop_front::<wasmtime_internal_core::error::context::ContextError<alloc::string::String>>
+changed   anyhow::error::object_drop_front::<wasmtime_internal_core::error::context::ContextError<wasmtime::runtime::store::gc::GcHeapGrowthFailed>>
+changed   anyhow::error::object_drop_front::<wasmtime_internal_core::error::context::ContextError<wasmtime::runtime::trap::WasmBacktrace>>
+changed   anyhow::error::object_drop_front::<wasmtime_internal_core::error::context::ContextError<wasmtime::runtime::vm::WasmFault>>
+changed   anyhow::error::object_drop_front::<wasmtime_internal_core::error::context::ContextError<wasmtime_internal_core::error::error::Error>>
+changed   anyhow::error::object_reallocate_boxed::<alloc::collections::TryReserveError>
+changed   anyhow::error::object_reallocate_boxed::<alloc::ffi::c_str::NulError>
+changed   anyhow::error::object_reallocate_boxed::<anyhow::error::ContextError<&str, anyhow::Error>>
+changed   anyhow::error::object_reallocate_boxed::<anyhow::error::ContextError<alloc::string::String, anyhow::Error>>
+changed   anyhow::error::object_reallocate_boxed::<anyhow::error::ContextError<wasmtime::runtime::store::gc::GcHeapGrowthFailed, anyhow::Error>>
+changed   anyhow::error::object_reallocate_boxed::<anyhow::error::ContextError<wasmtime::runtime::trap::WasmBacktrace, anyhow::Error>>
+changed   anyhow::error::object_reallocate_boxed::<anyhow::error::ContextError<wasmtime::runtime::vm::WasmFault, anyhow::Error>>
+changed   anyhow::error::object_reallocate_boxed::<anyhow::error::ContextError<wasmtime_internal_core::error::error::Error, anyhow::Error>>
+changed   anyhow::error::object_reallocate_boxed::<anyhow::wrapper::MessageError<&str>>
+changed   anyhow::error::object_reallocate_boxed::<anyhow::wrapper::MessageError<alloc::string::String>>
+changed   anyhow::error::object_reallocate_boxed::<anyhow::wrapper::MessageError<wasmtime_internal_core::error::context::ContextError<&str>>>
+changed   anyhow::error::object_reallocate_boxed::<anyhow::wrapper::MessageError<wasmtime_internal_core::error::context::ContextError<alloc::string::String>>>
+changed   anyhow::error::object_reallocate_boxed::<anyhow::wrapper::MessageError<wasmtime_internal_core::error::context::ContextError<wasmtime::runtime::store::gc::GcHeapGrowthFailed>>>
+changed   anyhow::error::object_reallocate_boxed::<anyhow::wrapper::MessageError<wasmtime_internal_core::error::context::ContextError<wasmtime::runtime::trap::WasmBacktrace>>>
+changed   anyhow::error::object_reallocate_boxed::<anyhow::wrapper::MessageError<wasmtime_internal_core::error::context::ContextError<wasmtime::runtime::vm::WasmFault>>>
+changed   anyhow::error::object_reallocate_boxed::<anyhow::wrapper::MessageError<wasmtime_internal_core::error::context::ContextError<wasmtime_internal_core::error::error::Error>>>
+changed   anyhow::error::object_reallocate_boxed::<core::alloc::layout::LayoutError>
+changed   anyhow::error::object_reallocate_boxed::<core::io::error::Error>
+changed   anyhow::error::object_reallocate_boxed::<core::num::error::TryFromIntError>
+changed   anyhow::error::object_reallocate_boxed::<core::str::error::Utf8Error>
+changed   anyhow::error::object_reallocate_boxed::<memfd::errors::Error>
+changed   anyhow::error::object_reallocate_boxed::<object::read::Error>
+changed   anyhow::error::object_reallocate_boxed::<object::write::Error>
+changed   anyhow::error::object_reallocate_boxed::<postcard::error::Error>
+changed   anyhow::error::object_reallocate_boxed::<rustix::backend::io::errno::Errno>
+changed   anyhow::error::object_reallocate_boxed::<wasmtime::runtime::bug::WasmtimeBug>
+changed   anyhow::error::object_reallocate_boxed::<wasmtime::runtime::exception::ThrownException>
+changed   anyhow::error::object_reallocate_boxed::<wasmtime::runtime::gc::GcHeapOutOfMemory<()>>
+changed   anyhow::error::object_reallocate_boxed::<wasmtime::runtime::gc::GcHeapOutOfMemory<alloc::boxed::Box<dyn core::any::Any + core::marker::Send + core::marker::Sync>>>
+changed   anyhow::error::object_reallocate_boxed::<wasmtime::runtime::gc::GcHeapOutOfMemory<wasmtime::runtime::transaction::durable_ref::TransactionExternalizedRefHostData>>
+changed   anyhow::error::object_reallocate_boxed::<wasmtime::runtime::store::gc::GcHeapGrowthFailed>
+changed   anyhow::error::object_reallocate_boxed::<wasmtime::runtime::store::transaction_gc_schedule::TransactionPersistentGcBackpressure>
+changed   anyhow::error::object_reallocate_boxed::<wasmtime::runtime::transaction::durable_gc::GcError>
+changed   anyhow::error::object_reallocate_boxed::<wasmtime::runtime::vm::byte_count::ByteCountOutOfBounds>
+changed   anyhow::error::object_reallocate_boxed::<wasmtime::runtime::vm::memory::tmemory::block_region::control_reservation::ControlSpaceDeficit>
+changed   anyhow::error::object_reallocate_boxed::<wasmtime_environ::compile::CompileError>
+changed   anyhow::error::object_reallocate_boxed::<wasmtime_environ::obj::ObjectCrateErrorWrapper>
+changed   anyhow::error::object_reallocate_boxed::<wasmtime_environ::trap_encoding::Trap>
+changed   anyhow::error::object_reallocate_boxed::<wat::Error>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<alloc::ffi::c_str::NulError>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<anyhow::error::ContextError<alloc::string::String, anyhow::Error>>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<anyhow::error::ContextError<wasmtime::runtime::store::gc::GcHeapGrowthFailed, anyhow::Error>>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<anyhow::error::ContextError<wasmtime::runtime::trap::WasmBacktrace, anyhow::Error>>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<anyhow::error::ContextError<wasmtime::runtime::vm::WasmFault, anyhow::Error>>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<anyhow::error::ContextError<wasmtime_internal_core::error::error::Error, anyhow::Error>>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<anyhow::wrapper::MessageError<&str>>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<anyhow::wrapper::MessageError<alloc::string::String>>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<anyhow::wrapper::MessageError<wasmtime_internal_core::error::context::ContextError<alloc::string::String>>>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<anyhow::wrapper::MessageError<wasmtime_internal_core::error::context::ContextError<wasmtime::runtime::store::gc::GcHeapGrowthFailed>>>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<anyhow::wrapper::MessageError<wasmtime_internal_core::error::context::ContextError<wasmtime::runtime::trap::WasmBacktrace>>>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<anyhow::wrapper::MessageError<wasmtime_internal_core::error::context::ContextError<wasmtime::runtime::vm::WasmFault>>>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<anyhow::wrapper::MessageError<wasmtime_internal_core::error::context::ContextError<wasmtime_internal_core::error::error::Error>>>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<core::io::error::Error>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<memfd::errors::Error>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<wasmtime::runtime::bug::WasmtimeBug>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<wasmtime::runtime::gc::GcHeapOutOfMemory<()>>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<wasmtime::runtime::gc::GcHeapOutOfMemory<alloc::boxed::Box<dyn core::any::Any + core::marker::Send + core::marker::Sync>>>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<wasmtime::runtime::gc::GcHeapOutOfMemory<wasmtime::runtime::transaction::durable_ref::TransactionExternalizedRefHostData>>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<wasmtime::runtime::vm::memory::tmemory::block_region::control_reservation::ControlSpaceDeficit>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<wasmtime_environ::compile::CompileError>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<wasmtime_environ::types::SizeOverflow>>
+changed   core::ptr::drop_glue::<anyhow::error::ErrorImpl<wat::Error>>
+only-base core::ptr::drop_glue::<core::option::Option<std::backtrace::Backtrace>>
+changed   wasmtime::runtime::transaction::persist::publication_binding::publication_bootstrap_is_current
+only-base wasmtime::runtime::transaction::region_runtime::direct_chain_install::checkpoint_covers_publication

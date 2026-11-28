@@ -1,0 +1,171 @@
+23388 matching functions, 170 differ
+only-work <alloc::collections::TryReserveError as core::error::Error>::cause
+only-base <alloc::vec::Vec<alloc::sync::Arc<wasmtime::runtime::vm::memory::tmemory::block_region::append_policy::AppendPolicySlot>> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<alloc::sync::Arc<wasmtime::runtime::vm::m
+only-work <alloc::vec::Vec<alloc::sync::Arc<wasmtime::runtime::vm::memory::tmemory::block_region::append_policy::AppendPolicySlot>> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<alloc::sync::Arc<wasmtime::runtime::vm::m
+only-work <alloc::vec::Vec<std::thread::scoped::ScopedJoinHandle<core::result::Result<wasmtime::runtime::vm::memory::tmemory::recovery::RecoveryWorkerBatch<alloc::vec::Vec<(usize, wasmtime::runtime::vm::memory::tmemory::recovery::
+changed   <alloc::vec::Vec<wasmtime::runtime::transaction::ids::TransactionId> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<wasmtime::runtime::transaction::ids::TransactionId, core::iter::adapters::filter::Filter<core:
+changed   <alloc::vec::Vec<wasmtime::runtime::transaction::persist::control_retirement::ControlRetirementExtent>>::extend_desugared::<core::iter::adapters::filter::Filter<alloc::vec::into_iter::IntoIter<wasmtime::runtime::transact
+only-work <alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::persist::control_retirement::ControlRetirementExtent> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::traits::iterator::Iterator::fi
+changed   <core::iter::adapters::copied::Copied<core::slice::iter::Iter<(u32, wasmtime::runtime::transaction::region_runtime::AssignedDurableSegment)>> as core::iter::traits::iterator::Iterator>::try_fold::<(), &mut core::iter::tr
+changed   <core::iter::adapters::map::Map<core::slice::iter::Iter<std::sync::poison::mutex::MutexGuard<wasmtime::runtime::transaction::region_runtime::log_streams::StreamShard>>, <wasmtime::runtime::transaction::region_runtime::lo
+changed   <hashbrown::table::HashTable<usize>>::entry::<indexmap::inner::equal<wasmtime_environ::string_pool::Atom, wasmtime_environ::types::EntityIndex>::{closure#0}, indexmap::inner::get_hash<wasmtime_environ::string_pool::Atom,
+changed   <indexmap::map::IndexMap<wasmtime_environ::string_pool::Atom, wasmtime_environ::types::EntityIndex>>::insert_full
+only-work <object::elf::FileHeader64<object::endian::Endianness> as object::read::elf::file::FileHeader>::section_strings::<&[u8]>
+changed   <object::read::elf::file::ElfFile<object::elf::FileHeader64<object::endian::Endianness>>>::parse
+changed   <object::read::macho::file::MachOFile<object::macho::MachHeader32<object::endian::Endianness>>>::parse
+changed   <object::read::macho::file::MachOFile<object::macho::MachHeader64<object::endian::Endianness>>>::parse
+only-base <std::sync::poison::rwlock::RwLockWriteGuard<()> as core::ops::drop::Drop>::drop
+only-work <std::sync::poison::rwlock::RwLockWriteGuard<core::option::Option<wasmtime::runtime::vm::sys::unix::signals::TrapHandler>> as core::ops::drop::Drop>::drop
+changed   <wasmtime::runtime::code_memory::CodeMemory>::publish
+changed   <wasmtime::runtime::store::transaction_gc_schedule::pressure::PressureScan>::step
+changed   <wasmtime::runtime::transaction::components::TransactionComponentConfig>::validate
+changed   <wasmtime::runtime::transaction::object_table::ObjectTable>::current_read_snapshot
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::append_data_record
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::append_log_entry
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::begin_gc_object_copy
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::describe_gc_object_so
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::ensure_type_layout
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::fence_for
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::fence_object_homes
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::finish_gc_object_copy
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::flush_log_for
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::gc_next_relocation_tx
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::gc_object_chunk_recor
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::gc_validate_object_st
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::mark_last_log_entry_c
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::overwrite_object_home
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::read_gc_record_bytes
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::recover_region_snapsh
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::refresh_after_gc_fail
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::repair_object_homes
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::retire_committed_imag
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::retire_dead_object_ch
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::retire_gc_history_ste
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::retire_mixed_object_c
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::gc_small_copy_step_in_region
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::prepare_native_direct_records
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_commit_handle::<(), <wasmtime::runtime::transaction::persist::DurableRegionLog<w
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_commit_handle::<(), <wasmtime::runtime::transaction::persist::DurableRegionLog<w
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_commit_handle::<(), <wasmtime::runtime::transaction::persist::DurableRegionLog<w
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_commit_handle::<(), <wasmtime::runtime::transaction::persist::DurableRegionLog<w
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_commit_handle_ref::<wasmtime::runtime::transaction::persist::publication_binding
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_commit_handle_ref::<wasmtime::runtime::vm::memory::tmemory::block_region::append
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_shared_storage_lock::<(), <wasmtime::runtime::transaction::persist::DurableRegio
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_shared_storage_lock::<alloc::vec::Vec<u32>, <wasmtime::runtime::transaction::per
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_shared_storage_lock::<bool, <wasmtime::runtime::transaction::persist::DurableReg
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_shared_storage_lock::<bool, <wasmtime::runtime::transaction::persist::DurableReg
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_shared_storage_lock_ref::<(), <wasmtime::runtime::transaction::persist::DurableR
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_shared_storage_lock_ref::<alloc::vec::Vec<wasmtime::runtime::vm::memory::tmemory
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_shared_storage_lock_ref::<core::option::Option<u32>, <wasmtime::runtime::transac
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_shared_storage_lock_ref::<wasmtime::runtime::transaction::persist::gc_copy::GcOb
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_shared_storage_lock_ref::<wasmtime::runtime::transaction::persist::gc_copy::GcOb
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_shared_storage_lock_ref::<wasmtime::runtime::transaction::persist::publication_b
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::with_shared_storage_lock_ref::<wasmtime::runtime::vm::memory::tmemory::recovery::Reco
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::write_native_direct_records
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::append_data_
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::append_log_e
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::begin_gc_obj
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::describe_gc_
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::ensure_type_
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::fence_for
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::fence_object
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::finish_gc_ob
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::flush_log_fo
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::gc_next_relo
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::gc_object_ch
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::gc_validate_
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::mark_last_lo
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::overwrite_ob
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::read_gc_reco
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::recover_regi
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::refresh_afte
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::repair_objec
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::retire_commi
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::retire_dead_
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::retire_gc_hi
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::retire_mixed
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::gc_small_copy_step_in_region
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::prepare_native_direct_records
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_commit_handle::<(), <wasmtime::runtime::transaction::persist::DurableRe
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_commit_handle::<(), <wasmtime::runtime::transaction::persist::DurableRe
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_commit_handle::<(), <wasmtime::runtime::transaction::persist::DurableRe
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_commit_handle::<(), <wasmtime::runtime::transaction::persist::DurableRe
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_commit_handle_ref::<wasmtime::runtime::transaction::persist::publicatio
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_commit_handle_ref::<wasmtime::runtime::vm::memory::tmemory::block_regio
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_shared_storage_lock::<(), <wasmtime::runtime::transaction::persist::Dur
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_shared_storage_lock::<alloc::vec::Vec<u32>, <wasmtime::runtime::transac
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_shared_storage_lock::<bool, <wasmtime::runtime::transaction::persist::D
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_shared_storage_lock::<bool, <wasmtime::runtime::transaction::persist::D
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_shared_storage_lock_ref::<(), <wasmtime::runtime::transaction::persist:
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_shared_storage_lock_ref::<alloc::vec::Vec<wasmtime::runtime::vm::memory
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_shared_storage_lock_ref::<core::option::Option<u32>, <wasmtime::runtime
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_shared_storage_lock_ref::<wasmtime::runtime::transaction::persist::gc_c
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_shared_storage_lock_ref::<wasmtime::runtime::transaction::persist::gc_c
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_shared_storage_lock_ref::<wasmtime::runtime::transaction::persist::publ
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_shared_storage_lock_ref::<wasmtime::runtime::vm::memory::tmemory::recov
+changed   <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::write_native_direct_records
+changed   <wasmtime::runtime::transaction::persist::TxDurableLog>::bootstrap_publication_allocator
+only-work <wasmtime::runtime::transaction::persist::gc_pages::GcPageReader>::with_region_view::<(), <wasmtime::runtime::store::transaction_gc_schedule::pressure::PressureScan>::step::{closure#0}>
+only-work <wasmtime::runtime::transaction::persist::gc_pages::GcPageReader>::with_region_view::<wasmtime::runtime::transaction::retained_view::SourcePreparation, <wasmtime::runtime::vm::memory::tmemory::recovery::control::semantic
+changed   <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::acquire_granule_read
+changed   <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::acquire_granule_write
+changed   <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::check_terminal_owner_conflict
+changed   <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::durable_stream_issuer_is_current
+changed   <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::refresh_read_version
+changed   <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::validate_granule_write
+changed   <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::addressing::ObjectTableAddressing>>::refresh_first_read_version_after_wound
+changed   <wasmtime::runtime::transaction::state::retained_closing::PreparationStamp>::is_current
+changed   <wasmtime::runtime::transaction::state::retained_closing::ReadyClosing>::roots_step
+changed   <wasmtime::runtime::transaction::type_layout::PersistentTypeLayout>::decode_prefix
+changed   <wasmtime::runtime::vm::cow::MemoryImageSlot>::instantiate
+changed   <wasmtime::runtime::vm::cow::MemoryImageSlot>::set_heap_limit
+changed   <wasmtime::runtime::vm::gc::enabled::copying::CopyingCollection as wasmtime::runtime::vm::gc::gc_runtime::GarbageCollection>::collect_increment
+changed   <wasmtime::runtime::vm::memory::tmemory::TMemory>::next_record_version
+changed   <wasmtime::runtime::vm::memory::tmemory::TMemory>::note_committed_range
+only-work <wasmtime::runtime::vm::memory::tmemory::block_region::arenas::ADMITTED::{K#0}::{closure#1} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<core::cell::Cell<u64>>>,)>>::call_once
+only-work <wasmtime::runtime::vm::memory::tmemory::block_region::arenas::CommitAdmission as core::ops::drop::Drop>::drop
+only-base <wasmtime::runtime::vm::memory::tmemory::block_region::arenas::SharedCounters>::advance
+only-base <wasmtime::runtime::vm::memory::tmemory::block_region::arenas::SharedCounters>::load
+changed   <wasmtime::runtime::vm::memory::tmemory::recovery::committed_scan::certified_builder::CertifiedReplayCursorBuilder>::step_ranged
+changed   <wasmtime::runtime::vm::memory::tmemory::recovery::committed_scan::ranged::FixedRead>::advance
+changed   <wasmtime::runtime::vm::memory::tmemory::recovery::committed_scan::ranged::StagedRead>::advance
+changed   <wasmtime::runtime::vm::memory::tmemory::recovery::control::certified_start::CertifiedPrefixStart>::from_bundle
+changed   <wasmtime::runtime::vm::memory::tmemory::recovery::control::inventory::PhysicalStream as wasmtime::runtime::vm::memory::tmemory::recovery::committed_scan::RecoveryLogIndex>::block_at
+changed   <wasmtime::runtime::vm::memory::tmemory::recovery::control::inventory::PhysicalStream as wasmtime::runtime::vm::memory::tmemory::recovery::committed_scan::RecoveryLogIndex>::resident_block_at
+changed   <wasmtime::runtime::vm::memory::tmemory::recovery::control::semantic::selection::closure::SelectionClosure>::step
+changed   <wasmtime::runtime::vm::memory::tmemory::recovery::control::semantic::selection::plan::PlanCursor>::new
+only-base <wasmtime::runtime::vm::memory::tmemory::recovery::control::semantic::selection::plan::PlanCursor>::step
+changed   <wasmtime::runtime::vm::memory::tmemory::recovery::control::semantic::selection::read::MetadataRead>::part
+changed   <wasmtime::runtime::vm::memory::tmemory::recovery::nonobject_metadata::validation::NonobjectValidationCursor>::step
+only-base <wasmtime::runtime::vm::memory::tmemory::recovery::resident_winners::ResidentWinnerBuilder>::discard_one
+changed   <wasmtime::runtime::vm::memory::tmemory::recovery::resident_winners::ResidentWinnerBuilder>::finish
+changed   <wasmtime::runtime::vm::memory::tmemory::recovery::retained::layouts::RegionLayouts>::step
+only-base <wasmtime::runtime::vm::stack_switching::ContinuationIterator as core::iter::traits::iterator::Iterator>::next
+only-base <wasmtime::runtime::vm::stack_switching::StackLimitsIterator as core::iter::traits::iterator::Iterator>::next
+only-base <wasmtime::runtime::vm::stack_switching::stack::VMContinuationStack>::control_context_instruction_pointer
+only-work <wasmtime::runtime::vm::stack_switching::stack::dummy::VMContinuationStack>::control_context_instruction_pointer
+only-work <wasmtime::runtime::vm::sys::unix::unwind::UnwindRegistration>::new
+changed   <wasmtime::runtime::vm::traphandlers::backtrace::Backtrace>::new_with_trap_state
+changed   <wasmtime::runtime::vm::traphandlers::backtrace::Backtrace>::trace_with_trap_state::<<wasmtime::runtime::vm::traphandlers::backtrace::Backtrace>::trace<<wasmtime::runtime::store::StoreOpaque>::collect_transaction_objects
+changed   <wasmtime::runtime::vm::traphandlers::backtrace::Backtrace>::trace_with_trap_state::<<wasmtime::runtime::vm::traphandlers::backtrace::Backtrace>::trace<<wasmtime::runtime::store::StoreOpaque>::trace_wasm_stack_roots::{cl
+only-base core::ptr::drop_glue::<alloc::vec::Vec<std::thread::scoped::ScopedJoinHandle<core::result::Result<(wasmtime::runtime::vm::memory::tmemory::recovery::RecoveredRegionInput, core::time::Duration), wasmtime_internal_core::er
+only-base core::ptr::drop_glue::<alloc::vec::Vec<std::thread::scoped::ScopedJoinHandle<core::result::Result<wasmtime::runtime::vm::memory::tmemory::recovery::RecoveryWorkerBatch<alloc::vec::Vec<(usize, wasmtime::runtime::vm::memor
+changed   core::ptr::drop_glue::<alloc::vec::Vec<u8>>
+changed   core::ptr::drop_glue::<alloc::vec::Vec<wasmtime::runtime::vm::memory::tmemory::block_region::LineMark>>
+changed   core::ptr::drop_glue::<alloc::vec::Vec<wasmtime::runtime::vm::memory::tmemory::block_region::MappedGcReadBackend>>
+changed   core::ptr::drop_glue::<alloc::vec::Vec<wasmtime::runtime::vm::memory::tmemory::recovery::CompositeMappedRegionSegment>>
+changed   core::ptr::drop_glue::<core::option::Option<wasmtime::runtime::vm::memory::tmemory::block_region::arenas::CommitAdmission>>
+only-base core::ptr::drop_glue::<std::sync::poison::rwlock::RwLockWriteGuard<core::option::Option<wasmtime::runtime::vm::sys::unix::signals::TrapHandler>>>
+changed   core::ptr::drop_glue::<wasmtime::runtime::code_memory::CodeMemory>
+changed   core::ptr::drop_glue::<wasmtime::runtime::transaction::persist::gc_pages::GcPageReader>
+changed   core::ptr::drop_glue::<wasmtime::runtime::vm::memory::tmemory::recovery::control::inventory::PhysicalStream>
+only-base std::thread::lifecycle::spawn_unchecked::<<wasmtime::runtime::transaction::persist_region_set::MultiRegionDurableLogBackend<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::recovered_region_inp
+only-base std::thread::lifecycle::spawn_unchecked::<<wasmtime::runtime::transaction::persist_region_set::MultiRegionDurableLogBackend<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::recovered_r
+only-base std::thread::lifecycle::spawn_unchecked::<wasmtime::runtime::vm::memory::tmemory::recovery::replay_streams_parallel::{closure#0}::{closure#0}, core::result::Result<wasmtime::runtime::vm::memory::tmemory::recovery::Recove
+changed   std::thread::scoped::scope::<<wasmtime::runtime::transaction::persist_region_set::MultiRegionDurableLogBackend<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>>::recovered_region_inputs::{closure
+changed   std::thread::scoped::scope::<<wasmtime::runtime::transaction::persist_region_set::MultiRegionDurableLogBackend<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::recovered_region_inputs:
+only-work wasmtime::runtime::transaction::components::compatibility::validate
+changed   wasmtime::runtime::vm::libcalls::single_version_commit::transaction_commit_single_version_certified
+changed   wasmtime::runtime::vm::memory::tmemory::metadata::type_layout_payload_len
+changed   wasmtime::runtime::vm::memory::tmemory::recovery::replay_streams_with_sink
+changed   wasmtime::runtime::vm::traphandlers::signals::init_traps

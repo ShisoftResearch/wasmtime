@@ -1,0 +1,15 @@
+
+running 1 test
+test runtime::transaction::gc_after_commit_tests::commits_after_persistent_gc_do_not_rescan_the_region ... FAILED
+
+failures:
+
+---- runtime::transaction::gc_after_commit_tests::commits_after_persistent_gc_do_not_rescan_the_region stdout ----
+Error: cycle 0: 16 commits after GC rescanned 32 times (0 skipped); before it: 0
+
+
+failures:
+    runtime::transaction::gc_after_commit_tests::commits_after_persistent_gc_do_not_rescan_the_region
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2563 filtered out; finished in 1.07s
+
