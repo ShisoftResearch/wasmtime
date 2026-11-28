@@ -151,7 +151,14 @@ impl MvccHomeEntry {
 }
 
 impl MvccInPlaceHomes {
-    /// Step 1 (see the module docs), under `prepare`'s domains lock.
+    /// Add the domains shard of every object `register` registers.
+    pub(crate) fn add_domain_shards(&self, shards: &mut mvcc::DomainShardSet) {
+        for entry in &self.entries {
+            shards.insert_object(entry.id);
+        }
+    }
+
+    /// Step 1 (see the module docs), under `prepare`'s domains shards.
     pub(crate) fn register(&mut self, prepare: &mut mvcc::MvccPrepareGuard<'_>) -> Result<()> {
         if self.registered {
             return Ok(());

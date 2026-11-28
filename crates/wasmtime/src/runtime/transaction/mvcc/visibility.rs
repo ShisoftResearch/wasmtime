@@ -38,16 +38,17 @@ const IN_PLACE_ADVANCE_BUDGET: usize = 64;
 ///
 /// **State:** field `0`, the shared `MvccRuntime`: commit coordinator
 /// (clock, snapshot registry, pending commits, GC barrier), version chains
-/// under one domains mutex, and the in-place home store. A region runtime
+/// in 64 domains shards (one mutex each, by key hash), and the in-place home
+/// store. A region runtime
 /// creates one for all its Stores (`region_runtime.rs`); a local state gets
 /// its own from `Default`. The transaction's terminal commit lives in
 /// `MvccState`, not here.
 ///
 /// **Hot path:** not on the default path. Begin and finish each lock the
 /// coordinator mutex; finish also prunes up to 8 chains and advances up to
-/// 64 in-place objects. Every read locks the domains mutex, looks up the
-/// granule's chain in a `BTreeMap` and clones the visible value (a `Vec`
-/// for a memory granule).
+/// 64 in-place objects. Every read locks its key's domains shard, looks up
+/// the granule's chain in a `BTreeMap` and clones the visible value (a `Vec`
+/// for a memory granule); a commit's prepare locks the shards of its keys.
 ///
 /// Manual: M01 1.5 (Interface: `Visibility`) and 1.6 (What MVCC keeps).
 #[derive(Clone, Debug)]

@@ -98,6 +98,8 @@ pub(crate) enum TableObjectSelection<T> {
     Current(T),
 }
 
+/// The version chains of one domains shard: the six typed tables, each
+/// holding the chains of the keys that hash to this shard.
 #[derive(Debug, Default)]
 pub(super) struct MvccDomainState {
     pub(super) memories: VersionTable<Vec<u8>>,
@@ -107,11 +109,143 @@ pub(super) struct MvccDomainState {
     pub(super) table_sizes: VersionTable<u64>,
     pub(super) objects: ObjectVersionTable,
     pub(super) next_prune_table: usize,
+    /// Chains of this shard still to visit in the current pruning pass
+    /// (`MvccRuntime::prune_versions`); the pass moves to the next shard at 0.
+    pub(super) prune_pass_left: usize,
 }
 
+impl MvccDomainState {
+    pub(super) fn chain_count(&self) -> usize {
+        self.memories.chains.len()
+            + self.memory_sizes.chains.len()
+            + self.globals.chains.len()
+            + self.tables.chains.len()
+            + self.table_sizes.chains.len()
+            + self.objects.chains.len()
+    }
+}
+
+/// Number of domains shards, a power of two: a key's shard is the top bits
+/// of its granule hash, the same hash the certification latches shard by.
+pub(super) const DOMAIN_SHARDS: usize = 64;
+
+pub(super) fn shard_of_granule(granule: &GranuleId) -> usize {
+    (crate::runtime::transaction::concurrency::granule_hash(granule)
+        >> (64 - DOMAIN_SHARDS.trailing_zeros())) as usize
+}
+
+/// An object's chain lives in the shard of its `GranuleId::Object`, so the
+/// certification lookup by granule and the object paths by id agree.
+pub(super) fn shard_of_object(object: ObjectId) -> usize {
+    shard_of_granule(&GranuleId::Object { object_id: object })
+}
+
+/// The domains shards one prepare locks, as a bit set (`DOMAIN_SHARDS` = 64).
+/// `MvccPrepareGuard` takes them in ascending order, the one order every
+/// multi-shard holder uses (`tests/transaction_gc_tla/mvcc_domain_shards`).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct DomainShardSet(u64);
+
+const _: () = assert!(DOMAIN_SHARDS == u64::BITS as usize);
+
+impl DomainShardSet {
+    pub(crate) const ALL: Self = Self(u64::MAX);
+
+    pub(crate) fn insert_granule(&mut self, granule: &GranuleId) {
+        self.0 |= 1 << shard_of_granule(granule);
+    }
+
+    pub(crate) fn insert_object(&mut self, object: ObjectId) {
+        self.0 |= 1 << shard_of_object(object);
+    }
+
+    /// The shards of every key in `values`.
+    pub(crate) fn of_values(values: &PreparedDomainValues) -> Self {
+        let mut set = Self::default();
+        for granule in values
+            .memories
+            .keys()
+            .chain(values.memory_sizes.keys())
+            .chain(values.globals.keys())
+            .chain(values.tables.keys())
+            .chain(values.table_sizes.keys())
+        {
+            set.insert_granule(granule);
+        }
+        for object in values.objects.keys() {
+            set.insert_object(*object);
+        }
+        set
+    }
+
+    /// Ascending.
+    fn iter(self) -> impl Iterator<Item = usize> {
+        (0..DOMAIN_SHARDS).filter(move |shard| self.0 & (1 << shard) != 0)
+    }
+}
+
+/// One shard's mutex and a lock-free hint of its chain count, kept on its own
+/// cache lines so committers on different shards do not share a line.
 #[derive(Debug, Default)]
-pub(super) struct MvccDomains {
+#[repr(align(128))]
+struct DomainShard {
     state: Mutex<MvccDomainState>,
+    /// `chain_count()` as of the last unlock; pruning skips shards at 0
+    /// without locking them. A stale value only delays a prune.
+    chains: core::sync::atomic::AtomicUsize,
+}
+
+/// A locked domains shard; unlocking republishes its chain-count hint.
+#[derive(Debug)]
+pub(super) struct DomainShardGuard<'a> {
+    state: MutexGuard<'a, MvccDomainState>,
+    chains: &'a core::sync::atomic::AtomicUsize,
+}
+
+impl core::ops::Deref for DomainShardGuard<'_> {
+    type Target = MvccDomainState;
+    fn deref(&self) -> &MvccDomainState {
+        &self.state
+    }
+}
+
+impl core::ops::DerefMut for DomainShardGuard<'_> {
+    fn deref_mut(&mut self) -> &mut MvccDomainState {
+        &mut self.state
+    }
+}
+
+impl Drop for DomainShardGuard<'_> {
+    fn drop(&mut self) {
+        self.chains.store(
+            self.state.chain_count(),
+            core::sync::atomic::Ordering::Relaxed,
+        );
+    }
+}
+
+/// The MVCC version chains, sharded by key. Every operation on one key holds
+/// that key's shard alone; an operation on several keys (a commit's prepare,
+/// the full rebase, recovery, the extern-bridge scan) holds their shards,
+/// taken in ascending order. Lock order: coordinator, then domains shards in
+/// ascending order, then home version store shards; nothing that holds a
+/// store shard waits for a domains shard. One region-wide mutex serialised
+/// every committer's prepare, reads, certification lookups and prunes, also
+/// on disjoint keys; see `docs/shisoft/2026-11-28-mvcc-domains.md`.
+#[derive(Debug)]
+pub(super) struct MvccDomains {
+    shards: Box<[DomainShard]>,
+    /// The shard the next prune starts at (`MvccRuntime::prune_versions`).
+    prune_shard: core::sync::atomic::AtomicUsize,
+}
+
+impl Default for MvccDomains {
+    fn default() -> Self {
+        Self {
+            shards: (0..DOMAIN_SHARDS).map(|_| DomainShard::default()).collect(),
+            prune_shard: core::sync::atomic::AtomicUsize::new(0),
+        }
+    }
 }
 
 /// Runtime-local MVCC visibility state.
@@ -161,12 +295,11 @@ impl MvccRuntime {
             Ok(())
         }
         self.coordinator.with_quiescent_observation(|timestamp| {
-            let state = self.domains.lock()?;
+            let shards = self.domains.lock_all()?;
             let mut live = BTreeSet::new();
-            for value in state
-                .globals
-                .chains
-                .values()
+            for value in shards
+                .iter()
+                .flat_map(|state| state.globals.chains.values())
                 .filter_map(|chain| chain.read_visible(timestamp))
             {
                 match *value {
@@ -177,10 +310,9 @@ impl MvccRuntime {
                     _ => {}
                 }
             }
-            for snapshot in state
-                .tables
-                .chains
-                .values()
+            for snapshot in shards
+                .iter()
+                .flat_map(|state| state.tables.chains.values())
                 .filter_map(|chain| chain.read_visible(timestamp))
             {
                 for value in snapshot.elements() {
@@ -218,23 +350,29 @@ impl MvccRuntime {
             matches!(commit.state(), CommitState::Aborted),
             "MVCC version removal requires an aborted commit record"
         );
-        let mut state = self.domains.lock()?;
-        remove_commit_from_typed_table(&mut state.memories, commit);
-        remove_commit_from_typed_table(&mut state.memory_sizes, commit);
-        remove_commit_from_typed_table(&mut state.globals, commit);
-        remove_commit_from_typed_table(&mut state.tables, commit);
-        remove_commit_from_typed_table(&mut state.table_sizes, commit);
-        state.objects.chains.retain(|_, chain| {
-            chain.remove_newest_for_commit(commit);
-            !chain.is_empty()
-        });
-        Ok(())
+        // The record is aborted, so its versions are invisible: each shard
+        // is cleaned under its own lock, one at a time.
+        self.domains.for_each_shard(|state| {
+            remove_commit_from_shard(state, commit);
+            Ok(())
+        })
     }
 
     #[cfg(test)]
     pub(crate) fn total_version_count_for_test(&self) -> Result<usize> {
-        let state = self.domains.lock()?;
-        Ok(state
+        let mut total = 0;
+        self.domains.for_each_shard(|state| {
+            total += shard_version_count(state);
+            Ok(())
+        })?;
+        Ok(total)
+    }
+}
+
+#[cfg(test)]
+fn shard_version_count(state: &MvccDomainState) -> usize {
+    {
+        state
             .memories
             .chains
             .values()
@@ -269,9 +407,11 @@ impl MvccRuntime {
                 .chains
                 .values()
                 .map(VersionChain::version_count)
-                .sum::<usize>())
+                .sum::<usize>()
     }
+}
 
+impl MvccRuntime {
     #[cfg(test)]
     pub(crate) fn last_commit_for_test(&self) -> Result<Option<Arc<CommitRecord>>> {
         Ok(self
@@ -327,7 +467,21 @@ impl MvccRuntime {
         Ok(())
     }
 
+    /// A prepare over every domains shard (tests and the exclusive recovery
+    /// install, where nothing runs concurrently).
     pub(crate) fn begin_prepare(&self, commit: Arc<CommitRecord>) -> Result<MvccPrepareGuard<'_>> {
+        self.begin_prepare_in(commit, DomainShardSet::ALL)
+    }
+
+    /// A prepare holding the shards of `shards`, locked in ascending order
+    /// for the guard's lifetime. A key outside `shards` is refused, so the
+    /// set must name every key the commit appends or registers
+    /// (`DomainShardSet::of_values`, plus its in-place homes).
+    pub(crate) fn begin_prepare_in(
+        &self,
+        commit: Arc<CommitRecord>,
+        shards: DomainShardSet,
+    ) -> Result<MvccPrepareGuard<'_>> {
         ensure!(
             matches!(commit.state(), CommitState::Pending),
             "MVCC preparation requires a pending commit record"
@@ -335,7 +489,7 @@ impl MvccRuntime {
         let baseline_timestamp = self.coordinator.baseline_timestamp()?;
         let baseline_commit = Arc::new(CommitRecord::committed_for_baseline(baseline_timestamp)?);
         Ok(MvccPrepareGuard {
-            state: self.domains.lock()?,
+            shards: self.domains.lock_set(shards)?,
             runtime: self,
             commit,
             baseline_commit,
@@ -433,7 +587,7 @@ impl MvccRuntime {
         current: impl FnOnce() -> Result<Vec<u8>>,
     ) -> Result<Vec<u8>> {
         ensure_memory_granule(granule)?;
-        let state = self.domains.lock()?;
+        let state = self.domains.lock_granule(&granule)?;
         let value = read_typed(&state.memories, snapshot, granule, current)?;
         validate_memory_payload(&value)?;
         Ok(value)
@@ -446,7 +600,7 @@ impl MvccRuntime {
         current: impl FnOnce() -> Result<u64>,
     ) -> Result<u64> {
         ensure_memory_size_granule(granule)?;
-        let state = self.domains.lock()?;
+        let state = self.domains.lock_granule(&granule)?;
         read_typed(&state.memory_sizes, snapshot, granule, current)
     }
 
@@ -457,7 +611,7 @@ impl MvccRuntime {
         current: impl FnOnce() -> Result<GlobalSnapshot>,
     ) -> Result<GlobalSnapshot> {
         ensure_global_granule(granule)?;
-        let state = self.domains.lock()?;
+        let state = self.domains.lock_granule(&granule)?;
         read_typed(&state.globals, snapshot, granule, current)
     }
 
@@ -468,7 +622,7 @@ impl MvccRuntime {
         current: impl FnOnce() -> Result<TableGranuleSnapshot>,
     ) -> Result<TableGranuleSnapshot> {
         ensure_table_granule(granule)?;
-        let state = self.domains.lock()?;
+        let state = self.domains.lock_granule(&granule)?;
         read_typed(&state.tables, snapshot, granule, current)
     }
 
@@ -479,7 +633,7 @@ impl MvccRuntime {
         current: impl FnOnce() -> Result<u64>,
     ) -> Result<u64> {
         ensure_table_size_granule(granule)?;
-        let state = self.domains.lock()?;
+        let state = self.domains.lock_granule(&granule)?;
         read_typed(&state.table_sizes, snapshot, granule, current)
     }
 
@@ -504,7 +658,7 @@ impl MvccRuntime {
         request: ObjectRead,
         current: impl FnOnce() -> Result<Option<ObjectReadResult>>,
     ) -> Result<Option<ObjectReadResult>> {
-        let state = self.domains.lock()?;
+        let state = self.domains.lock_object(object)?;
         match self.in_place.select(&state, snapshot, object)? {
             in_place::Selection::Unowned | in_place::Selection::Domains => {}
             in_place::Selection::Bytes(bytes) => {
@@ -534,7 +688,7 @@ impl MvccRuntime {
         object: ObjectId,
         request: ObjectRead,
     ) -> Result<Option<ObjectReadResult>> {
-        let state = self.domains.lock()?;
+        let state = self.domains.lock_object(object)?;
         state
             .objects
             .chains
@@ -546,8 +700,8 @@ impl MvccRuntime {
 
     /// [`crate::runtime::transaction::visibility::Visibility::read_home_version`]:
     /// the store only, never the domains (whose RAM history of the object
-    /// ends before its home record), under the domains lock that in-place
-    /// registration takes.
+    /// ends before its home record), under the object's domains shard, which
+    /// its in-place registration holds.
     pub(crate) fn read_home_version<T>(
         &self,
         snapshot: CommitTimestamp,
@@ -557,7 +711,7 @@ impl MvccRuntime {
     ) -> Result<Option<T>> {
         use crate::runtime::transaction::home_versions::StoreVisible;
         use crate::runtime::transaction::version_store::{SelectedVersionStore, VersionStore};
-        let _state = self.domains.lock()?;
+        let _state = self.domains.lock_object(object)?;
         let Some(store) = self.in_place.get_store() else {
             return current().map(Some);
         };
@@ -574,15 +728,17 @@ impl MvccRuntime {
         }
     }
 
-    /// Keep absent-chain selection and the current-record capture under one
-    /// domains lock. A concurrent publication cannot slip between them.
+    /// Keep absent-chain selection and the current-record capture under the
+    /// object's domains shard. A concurrent publication cannot slip between
+    /// them: its prepare appends the chain under the same shard before the
+    /// current record changes.
     pub(crate) fn select_object_for_table<T>(
         &self,
         snapshot: CommitTimestamp,
         object: ObjectId,
         current: impl FnOnce() -> Result<T>,
     ) -> Result<TableObjectSelection<T>> {
-        let state = self.domains.lock()?;
+        let state = self.domains.lock_object(object)?;
         match self.in_place.select(&state, snapshot, object)? {
             in_place::Selection::Unowned | in_place::Selection::Domains => {}
             in_place::Selection::Bytes(bytes) => {
@@ -632,7 +788,7 @@ impl MvccRuntime {
         &self,
         granule: GranuleId,
     ) -> Result<Option<Arc<CommitRecord>>> {
-        let state = self.domains.lock()?;
+        let state = self.domains.lock_granule(&granule)?;
         let record = match granule {
             GranuleId::TMemory { .. } => state
                 .memories
@@ -670,7 +826,7 @@ impl MvccRuntime {
 
     #[cfg(test)]
     pub(crate) fn granule_version_count_for_test(&self, granule: GranuleId) -> Result<usize> {
-        let state = self.domains.lock()?;
+        let state = self.domains.lock_granule(&granule)?;
         let count = match granule {
             GranuleId::TMemory { .. } => state
                 .memories
@@ -711,15 +867,14 @@ impl MvccRuntime {
         &self,
         commit: &Arc<CommitRecord>,
     ) -> Result<usize> {
-        let mut state = self.domains.lock()?;
+        let mut shards = self.domains.lock_all()?;
         ensure!(
             matches!(commit.state(), CommitState::Pending),
             "prepared promoted object commit record is not pending"
         );
-        let promoted_objects = state
-            .objects
-            .chains
+        let promoted_objects = shards
             .iter()
+            .flat_map(|state| state.objects.chains.iter())
             .filter_map(|(object, chain)| {
                 (chain.version_count() == 1
                     && chain
@@ -735,7 +890,11 @@ impl MvccRuntime {
         commit.abort()?;
         for object in &promoted_objects {
             ensure!(
-                state.objects.chains.remove(object).is_some(),
+                shards[shard_of_object(*object)]
+                    .objects
+                    .chains
+                    .remove(object)
+                    .is_some(),
                 "prepared promoted object chain disappeared"
             );
         }
@@ -749,7 +908,7 @@ impl MvccRuntime {
     ) -> Result<Option<Arc<CommitRecord>>> {
         Ok(self
             .domains
-            .lock()?
+            .lock_object(object)?
             .objects
             .chains
             .get(&object)
@@ -759,14 +918,19 @@ impl MvccRuntime {
 
     #[cfg(test)]
     pub(crate) fn object_chain_count_for_test(&self) -> Result<usize> {
-        Ok(self.domains.lock()?.objects.chains.len())
+        let mut count = 0;
+        self.domains.for_each_shard(|state| {
+            count += state.objects.chains.len();
+            Ok(())
+        })?;
+        Ok(count)
     }
 
     #[cfg(test)]
     pub(crate) fn object_version_count_for_test(&self, object: ObjectId) -> Result<usize> {
         Ok(self
             .domains
-            .lock()?
+            .lock_object(object)?
             .objects
             .chains
             .get(&object)
@@ -777,6 +941,19 @@ impl MvccRuntime {
 
 fn remove_commit_from_typed_table<T>(table: &mut VersionTable<T>, commit: &Arc<CommitRecord>) {
     table.chains.retain(|_, chain| {
+        chain.remove_newest_for_commit(commit);
+        !chain.is_empty()
+    });
+}
+
+/// Remove `commit`'s newest versions from every chain of one shard.
+fn remove_commit_from_shard(state: &mut MvccDomainState, commit: &Arc<CommitRecord>) {
+    remove_commit_from_typed_table(&mut state.memories, commit);
+    remove_commit_from_typed_table(&mut state.memory_sizes, commit);
+    remove_commit_from_typed_table(&mut state.globals, commit);
+    remove_commit_from_typed_table(&mut state.tables, commit);
+    remove_commit_from_typed_table(&mut state.table_sizes, commit);
+    state.objects.chains.retain(|_, chain| {
         chain.remove_newest_for_commit(commit);
         !chain.is_empty()
     });
@@ -911,16 +1088,87 @@ impl MvccCommitTestHook {
 
 impl MvccDomains {
     #[track_caller]
-    pub(super) fn lock(&self) -> Result<MutexGuard<'_, MvccDomainState>> {
+    pub(super) fn lock_shard(&self, shard: usize) -> Result<DomainShardGuard<'_>> {
         let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new(
             crate::runtime::vm::block_region::wait_timer::site(
                 "w_mvcc_domains",
                 core::panic::Location::caller(),
             ),
         );
-        self.state
-            .lock()
-            .map_err(|_| crate::format_err!("MVCC domain lock is poisoned"))
+        let shard = &self.shards[shard];
+        Ok(DomainShardGuard {
+            state: shard
+                .state
+                .lock()
+                .map_err(|_| crate::format_err!("MVCC domain lock is poisoned"))?,
+            chains: &shard.chains,
+        })
+    }
+
+    /// `None` when another thread holds the shard (opportunistic pruning).
+    pub(super) fn try_lock_shard(&self, shard: usize) -> Result<Option<DomainShardGuard<'_>>> {
+        let shard = &self.shards[shard];
+        let state = match shard.state.try_lock() {
+            Ok(state) => state,
+            Err(std::sync::TryLockError::WouldBlock) => return Ok(None),
+            Err(std::sync::TryLockError::Poisoned(_)) => {
+                bail!("MVCC domain lock is poisoned")
+            }
+        };
+        Ok(Some(DomainShardGuard {
+            state,
+            chains: &shard.chains,
+        }))
+    }
+
+    #[track_caller]
+    pub(super) fn lock_granule(&self, granule: &GranuleId) -> Result<DomainShardGuard<'_>> {
+        self.lock_shard(shard_of_granule(granule))
+    }
+
+    #[track_caller]
+    pub(super) fn lock_object(&self, object: ObjectId) -> Result<DomainShardGuard<'_>> {
+        self.lock_shard(shard_of_object(object))
+    }
+
+    /// The shards of `set`, locked in ascending order, with their indices.
+    #[track_caller]
+    pub(super) fn lock_set(
+        &self,
+        set: DomainShardSet,
+    ) -> Result<Vec<(usize, DomainShardGuard<'_>)>> {
+        set.iter()
+            .map(|shard| Ok((shard, self.lock_shard(shard)?)))
+            .collect()
+    }
+
+    /// Every shard, in ascending order (rebase, recovery, whole-state scans).
+    #[track_caller]
+    pub(super) fn lock_all(&self) -> Result<Vec<DomainShardGuard<'_>>> {
+        (0..DOMAIN_SHARDS).map(|shard| self.lock_shard(shard)).collect()
+    }
+
+    /// The shards' lock-free chain-count hints.
+    pub(super) fn chain_hint(&self, shard: usize) -> usize {
+        self.shards[shard]
+            .chains
+            .load(core::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(super) fn prune_shard(&self) -> &core::sync::atomic::AtomicUsize {
+        &self.prune_shard
+    }
+
+    /// Run `visit` on each shard in turn, one locked at a time.
+    pub(super) fn for_each_shard(
+        &self,
+        mut visit: impl FnMut(&mut MvccDomainState) -> Result<()>,
+    ) -> Result<()> {
+        for shard in 0..DOMAIN_SHARDS {
+            let mut state = self.lock_shard(shard)?;
+            visit(&mut state)?;
+        }
+        Ok(())
     }
 
     fn latest_committed_timestamp(
@@ -928,7 +1176,7 @@ impl MvccDomains {
         granule: GranuleId,
         baseline: CommitTimestamp,
     ) -> Result<CommitTimestamp> {
-        let state = self.lock()?;
+        let state = self.lock_granule(&granule)?;
         let timestamp = match granule {
             GranuleId::TMemory { .. } => newest_timestamp(&state.memories, granule),
             GranuleId::TMemorySize { .. } => newest_timestamp(&state.memory_sizes, granule),
@@ -969,15 +1217,32 @@ fn read_typed<T: Clone>(
     }
 }
 
-/// Holds the domain metadata mutex across baseline capture and pending append.
+/// Holds the domains shards of one commit's keys (ascending, all at once)
+/// across its pending appends and in-place registrations. A reader or
+/// certification lookup of one of those keys waits for the whole window, as
+/// it did under the single domains mutex; keys in other shards do not.
 #[derive(Debug)]
 pub(crate) struct MvccPrepareGuard<'a> {
-    state: MutexGuard<'a, MvccDomainState>,
+    /// Locked shards with their indices, ascending.
+    shards: Vec<(usize, DomainShardGuard<'a>)>,
     /// For the in-place version store's stamps (`MvccRuntime::in_place_latest`).
     runtime: &'a MvccRuntime,
     commit: Arc<CommitRecord>,
     baseline_commit: Arc<CommitRecord>,
     values: PreparedDomainValues,
+}
+
+/// The held shard `shard`, or an error: a key outside the prepare's shard set
+/// would be appended without excluding its readers
+/// (`mvcc_domain_shards/bad_missing_shard`).
+fn held_shard<'s, 'a>(
+    shards: &'s mut [(usize, DomainShardGuard<'a>)],
+    shard: usize,
+) -> Result<&'s mut MvccDomainState> {
+    match shards.binary_search_by_key(&shard, |(index, _)| *index) {
+        Ok(position) => Ok(&mut shards[position].1),
+        Err(_) => bail!("MVCC prepare does not hold domains shard {shard}"),
+    }
 }
 
 impl MvccPrepareGuard<'_> {
@@ -986,12 +1251,18 @@ impl MvccPrepareGuard<'_> {
         &self.values
     }
 
+    /// The held shard of `granule` (tests inspect the chains through it).
+    #[cfg(test)]
+    fn shard_state_for_test(&mut self, granule: GranuleId) -> &MvccDomainState {
+        held_shard(&mut self.shards, shard_of_granule(&granule)).unwrap()
+    }
+
     pub(crate) fn into_values(self) -> PreparedDomainValues {
         self.values
     }
 
     /// Appends an already-materialized commit batch while holding only the
-    /// MVCC domain metadata lock. Every fallback closure below moves an owned
+    /// MVCC domains shards of its keys. Every fallback closure below moves an owned
     /// predecessor and therefore cannot perform storage or mapping I/O.
     pub(crate) fn append_prepared_values(&mut self, values: PreparedDomainValues) -> Result<()> {
         ensure!(
@@ -1041,15 +1312,9 @@ impl MvccPrepareGuard<'_> {
 
     /// Remove every version this commit appended under this guard.
     fn discard_commit_versions(&mut self) {
-        remove_commit_from_typed_table(&mut self.state.memories, &self.commit);
-        remove_commit_from_typed_table(&mut self.state.memory_sizes, &self.commit);
-        remove_commit_from_typed_table(&mut self.state.globals, &self.commit);
-        remove_commit_from_typed_table(&mut self.state.tables, &self.commit);
-        remove_commit_from_typed_table(&mut self.state.table_sizes, &self.commit);
-        self.state.objects.chains.retain(|_, chain| {
-            chain.remove_newest_for_commit(&self.commit);
-            !chain.is_empty()
-        });
+        for (_, state) in self.shards.iter_mut() {
+            remove_commit_from_shard(state, &self.commit);
+        }
         self.values = PreparedDomainValues::default();
     }
 
@@ -1075,8 +1340,8 @@ impl MvccPrepareGuard<'_> {
         })
     }
 
-    /// In the same domains-lock window that appended this commit's pending
-    /// versions, register every object the commit writes in place, and every
+    /// In the same domains-shard window that appended this commit's pending
+    /// versions (the guard holds every object's shard), register every object the commit writes in place, and every
     /// object with a store chain that the commit publishes out of place, in
     /// the home version store:
     ///
@@ -1094,8 +1359,9 @@ impl MvccPrepareGuard<'_> {
     /// baseline), so a snapshot older than that version finds no version in
     /// the store (rule 2).
     ///
-    /// Readers hold the domains lock across their store lookup and home read,
-    /// and every registration happens here under the same lock, so no home
+    /// Readers hold the object's domains shard across their store lookup and
+    /// home read, and every registration of the object happens here under
+    /// that shard, so no home
     /// write can start between a reader's lookup and its read of an `InHome`
     /// version (the writer registers first and writes the home only after
     /// this guard is dropped; Redo writes it only at an install, under the
@@ -1118,8 +1384,14 @@ impl MvccPrepareGuard<'_> {
             let mut registered = 0;
             for home in homes {
                 let object = home.id;
-                let predecessor = self
-                    .state
+                let state = match held_shard(&mut self.shards, shard_of_object(object)) {
+                    Ok(state) => state,
+                    Err(error) => {
+                        Self::abort_registered(store, &self.commit, &homes[..registered]);
+                        return Err(error);
+                    }
+                };
+                let predecessor = state
                     .objects
                     .chains
                     .get(&object)
@@ -1146,14 +1418,7 @@ impl MvccPrepareGuard<'_> {
                     )
                 };
                 if let Err(error) = outcome {
-                    for home in homes[..registered].iter().rev() {
-                        let aborted = if home.out_of_place {
-                            store.abort_out_of_place(&self.commit, home.id)
-                        } else {
-                            store.abort_in_place(&self.commit, home.id)
-                        };
-                        debug_assert!(aborted.is_ok(), "an entry this commit registered did not abort");
-                    }
+                    Self::abort_registered(store, &self.commit, &homes[..registered]);
                     bail!("in-place home registration refused: {error}");
                 }
                 registered += 1;
@@ -1166,6 +1431,22 @@ impl MvccPrepareGuard<'_> {
                 self.discard_commit_versions();
                 Err(error)
             }
+        }
+    }
+
+    /// Undo the store registrations of `registered`, newest first.
+    fn abort_registered(
+        store: &SelectedHomeStore,
+        commit: &Arc<CommitRecord>,
+        registered: &[InPlaceRegistration],
+    ) {
+        for home in registered.iter().rev() {
+            let aborted = if home.out_of_place {
+                store.abort_out_of_place(commit, home.id)
+            } else {
+                store.abort_in_place(commit, home.id)
+            };
+            debug_assert!(aborted.is_ok(), "an entry this commit registered did not abort");
         }
     }
 
@@ -1182,7 +1463,7 @@ impl MvccPrepareGuard<'_> {
             "memory granule was prepared more than once"
         );
         let predecessor = prepare_typed(
-            &mut self.state.memories,
+            &mut held_shard(&mut self.shards, shard_of_granule(&granule))?.memories,
             granule,
             current,
             value.clone(),
@@ -1208,7 +1489,7 @@ impl MvccPrepareGuard<'_> {
             "memory size was prepared more than once"
         );
         let predecessor = prepare_typed(
-            &mut self.state.memory_sizes,
+            &mut held_shard(&mut self.shards, shard_of_granule(&granule))?.memory_sizes,
             granule,
             current,
             value,
@@ -1235,7 +1516,7 @@ impl MvccPrepareGuard<'_> {
         );
         validate_global_snapshot(&value)?;
         let predecessor = prepare_typed(
-            &mut self.state.globals,
+            &mut held_shard(&mut self.shards, shard_of_granule(&granule))?.globals,
             granule,
             current,
             value,
@@ -1262,7 +1543,7 @@ impl MvccPrepareGuard<'_> {
         );
         validate_table_snapshot(&value)?;
         let predecessor = prepare_typed(
-            &mut self.state.tables,
+            &mut held_shard(&mut self.shards, shard_of_granule(&granule))?.tables,
             granule,
             current,
             value.clone(),
@@ -1288,7 +1569,7 @@ impl MvccPrepareGuard<'_> {
             "table size was prepared more than once"
         );
         let predecessor = prepare_typed(
-            &mut self.state.table_sizes,
+            &mut held_shard(&mut self.shards, shard_of_granule(&granule))?.table_sizes,
             granule,
             current,
             value,
@@ -1312,8 +1593,14 @@ impl MvccPrepareGuard<'_> {
             !self.values.objects.contains_key(&object),
             "object was prepared more than once"
         );
-        let predecessor = match self.state.objects.chains.get_mut(&object) {
-            Some(chain) => chain.committed_predecessor().map(|value| (**value).clone()),
+        let shard = shard_of_object(object);
+        let existing = held_shard(&mut self.shards, shard)?
+            .objects
+            .chains
+            .get(&object)
+            .map(|chain| chain.committed_predecessor().map(|value| (**value).clone()));
+        let predecessor = match existing {
+            Some(predecessor) => predecessor,
             None => {
                 let predecessor = current()?;
                 let chain = match predecessor.clone() {
@@ -1322,11 +1609,14 @@ impl MvccPrepareGuard<'_> {
                     }
                     None => VersionChain::new_pending(),
                 };
-                self.state.objects.chains.insert(object, chain);
+                held_shard(&mut self.shards, shard)?
+                    .objects
+                    .chains
+                    .insert(object, chain);
                 predecessor
             }
         };
-        self.state
+        held_shard(&mut self.shards, shard)?
             .objects
             .chains
             .get_mut(&object)
@@ -1620,9 +1910,9 @@ mod tests {
             }
         );
 
-        let state = &prepare.state;
         assert!(Arc::ptr_eq(
-            state
+            prepare
+                .shard_state_for_test(memory_granule())
                 .memories
                 .chains
                 .get(&memory_granule())
@@ -1632,7 +1922,8 @@ mod tests {
             &commit
         ));
         assert!(Arc::ptr_eq(
-            state
+            prepare
+                .shard_state_for_test(memory_size_granule())
                 .memory_sizes
                 .chains
                 .get(&memory_size_granule())
@@ -1642,7 +1933,8 @@ mod tests {
             &commit
         ));
         assert!(Arc::ptr_eq(
-            state
+            prepare
+                .shard_state_for_test(global_granule())
                 .globals
                 .chains
                 .get(&global_granule())
@@ -1652,7 +1944,8 @@ mod tests {
             &commit
         ));
         assert!(Arc::ptr_eq(
-            state
+            prepare
+                .shard_state_for_test(table_granule())
                 .tables
                 .chains
                 .get(&table_granule())
@@ -1662,7 +1955,8 @@ mod tests {
             &commit
         ));
         assert!(Arc::ptr_eq(
-            state
+            prepare
+                .shard_state_for_test(table_size_granule())
                 .table_sizes
                 .chains
                 .get(&table_size_granule())
@@ -1672,7 +1966,8 @@ mod tests {
             &commit
         ));
         assert!(Arc::ptr_eq(
-            state
+            prepare
+                .shard_state_for_test(GranuleId::Object { object_id: object_id() })
                 .objects
                 .chains
                 .get(&object_id())
@@ -1714,7 +2009,7 @@ mod tests {
         );
         assert!(prepare.values().memories.is_empty());
         let chain = prepare
-            .state
+            .shard_state_for_test(memory_granule())
             .memories
             .chains
             .get(&memory_granule())
@@ -1735,7 +2030,13 @@ mod tests {
         let reader_release = release_fallback.clone();
         let reader = std::thread::spawn(move || {
             reader_runtime.read_memory(0, memory_granule(), || {
-                assert!(reader_lock_probe.domains.state.try_lock().is_err());
+                assert!(
+                    reader_lock_probe
+                        .domains
+                        .try_lock_shard(shard_of_granule(&memory_granule()))
+                        .unwrap()
+                        .is_none()
+                );
                 reader_entered.wait();
                 reader_release.wait();
                 Ok(vec![7])
@@ -1767,7 +2068,7 @@ mod tests {
         finished_rx.recv().unwrap();
         prepare.join().unwrap();
 
-        let state = runtime.domains.state.lock().unwrap();
+        let state = runtime.domains.lock_granule(&memory_granule()).unwrap();
         let chain = state.memories.chains.get(&memory_granule()).unwrap();
         assert_eq!(chain.version_count(), 2);
         assert_eq!(chain.read_visible(0), Some(&vec![7]));
@@ -1775,6 +2076,170 @@ mod tests {
             chain.newest_commit_record().unwrap().state(),
             CommitState::Pending
         );
+    }
+
+    /// Memory granules of instance 1 whose shards are pairwise distinct.
+    fn granules_in_distinct_shards(count: usize) -> Vec<GranuleId> {
+        let mut shards = BTreeSet::new();
+        (0..)
+            .map(|granule_index| GranuleId::TMemory {
+                instance: Some(1),
+                memory_index: 0,
+                granule_index,
+            })
+            .filter(|granule| shards.insert(shard_of_granule(granule)))
+            .take(count)
+            .collect()
+    }
+
+    fn shard_set(granules: &[GranuleId]) -> DomainShardSet {
+        let mut set = DomainShardSet::default();
+        for granule in granules {
+            set.insert_granule(granule);
+        }
+        set
+    }
+
+    #[test]
+    fn object_and_its_granule_share_a_shard() {
+        for object_index in 0..256 {
+            let object = ObjectId { object_index };
+            let mut by_id = DomainShardSet::default();
+            by_id.insert_object(object);
+            assert_eq!(
+                by_id,
+                shard_set(&[GranuleId::Object { object_id: object }])
+            );
+        }
+    }
+
+    #[test]
+    fn prepare_holds_only_its_shards_and_excludes_their_readers() {
+        let runtime = Arc::new(MvccRuntime::default());
+        let [held, other] = granules_in_distinct_shards(2).try_into().unwrap();
+        let commit = Arc::new(CommitRecord::pending());
+        let mut prepare = runtime
+            .begin_prepare_in(commit, shard_set(&[held]))
+            .unwrap();
+        prepare.prepare_memory(held, || Ok(vec![1]), vec![2]).unwrap();
+
+        // A key in another shard is read and prepared while the guard is held.
+        let free = runtime.clone();
+        std::thread::spawn(move || {
+            assert_eq!(free.read_memory(0, other, || Ok(vec![5])).unwrap(), vec![5]);
+            let commit = Arc::new(CommitRecord::pending());
+            let mut prepare = free.begin_prepare_in(commit, shard_set(&[other])).unwrap();
+            prepare.prepare_memory(other, || Ok(vec![5]), vec![6]).unwrap();
+        })
+        .join()
+        .unwrap();
+
+        // A reader of the prepared key waits for the guard.
+        let (done_tx, done_rx) = mpsc::channel();
+        let blocked = runtime.clone();
+        let reader = std::thread::spawn(move || {
+            let value = blocked
+                .read_memory(0, held, || panic!("the prepared chain exists"))
+                .unwrap();
+            done_tx.send(()).unwrap();
+            value
+        });
+        assert_eq!(
+            done_rx.recv_timeout(Duration::from_millis(100)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+        drop(prepare);
+        assert_eq!(reader.join().unwrap(), vec![1]);
+    }
+
+    #[test]
+    fn prepare_refuses_a_key_outside_its_shards_and_keeps_nothing() {
+        let runtime = MvccRuntime::default();
+        let [held, outside] = granules_in_distinct_shards(2).try_into().unwrap();
+        let commit = Arc::new(CommitRecord::pending());
+        let mut values = PreparedDomainValues::default();
+        for granule in [held, outside] {
+            values.memories.insert(
+                granule,
+                PreparedValue {
+                    predecessor: vec![1],
+                    value: vec![2],
+                },
+            );
+        }
+        let mut prepare = runtime
+            .begin_prepare_in(commit.clone(), shard_set(&[held]))
+            .unwrap();
+        let error = prepare.append_prepared_values(values).unwrap_err();
+        assert!(
+            error.to_string().contains("does not hold domains shard"),
+            "{error:?}"
+        );
+        drop(prepare);
+        // No version of the commit stays; the held key keeps only the
+        // baseline entry its chain was created with.
+        assert_eq!(runtime.granule_version_count_for_test(outside).unwrap(), 0);
+        assert_eq!(runtime.granule_version_count_for_test(held).unwrap(), 1);
+        assert!(!Arc::ptr_eq(
+            &runtime
+                .newest_commit_record_for_granule_for_test(held)
+                .unwrap()
+                .unwrap(),
+            &commit
+        ));
+    }
+
+    /// Two commits on disjoint keys that append to the same two shards in
+    /// opposite orders (a memory granule first, then an object): a guard
+    /// that locked each key's shard as it appended would deadlock
+    /// (`mvcc_domain_shards/bad_lazy_order`); ascending acquisition cannot.
+    #[test]
+    fn crossing_multi_shard_prepares_do_not_deadlock() {
+        let runtime = Arc::new(MvccRuntime::default());
+        let [first, second] = granules_in_distinct_shards(2).try_into().unwrap();
+        let object_in = |granule: GranuleId| {
+            (0..)
+                .map(|object_index| ObjectId { object_index })
+                .find(|object| shard_of_object(*object) == shard_of_granule(&granule))
+                .unwrap()
+        };
+        let commits = [(first, object_in(second)), (second, object_in(first))];
+        let threads = commits
+            .into_iter()
+            .map(|(memory, object)| {
+                let runtime = runtime.clone();
+                std::thread::spawn(move || {
+                    for _ in 0..500 {
+                        let commit = Arc::new(CommitRecord::pending());
+                        let mut values = PreparedDomainValues::default();
+                        values.memories.insert(
+                            memory,
+                            PreparedValue {
+                                predecessor: vec![0],
+                                value: vec![1],
+                            },
+                        );
+                        values.objects.insert(
+                            object,
+                            PreparedObjectValue {
+                                predecessor: Some(object_payload(0)),
+                                value: object_payload(1),
+                            },
+                        );
+                        let shards = DomainShardSet::of_values(&values);
+                        let mut prepare =
+                            runtime.begin_prepare_in(commit.clone(), shards).unwrap();
+                        prepare.append_prepared_values(values).unwrap();
+                        drop(prepare);
+                        commit.abort().unwrap();
+                        runtime.remove_aborted_commit_versions(&commit).unwrap();
+                    }
+                })
+            })
+            .collect::<Vec<_>>();
+        for thread in threads {
+            thread.join().unwrap();
+        }
     }
 
     #[test]
@@ -1918,7 +2383,7 @@ mod tests {
         assert!(!*current_called.lock().unwrap());
         assert!(
             !prepare
-                .state
+                .shard_state_for_test(memory_granule())
                 .memories
                 .chains
                 .contains_key(&memory_granule())

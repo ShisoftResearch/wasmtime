@@ -174,7 +174,8 @@ impl TransactionState {
             }
             drop(tmemory_guard);
             visibility.run_predecessor_collected_hook_for_test()?;
-            let mut prepare = visibility.begin_prepare(commit.clone())?;
+            let shards = mvcc::DomainShardSet::of_values(&physical_values);
+            let mut prepare = visibility.begin_prepare_in(commit.clone(), shards)?;
             prepare.append_prepared_values(physical_values)?;
             Ok(prepare.into_values())
         })();

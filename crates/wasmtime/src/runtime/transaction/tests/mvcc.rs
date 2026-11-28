@@ -607,19 +607,27 @@ fn mvcc_gc_budget_is_bounded_and_round_robin_visits_all_six_tables_then_wraps() 
     let mut objects = ObjectTable::default();
     assert_eq!(mvcc_gc_commit_six_domains(&runtime, &mut objects).0, 1);
 
-    for expected_table in 0..6 {
+    // The rotation is shard-major (the chains' shards in ascending order,
+    // the six tables within a shard), so the order of the tables depends
+    // on the keys' shards; every table is still visited once before any
+    // chain is visited again.
+    let mut order = Vec::new();
+    for _ in 0..6 {
         let report = runtime
             .prune_versions_for_test(MvccPruneBudget::chains(1))
             .unwrap();
         assert_eq!(report.scanned_chains, 1);
-        assert_eq!(report.scanned_by_table[expected_table], 1);
         assert_eq!(report.scanned_by_table.iter().sum::<usize>(), 1);
+        order.push(report.scanned_by_table.iter().position(|&n| n == 1).unwrap());
     }
+    let mut visited = order.clone();
+    visited.sort();
+    assert_eq!(visited, [0, 1, 2, 3, 4, 5]);
     let wrapped = runtime
         .prune_versions_for_test(MvccPruneBudget::chains(1))
         .unwrap();
     assert_eq!(wrapped.scanned_chains, 1);
-    assert_eq!(wrapped.scanned_by_table[0], 1);
+    assert_eq!(wrapped.scanned_by_table[order[0]], 1);
 
     let zero = runtime
         .prune_versions_for_test(MvccPruneBudget::chains(0))
