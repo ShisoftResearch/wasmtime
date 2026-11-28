@@ -1,0 +1,8 @@
+failed or unreadable runs: 0
+variant case                n    base ns    work ns   delta  95% CI
+offset  scalar_precast     10      80797      81266   +1.6%  [ -3.1,  +6.9]
+worst point estimate: +1.6%
+failed or unreadable runs: 0
+variant case                n    base ns    work ns   delta  95% CI
+offset  scalar_precast     10      80797      81385   +0.0%  [ -2.9,  +3.1]
+worst point estimate: +0.0%

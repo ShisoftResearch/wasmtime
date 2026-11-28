@@ -317,6 +317,146 @@ MVCC Undo is unchanged in c1 (it runs none of the retirement change) and
 gains with c2 at 16 workers (the bounded advance at snapshot finish also
 skips busy shards): table 109,798 (main) / 109,277 (c1) -> 142,227/s in these probe-on runs.
 
+### 7.3 Worker sweep (5 reps; `sweep-*.txt`)
+
+The profile test with probe and timers off, workers 1/2/4/8/16, the six
+MVCC cells, trees main, c1 and c2 (c2 only for Undo and Redo: the skip and
+the guard run no code under Zero), order rotated per rep and point
+(`rr-timing.sh sweep`). Throughput = W x 10^9 / max per-worker wall ns per
+commit; paired % = geometric mean over reps of the per-rep ratio, 95 %
+bootstrap CI; scaling = median at 16 over median at 1 worker, 95 %
+bootstrap CI. MVCC offset Zero at 16 workers is not run (it fails on the
+main line in the direct-chain gate, another agent's area).
+
+| cell | W | main/s | c1/s | c2/s | c1 vs main | c2 vs main |
+|---|---|---|---|---|---|---|
+| table Redo | 1 | 20,027 | 19,635 | 20,211 | -1.5 [-4.3, +0.9] | -1.4 [-6.9, +1.9] |
+| table Redo | 4 | 55,068 | 58,228 | 59,041 | +1.3 [-20.3, +24.5] | +11.9 [+1.1, +26.3] |
+| table Redo | 8 | 85,246 | 75,768 | 86,020 | -12.0 [-22.4, -1.4] | +0.8 [-8.8, +12.7] |
+| table Redo | 16 | 85,795 | 89,233 | 103,537 | +1.4 [-0.7, +4.1] | **+19.1 [+16.1, +22.0]** |
+| offset Redo | 1 | 16,654 | 16,830 | 17,078 | +2.6 [+1.2, +4.1] | +2.8 [+2.2, +3.3] |
+| offset Redo | 4 | 48,790 | 48,207 | 50,441 | +4.3 [-4.5, +12.7] | +8.1 [-0.5, +19.7] |
+| offset Redo | 8 | 69,975 | 71,025 | 79,492 | -0.0 [-7.8, +8.6] | +13.3 [+6.0, +21.5] |
+| offset Redo | 16 | 74,484 | 76,184 | 91,945 | +0.3 [-5.2, +5.8] | **+21.1 [+15.1, +25.9]** |
+| table Undo | 1 | 30,105 | 30,352 | 27,679 | -0.5 [-6.2, +3.3] | -15.9 [-28.6, -1.3] (two slow reps, 7.3.1) |
+| table Undo | 16 | 155,084 | 151,350 | 149,308 | -0.6 [-7.6, +5.6] | -2.2 [-10.3, +5.1] |
+| offset Undo | 1 | 24,523 | 24,575 | 24,159 | +7.6 [-0.8, +23.4] | +6.4 [-1.2, +20.2] |
+| offset Undo | 16 | 114,255 | 113,531 | 116,724 | -5.1 [-12.9, +0.9] | +0.1 [-8.3, +8.0] |
+| table Zero | 1 / 16 | 33,580 / 176,140 | 34,422 / 193,053 | - | +5.8 [+0.4, +14.4] / +7.3 [+3.5, +11.2] | - |
+| offset Zero | 1 / 8 | 12,825 / 3,427 | 12,909 / 3,569 | - | +1.4 [+0.4, +3.0] / +2.3 [-2.7, +6.6] | - |
+
+Scaling 1 -> 16 workers:
+
+| cell | main | c1 | c2 |
+|---|---|---|---|
+| table Redo | 4.28x [4.15, 4.55] | 4.54x [4.09, 4.85] | **5.12x [4.72, 6.05]** |
+| offset Redo | 4.47x [4.27, 5.00] | 4.53x [4.29, 4.67] | **5.38x [5.17, 5.60]** |
+| table Undo | 5.15x [4.71, 5.78] | 4.99x [4.74, 5.67] | 5.39x [4.89, 7.80] |
+| offset Undo | 4.66x [4.58, 6.55] | 4.62x [4.38, 4.93] | 4.83x [4.61, 5.84] |
+| table Zero | 5.25x [5.16, 6.28] | 5.61x [5.15, 5.84] | - |
+
+(The intermediate points of every cell are in `sweep-*.txt`.)
+
+- **c1 alone does not change throughput** (Redo at 16 workers +1.4 % and
+  +0.3 %, CIs across 0); it changes what the log does over time (7.1),
+  which the 2000-commit sweep on a 32768-block log does not reach. Table
+  Redo at 8 workers is -12 % [-22, -1], the same point the drain round saw
+  for its tree (-12 %, unexplained there); the probe-on profiles do not
+  show it.
+- **c2 scales MVCC Redo**: +19 % (table) and +21 % (offset) at 16 workers,
+  +13 % offset at 8, scaling 4.3x -> 5.1x and 4.5x -> 5.4x, now at MVCC
+  Undo's and Zero's level (4.8-5.6x). This is the busy-shard skip's gain the
+  drain round could not keep.
+- **Undo**: no significant change at 16 workers in either tree.
+
+#### 7.3.1 MVCC table Undo at 1 worker (recheck)
+
+The sweep's c2 -15.9 % at 1 worker came from two slow reps (c2 r1-r5:
+30,317 / 29,339 / 27,679 / 19,882 / 20,695/s; main 28.5k-30.9k). Eight more
+alternating reps (`rr-chain-undo1.sh`, r101-r108): main 22,311-30,863, c1
+26,662-30,762, c2 29,081-30,432/s (median 30,248 against main's 30,317):
+no regression; at one worker no other thread holds a shard, so the skip
+never triggers.
+
+### 7.4 Correctness
+
+**Targeted tests first** (debug, node 1): the in-place, MVCC Redo, home
+store, GC, leftover and restart suites (`held_image_stream_tests
+in_place_mvcc_redo in_place_home_tests home_versions in_place_mvcc_tests
+in_place_gc_tests leftover restart_undo_tests`) on c2: redo+mvcc 103 passed
+and redo 93 passed besides the new tests, whose first version assumed a
+deferred commit's block is queued at the commit (it is queued at the poll,
+section 2) and was fixed (`24fb7dae00`, `01e1b91237`); then all 3 new tests
+pass in both Redo rows (`tip`).
+
+SUITES
+
+**Every-cut crash tests** (`--nocapture`, `everycut-*.log`): EVERYCUT
+
+**Real PMEM** (`--ignored optane_home dax_pmem_fsdax`, fsdax, `tip`): Zero /
+Undo / Redo 7 / 7 / 7 passed, 0 skips (final matrix 7 / 7 / 7).
+
+**Model**: section 4 (laptop, Python), 23 of 23 cases as expected.
+
+### 7.5 Zero A/B (offset-read-cost, 14 cases; `ab/`)
+
+Protocol of `2026-11-23-small-correctness-fixes.md`: release harness per
+variant, CPU 14 (node 0), Optane data, tree order rotated per round, trees
+`main`, `c2` and `aamain` (a byte copy of main's binaries, the A/A control),
+6 rounds in two guarded batches; ns per call, geometric mean of per-round
+ratios, 95 % bootstrap CI.
+
+| variant | case | c2 vs main | A/A |
+|---|---|---|---|
+| mvcc | alias / array_scalar / cold_transactions | +0.5 [-0.2, +1.2] / -0.4 [-3.1, +2.5] / +2.0 [-1.2, +5.7] | +0.0 / -0.3 / +1.9 |
+| mvcc | round_robin / scalar_cast / scalar_precast | +0.1 [-1.1, +1.5] / -2.9 [-5.1, -0.7] / +1.3 [-0.8, +3.1] | +0.8 / +0.0 / -3.0 |
+| offset | alias / array_scalar / cold_transactions | -1.7 [-3.0, -0.5] / -1.6 [-3.6, +0.4] / -1.3 [-5.5, +3.1] | -0.8 / -0.9 / +0.8 |
+| offset | round_robin / scalar_cast | -2.5 [-3.3, -1.6] / +0.3 [-0.9, +1.6] | -0.4 / +1.6 |
+| offset | **scalar_precast** | **+9.6 [-0.5, +25.1]** (6 rounds) | -1.8 |
+| table | cold_transactions / scalar_cast | +0.9 [-2.4, +5.1] / +1.0 [-1.0, +2.8] | -1.0 / -1.6 |
+
+13 of 14 within 3 %. **offset scalar_precast** is over: its six c2 rounds
+were 121,076 / 84,958 / 80,441 / 93,737 / 80,105 / 86,159 ns against main's
+79,299-88,015 (one round 50 % slow). Ten more rounds of that case alone
+(`ab2/`): **+1.6 % [-3.1, +6.9]** (A/A +0.0 [-2.9, +3.1]); pooled over the
+16 rounds the geometric mean is +4.6 % [-0.6, +11.3] and the median ratio
++1.3 % (A/A -0.7 / -0.9).
+
+**Is it layout?** (the rule of 2026-11-28: show it from the code, not from
+indirect evidence). The case runs Zero offset reads in a warm loop: per
+call one transaction, one `tref.cast_read`, one `tglobal.get` and 1000
+`tstruct.get` libcalls (`transaction_tstruct_get` -> constructor boundary,
+`flush_pending_tmemory_store`, `ensure_active_transaction`,
+`PersistentOffset::read_field` -> the direct user read scope and the
+lock-based granule read). None of these functions, and nothing they call,
+is in a file this branch changed except `state.rs`, whose changed
+functions (`publish_image_records`, the Redo install and retirement paths,
+`clear_active`) are not on the read path; `clear_active` runs once per
+call. The normalized disassembly of every function matching that path
+(`rr-disfns.py` (from `rh-discmp.py`: addresses, immediates, anonymous
+constants and LLVM suffixes erased, call targets kept), main vs c2 offset
+harness binaries, `dis/scalar-precast-path.txt`) differs in seven functions
+whose source did not change:
+
+| function | instructions main -> c2 | what differs |
+|---|---|---|
+| `LockBased::acquire_granule_read` | 262 -> 208 (GOT calls 9 -> 6) | the insert of a newly read granule: main inlines `BTreeMap::entry(..).or_insert` and calls `Handle::insert_recursing`; c2 calls the outlined `Entry::or_insert` (lost inlining on the first-read path; a repeated read of a held granule returns before it) |
+| `ObjectRead::project` | 139 -> 149 | the same calls (10 through the GOT, none direct); one more saved register and a reordered length check before the payload copy |
+| `DirectUserReadScope::resolve` / `reference_at_record_offset` / `resolve_with_cached_identity` | 916 -> 894 / 67 -> 69 / 49 -> 50 | the poison-error drop glue they call is a different (identical-code-folded) symbol; register allocation |
+| `copy_exact::<28, ..>` (record header read) | 49 -> 47 | the vector-growth and `memset` calls of its slow path moved |
+| `project_admitted_direct_value` | 283 -> 289 | the same number of calls (18 GOT, 8 direct); one branch to `frontier::validate_header` is a different jump in c2 |
+
+So functions the case executes did change, by inlining and register
+allocation that moved with the codegen units (1,255 of 24,172 functions of
+the binary differ after normalization, `dis/offset-all-functions.txt`,
+almost all unrelated: serde visitors, `Debug` impls, B-tree internals). No
+changed function gains an extra call on the repeated-read path, an
+indirect call or a lost constant fold that this diff shows; whether the
+first-read path's outlined `or_insert` or the `project` reordering costs
+anything is not measured. The 10-round recheck is within 3 %. No placement
+attempt was made (the recheck's estimate is +1.6 %). The coverage-based
+attribution of `tools/layout-attribution-2026-11-28` can audit this case.
+
 ## 8. Status
 
 STATUS
