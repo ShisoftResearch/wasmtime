@@ -246,3 +246,250 @@ fn an_idle_held_stream_is_taken_when_it_holds_back_retirement() -> Result<()> {
     ensure!(values == [(4, 4), (5, 5)], "recovered {values:?}");
     Ok(())
 }
+
+/// Install groups under Redo (`docs/shisoft/2026-11-28-redo-retirement.md`):
+/// a deferred install keeps its commit's image chunks live until its owner
+/// retires them, so it holds back exactly the blocks that closed after it was
+/// born. Both orders are tested with two Stores and a GC pin that keeps the
+/// installs deferred (under MVCC every install is deferred anyway; the pin
+/// keeps the owner's own transaction end from installing it).
+#[cfg(feature = "transaction-logging-redo")]
+mod install_groups {
+    use super::*;
+    use crate::runtime::vm::block_region::persistence_sim::{Controller, Failure};
+    use std::path::Path;
+
+    /// The streams whose blocks `store` still keeps for retirement.
+    fn retirable(store: &Store<()>) -> Vec<u32> {
+        store.transaction_state().retirable_image_logs.keys().copied().collect()
+    }
+
+    fn deferred(store: &Store<()>) -> usize {
+        store.transaction_state().deferred_redo_retirements.len()
+    }
+
+    /// A GC pin at the home store's clock, as a cycle's E cut takes it.
+    fn pin(store: &Store<()>, epoch: u64) {
+        let runtime = runtime(store);
+        let e = runtime.home_versions().expect("Redo has a home store").clock_now();
+        runtime.home_gc_pins().unwrap().pin(epoch, e);
+    }
+
+    /// Release the pin and install what it held back through `store`'s sink;
+    /// `store` polls its own groups, no other Store does.
+    fn release_and_service(store: &mut Store<()>, epoch: u64) -> Result<()> {
+        let runtime = runtime(store);
+        ensure!(runtime.home_gc_pins().unwrap().release(epoch));
+        runtime.request_install_service();
+        store.transaction_state_mut().service_home_installs()
+    }
+
+    struct Region {
+        engine: Engine,
+        module: Module,
+        memory: std::path::PathBuf,
+        log: std::path::PathBuf,
+    }
+
+    impl Region {
+        fn new(directory: &Path) -> Result<Self> {
+            let mut config = Config::new();
+            config.wasm_gc(true).retain_wasm_bytecode(true);
+            let engine = Engine::new(&config)?;
+            let module = Module::new(&engine, PAIRS)?;
+            Ok(Self {
+                engine,
+                module,
+                memory: directory.join("memory"),
+                log: directory.join("log"),
+            })
+        }
+
+        /// The owner Store (seeded) and the two objects.
+        fn create(&self) -> Result<(Store<()>, Vec<ObjectId>)> {
+            let mut owner = Store::new(&self.engine, ());
+            owner.create_transaction_storage(&self.module, &self.memory, &self.log, 256)?;
+            let instance = Instance::new(&mut owner, &self.module, &[])?;
+            instance
+                .get_typed_func::<i32, ()>(&mut owner, "seed")?
+                .call(&mut owner, 1)?;
+            let ids: Vec<ObjectId> =
+                owner.transaction_state().persistent_root_ids()?.into_iter().collect();
+            ensure!(ids.len() == 2);
+            Ok((owner, ids))
+        }
+
+        /// Reopen after the Stores are gone: both objects' recovered values.
+        fn recovered(&self, ids: &[ObjectId]) -> Result<[(i32, i32); 2]> {
+            let mut store = Store::new(&self.engine, ());
+            store.open_transaction_storage(&self.module, &self.memory, &self.log)?;
+            let _instance = Instance::new(&mut store, &self.module, &[])?;
+            Ok([read(&mut store, ids[0])?, read(&mut store, ids[1])?])
+        }
+    }
+
+    /// The fix for the comparison matrix's F2: B's first block closed before
+    /// A's group was born, so it retires at B's next commit although A's
+    /// group (and B's own, born after the block closed too) is outstanding.
+    /// The old guard retired nothing while any group of the region was.
+    #[test]
+    fn a_block_that_closed_before_a_group_was_born_retires_while_it_is_outstanding() -> Result<()> {
+        let _clear = clear_current_thread_transaction_on_drop_for_test();
+        let directory = tempfile::tempdir()?;
+        let region = Region::new(directory.path())?;
+        let ids = {
+            let (owner, ids) = region.create()?;
+            let (mut a, a_instance) = attach(&region.engine, &region.module, &owner)?;
+            let (mut b, b_instance) = attach(&region.engine, &region.module, &owner)?;
+            // Every stream ends at its first commit.
+            let _capacity = image_stream_capacity_for_test(1);
+            update(&mut b, &b_instance, ids[1], 2)?;
+            let first = retirable(&b);
+            ensure!(first.len() == 1, "B keeps its newest block: {first:?}");
+            pin(&a, 1);
+            update(&mut a, &a_instance, ids[0], 3)?;
+            ensure!(deferred(&a) == 1, "A's install is not deferred");
+            update(&mut b, &b_instance, ids[1], 4)?;
+            ensure!(deferred(&b) == 1, "B's install is not deferred");
+            let now = retirable(&b);
+            ensure!(
+                !now.contains(&first[0]),
+                "B's first block was held back by groups born after it closed: {now:?}"
+            );
+            release_and_service(&mut a, 1)?;
+            b.transaction_state_mut().service_home_installs()?;
+            ensure!(deferred(&a) == 0 && deferred(&b) == 0);
+            ensure!(read(&mut a, ids[0])? == (3, 3));
+            ensure!(read(&mut b, ids[1])? == (4, 4));
+            ids
+        };
+        let recovered = region.recovered(&ids)?;
+        ensure!(recovered == [(3, 3), (4, 4)], "recovered {recovered:?}");
+        Ok(())
+    }
+
+    /// The hazard the guard exists for. A commits object 0 under a pin (its
+    /// group is born), B commits a newer image of object 0 and ends its
+    /// stream. A drain through B installs B's image and supersedes A's, and
+    /// B retires its chunks; A has not polled, so A's chunk with the older
+    /// image is live. B's next commit (object 1) must keep B's block: without
+    /// it, recovery would find A's older image the newest committed one of
+    /// object 0 with a live body, and replay it. Once A polls, the block goes.
+    fn hazard_steps(
+        region: &Region,
+        cut: Option<(&Path, usize, Failure)>,
+    ) -> Result<(Vec<u32>, usize, Vec<bool>, Vec<ObjectId>)> {
+        let (owner, ids) = region.create()?;
+        let (mut a, a_instance) = attach(&region.engine, &region.module, &owner)?;
+        let (mut b, b_instance) = attach(&region.engine, &region.module, &owner)?;
+        let _capacity = image_stream_capacity_for_test(1);
+        pin(&a, 1);
+        update(&mut a, &a_instance, ids[0], 2)?;
+        ensure!(deferred(&a) == 1, "A's install is not deferred");
+        update(&mut b, &b_instance, ids[0], 3)?;
+        ensure!(deferred(&b) == 1, "B's install is not deferred");
+        let block = *retirable(&b).last().context("B keeps its block")?;
+        release_and_service(&mut b, 1)?;
+        ensure!(deferred(&b) == 0, "B's group did not retire");
+        ensure!(deferred(&a) == 1, "A polled");
+        // SAFETY: this test owns the files and runs every Store on this thread.
+        let shadow = match cut {
+            Some((log, ..)) => Some(unsafe { Controller::attach(log)? }),
+            None => None,
+        };
+        if let (Some(shadow), Some((_, event, failure))) = (&shadow, cut) {
+            shadow.arm(event, failure);
+        }
+        // The steps a cut may interrupt; each runs only while the previous
+        // one was acknowledged.
+        let mut acknowledged = Vec::new();
+        let mut held_after_b = Vec::new();
+        let mut step = |run: &mut dyn FnMut() -> Result<()>| {
+            let ok = acknowledged.iter().all(|&ok| ok) && run().is_ok();
+            acknowledged.push(ok);
+        };
+        step(&mut || {
+            update(&mut b, &b_instance, ids[1], 4)?;
+            held_after_b = retirable(&b);
+            Ok(())
+        });
+        // A's next transaction end polls its group: its chunks retire.
+        step(&mut || read(&mut a, ids[0]).map(drop));
+        step(&mut || update(&mut b, &b_instance, ids[1], 5));
+        let mut events = 0;
+        if let Some(shadow) = shadow {
+            events = shadow.events();
+            if cut.is_some() && !acknowledged.iter().all(|&ok| ok) && shadow.pending_words() > 0 {
+                shadow.drain_word(0)?;
+            }
+            drop((a, b, owner));
+            shadow.restore()?;
+        } else {
+            ensure!(
+                held_after_b.contains(&block),
+                "B's block was retired while A's older group held a live chunk: {held_after_b:?}"
+            );
+            ensure!(!retirable(&b).contains(&block), "B's block never retired");
+            ensure!(deferred(&a) == 0);
+        }
+        Ok((held_after_b, events, acknowledged, ids))
+    }
+
+    #[test]
+    fn a_group_born_before_a_block_closed_holds_it_back_until_its_chunks_retire() -> Result<()> {
+        let _clear = clear_current_thread_transaction_on_drop_for_test();
+        let directory = tempfile::tempdir()?;
+        let region = Region::new(directory.path())?;
+        let (_, _, acknowledged, ids) = hazard_steps(&region, None)?;
+        ensure!(acknowledged == [true, true, true]);
+        let recovered = region.recovered(&ids)?;
+        ensure!(recovered == [(3, 3), (5, 5)], "recovered {recovered:?}");
+        Ok(())
+    }
+
+    /// Every flush and fence of the three steps above cut, with unflushed
+    /// writes dropped: object 0 always recovers B's value (never A's older
+    /// one), and object 1 a committed value no older than the last
+    /// acknowledged step.
+    #[test]
+    fn a_group_born_before_a_block_closed_holds_it_back_under_every_cut() -> Result<()> {
+        let _clear = clear_current_thread_transaction_on_drop_for_test();
+        let count = {
+            let directory = tempfile::tempdir()?;
+            let region = Region::new(directory.path())?;
+            let (_, events, acknowledged, _) =
+                hazard_steps(&region, Some((region.log.as_path(), usize::MAX, Failure::Before)))?;
+            ensure!(acknowledged == [true, true, true], "uncut run: {acknowledged:?}");
+            events
+        };
+        ensure!(count > 0, "no persistence events in the cut window");
+        let mut violations = Vec::new();
+        for event in 1..=count {
+            for failure in [Failure::Before, Failure::After] {
+                let directory = tempfile::tempdir()?;
+                let region = Region::new(directory.path())?;
+                let (_, _, acknowledged, ids) =
+                    hazard_steps(&region, Some((region.log.as_path(), event, failure)))
+                        .with_context(|| format!("cut {event}/{count} {failure:?}"))?;
+                let recovered = region.recovered(&ids)?;
+                let one = match acknowledged.as_slice() {
+                    [true, _, true] => vec![(5, 5)],
+                    [true, ..] => vec![(4, 4), (5, 5)],
+                    _ => vec![(1, 1), (4, 4)],
+                };
+                if recovered[0] != (3, 3) || !one.contains(&recovered[1]) {
+                    violations.push(format!(
+                        "{event}/{count} {failure:?} acknowledged={acknowledged:?} -> {recovered:?}"
+                    ));
+                }
+            }
+        }
+        eprintln!(
+            "install-group cuts: {} cuts, {} violations {violations:?}",
+            count * 2,
+            violations.len()
+        );
+        ensure!(violations.is_empty(), "stale or lost values: {violations:?}");
+        Ok(())
+    }
+}

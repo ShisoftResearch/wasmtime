@@ -672,6 +672,10 @@ pub(super) struct DeferredRedoRetirement {
     /// The home store's reset count when the retirement was counted in
     /// `redo_groups_retained` (`HomeVersionStore::retain_redo_group`), if it was.
     retained_at_reset: Option<u64>,
+    /// The group's birth on the held-image clock (stamped before the commit
+    /// point, lowered to the held stream's birth if it took over that
+    /// stream's chunks): blocks that closed after it are not held back by it.
+    birth: Option<u64>,
 }
 
 /// Transaction state built from one component bundle
@@ -843,6 +847,9 @@ pub(crate) struct TransactionStateG<K: TransactionComponents> {
     pub(super) durable_log: TxDurableLog,
     #[cfg(test)]
     pub(super) benchmark_cleanup_failed: bool,
+    /// Redo: this Store's install-group birth slot in its region runtime
+    /// (`held_images::InstallBirthSlot`), registered at the first group.
+    pub(super) install_birth_slot: std::sync::OnceLock<Arc<super::region_runtime::InstallBirthSlot>>,
 }
 
 /// The transaction state of the components selected for this build.
@@ -1231,6 +1238,7 @@ impl<K: TransactionComponents> Default for TransactionStateG<K> {
             durable_log: TxDurableLog::default(),
             #[cfg(test)]
             benchmark_cleanup_failed: false,
+            install_birth_slot: std::sync::OnceLock::new(),
         }
     }
 }
@@ -2357,6 +2365,9 @@ impl TransactionState {
         if !matches!((&runtime, &self.shared_region_runtime), (Some(new), Some(old)) if new.is_shared_with(old))
         {
             self.held_log_segment = None;
+            // A slot belongs to one runtime. The old one keeps it while it
+            // holds a birth (see `InstallGroupBirths::register`).
+            self.install_birth_slot = std::sync::OnceLock::new();
         }
         if let Some(runtime) = &runtime {
             if !self
@@ -2615,6 +2626,13 @@ impl TransactionState {
         let mut sink = self.durable_log.bound_stream_sink(&binding)?;
         let mut publisher = StreamPublisher::new(&mut sink, stream_id, txid);
         let markers = publisher.publish_images_before_commit(records)?;
+        if markers
+            .iter()
+            .any(|marker| marker.role == crate::runtime::vm::TxLogEntryRole::RedoImage)
+        {
+            // Before the commit point; see `stamp_install_group_birth`.
+            self.stamp_install_group_birth();
+        }
         for marker in &markers {
             let pending = if marker.role == crate::runtime::vm::TxLogEntryRole::RedoImage {
                 &mut self.pending_redo_chunks
@@ -2764,6 +2782,12 @@ impl TransactionState {
         if let Some(chunks) = self.pending_redo_chunks.remove(&stream_id) {
             self.retire_redo_chunks(stream_id, chunks);
         }
+        // The commit's images are installed and its chunks retired, held
+        // (the held registration's birth is older), or handed to the
+        // deferred cleanup: its group's birth may go.
+        if let Some(slot) = self.install_birth_slot.get() {
+            slot.clear_active();
+        }
     }
 
     fn retire_redo_chunks(&mut self, stream_id: u32, chunks: BTreeSet<persist::LinearUndoChunkId>) {
@@ -2810,12 +2834,68 @@ impl TransactionState {
                 );
                 epoch
             });
+        let birth = self.install_birth_slot.get().and_then(|slot| slot.active());
         self.deferred_redo_retirements.push(DeferredRedoRetirement {
             stream_id,
             group,
             chunks,
             retained_at_reset,
+            birth,
         });
+        // The deferred group carries the birth on: publish it before the
+        // active one is cleared, so the slot never drops it in between.
+        self.publish_deferred_install_births();
+        if let Some(slot) = self.install_birth_slot.get() {
+            slot.clear_active();
+        }
+    }
+
+    /// Redo: stamp the birth of this commit's images, once their bodies are
+    /// durable and before its commit point, and make it visible to every
+    /// retirer until the commit's chunks are retired, held (the held
+    /// stream's own birth guards them) or handed to a deferred install group
+    /// (which carries the birth on). Every image of one of its granules
+    /// that is newer than this commit's is committed after this commit's
+    /// commit point (the granule's lock, or MVCC certification against this
+    /// commit's published stamp), so every block that may hold one closes
+    /// after this stamp and finds the birth older than its close
+    /// (`install_groups_born_before`). A block that closed before the stamp
+    /// holds only older images of them. Before the commit point the images
+    /// are uncommitted and recovery never replays them, so stamping after
+    /// they are durable is early enough.
+    pub(crate) fn stamp_install_group_birth(&self) {
+        let Some(runtime) = self.shared_region_runtime.as_ref() else {
+            return;
+        };
+        let slot = self
+            .install_birth_slot
+            .get_or_init(|| runtime.register_install_birth_slot());
+        // A birth left by an earlier commit (an outcome recovery decides)
+        // is older; keep it.
+        if slot.active().is_none() {
+            slot.set_active(runtime.image_stream_stamp());
+        }
+    }
+
+    /// Publish the oldest birth of this Store's deferred groups of the
+    /// current home-store epoch (a reset drops the older ones, as it zeroes
+    /// `redo_groups_retained`).
+    fn publish_deferred_install_births(&self) {
+        let Some(slot) = self.install_birth_slot.get() else {
+            return;
+        };
+        let epoch = self
+            .shared_region_runtime
+            .as_ref()
+            .and_then(|runtime| runtime.home_versions())
+            .map(|store| store.counters().store_resets.load(core::sync::atomic::Ordering::Acquire));
+        let oldest = self
+            .deferred_redo_retirements
+            .iter()
+            .filter(|deferred| deferred.retained_at_reset.is_none() || deferred.retained_at_reset == epoch)
+            .filter_map(|deferred| deferred.birth)
+            .min();
+        slot.set_deferred(oldest);
     }
 
     /// Retire the chunks of every deferred commit whose images are all
@@ -2842,6 +2922,12 @@ impl TransactionState {
                 store.release_redo_group(epoch);
             }
             retired += 1;
+        }
+        if retired != 0 {
+            // Only now that their chunks are retired (or handed to the
+            // deferred cleanup, which holds every block back) may the births
+            // go.
+            self.publish_deferred_install_births();
         }
         retired
     }
@@ -3329,8 +3415,13 @@ impl TransactionState {
                 deferred
                     .chunks
                     .extend(runtime.held_image_stream_chunks(stream_id).unwrap_or_default());
-                // `redo_installs_outstanding` holds block retirement back
-                // until the deferred retirement completes.
+                // The group now guards the held stream's older images too:
+                // it takes the stream's birth (unknown: the oldest possible),
+                // published before the registration goes.
+                if let Some(held) = runtime.held_image_stream_birth(stream_id).unwrap_or(Some(0)) {
+                    deferred.birth = Some(deferred.birth.map_or(held, |birth| birth.min(held)));
+                    self.publish_deferred_install_births();
+                }
                 let _ = runtime.remove_held_image_stream(stream_id);
             }
             // Prepared: no effect, the stream still holds its images.
@@ -3369,7 +3460,9 @@ impl TransactionState {
     ///   was left by a crash, since recovery would then replay that older
     ///   image once the newer one's log is gone (applied to every scheme);
     ///   likewise no block that closed after a held image stream was born
-    ///   (`held_images`): idle ones are taken first;
+    ///   (`held_images`): idle ones are taken first; and no block that closed
+    ///   after an install group still outstanding was born (a deferred
+    ///   install keeps an older image's body live the same way);
     /// - what reopen found (an earlier process's uncommitted undo image or
     ///   live image chunk) holds retirement back only until this runtime's
     ///   first completed control retirement, whose seal discharges it
@@ -3425,6 +3518,12 @@ impl TransactionState {
             return; // a capture is in progress: try again at the next commit
         };
         if outstanding {
+            if let Some(store) = runtime.home_versions() {
+                store
+                    .counters()
+                    .image_log_retirements_put_off_region_wide
+                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            }
             return;
         }
         let older = self
@@ -3432,7 +3531,16 @@ impl TransactionState {
             .range(..newest)
             .filter_map(|(&stream, &(block, close))| Some((stream, block, close?)))
             .collect::<Vec<_>>();
+        let counters = runtime.home_versions().map(|store| store.counters());
         for (stream, block, close) in older {
+            if runtime.install_groups_born_before(close) {
+                if let Some(counters) = counters {
+                    counters
+                        .image_log_blocks_held_by_install_group
+                        .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                }
+                continue; // retried at a later commit
+            }
             if self.held_image_stream_blocks(&runtime, close) {
                 continue; // retried at a later commit
             }
@@ -3442,9 +3550,14 @@ impl TransactionState {
             }
             // Best effort, like undo chunk retirement: a block that does not
             // qualify, or fails to retire, stays in the log.
-            let _ = self
+            let retired = self
                 .durable_log
                 .retire_committed_image_log_block(block, stream);
+            if let (Ok(true), Some(counters)) = (retired, counters) {
+                counters
+                    .image_log_blocks_retired
+                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            }
         }
     }
 
@@ -10185,6 +10298,18 @@ impl TransactionState {
         // have durable images (see `retire_committed_image_logs`).
         if !self.uncommitted_publication_streams.is_empty() {
             self.block_image_log_retirement();
+        }
+        // A group whose commit never reached its commit point (an abort, or
+        // nothing to install) needs no birth: its images are never replayed.
+        // A committed image still waiting in `pending_redo_chunks` keeps it.
+        if let Some(slot) = self.install_birth_slot.get() {
+            if self
+                .pending_redo_chunks
+                .keys()
+                .all(|stream| self.uncommitted_publication_streams.contains(stream))
+            {
+                slot.clear_active();
+            }
         }
         let visibility = self.selected_visibility.take();
         let snapshot = self.visibility_snapshot.take();

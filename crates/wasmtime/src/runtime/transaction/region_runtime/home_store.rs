@@ -392,6 +392,7 @@ impl TransactionRegionRuntime {
             let mut state = self.lock_gc_state()?;
             state.home_gc_pin = None;
             home.store.reset();
+            self.0.held_image_streams.reset_install_births();
             drop(state);
             home.io.clear_reader();
         }

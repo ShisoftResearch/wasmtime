@@ -695,6 +695,16 @@ counters! {
     /// The moving control's bootstrap deferred for the same causes (the GC
     /// call returns incomplete with transactions allowed).
     moving_bootstraps_deferred,
+    /// Commit-time image-log retirement (`retire_committed_image_logs`):
+    /// blocks retired, and retirement attempts of a block put off because an
+    /// install group or a Redo commit born before the block closed still has
+    /// live chunks (retried at a later commit).
+    image_log_blocks_retired,
+    image_log_blocks_held_by_install_group,
+    /// Retirement attempts with candidates that a region-wide guard put off
+    /// (a deferred or leftover chunk retirement, or this Store's own pending
+    /// chunks).
+    image_log_retirements_put_off_region_wide,
 }
 
 fn bump_max(cell: &AtomicU64, value: u64) {
