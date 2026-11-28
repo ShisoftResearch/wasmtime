@@ -39,7 +39,18 @@ Paths are relative to `crates/wasmtime/src/runtime/` unless they start with
   directory, ordered publication as implemented, recovery of the clock from
   the durable floor with rule B, and retention/moving GC with exclusive
   maintenance admission. One mutant per new invariant.
-- **Numbers, tests:** sections 6 and 7.
+- **Numbers** (section 6, against `783d4572e9`): single-version Zero at 8
+  workers 51,147 against 3,968 commits/s (4.17x the 1-worker throughput,
+  base 0.32x); MVCC Zero 41,109 against 3,719 (4.04x, base 0.32x); Undo/Redo
+  unchanged. The first A/B failed the 3 % bar on the 6 MVCC cases (+3.5 to
+  +11.4 %), traced to codegen partitioning and addressed; the final A/B had
+  not finished (section 8).
+- **Also fixed:** the 16-worker failure (section 4b: a failed batch
+  reservation quarantined the region) and matrix finding F1 (a log block
+  per Zero offset commit, section 8).
+- **Open:** matrix finding F3 (MVCC offset Zero audits see one side of a
+  transfer; on the main line too; section 8).
+- **Tests:** section 7.
 
 ## 2. What the global gate protected, and how each is kept
 
@@ -364,12 +375,116 @@ reservations to publish.
 
 ### Zero A/B (14 cases)
 
-(Filled in when the run finishes.)
+Protocol of `2026-11-23-small-correctness-fixes.md` (offset-read-cost
+harness, release, CGU 16, CPU 14, cold 3 x 20 and warm 3 x 6, table warm
+3 x 6, pooled, `aabase` the A/A byte copy; `zg-ab-all.sh`).
+
+- **First run** (fix `d4fbdfb81c` against `9dbf63673c`, `evidence/ab-final/`,
+  1,134 runs, all rc=0): the 6 offset and 2 table cases within 3 % (-4.4 to
+  +0.6 %), but every MVCC case slower: alias +5.3, array_scalar +9.4,
+  cold_transactions +4.6, round_robin +5.6, scalar_cast +11.4,
+  scalar_precast +3.5 % (A/A worst +1.3 %). **Failed the bar.**
+- **Diagnosis** (`evidence/ab-probe-coord/`, `ab-probe2/`, 6 rounds of the
+  three worst cases): these are read-only transactions and no per-read
+  code changed. With `codegen-units=1` fix was no slower than base (-3.2,
+  -1.2, +0.3 %), so the gap was codegen partitioning. Swapping trees: the
+  coordinator alone +0.7 to +3.6 %, the rest +5.5 to +5.9 %. A symbol diff of
+  the two binaries found `DirectUserAddressSpace::revalidate_collective`,
+  called at every stopped-mutator poll of a read loop, emitted out of line in
+  fix and inlined in base; restoring `tail` byte for byte (a separate cold
+  `tail_before_pending`) alone recovered about half. Commit `79ca630744`
+  (`perf(transaction): keep read-path codegen ...`) does both and marks
+  `revalidate_collective` `#[inline]`.
+- **Final run** (fix `79ca630744` against `783d4572e9`, `evidence/ab-final-q/`,
+  under `timing-guard2.sh`): queued behind the lib suites when this report
+  was written; see section 8.
 
 ## 7. Tests
 
-(Filled in below.)
+Added (all offset-only modules, so object-table builds gain none):
 
-## 8. What is left
+- `mvcc::coordinator::tests::offset_reservations` (+4, 2 renamed):
+  `several_reservations_are_outstanding_and_distinct`,
+  `publication_waits_for_every_smaller_reservation`,
+  `an_aborted_reservation_is_never_reissued`,
+  `snapshots_see_only_decided_prefixes_under_concurrent_publication`;
+  renamed for the new semantics `quarantine_wakes_waiting_publications_with_owner_retained`
+  (was `..._reservations_and_publications_...`) and
+  `competing_reservations_coexist_and_publish_in_order` (was
+  `competing_reservations_wait_then_seal_before_publication`).
+- `direct_chain::shortening_tests` (+5): the single-version clock.
+- `region_runtime::direct_object_gates::tests` (+5): the gates.
+- `persist::direct_address::user_read::collective::tests` (+2): the
+  reference tail.
+- `zero_offset_gate_tests` (+6, 1 ignored): disjoint and overlapping
+  stress, the every-cut chain-timestamp test, the 16-worker regression, the
+  F1 regression, and the ignored F3 regression (section 8).
 
-(Filled in below.)
+Results:
+
+- Every code commit, rebased on `783d4572e9`, passes `cargo check --lib
+  --tests` for offset, offset+MVCC, offset+Undo and MVCC (table) with base's
+  warning counts (58/61/61/50; `evidence/commit-check-q/`); the two commits
+  after that run (F1, the error text) by the targeted run below.
+- The 15 lib suites (10 offset rows + 5 MVCC rows of the final matrix) at
+  `79ca630744` (`evidence/suites-fixq*/`): all tests pass in the 5 MVCC
+  table rows checked so far; in all 10 offset rows exactly two tests failed,
+  both caused by this branch's `DirectBatchNotWritten` context replacing an
+  error message they check (`fixture_never_admits_an_unbound_native_publisher`,
+  `publication_binding_prepare_fixes_actual_file_destination_before_first_data`),
+  fixed in `990309cfb0`. A full rerun at the tip and the base test lists
+  (`suites-baseq*`) were still running or not started when this was
+  written: section 8.
+- Earlier, at `d4fbdfb81c` on `9dbf63673c`, 13 of the 15 suites passed with
+  0 failures (`suites-fix*/`; the run was stopped for the rebase).
+
+## 8. Matrix findings F1 and F3, and what is left
+
+**F1 (fixed, `6d82958447`).** Every Zero offset commit reserved its direct
+record batch in a fresh chunk: one log block per commit (and a link write
+plus a fence), so a 4,096-block log held about 4,090 commits without GC. A
+batch now appends its leading records at the stream's current chunk tail
+when they fit, as ordinary data appends do. Crash consistency is the fresh
+chunk's: records past the header's published tail are not part of the
+chunk; the bodies are flushed and fenced before the tail moves; an
+abandoned reservation leaves the tail unchanged, and the next batch
+overwrites those bytes before publishing past them. Tests: the every-cut
+chain-timestamp test cuts inside such an append (SV and MVCC, 50 cuts each,
+pass); `zero_offset_commits_share_the_current_chunk` (2,000 commits in 256
+blocks); the 16-worker test commits 160/160 per worker in 2,048 blocks.
+Not yet measured: the F1 commit came after the sweeps and the A/B.
+
+**F3 (open).** MVCC + offsets + Zero: a committed read-only audit sees one
+side of a committed transfer. Regression test
+`bank_audits_see_one_snapshot_of_concurrent_transfers` (host-side reads, as
+the matrix harness does): about 10 of 319 committed audits off by one in
+every MVCC offset build, 0 in single-version builds; it fails the same
+way without this branch's changes to the coordinator (so it is on the main
+line, as the coordinator reported). Found so far: a host read of a durable
+offset object under MVCC falls back to the object table's current record
+(`read_canonical_object_request` → `current_read_snapshot`), the newest
+installed chain member, which a commit installs before its timestamp is
+published; the snapshot is applied only on the Wasm read path
+(`direct_mutator`). Selecting the member visible at the snapshot in that
+fallback (walking predecessor words when the current record is pending or
+newer than the snapshot) was implemented and tested: it did **not** remove
+the failures (9-10 wrong sums with and without it), so it was reverted and
+the cause is elsewhere (candidates: the audit's snapshot timestamp versus
+the coordinator's published prefix on host-begun transactions, or the
+write side). The test is `#[ignore]`d with this reason.
+
+**What is left**
+
+1. F3: find the cause (above), fix it, un-ignore the test.
+2. Measure F1 (sweep and A/B at the tip; it changes the commit path's
+   flushes and fences).
+3. Rerun the 15 lib suites at the tip `990309cfb0` with the base lists at
+   `783d4572e9` and compare name sets (`zg-listdiff.py`), and finish the
+   final A/B (`ab-final-q`); then the Undo/Redo and MVCC offset rows the
+   fairness and domains merges touch.
+4. MVCC Zero flattens from 8 to 16 workers (ordered publication waits).
+5. Undo/Redo promotions cannot run concurrently in the multi-Store profile
+   (relocation needs exactly one attached Store), before or after this
+   change.
+6. The interface reference page should be regenerated after the merge
+   (`interface-reference-page` rule); not done here.
