@@ -2,7 +2,9 @@ use super::super::ObjectTable;
 use super::super::object_gc::MvccGcMetadata;
 use super::super::visibility::CommitTimestamp;
 use super::coordinator::MvccGcBarrierEpoch;
+use super::domains::{DOMAIN_SHARDS, DomainShardGuard};
 use super::{MvccGcBarrierPermit, MvccRuntime, ObjectId, ObjectPayload, VersionChain};
+use core::sync::atomic::Ordering;
 use crate::prelude::*;
 use alloc::collections::BTreeMap;
 use core::ops::Bound::{Excluded, Unbounded};
@@ -97,19 +99,24 @@ impl MvccRuntime {
     /// Versions held by the domain chains beyond the newest of each chain:
     /// what a full rebase would drop.
     pub(crate) fn history_versions(&self) -> Result<usize> {
-        let state = self.domains.lock()?;
         fn beyond_newest<K, T>(chains: &BTreeMap<K, VersionChain<T>>) -> usize {
             chains
                 .values()
                 .map(|chain| chain.len().saturating_sub(1))
                 .sum()
         }
-        Ok(beyond_newest(&state.memories.chains)
-            + beyond_newest(&state.memory_sizes.chains)
-            + beyond_newest(&state.globals.chains)
-            + beyond_newest(&state.tables.chains)
-            + beyond_newest(&state.table_sizes.chains)
-            + beyond_newest(&state.objects.chains))
+        // A count for the GC counters: one shard at a time is enough.
+        let mut versions = 0;
+        self.domains.for_each_shard(|state| {
+            versions += beyond_newest(&state.memories.chains)
+                + beyond_newest(&state.memory_sizes.chains)
+                + beyond_newest(&state.globals.chains)
+                + beyond_newest(&state.tables.chains)
+                + beyond_newest(&state.table_sizes.chains)
+                + beyond_newest(&state.objects.chains);
+            Ok(())
+        })?;
+        Ok(versions)
     }
 
     /// A reclaiming GC step collected `object` (step 7). No snapshot can
@@ -122,7 +129,7 @@ impl MvccRuntime {
         let removed = {
             // The prune cursor names a key it continues after; a removed key
             // is fine (`next_chain_key` ranges past it).
-            let mut state = self.domains.lock()?;
+            let mut state = self.domains.lock_object(object)?;
             state.objects.chains.remove(&object).is_some()
         };
         if let Some(store) = self.in_place.get_store() {
@@ -141,75 +148,52 @@ impl MvccRuntime {
         self.prune_versions_at_horizon(horizon, budget)
     }
 
+    /// Prune up to `budget` chains at `horizon`, rotating over the shards:
+    /// a call continues the current shard's pass (its table rotation and key
+    /// cursors) and moves to the next shard once every chain the shard held
+    /// at the pass start was visited. Each chain is visited at most once per
+    /// call. A shard another thread holds is skipped (pruning is
+    /// opportunistic, and waiting would put every finishing transaction in
+    /// line behind the committers of other keys); so is a shard whose
+    /// chain-count hint is 0.
     fn prune_versions_at_horizon(
         &self,
         horizon: CommitTimestamp,
         budget: MvccPruneBudget,
     ) -> Result<MvccPruneReport> {
-        let mut state = self.domains.lock()?;
         let mut report = MvccPruneReport::default();
-        // Pruning at one horizon is idempotent, so a second visit to the same
-        // chain within this call cannot remove anything. Stop visiting a table
-        // once every chain it held at entry has been seen; the budget is then
-        // spent only on first visits, in the same rotation as before.
-        let lengths = [
-            state.memories.chains.len(),
-            state.memory_sizes.chains.len(),
-            state.globals.chains.len(),
-            state.tables.chains.len(),
-            state.table_sizes.chains.len(),
-            state.objects.chains.len(),
-        ];
-        let mut visits = [0usize; VERSION_TABLE_COUNT];
-        for _ in 0..budget.chains {
-            let mut scanned = false;
-            for _ in 0..VERSION_TABLE_COUNT {
-                let table = state.next_prune_table;
-                state.next_prune_table = (state.next_prune_table + 1) % VERSION_TABLE_COUNT;
-                if visits[table] >= lengths[table] {
-                    continue;
-                }
-                let outcome = match table {
-                    0 => {
-                        let table = &mut state.memories;
-                        prune_one_typed_chain(&mut table.chains, &mut table.prune_cursor, horizon)
-                    }
-                    1 => {
-                        let table = &mut state.memory_sizes;
-                        prune_one_typed_chain(&mut table.chains, &mut table.prune_cursor, horizon)
-                    }
-                    2 => {
-                        let table = &mut state.globals;
-                        prune_one_typed_chain(&mut table.chains, &mut table.prune_cursor, horizon)
-                    }
-                    3 => {
-                        let table = &mut state.tables;
-                        prune_one_typed_chain(&mut table.chains, &mut table.prune_cursor, horizon)
-                    }
-                    4 => {
-                        let table = &mut state.table_sizes;
-                        prune_one_typed_chain(&mut table.chains, &mut table.prune_cursor, horizon)
-                    }
-                    5 => {
-                        let table = &mut state.objects;
-                        prune_one_typed_chain(&mut table.chains, &mut table.prune_cursor, horizon)
-                    }
-                    _ => unreachable!(),
-                };
-                let Some((removed_versions, removed_chain)) = outcome else {
-                    continue;
-                };
-                report.scanned_chains += 1;
-                report.removed_versions += removed_versions;
-                report.removed_chains += usize::from(removed_chain);
-                report.scanned_by_table[table] += 1;
-                visits[table] += 1;
-                scanned = true;
+        let cursor = self.domains.prune_shard();
+        let start = cursor.load(Ordering::Relaxed) % DOMAIN_SHARDS;
+        let mut remaining = budget.chains;
+        for step in 0..DOMAIN_SHARDS {
+            if remaining == 0 {
                 break;
             }
-            if !scanned {
-                break;
+            let shard = (start + step) % DOMAIN_SHARDS;
+            if self.domains.chain_hint(shard) == 0 {
+                continue;
             }
+            let Some(mut state) = self.domains.try_lock_shard(shard)? else {
+                continue;
+            };
+            if state.prune_pass_left == 0 {
+                state.prune_pass_left = state.chain_count();
+            }
+            let allowance = remaining.min(state.prune_pass_left);
+            let scanned = prune_shard_at_horizon(&mut state, horizon, allowance, &mut report);
+            remaining -= scanned;
+            // A pass ends early when its chains were removed or visited.
+            state.prune_pass_left = if scanned < allowance {
+                0
+            } else {
+                state.prune_pass_left - scanned
+            };
+            let next = if state.prune_pass_left == 0 {
+                (shard + 1) % DOMAIN_SHARDS
+            } else {
+                shard
+            };
+            cursor.store(next, Ordering::Relaxed);
         }
         Ok(report)
     }
@@ -221,7 +205,7 @@ impl MvccRuntime {
         self.coordinator.with_gc_barrier(permit, |metadata, epoch| {
             #[cfg(test)]
             self.run_gc_rebase_before_domains_hook_for_test()?;
-            let state = self.domains.lock()?;
+            let shards = self.domains.lock_all()?;
             // An object the home version store holds a newer (or equal)
             // version of: its current record is that version, not the
             // domains' value. Without an attached store no object is.
@@ -233,7 +217,7 @@ impl MvccRuntime {
             Ok(MvccRebasePlan {
                 epoch,
                 metadata,
-                expected_objects: validate_rebase_state(&state, in_place)?,
+                expected_objects: validate_rebase_state(&shards, in_place)?,
             })
         })
     }
@@ -253,22 +237,15 @@ impl MvccRuntime {
                 .complete_gc_rebase(permit, &epoch, expected_metadata, |_| {
                     #[cfg(test)]
                     self.run_gc_rebase_before_domains_hook_for_test()?;
-                    let mut state = self.domains.lock()?;
-                    validate_rebase_state_matches(&state, &expected_objects)?;
-                    state.memories.chains.clear();
-                    state.memories.prune_cursor = None;
-                    state.memory_sizes.chains.clear();
-                    state.memory_sizes.prune_cursor = None;
-                    state.globals.chains.clear();
-                    state.globals.prune_cursor = None;
-                    state.tables.chains.clear();
-                    state.tables.prune_cursor = None;
-                    state.table_sizes.chains.clear();
-                    state.table_sizes.prune_cursor = None;
-                    state.objects.chains.clear();
-                    state.objects.prune_cursor = None;
-                    state.next_prune_table = 0;
-                    Ok(state)
+                    // Every shard, ascending, held until the coordinator
+                    // has advanced the baseline (the guards are returned).
+                    let mut shards = self.domains.lock_all()?;
+                    validate_rebase_state_matches(&shards, &expected_objects)?;
+                    for state in shards.iter_mut() {
+                        **state = super::domains::MvccDomainState::default();
+                    }
+                    self.domains.prune_shard().store(0, Ordering::Relaxed);
+                    Ok(shards)
                 })?;
         drop(domains);
         Ok(metadata)
@@ -298,31 +275,37 @@ impl MvccRuntime {
 
     #[cfg(test)]
     pub(crate) fn total_version_chain_count_for_test(&self) -> Result<usize> {
-        let state = self.domains.lock()?;
-        Ok(state.memories.chains.len()
-            + state.memory_sizes.chains.len()
-            + state.globals.chains.len()
-            + state.tables.chains.len()
-            + state.table_sizes.chains.len()
-            + state.objects.chains.len())
+        let mut count = 0;
+        self.domains.for_each_shard(|state| {
+            count += state.chain_count();
+            Ok(())
+        })?;
+        Ok(count)
     }
 
     #[cfg(test)]
     pub(crate) fn prune_cursor_state_for_test(
         &self,
     ) -> Result<(usize, [Option<usize>; VERSION_TABLE_COUNT])> {
-        let state = self.domains.lock()?;
-        Ok((
-            state.next_prune_table,
-            [
-                state.memories.prune_cursor.map(|_| 0),
-                state.memory_sizes.prune_cursor.map(|_| 1),
-                state.globals.prune_cursor.map(|_| 2),
-                state.tables.prune_cursor.map(|_| 3),
-                state.table_sizes.prune_cursor.map(|_| 4),
-                state.objects.prune_cursor.map(|_| 5),
-            ],
-        ))
+        // The shard cursor, then per table whether any shard has a cursor.
+        let mut cursors = [None; VERSION_TABLE_COUNT];
+        self.domains.for_each_shard(|state| {
+            let set = [
+                state.memories.prune_cursor.is_some(),
+                state.memory_sizes.prune_cursor.is_some(),
+                state.globals.prune_cursor.is_some(),
+                state.tables.prune_cursor.is_some(),
+                state.table_sizes.prune_cursor.is_some(),
+                state.objects.prune_cursor.is_some(),
+            ];
+            for (table, set) in set.into_iter().enumerate() {
+                if set {
+                    cursors[table] = Some(table);
+                }
+            }
+            Ok(())
+        })?;
+        Ok((self.domains.prune_shard().load(Ordering::Relaxed), cursors))
     }
 
     #[cfg(test)]
@@ -356,18 +339,18 @@ impl MvccRuntime {
     }
 }
 
+/// Validate every shard's chains (ascending); the expected objects are listed
+/// shard by shard, in key order within a shard, the order
+/// `validate_rebase_state_matches` walks.
 fn validate_rebase_state(
-    state: &super::domains::MvccDomainState,
+    shards: &[DomainShardGuard<'_>],
     in_place: impl Fn(ObjectId, Option<CommitTimestamp>) -> bool,
 ) -> Result<Vec<MvccExpectedObjectState>> {
-    validate_committed_chains(&state.memories.chains, "tmemory")?;
-    validate_committed_chains(&state.memory_sizes.chains, "tmemory size")?;
-    validate_committed_chains(&state.globals.chains, "global")?;
-    validate_committed_chains(&state.tables.chains, "table")?;
-    validate_committed_chains(&state.table_sizes.chains, "table size")?;
-
-    let mut expected_objects = Vec::with_capacity(state.objects.chains.len());
-    for (&object, chain) in &state.objects.chains {
+    for state in shards {
+        validate_shard_chains(state)?;
+    }
+    let mut expected_objects = Vec::new();
+    for (&object, chain) in shards.iter().flat_map(|state| state.objects.chains.iter()) {
         ensure!(
             !chain.has_pending_version(),
             "MVCC object chain has a pending version during GC rebase"
@@ -430,20 +413,32 @@ fn validate_current_objects(
     Ok(())
 }
 
-fn validate_rebase_state_matches(
-    state: &super::domains::MvccDomainState,
-    expected_objects: &[MvccExpectedObjectState],
-) -> Result<()> {
+fn validate_shard_chains(state: &super::domains::MvccDomainState) -> Result<()> {
     validate_committed_chains(&state.memories.chains, "tmemory")?;
     validate_committed_chains(&state.memory_sizes.chains, "tmemory size")?;
     validate_committed_chains(&state.globals.chains, "global")?;
     validate_committed_chains(&state.tables.chains, "table")?;
     validate_committed_chains(&state.table_sizes.chains, "table size")?;
+    Ok(())
+}
+
+fn validate_rebase_state_matches(
+    shards: &[DomainShardGuard<'_>],
+    expected_objects: &[MvccExpectedObjectState],
+) -> Result<()> {
+    for state in shards {
+        validate_shard_chains(state)?;
+    }
     ensure!(
-        state.objects.chains.len() == expected_objects.len(),
+        shards.iter().map(|state| state.objects.chains.len()).sum::<usize>()
+            == expected_objects.len(),
         "MVCC object version state changed after object validation"
     );
-    for ((&object, chain), expected) in state.objects.chains.iter().zip(expected_objects) {
+    for ((&object, chain), expected) in shards
+        .iter()
+        .flat_map(|state| state.objects.chains.iter())
+        .zip(expected_objects)
+    {
         ensure!(
             !chain.has_pending_version(),
             "MVCC object chain has a pending version during GC rebase"
@@ -493,6 +488,82 @@ fn validate_committed_chains<K, T>(
         );
     }
     Ok(())
+}
+
+/// The rotation over one shard's six tables (the former whole-domains
+/// rotation): up to `allowance` first visits, none of a chain twice.
+/// Returns the chains scanned.
+fn prune_shard_at_horizon(
+    state: &mut super::domains::MvccDomainState,
+    horizon: CommitTimestamp,
+    allowance: usize,
+    report: &mut MvccPruneReport,
+) -> usize {
+    // Pruning at one horizon is idempotent, so a second visit to the same
+    // chain within this call cannot remove anything. Stop visiting a table
+    // once every chain it held at entry has been seen.
+    let lengths = [
+        state.memories.chains.len(),
+        state.memory_sizes.chains.len(),
+        state.globals.chains.len(),
+        state.tables.chains.len(),
+        state.table_sizes.chains.len(),
+        state.objects.chains.len(),
+    ];
+    let mut visits = [0usize; VERSION_TABLE_COUNT];
+    let mut scanned_here = 0;
+    for _ in 0..allowance {
+        let mut scanned = false;
+        for _ in 0..VERSION_TABLE_COUNT {
+            let table = state.next_prune_table;
+            state.next_prune_table = (state.next_prune_table + 1) % VERSION_TABLE_COUNT;
+            if visits[table] >= lengths[table] {
+                continue;
+            }
+            let outcome = match table {
+                0 => {
+                    let table = &mut state.memories;
+                    prune_one_typed_chain(&mut table.chains, &mut table.prune_cursor, horizon)
+                }
+                1 => {
+                    let table = &mut state.memory_sizes;
+                    prune_one_typed_chain(&mut table.chains, &mut table.prune_cursor, horizon)
+                }
+                2 => {
+                    let table = &mut state.globals;
+                    prune_one_typed_chain(&mut table.chains, &mut table.prune_cursor, horizon)
+                }
+                3 => {
+                    let table = &mut state.tables;
+                    prune_one_typed_chain(&mut table.chains, &mut table.prune_cursor, horizon)
+                }
+                4 => {
+                    let table = &mut state.table_sizes;
+                    prune_one_typed_chain(&mut table.chains, &mut table.prune_cursor, horizon)
+                }
+                5 => {
+                    let table = &mut state.objects;
+                    prune_one_typed_chain(&mut table.chains, &mut table.prune_cursor, horizon)
+                }
+                _ => unreachable!(),
+            };
+            let Some((removed_versions, removed_chain)) = outcome else {
+                continue;
+            };
+            report.scanned_chains += 1;
+            report.removed_versions += removed_versions;
+            report.removed_chains += usize::from(removed_chain);
+            report.scanned_by_table[table] += 1;
+            visits[table] += 1;
+            scanned_here += 1;
+            scanned = true;
+            break;
+        }
+        if !scanned {
+            break;
+        }
+    }
+    scanned_here
 }
 
 fn prune_one_typed_chain<K, T>(

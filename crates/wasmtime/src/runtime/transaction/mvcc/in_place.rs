@@ -22,8 +22,8 @@
 //! Both rules come from `tests/transaction_gc_tla/inplace_version_store/
 //! InPlaceMvcc.tla` (`FixRegisterOop`, `FixDomainBaseline`).
 //!
-//! Lock order (acyclic): `gc_state -> coordinator -> domains -> store shard ->
-//! GC pin registry`. The store reads its snapshot pin from the coordinator's
+//! Lock order (acyclic): `gc_state -> coordinator -> domains shards
+//! (ascending) -> store shard -> GC pin registry`. The store reads its snapshot pin from the coordinator's
 //! published horizon (an atomic), never from the coordinator mutex, and no
 //! path that holds the coordinator mutex takes a shard lock: snapshot finish,
 //! the rebase and the GC drains advance the store after releasing it.
@@ -82,7 +82,8 @@ impl InPlaceStore {
     }
 
     /// Choose the version source for `object` at `snapshot`. The caller holds
-    /// the domains lock (`state`) for the lookup and the read that follows.
+    /// the object's domains shard (`state`) for the lookup and the read that
+    /// follows.
     ///
     /// Delayed install (`CURRENT_IN_STORE`): the store answers every version
     /// it holds, the home's too (read under its shard lock), so `Home` is
@@ -226,25 +227,33 @@ impl MvccRuntime {
         &self,
         store: &SelectedHomeStore,
     ) -> Result<usize> {
-        // Coordinator first and released, then domains, then shards.
+        // Coordinator first and released, then domains shards, then store
+        // shards.
         let horizon = self.coordinator.pruning_horizon()?;
-        // Find the collapsed chains under the shard read locks first and take
-        // the domains lock only to decide those. The install service runs
-        // this after every drain, which under Redo is the end of most
-        // transactions: holding the region-wide domains mutex across a
-        // write-lock sweep of every shard serialised every committer's
-        // prepare, reads and certification behind it. Each chain is still
-        // released only under the domains lock and its shard's write lock,
-        // with the same predicate; one that collapses after the scan waits
-        // for the next release, as one collapsing after a sweep always did.
-        let candidates = store.collapsed_chain_candidates(horizon);
+        // Find the collapsed chains under the store shard read locks first
+        // and take a domains shard only to decide its objects. The install
+        // service runs this after every drain, which under Redo is the end
+        // of most transactions. Each chain is still released only under its
+        // object's domains shard and its store shard's write lock, with the
+        // same predicate: the domains chain it checks for is created and
+        // removed only under that domains shard. One that collapses after
+        // the scan waits for the next release, as one collapsing after a
+        // sweep always did. One domains shard is held at a time.
+        let mut candidates = store.collapsed_chain_candidates(horizon);
         if candidates.is_empty() {
             return Ok(0);
         }
-        let state = self.domains.lock()?;
-        Ok(store.release_collapsed_objects_where(&candidates, |object, stamp| {
-            stamp <= horizon && !state.objects.chains.contains_key(&object)
-        }))
+        candidates.sort_by_key(|object| super::shard_of_object(*object));
+        let mut released = 0;
+        for group in
+            candidates.chunk_by(|a, b| super::shard_of_object(*a) == super::shard_of_object(*b))
+        {
+            let state = self.domains.lock_object(group[0])?;
+            released += store.release_collapsed_objects_where(group, |object, stamp| {
+                stamp <= horizon && !state.objects.chains.contains_key(&object)
+            });
+        }
+        Ok(released)
     }
 
     /// Drop every pre-image no pin needs, then release the collapsed chains

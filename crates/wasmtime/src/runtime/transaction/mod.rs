@@ -252,7 +252,7 @@ pub(crate) use durable_ref::{
 pub(crate) use mvcc::{CommitState, MvccCommitFaultPoint, MvccCommitTestHook};
 #[cfg(feature = "transaction-mvcc")]
 pub(crate) use mvcc::{
-    InstalledDomainKeys, MvccRuntime, PreparedDomainValues, PreparedObjectValue, PreparedValue,
+    DomainShardSet, InstalledDomainKeys, MvccRuntime, PreparedDomainValues, PreparedObjectValue, PreparedValue,
 };
 pub(crate) use object_heap::TxObjectHeader;
 pub(crate) use object_heap::encode_object_record as encode_object_record_for_recovery;

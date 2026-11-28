@@ -6,7 +6,8 @@
 use super::*;
 use crate::runtime::transaction::logging::mvcc::MvccLoggingScheme;
 use crate::runtime::transaction::{
-    InstalledDomainKeys, MvccRuntime, MvccTerminalDecision, SelectedMvccTerminalCommitState,
+    DomainShardSet, InstalledDomainKeys, MvccRuntime, MvccTerminalDecision,
+    SelectedMvccTerminalCommitState,
     PreparedDomainValues, PreparedObjectValue, PreparedValue, TMEMORY_GRANULE_SIZE,
 };
 use alloc::collections::BTreeSet;
@@ -484,10 +485,17 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         &durable_publications,
         &mut physical_values,
     )?;
-    let mut prepare = visibility.begin_prepare(commit.clone())?;
+    // Lock the domains shards of every key this commit appends or registers,
+    // and only those: commits on keys in other shards prepare in parallel.
+    let mut shards = DomainShardSet::of_values(&physical_values);
+    if let Some(homes) = homes.homes.as_ref() {
+        homes.add_domain_shards(&mut shards);
+    }
+    let mut prepare = visibility.begin_prepare_in(commit.clone(), shards)?;
     prepare.append_prepared_values(physical_values)?;
-    // In-place entries in the same domains-lock window as the pending
-    // versions (no snapshot reader can interleave with either).
+    // In-place entries in the same domains-shard window as the pending
+    // versions (no snapshot reader of these objects can interleave with
+    // either).
     if let Some(homes) = homes.homes.as_mut() {
         homes.register(&mut prepare)?;
     }

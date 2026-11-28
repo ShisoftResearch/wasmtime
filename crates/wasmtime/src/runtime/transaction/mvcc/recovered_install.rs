@@ -2,23 +2,23 @@
 //! Physical object history and retained-E inventories remain native authority;
 //! none of the pre-recovery application version tables remain live histories.
 
-use super::{MvccDomainState, MvccRuntime};
+use super::{DomainShardGuard, MvccDomainState, MvccRuntime};
 use crate::prelude::*;
 use crate::runtime::transaction::mvcc::coordinator::PreparedRecoveredCoordinatorInstall;
 use crate::runtime::transaction::visibility::CommitTimestamp;
-use std::sync::MutexGuard;
 
 #[derive(Debug)]
 pub(crate) struct PreparedRecoveredMvccInstall<'a> {
     coordinator: PreparedRecoveredCoordinatorInstall<'a>,
-    domains: MutexGuard<'a, MvccDomainState>,
+    /// Every domains shard, ascending.
+    domains: Vec<DomainShardGuard<'a>>,
 }
 
 /// Keep this value until every outer recovery lock has been released: payload
 /// buffers, commit Arcs and native extern history must be dropped outside locks.
 #[derive(Debug)]
 pub(crate) struct DisplacedRecoveredMvccHistory {
-    _domains: MvccDomainState,
+    _domains: Vec<MvccDomainState>,
 }
 
 impl MvccRuntime {
@@ -34,7 +34,7 @@ impl MvccRuntime {
         floor: CommitTimestamp,
     ) -> Result<PreparedRecoveredMvccInstall<'_>> {
         let coordinator = self.coordinator.prepare_recovered_install(floor)?;
-        let domains = self.domains.lock()?;
+        let domains = self.domains.lock_all()?;
         Ok(PreparedRecoveredMvccInstall {
             coordinator,
             domains,
@@ -50,7 +50,11 @@ impl PreparedRecoveredMvccInstall<'_> {
     /// it does not alter native object versions, outcomes, topology or E cuts.
     pub(crate) fn install(mut self) -> DisplacedRecoveredMvccHistory {
         let displaced = DisplacedRecoveredMvccHistory {
-            _domains: core::mem::take(&mut *self.domains),
+            _domains: self
+                .domains
+                .iter_mut()
+                .map(|state| core::mem::take(&mut **state))
+                .collect(),
         };
         self.coordinator.install();
         drop(self.domains);
@@ -243,7 +247,8 @@ mod tests {
         let poisoned = runtime.clone();
         assert!(
             std::thread::spawn(move || {
-                let _domains = poisoned.domains.state.lock().unwrap();
+                // One shard is enough: recovery takes every shard.
+                let _domains = poisoned.domains.lock_shard(super::super::DOMAIN_SHARDS - 1).unwrap();
                 panic!("poison recovery domain lock");
             })
             .join()

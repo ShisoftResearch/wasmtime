@@ -1,0 +1,193 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 44 and seed 9165044393939929043 with 8 workers on 32 cores with 3641MB heap and 64MB offheap memory [pid: 2046706] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/mvcc-domains-2026-11-28/tests/transaction_gc_tla/mvcc_domain_shards/MvccDomainShards.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module MvccDomainShards
+Starting... (2026-11-28 00:44:07)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-28 00:44:07.
+Error: Invariant NoSpanningPrepare is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ reads = 0
+/\ rmv = [w1 |-> 1, w2 |-> 1, w3 |-> 1]
+/\ cur = [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"]
+/\ rebases = 0
+/\ pred = [ w1 |-> [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"],
+  w2 |-> [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"],
+  w3 |-> [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"] ]
+/\ permit = [a |-> "none", d |-> "none", b |-> "none", c |-> "none"]
+/\ rkey = "a"
+/\ clock = 0
+/\ aborts = 0
+/\ ph = 0
+/\ ppc = "idle"
+/\ rpc = "idle"
+/\ rsnap = 0
+/\ prunes = 0
+/\ rec = [w1 |-> "none", w2 |-> "none", w3 |-> "none"]
+/\ hist = [ a |-> <<[v |-> "v0", t |-> 0]>>,
+  d |-> <<[v |-> "v0", t |-> 0]>>,
+  b |-> <<[v |-> "v0", t |-> 0]>>,
+  c |-> <<[v |-> "v0", t |-> 0]>> ]
+/\ gcActive = FALSE
+/\ chain = [a |-> <<>>, d |-> <<>>, b |-> <<>>, c |-> <<>>]
+/\ ts = [w1 |-> 0, w2 |-> 0, w3 |-> 0]
+/\ gpc = "idle"
+/\ wsnap = [w1 |-> 0, w2 |-> 0, w3 |-> 0]
+/\ baseline = 0
+/\ rres = "v0"
+/\ held = [w1 |-> {}, w2 |-> {}, w3 |-> {}]
+/\ wpc = [w1 |-> "idle", w2 |-> "idle", w3 |-> "idle"]
+/\ gheld = {}
+/\ owner = <<"none", "none">>
+
+State 2: <WBegin line 116, col 5 to line 120, col 17 of module MvccDomainShards>
+/\ reads = 0
+/\ rmv = [w1 |-> 1, w2 |-> 1, w3 |-> 1]
+/\ cur = [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"]
+/\ rebases = 0
+/\ pred = [ w1 |-> [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"],
+  w2 |-> [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"],
+  w3 |-> [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"] ]
+/\ permit = [a |-> "none", d |-> "none", b |-> "none", c |-> "none"]
+/\ rkey = "a"
+/\ clock = 0
+/\ aborts = 0
+/\ ph = 0
+/\ ppc = "idle"
+/\ rpc = "idle"
+/\ rsnap = 0
+/\ prunes = 0
+/\ rec = [w1 |-> "none", w2 |-> "none", w3 |-> "none"]
+/\ hist = [ a |-> <<[v |-> "v0", t |-> 0]>>,
+  d |-> <<[v |-> "v0", t |-> 0]>>,
+  b |-> <<[v |-> "v0", t |-> 0]>>,
+  c |-> <<[v |-> "v0", t |-> 0]>> ]
+/\ gcActive = FALSE
+/\ chain = [a |-> <<>>, d |-> <<>>, b |-> <<>>, c |-> <<>>]
+/\ ts = [w1 |-> 0, w2 |-> 0, w3 |-> 0]
+/\ gpc = "idle"
+/\ wsnap = [w1 |-> 0, w2 |-> 0, w3 |-> 0]
+/\ baseline = 0
+/\ rres = "v0"
+/\ held = [w1 |-> {}, w2 |-> {}, w3 |-> {}]
+/\ wpc = [w1 |-> "idle", w2 |-> "begun", w3 |-> "idle"]
+/\ gheld = {}
+/\ owner = <<"none", "none">>
+
+State 3: <WCertify line 125, col 5 to line 135, col 17 of module MvccDomainShards>
+/\ reads = 0
+/\ rmv = [w1 |-> 1, w2 |-> 1, w3 |-> 1]
+/\ cur = [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"]
+/\ rebases = 0
+/\ pred = [ w1 |-> [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"],
+  w2 |-> [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"],
+  w3 |-> [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"] ]
+/\ permit = [a |-> "none", d |-> "w2", b |-> "none", c |-> "w2"]
+/\ rkey = "a"
+/\ clock = 0
+/\ aborts = 0
+/\ ph = 0
+/\ ppc = "idle"
+/\ rpc = "idle"
+/\ rsnap = 0
+/\ prunes = 0
+/\ rec = [w1 |-> "none", w2 |-> "pending", w3 |-> "none"]
+/\ hist = [ a |-> <<[v |-> "v0", t |-> 0]>>,
+  d |-> <<[v |-> "v0", t |-> 0]>>,
+  b |-> <<[v |-> "v0", t |-> 0]>>,
+  c |-> <<[v |-> "v0", t |-> 0]>> ]
+/\ gcActive = FALSE
+/\ chain = [a |-> <<>>, d |-> <<>>, b |-> <<>>, c |-> <<>>]
+/\ ts = [w1 |-> 0, w2 |-> 0, w3 |-> 0]
+/\ gpc = "idle"
+/\ wsnap = [w1 |-> 0, w2 |-> 0, w3 |-> 0]
+/\ baseline = 0
+/\ rres = "v0"
+/\ held = [w1 |-> {}, w2 |-> {}, w3 |-> {}]
+/\ wpc = [w1 |-> "idle", w2 |-> "locking", w3 |-> "idle"]
+/\ gheld = {}
+/\ owner = <<"none", "none">>
+
+State 4: <WLock line 139, col 5 to line 146, col 17 of module MvccDomainShards>
+/\ reads = 0
+/\ rmv = [w1 |-> 1, w2 |-> 1, w3 |-> 1]
+/\ cur = [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"]
+/\ rebases = 0
+/\ pred = [ w1 |-> [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"],
+  w2 |-> [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"],
+  w3 |-> [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"] ]
+/\ permit = [a |-> "none", d |-> "w2", b |-> "none", c |-> "w2"]
+/\ rkey = "a"
+/\ clock = 0
+/\ aborts = 0
+/\ ph = 0
+/\ ppc = "idle"
+/\ rpc = "idle"
+/\ rsnap = 0
+/\ prunes = 0
+/\ rec = [w1 |-> "none", w2 |-> "pending", w3 |-> "none"]
+/\ hist = [ a |-> <<[v |-> "v0", t |-> 0]>>,
+  d |-> <<[v |-> "v0", t |-> 0]>>,
+  b |-> <<[v |-> "v0", t |-> 0]>>,
+  c |-> <<[v |-> "v0", t |-> 0]>> ]
+/\ gcActive = FALSE
+/\ chain = [a |-> <<>>, d |-> <<>>, b |-> <<>>, c |-> <<>>]
+/\ ts = [w1 |-> 0, w2 |-> 0, w3 |-> 0]
+/\ gpc = "idle"
+/\ wsnap = [w1 |-> 0, w2 |-> 0, w3 |-> 0]
+/\ baseline = 0
+/\ rres = "v0"
+/\ held = [w1 |-> {}, w2 |-> {1}, w3 |-> {}]
+/\ wpc = [w1 |-> "idle", w2 |-> "locking", w3 |-> "idle"]
+/\ gheld = {}
+/\ owner = <<"w2", "none">>
+
+State 5: <WLock line 139, col 5 to line 146, col 17 of module MvccDomainShards>
+/\ reads = 0
+/\ rmv = [w1 |-> 1, w2 |-> 1, w3 |-> 1]
+/\ cur = [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"]
+/\ rebases = 0
+/\ pred = [ w1 |-> [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"],
+  w2 |-> [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"],
+  w3 |-> [a |-> "v0", d |-> "v0", b |-> "v0", c |-> "v0"] ]
+/\ permit = [a |-> "none", d |-> "w2", b |-> "none", c |-> "w2"]
+/\ rkey = "a"
+/\ clock = 0
+/\ aborts = 0
+/\ ph = 0
+/\ ppc = "idle"
+/\ rpc = "idle"
+/\ rsnap = 0
+/\ prunes = 0
+/\ rec = [w1 |-> "none", w2 |-> "pending", w3 |-> "none"]
+/\ hist = [ a |-> <<[v |-> "v0", t |-> 0]>>,
+  d |-> <<[v |-> "v0", t |-> 0]>>,
+  b |-> <<[v |-> "v0", t |-> 0]>>,
+  c |-> <<[v |-> "v0", t |-> 0]>> ]
+/\ gcActive = FALSE
+/\ chain = [a |-> <<>>, d |-> <<>>, b |-> <<>>, c |-> <<>>]
+/\ ts = [w1 |-> 0, w2 |-> 0, w3 |-> 0]
+/\ gpc = "idle"
+/\ wsnap = [w1 |-> 0, w2 |-> 0, w3 |-> 0]
+/\ baseline = 0
+/\ rres = "v0"
+/\ held = [w1 |-> {}, w2 |-> {1, 2}, w3 |-> {}]
+/\ wpc = [w1 |-> "idle", w2 |-> "locking", w3 |-> "idle"]
+/\ gheld = {}
+/\ owner = <<"w2", "w2">>
+
+588 states generated, 280 distinct states found, 164 states left on queue.
+The depth of the complete state graph search is 7.
+The average outdegree of the complete state graph is 3 (minimum is 1, the maximum 8 and the 95th percentile is 6).
+Finished in 00s at (2026-11-28 00:44:07)

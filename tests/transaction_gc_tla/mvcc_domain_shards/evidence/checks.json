@@ -1,0 +1,84 @@
+{
+  "java": "openjdk version \"25.0.5.1\" 2026-11-17\nOpenJDK Runtime Environment (build 25.0.5.1+2-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.1+2-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "MvccDomainShards.tla": "aade859e815a009b4b3e5a8efd4aedc156d8fc37889274d182ae94c697b07042",
+    "check.py": "b23742c8fbc4d6014758e15b8c1f0c53ac89d5deb9a22057572f23e0542743a1",
+    "README.md": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bad_lazy_order.cfg": "ca77a8b2f6a637277cc1bb2503513660b0a3a94b556491aa3f1f248ae395d8ff",
+    "bad_missing_shard.cfg": "db87ce2fdae1ed7a0939360dabc6cc29d8fda7407cea02fde084d7c788f266cd",
+    "bad_prune_ignores_snapshots.cfg": "c60c045e19486e5ac0aee27d2245ddf79d87ab206410205aa27b1e8588027ba0",
+    "safe.cfg": "5bafaea333497886cf7696faee247c3c786742dbcb821b145cb13fa7cd2ba558",
+    "witness_parallel_prepare.cfg": "5cd36d3d992f1cc96b382ad812909207943fc4ac4aaf3d1cfac0bc4dca6ecaf5",
+    "witness_spanning_prepare.cfg": "e79dba7ad04e36a3899e4cc090463f92a2eb791985b9a6af5c1504648430d6f0"
+  },
+  "results": [
+    {
+      "case": "safe",
+      "expected": "pass",
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 4026528,
+        "distinct": 1182086,
+        "queued": 0
+      }
+    },
+    {
+      "case": "bad_lazy_order",
+      "expected": "deadlock",
+      "exit_code": 11,
+      "passed": true,
+      "counts": {
+        "generated": 12059,
+        "distinct": 3845,
+        "queued": 1567
+      }
+    },
+    {
+      "case": "bad_missing_shard",
+      "expected": "SnapshotReads",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 5230,
+        "distinct": 1818,
+        "queued": 869
+      }
+    },
+    {
+      "case": "bad_prune_ignores_snapshots",
+      "expected": "SnapshotReads",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 19262,
+        "distinct": 6150,
+        "queued": 2492
+      }
+    },
+    {
+      "case": "witness_parallel_prepare",
+      "expected": "NoParallelPrepare",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 2019,
+        "distinct": 740,
+        "queued": 372
+      }
+    },
+    {
+      "case": "witness_spanning_prepare",
+      "expected": "NoSpanningPrepare",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 588,
+        "distinct": 280,
+        "queued": 164
+      }
+    }
+  ]
+}
