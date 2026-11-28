@@ -41,6 +41,27 @@ otherwise share a chunk the deferred cleanup later retires.
 In the runtime (`TransactionState::held_log_segment`), this keeps one stream
 per Store for object transactions under Zero, MVCC, Redo and Undo.
 
+## Held image streams (2026-11-28, `HoldImages`)
+
+An image-only commit no longer releases its lease. The stream continues and
+its image chunk stays live, owned by the lease ("held"); the next
+transaction appends to the same log block and chunk. The stream ends
+(`images_end`) once its block is half full, after an abort with effects, or
+when a Redo install is deferred: its chunk is retired by the owner and the
+lease released. Every other release of a stream with a held chunk (a commit
+whose cleanup is deferred, a rebind of the held name to a fresh one, a lease
+dropped between transactions) hands the chunk to the deferred cleanup
+(`pending`), which any state may retire. Block retirement and recovery with
+held streams are checked by
+`docs/shisoft/logging-retirement-model/held_streams.py`; this model checks
+the lease side.
+
+The first TLC run of the extension found two orphaned held chunks:
+a rebind to a fresh name (another region) and a release after a commit with
+deferred cleanup left the old name's chunk held by no lease. Both now hand
+the chunk off (`Begin`, `Commit`), as the runtime does (the rebind leaves the
+registration idle for a taker; `prepare_active_publication`).
+
 ## What the model checks
 
 `Safe` (`safe.cfg`, and the old release-always policy in `release_always_safe.cfg`):
@@ -55,6 +76,10 @@ per Store for object transactions under Zero, MVCC, Redo and Undo.
 - `UniqueLease`: no two workers hold one name.
 - `NoSharedUndoChunk`: no transaction writes to a stream whose undo chunk
   still awaits deferred retirement.
+- `NoAppendRetired`: no transaction appends to a stream whose image chunk was
+  retired.
+- `HeldOwned`: every held chunk belongs to exactly one live lease of its name
+  and is not also awaiting deferred cleanup.
 
 `FreshOnlyWhenForced`: a fresh name is taken only when the held lease could
 not continue (no lease after a start, crash or required release; another
@@ -72,6 +97,9 @@ region; uncaptured below the floor).
 | `hold_pending` | keeping a lease while cleanup is pending violates `NoSharedUndoChunk` |
 | `known_continuation_witness` | a held lease continues as Known after a capture |
 | `shared_stream_witness` | one stream carries two transactions |
+| `hold_after_end` | keeping the lease after the stream ended violates `NoAppendRetired` |
+| `hand_off_held` | handing a held chunk to deferred cleanup while keeping the lease violates `NoSharedUndoChunk` |
+| `held_continuation_witness` | a held image stream carries a later transaction's images |
 
 Bounds: two workers, two regions, names 1–8, five transactions, one GC capture
 and seal, one crash. Run `./check.py`; it writes `evidence/`.

@@ -1,0 +1,12 @@
+held streams: stores=2 granules=2 transactions/store=2, one crash at any state, aborts on, chunk retirement may fail, redo installs may be deferred
+scheme policy               states blocks chunks  result  (expected)
+undo   no-birth             453929      4      4  ok  (as expected)
+undo   no-keep-newest          231      2      2  VIOLATES NAMES: stream 1 issued again after reopen; trace: begin image home lp end chunk retire crash  (as expected)
+undo   no-block              34350      4      4  VIOLATES DURABLE: granule 0 recovered 0, last committed 2; trace: begin image abort begin image home lp end chunk retire unlock begin image home lp continue retire crash  (as expected)
+undo   take-busy            205248      4      4  VIOLATES MISSING: granule 0: required undo image of stream 1 has no body; trace: begin begin image home image home lp continue lp end chunk retire retire unlock begin image unlock begin image home lp continue retire crash  (as expected)
+redo   no-birth            1422792      4      4  VIOLATES DURABLE: granule 0 recovered 1, last committed 2; trace: begin image lp install continue retire unlock begin image lp install end chunk retire unlock begin image lp install continue retire crash  (as expected)
+redo   no-keep-newest          535      2      2  VIOLATES NAMES: stream 1 issued again after reopen; trace: begin image lp install end chunk retire crash  (as expected)
+redo   retire-on-defer          89      2      2  VIOLATES DURABLE: granule 0 recovered 0, last committed 1; trace: begin image lp defer chunk crash  (as expected)
+redo   take-busy            988706      4      4  VIOLATES DURABLE: granule 0 recovered 1, last committed 4; trace: begin begin image image lp install continue abort chunk begin image lp install continue retire unlock begin image lp retire crash  (as expected)
+
+[exited with code 0]

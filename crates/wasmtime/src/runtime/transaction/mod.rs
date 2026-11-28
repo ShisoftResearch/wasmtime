@@ -744,6 +744,19 @@ mod in_place_mvcc_redo_tests;
     unix
 ))]
 mod in_place_occ_tests;
+// Held image streams: Undo and Redo object commits keep their stream.
+#[cfg(all(
+    test,
+    any(
+        feature = "transaction-logging-undo",
+        feature = "transaction-logging-redo"
+    ),
+    feature = "cranelift",
+    feature = "gc",
+    feature = "wat",
+    unix
+))]
+mod held_image_stream_tests;
 
 #[cfg(all(
     test,

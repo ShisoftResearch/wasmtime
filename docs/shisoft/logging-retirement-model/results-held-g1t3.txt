@@ -1,0 +1,8 @@
+held streams: stores=2 granules=1 transactions/store=3, one crash at any state, aborts on, chunk retirement may fail, redo installs may be deferred
+scheme policy               states blocks chunks  result  (expected)
+undo   held                 203045      6      6  ok  (as expected)
+undo   no-birth             202813      6      6  ok  (as expected)
+undo   take-busy            203045      6      6  ok  (UNEXPECTED (want MISSING))
+redo   held                6468069      6      6  ok  (as expected)
+redo   no-birth            6465837      6      6  ok  (UNEXPECTED (want DURABLE))
+redo   take-busy           6468069      6      6  ok  (UNEXPECTED (want DURABLE))

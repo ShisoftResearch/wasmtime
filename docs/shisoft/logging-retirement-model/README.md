@@ -224,3 +224,75 @@ first; with failing chunk retirement they did not finish (see Results).
 
 Without `--seal-cut` the model is unchanged: the recorded runs above
 reproduce exactly (checked for `--granules 1 --schemes zero`).
+
+## Held image streams (2026-11-28)
+
+`held_streams.py` checks the design of G1 and G2
+(`docs/shisoft/2026-11-27-logging-cost-model.md` section 5): an image-only
+commit no longer ends its stream. The stream keeps its lease, the next
+commit appends to the same log block and image chunk, and the chunk and the
+block are retired only once the stream ends (half-full block, abort with
+effects, deferred Redo install). `model.py` models one block and one chunk
+per transaction and cannot express this, so the new model has per-stream
+log blocks with many transactions' entries and per-chunk liveness. Its rules
+are the runtime's (`TransactionState::finish_commit_lp_cleanup`,
+`retire_committed_image_logs`, `region_runtime/held_images.rs`); the module
+docstring lists them.
+
+What changes in the guards:
+
+- **birth (new, Redo).** A held stream keeps committed images' bodies live
+  after their homes are installed. If a newer image of the same granule sits
+  in a block that is retired, recovery's rule (newest committed image,
+  replayed if its body is live) picks the older live one and replays a stale
+  value. The old "deferred" guard (no live chunk anywhere) would block every
+  retirement while any Store holds a stream. Instead every held stream
+  registers a birth stamp before its first holding commit unlocks its
+  granules, and every ended stream a close stamp from the same clock; a block
+  is retired only if no registered stream was born before it closed. Any
+  image older than one in the block was committed, under the granule lock,
+  before the block closed, so its stream was registered before that.
+- **taking (new).** An idle held stream (its owner between transactions)
+  that holds a retirement back may be taken: another state retires its
+  chunks and drops its registration under the registry lock. The owner marks
+  its stream busy before its next transaction's first durable effect, so a
+  take never retires a chunk holding an uncommitted image; the owner's next
+  image opens a fresh chunk. This bounds retirement delay by idle Stores.
+- **deferred Redo installs** end the stream; the stream's chunks (which the
+  deferred commit's images share) retire with the deferred retirement after
+  the install, as before.
+- **aborts** end the stream. Redo retires its chunks (homes untouched, held
+  images installed). Undo leaves them live (the uncommitted image may be
+  required) and drops the registration: Undo needs no birth guard.
+- keep newest, block (Undo) and deferred (failed chunk retirements and
+  deferred installs) are unchanged.
+
+Results (2 stores, 2 granules, 2 transactions per store, one crash at any
+state, aborts, chunk failures, Redo installs that may defer; states are
+canonical under store symmetry, 64-bit fingerprints):
+
+| Policy | Undo | Redo |
+|---|---|---|
+| held (the design) | ok 454,993 | ok 3,345,319 |
+| per-commit (the old design) | ok 152,643 | ok 1,743,719 |
+| no-take | ok 452,225 | ok 3,334,727 |
+| no-birth | ok 453,929 (Undo needs none) | **DURABLE** 1,422,792 |
+| no-keep-newest | **NAMES** 231 | **NAMES** 535 |
+| no-block | **DURABLE** 34,350 | n/a |
+| retire-on-defer | n/a | **DURABLE** 89 |
+| take-busy | **MISSING** 205,248 | **DURABLE** 988,706 |
+
+`results-held-g2t2-positive.txt` and `results-held-g2t2-controls.txt` have
+the traces. With 3 transactions per store on 1 granule
+(`results-held-g1t3.txt`): held Undo ok 203,045, Redo ok 6,468,069; one
+granule hides the no-birth and take-busy controls (as it hides the block
+guard above: a store's newer commit on the only granule supersedes the
+stale image), so the script reports them as unexpected there. The Redo no-birth trace is the hazard itself:
+store 1 commits g0 and holds it; store 2 commits g0 again, ends its stream,
+then commits on a new stream, which retires the first; the crash replays
+store 1's stale image of g0.
+
+```
+python3 -I held_streams.py                       # every policy, both schemes (6.5 min)
+python3 -I held_streams.py --granules 1 --transactions 3 --policies held,no-birth,take-busy
+```

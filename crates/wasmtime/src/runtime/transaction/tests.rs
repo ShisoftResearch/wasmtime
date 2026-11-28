@@ -9539,6 +9539,9 @@ fn file_backed_mixed_commit_recovers_tmemory_and_reuses_committed_linear_undo_ch
         .unwrap();
     state.stage_global(0, GlobalSnapshot::GcRef(0x101)).unwrap();
     commit_active_file_backed_publications_for_test(31, &mut objects, &mut state).unwrap();
+    // The commit's stream holds its undo chunk until the stream ends, as a
+    // Store's drop ends it.
+    state.end_held_image_stream();
     drop(state);
     clear_current_thread_transaction_for_test();
 

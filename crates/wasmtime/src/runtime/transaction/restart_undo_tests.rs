@@ -378,6 +378,21 @@ mod cuts {
         target: Target,
         cut: Option<(usize, Failure)>,
     ) -> Result<(usize, bool, (i32, i32), (usize, usize))> {
+        run_with_capacity(restart, warm, target, cut, None)
+            .map(|(events, acknowledged, value, live, _)| (events, acknowledged, value, live))
+    }
+
+    /// `run_with` with held image streams ending as if a log block held
+    /// `capacity` entries (`image_stream_capacity_for_test`); also returns
+    /// the cut commit's commit-point entry index.
+    pub(super) fn run_with_capacity(
+        restart: bool,
+        warm: bool,
+        target: Target,
+        cut: Option<(usize, Failure)>,
+        capacity: Option<usize>,
+    ) -> Result<(usize, bool, (i32, i32), (usize, usize), Option<u32>)> {
+        let _capacity = capacity.map(crate::runtime::transaction::state::image_stream_capacity_for_test);
         let (engine, module) = module()?;
         let directory = tempfile::tempdir()?;
         let (memory, log) = (
@@ -404,6 +419,7 @@ mod cuts {
         let events;
         let acknowledged;
         let live;
+        let entry;
         {
             // A cut leaves this thread's current transaction set (MVCC); a real
             // crash would not carry it into the recovering process.
@@ -420,6 +436,7 @@ mod cuts {
             other.arm(usize::MAX, Failure::Before);
             let live_before = store.transaction_state().live_log_blocks_for_test();
             let result = write2(&mut store, &instance, NEW);
+            entry = crate::runtime::transaction::state::last_commit_point_entry_for_test();
             live = (
                 live_before,
                 store.transaction_state().live_log_blocks_for_test(),
@@ -445,7 +462,7 @@ mod cuts {
         shadow_log.restore()?;
         drop((shadow_memory, shadow_log));
         let (mut store, instance) = store(&engine, &module, directory.path(), false)?;
-        Ok((events, acknowledged, read2(&mut store, &instance)?, live))
+        Ok((events, acknowledged, read2(&mut store, &instance)?, live, entry))
     }
 }
 
@@ -597,4 +614,70 @@ fn tmemory_commit_is_atomic_under_every_cut_while_retiring_logs() -> Result<()> 
     );
     ensure!(violations.is_empty(), "violations: {violations:?}");
     Ok(())
+}
+
+/// Every cut of a linear-memory commit on a held image stream, in two
+/// shapes. `ending`: the warm and the first commit hold their images in the
+/// stream and the cut commit ends it (its block has no room), retiring every
+/// image chunk of the stream. Otherwise every stream ends at its first commit
+/// (the design before held streams): the cut commit retires its
+/// predecessor's log block.
+fn enumerate_held_stream_cuts(ending: bool) -> Result<()> {
+    use crate::runtime::vm::block_region::persistence_sim::Failure;
+    let new = (0x2222_2222, 0x2323_2323);
+    let old = (0x1111_1111, 0x1212_1212);
+    let capacity = if ending {
+        let (_, _, _, _, entry) = cuts::run_with_capacity(false, true, cuts::Target::Log, None, None)?;
+        let entry = entry.context("the commit published no commit point")? as usize;
+        2 * (entry + 1) - 1
+    } else {
+        1
+    };
+    let mut violations = Vec::new();
+    let mut cases = 0;
+    for target in [cuts::Target::Log, cuts::Target::Memory] {
+        let (events, _, value, (before, after), _) =
+            cuts::run_with_capacity(false, true, target, None, Some(capacity))?;
+        ensure!(value == new, "uncut commit lost: {value:x?}");
+        if !ending {
+            ensure!(
+                after <= before,
+                "the cut commit did not retire its predecessor's log ({before} -> {after} blocks)"
+            );
+        }
+        for event in 1..=events {
+            for failure in [Failure::Before, Failure::After] {
+                let (_, acknowledged, value, _, _) =
+                    cuts::run_with_capacity(false, true, target, Some((event, failure)), Some(capacity))
+                        .with_context(|| format!("{target:?} cut {event}/{events} {failure:?}"))?;
+                cases += 1;
+                let allowed = if acknowledged {
+                    value == new
+                } else {
+                    value == old || value == new
+                };
+                if !allowed {
+                    violations.push(format!(
+                        "{target:?} {event}/{events} {failure:?} acknowledged={acknowledged} -> {value:x?}"
+                    ));
+                }
+            }
+        }
+    }
+    eprintln!(
+        "held-stream-cuts ending={ending} capacity={capacity}: {cases} cuts, {} violations",
+        violations.len()
+    );
+    ensure!(violations.is_empty(), "violations: {violations:?}");
+    Ok(())
+}
+
+#[test]
+fn tmemory_commit_is_atomic_under_every_cut_while_ending_a_held_stream() -> Result<()> {
+    enumerate_held_stream_cuts(true)
+}
+
+#[test]
+fn tmemory_commit_is_atomic_under_every_cut_with_one_commit_per_stream() -> Result<()> {
+    enumerate_held_stream_cuts(false)
 }

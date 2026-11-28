@@ -835,7 +835,9 @@ pub(crate) struct TransactionStateG<K: TransactionComponents> {
     /// Committed streams whose log block may be retired once a later stream
     /// of this state has committed (the newest stays durable, so reopen never
     /// issues an older stream name again). See `retire_committed_image_logs`.
-    pub(super) retirable_image_logs: BTreeMap<u32, u32>,
+    /// With each its close stamp once the stream ended (held image streams
+    /// keep appending until then).
+    pub(super) retirable_image_logs: BTreeMap<u32, (u32, Option<u64>)>,
     pub(super) scratch: Vec<u8>,
     pub(super) pending_memory_store: Option<PendingMemoryStore>,
     pub(super) durable_log: TxDurableLog,
@@ -885,6 +887,10 @@ pub(super) struct DurableLogSegmentLease {
     runtime: TransactionRegionRuntime,
     segment: Option<region_runtime::DurableLogSegment>,
     release: DurableLogSegmentRelease,
+    /// The stream keeps its committed image chunks live for the next
+    /// transaction (registered in the region: `hold_image_stream`). A
+    /// dropped lease leaves an idle registration, which any state may take.
+    holds_images: bool,
 }
 
 /// One immutable publication route, retained with its transaction workspace.
@@ -896,11 +902,18 @@ pub(super) struct ActivePublication {
     binding: Arc<persist::BoundPublication>,
     phase: PublicationPhase,
     /// Whether this publication logged an undo or redo image, and whether it
-    /// published object, root or size records. An image-only commit block is
-    /// retired once a later stream commits (`retire_committed_image_logs`),
-    /// so its lease is not kept; any other block stays until persistent GC.
+    /// published object, root or size records. An image-only commit keeps its
+    /// lease only while its stream holds its images
+    /// (`DurableLogSegmentLease::holds_images`); once the stream ends its
+    /// block is retired after a later stream commits
+    /// (`retire_committed_image_logs`). Any other block stays until
+    /// persistent GC.
     image_logged: bool,
     records_published: bool,
+    /// The commit point's log entry left room in its block for further
+    /// commits of a held image stream: the block is the stream's first
+    /// (only such a block is retired at commit time) and at most half full.
+    lp_leaves_room: bool,
 }
 
 /// Reported by an access run under `with_deferred_conflict_waits` when it
@@ -950,10 +963,9 @@ impl ActivePublication {
 
     /// End the publication. A clean lease (a commit whose cleanup is done or
     /// was never needed, or no durable effect at all) is returned for the next
-    /// transaction,
-    /// unless the commit logged only images: its block is retirable, which
-    /// needs the next transaction on a newer stream. Any other lease is
-    /// released as before.
+    /// transaction, unless the commit logged only images and its stream
+    /// ended: its block is retirable, which needs the next transaction on a
+    /// newer stream. Any other lease is released as before.
     fn release_keeping_clean_lease(mut self) -> Result<Option<DurableLogSegmentLease>> {
         if matches!(
             self.phase,
@@ -979,11 +991,13 @@ impl ActivePublication {
                 }
             }
         }
+        // An image-only commit keeps the lease only while its stream holds
+        // its images (`TransactionState::hold_image_chunks`).
         if matches!(
             self.phase,
             PublicationPhase::Prepared | PublicationPhase::CommitAcknowledged
         ) && lease.release == DurableLogSegmentRelease::Reusable
-            && !(self.image_logged && !self.records_published)
+            && (lease.holds_images || !(self.image_logged && !self.records_published))
         {
             return Ok(Some(lease));
         }
@@ -1005,6 +1019,64 @@ impl Drop for ActivePublication {
     }
 }
 
+/// The log entries a held image stream's block is taken to hold: it ends
+/// once more than half of them are used.
+#[cfg(not(test))]
+fn image_stream_capacity() -> usize {
+    crate::runtime::vm::block_region::LOG_BLOCK_ENTRY_CAPACITY
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static IMAGE_STREAM_CAPACITY_FOR_TEST: core::cell::Cell<Option<usize>> =
+        const { core::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+fn image_stream_capacity() -> usize {
+    IMAGE_STREAM_CAPACITY_FOR_TEST
+        .with(|capacity| capacity.get())
+        .unwrap_or(crate::runtime::vm::block_region::LOG_BLOCK_ENTRY_CAPACITY)
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static LAST_COMMIT_POINT_ENTRY_FOR_TEST: core::cell::Cell<Option<u32>> =
+        const { core::cell::Cell::new(None) };
+}
+
+/// The index, in its log block, of the last commit point published on this
+/// thread (tests choose `image_stream_capacity_for_test` from it).
+#[cfg(test)]
+pub(crate) fn last_commit_point_entry_for_test() -> Option<u32> {
+    LAST_COMMIT_POINT_ENTRY_FOR_TEST.with(|entry| entry.get())
+}
+
+/// Test hook: held image streams on this thread end as if their log block
+/// held `entries` entries (so a stream ends after a few commits). Restored
+/// when the guard drops.
+#[cfg(test)]
+pub(crate) fn image_stream_capacity_for_test(entries: usize) -> impl Drop {
+    struct Restore(Option<usize>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            IMAGE_STREAM_CAPACITY_FOR_TEST.with(|capacity| capacity.set(self.0));
+        }
+    }
+    Restore(IMAGE_STREAM_CAPACITY_FOR_TEST.with(|capacity| capacity.replace(Some(entries))))
+}
+
+/// What a commit's cleanup did with the images it logged on its stream.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ImageStreamOutcome {
+    /// It logged none (or Redo, before its install settles them).
+    NoImages,
+    /// The stream holds them and continues.
+    Continues,
+    /// The stream ended; its chunks were retired.
+    Ended,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum DurableLogSegmentRelease {
     Reusable,
@@ -1018,6 +1090,7 @@ impl DurableLogSegmentLease {
             runtime,
             segment: Some(segment),
             release: DurableLogSegmentRelease::Reusable,
+            holds_images: false,
         }
     }
 
@@ -2047,6 +2120,7 @@ impl TransactionState {
         }
         let txid = u32::try_from(transaction.as_raw())
             .context("transaction id does not fit durable transaction id")?;
+        let mut rebound_image_stream = None;
         let (lease, binding) =
             if let Some(runtime) = self.shared_region_runtime_for_publication().cloned() {
                 // Target preparation acquires actual admission and freezes the
@@ -2054,10 +2128,29 @@ impl TransactionState {
                 let target = self.durable_log.prepare_publication_target(&runtime)?;
                 let mut lease = self.held_or_fresh_log_segment(&runtime, target.permit())?;
                 let segment = lease.segment.context("held stream lease has no segment")?;
+                let held_stream = segment.stream_id();
                 let (segment, binding) = target.bind(&runtime, segment, txid)?;
                 // No fallible operation may intervene after successful rebinding:
                 // otherwise dropping the old lease could orphan the replacement.
                 lease.segment = Some(segment);
+                if lease.holds_images {
+                    // Before any durable effect: mark the held chunks busy, so
+                    // no other state retires them while this transaction's
+                    // images may share them. A rebind to a fresh name leaves
+                    // the old stream's chunks idle for a taker; chunks already
+                    // taken (or an unreadable registry) mean this stream's
+                    // next image opens a fresh chunk.
+                    let still_held = segment.stream_id() == held_stream
+                        && runtime
+                            .mark_held_image_stream_busy(held_stream)
+                            .unwrap_or(false);
+                    if !still_held {
+                        lease.holds_images = false;
+                        if segment.stream_id() != held_stream {
+                            rebound_image_stream = Some(held_stream);
+                        }
+                    }
+                }
                 (Some(lease), binding)
             } else {
                 // This API rejects every durable backend. Transaction IDs are
@@ -2074,7 +2167,13 @@ impl TransactionState {
             phase: PublicationPhase::Prepared,
             image_logged: false,
             records_published: false,
+            lp_leaves_room: false,
         });
+        if let (Some(stream), Some(runtime)) =
+            (rebound_image_stream, self.shared_region_runtime.clone())
+        {
+            self.close_image_log(stream, &runtime);
+        }
         Ok(())
     }
 
@@ -2227,6 +2326,7 @@ impl TransactionState {
             phase: PublicationPhase::Prepared,
             image_logged: false,
             records_published: false,
+            lp_leaves_room: false,
         });
         Ok(ids)
     }
@@ -2427,6 +2527,14 @@ impl TransactionState {
 
     pub(crate) fn install_durable_log(&mut self, durable_log: TxDurableLog) -> Result<()> {
         self.invalidate_mutator();
+        // Chunks a held lease keeps live belong to the old durable log; a
+        // replacement (reopen) treats them as leftovers.
+        if let Some(lease) = self.held_log_segment.as_mut().filter(|lease| lease.holds_images) {
+            lease.holds_images = false;
+            if let Some(segment) = lease.segment {
+                let _ = lease.runtime.remove_held_image_stream(segment.stream_id());
+            }
+        }
         if let Some(runtime) = self.shared_region_runtime.as_ref() {
             runtime.ensure_deferred_cleanup_matches_durable_log(durable_log.cleanup_identity())?;
         }
@@ -2903,7 +3011,16 @@ impl TransactionState {
         marker: PendingCommitLogEntry,
     ) -> Result<()> {
         let binding = self.publication_binding(stream_id, txid)?;
-        let lp_block = marker.receipt.native_receipt().ok().map(|receipt| receipt.block());
+        let lp_receipt = marker.receipt.native_receipt().ok();
+        let lp_block = lp_receipt.map(|receipt| receipt.block());
+        // Room for a held image stream's next commits: the commit point lies
+        // in the stream's first block (the only one retired at commit time)
+        // and leaves at least half of it free.
+        let lp_leaves_room = lp_receipt.is_some_and(|receipt| {
+            receipt.sequence() == 0 && (receipt.entry() as usize + 1) * 2 <= image_stream_capacity()
+        });
+        #[cfg(test)]
+        LAST_COMMIT_POINT_ENTRY_FOR_TEST.with(|entry| entry.set(lp_receipt.map(|r| r.entry())));
         let has_pending_cleanup = self
             .pending_linear_undo_chunks
             .get(&stream_id)
@@ -2933,6 +3050,7 @@ impl TransactionState {
         }
         if let Some(lease) = self.active_publication.as_mut() {
             lease.mark_commit_lp(has_pending_cleanup);
+            lease.lp_leaves_room = lp_leaves_room;
         }
         self.uncommitted_publication_streams.remove(&stream_id);
         if let Some(block) = lp_block {
@@ -2946,42 +3064,212 @@ impl TransactionState {
         Ok(())
     }
 
+    /// After the commit point (Redo: after the install), settle the images
+    /// this commit logged on `stream_id`.
+    ///
+    /// The stream continues if it can hold them (`hold_image_chunks`): its
+    /// image chunks stay live and the next transaction appends to the same
+    /// log block and chunk. Otherwise it ends: every chunk it holds is
+    /// retired here, as every commit's were before held streams, and its log
+    /// block becomes retirable once a later stream commits. A commit that
+    /// logged no image (or Redo before its install) leaves the stream as it
+    /// is. See `docs/shisoft/logging-retirement-model/held_streams.py`.
     pub(crate) fn finish_commit_lp_cleanup(&mut self, stream_id: u32) {
-        if let Some(chunk_starts) = self.pending_linear_undo_chunks.remove(&stream_id) {
-            let shared = self.shared_region_runtime.as_ref().is_some_and(|runtime| {
-                runtime
-                    .defer_claimed_linear_undo_cleanup(
-                        stream_id,
-                        self.durable_log.cleanup_identity().clone(),
-                        chunk_starts.clone(),
-                    )
-                    .is_ok()
-            });
-            if !shared {
-                self.post_commit_linear_undo_chunks
-                    .entry(stream_id)
-                    .or_default()
-                    .extend(chunk_starts);
+        let pending = self.pending_linear_undo_chunks.remove(&stream_id);
+        let mut outcome = ImageStreamOutcome::NoImages;
+        let mut chunk_starts = None;
+        if let Some(pending) = pending.filter(|chunks| !chunks.is_empty()) {
+            if self.hold_image_chunks(stream_id, &pending) {
+                outcome = ImageStreamOutcome::Continues;
+            } else {
+                let mut all = self.take_held_image_chunks(stream_id);
+                all.extend(pending);
+                chunk_starts = Some(all);
+                outcome = ImageStreamOutcome::Ended;
             }
+        }
+        if let Some(chunk_starts) = chunk_starts {
+            self.retire_image_chunks_now(stream_id, chunk_starts);
+        } else {
+            self.retry_post_commit_linear_undo_retirement_for_stream(stream_id);
+        }
+        #[cfg(test)]
+        super::cost_probe::mark("lp.image_chunk_cleanup");
+        self.retire_committed_image_logs(stream_id, outcome);
+        #[cfg(test)]
+        super::cost_probe::mark("lp.image_log_retire");
+    }
+
+    /// Retire `chunk_starts` of an ended stream (the path every image
+    /// commit took before held streams): registered, claimed, as a deferred
+    /// cleanup first, so a failure leaves them for any state to retry, and
+    /// so they stay counted as outstanding (`image_chunks_outstanding`) until
+    /// retired.
+    fn retire_image_chunks_now(
+        &mut self,
+        stream_id: u32,
+        chunk_starts: BTreeSet<persist::LinearUndoChunkId>,
+    ) {
+        let shared = self.shared_region_runtime.as_ref().is_some_and(|runtime| {
+            runtime
+                .defer_claimed_linear_undo_cleanup(
+                    stream_id,
+                    self.durable_log.cleanup_identity().clone(),
+                    chunk_starts.clone(),
+                )
+                .is_ok()
+        });
+        if !shared {
+            self.post_commit_linear_undo_chunks
+                .entry(stream_id)
+                .or_default()
+                .extend(chunk_starts);
+        }
+        // The deferred cleanup (or this state's list) now guards the chunks;
+        // the held registration may go.
+        if let Some(runtime) = &self.shared_region_runtime {
+            let _ = runtime.remove_held_image_stream(stream_id);
         }
         self.retry_post_commit_linear_undo_retirement_for_stream(stream_id);
         // Whatever this state could not retire, any state may retry later.
         if let Some(runtime) = &self.shared_region_runtime {
             let _ = runtime.release_linear_undo_cleanup_claim(stream_id);
         }
-        #[cfg(test)]
-        super::cost_probe::mark("lp.image_chunk_cleanup");
-        self.retire_committed_image_logs(stream_id);
-        #[cfg(test)]
-        super::cost_probe::mark("lp.image_log_retire");
+    }
+
+    /// Keep this commit's image chunks live for the stream's next
+    /// transaction, if the stream can continue: the commit is acknowledged
+    /// on the active lease of `stream_id`, its block has room
+    /// (`lp_leaves_room`), and the region registers the chunks before this
+    /// commit unlocks its granules. Then the lease is clean (`Reusable`) and
+    /// kept (`release_keeping_clean_lease`).
+    fn hold_image_chunks(
+        &mut self,
+        stream_id: u32,
+        chunks: &BTreeSet<persist::LinearUndoChunkId>,
+    ) -> bool {
+        let Some(runtime) = self.shared_region_runtime.clone() else {
+            return false;
+        };
+        if self
+            .deferred_redo_retirements
+            .iter()
+            .any(|deferred| deferred.stream_id == stream_id)
+        {
+            return false;
+        }
+        let Some(publication) = self.active_publication.as_mut() else {
+            return false;
+        };
+        if publication.stream_id() != stream_id
+            || publication.phase != PublicationPhase::CommitAcknowledged
+            || !publication.lp_leaves_room
+        {
+            return false;
+        }
+        let Some(lease) = publication.lease.as_mut() else {
+            return false;
+        };
+        if runtime
+            .hold_image_stream(stream_id, self.durable_log.cleanup_identity(), chunks)
+            .is_err()
+        {
+            return false;
+        }
+        lease.holds_images = true;
+        lease.mark_commit_lp(false);
+        true
+    }
+
+    /// The chunks `stream_id` holds, if the active lease holds them; the
+    /// lease then no longer does (the stream ends).
+    fn take_held_image_chunks(&mut self, stream_id: u32) -> BTreeSet<persist::LinearUndoChunkId> {
+        let holds = self.active_publication.as_mut().and_then(|publication| {
+            (publication.stream_id() == stream_id)
+                .then_some(publication.lease.as_mut())
+                .flatten()
+                .filter(|lease| lease.holds_images)
+        });
+        let Some(lease) = holds else {
+            return BTreeSet::new();
+        };
+        lease.holds_images = false;
+        self.shared_region_runtime
+            .as_ref()
+            .and_then(|runtime| runtime.held_image_stream_chunks(stream_id).ok())
+            .unwrap_or_default()
+    }
+
+    /// End of a transaction whose lease holds images, before the lease is
+    /// released or kept. An abort after durable effects ends the stream:
+    /// Redo retires its chunks (no home was touched, and every earlier held
+    /// image is installed); Undo-based schemes leave them live, as every
+    /// aborted image is left, because recovery may need the uncommitted one,
+    /// and drop the registration (they need no birth guard). A deferred Redo
+    /// install ends it too: its chunks retire with the deferred retirement,
+    /// once the install is done, since the deferred commit's images share
+    /// them.
+    fn settle_held_images_at_end(&mut self, publication: &mut ActivePublication) {
+        let stream_id = publication.stream_id();
+        let Some(lease) = publication.lease.as_mut().filter(|lease| lease.holds_images) else {
+            return;
+        };
+        let Some(runtime) = self.shared_region_runtime.clone() else {
+            return;
+        };
+        match publication.phase {
+            PublicationPhase::EffectsStarted => {
+                lease.holds_images = false;
+                if <super::SelectedLoggingScheme as super::LoggingScheme>::IMAGE_RETIREMENT_NEEDS_FLOORS
+                {
+                    let _ = runtime.remove_held_image_stream(stream_id);
+                } else {
+                    let chunks = runtime.held_image_stream_chunks(stream_id).unwrap_or_default();
+                    self.retire_image_chunks_now(stream_id, chunks);
+                }
+            }
+            PublicationPhase::CommitAcknowledged => {
+                let Some(deferred) = self
+                    .deferred_redo_retirements
+                    .iter_mut()
+                    .rev()
+                    .find(|deferred| deferred.stream_id == stream_id)
+                else {
+                    return;
+                };
+                lease.holds_images = false;
+                deferred
+                    .chunks
+                    .extend(runtime.held_image_stream_chunks(stream_id).unwrap_or_default());
+                // `redo_installs_outstanding` holds block retirement back
+                // until the deferred retirement completes.
+                let _ = runtime.remove_held_image_stream(stream_id);
+            }
+            // Prepared: no effect, the stream still holds its images.
+            // Uncertain outcomes keep the registration busy: recovery decides.
+            _ => {}
+        }
+    }
+
+    /// A held stream left without ending (its lease was rebound to a fresh
+    /// name): its log block closes now, retirable once its chunks are retired
+    /// (by a taker) and a later stream commits.
+    fn close_image_log(&mut self, stream_id: u32, runtime: &TransactionRegionRuntime) {
+        if let Some((_, close)) = self.retirable_image_logs.get_mut(&stream_id) {
+            if close.is_none() {
+                *close = Some(runtime.image_stream_stamp());
+            }
+        }
     }
 
     /// Retire committed image-only log blocks at commit, in every logging
-    /// scheme (under Zero, persistent GC still reclaims everything else). A
-    /// block is retired only once a later stream of this state has committed,
-    /// so the newest committed stream name stays durable and the issuer floor
-    /// survives reopen. The region checks that the block holds only committed
-    /// images whose chunks are retired. Guards, each required by the model in
+    /// scheme (under Zero, persistent GC still reclaims everything else). An
+    /// image stream's block joins `retirable_image_logs` with its commits; it
+    /// is retired only after the stream ended (a close stamp) and once a
+    /// later stream of this state has committed, so the newest committed
+    /// stream name stays durable and the issuer floor survives reopen. The
+    /// region checks that the block holds only committed images whose chunks
+    /// are retired. Guards, each required by the model in
     /// `docs/shisoft/logging-retirement-model`:
     /// - undo-based schemes (Zero, Undo): nothing once the region may hold an
     ///   uncommitted undo image, since committed versions keep recovery from
@@ -2989,16 +3277,45 @@ impl TransactionState {
     /// - Redo: nothing while an image-chunk retirement is outstanding or one
     ///   was left by a crash, since recovery would then replay that older
     ///   image once the newer one's log is gone (applied to every scheme);
+    ///   likewise no block that closed after a held image stream was born
+    ///   (`held_images`): idle ones are taken first;
     /// - what reopen found (an earlier process's uncommitted undo image or
     ///   live image chunk) holds retirement back only until this runtime's
     ///   first completed control retirement, whose seal discharges it
     ///   (`TransactionRegionRuntime::reopen_leftovers_discharged`);
     /// - Zero: never a stream a selected control seal captured (persistent
     ///   GC retires those), and nothing while a capture is in progress.
-    fn retire_committed_image_logs(&mut self, stream_id: u32) {
-        let Some(block) = self.committed_image_log_blocks.remove(&stream_id) else {
+    fn retire_committed_image_logs(&mut self, stream_id: u32, outcome: ImageStreamOutcome) {
+        match outcome {
+            ImageStreamOutcome::NoImages => {
+                // Redo logs its images before the commit point and settles
+                // them after the install; keep the block for that call.
+                if !self.pending_redo_chunks.contains_key(&stream_id) {
+                    self.committed_image_log_blocks.remove(&stream_id);
+                }
+            }
+            ImageStreamOutcome::Continues | ImageStreamOutcome::Ended => {
+                if let Some(block) = self.committed_image_log_blocks.remove(&stream_id) {
+                    let close = (outcome == ImageStreamOutcome::Ended).then(|| {
+                        self.shared_region_runtime
+                            .as_ref()
+                            .map_or(0, |runtime| runtime.image_stream_stamp())
+                    });
+                    self.retirable_image_logs.insert(stream_id, (block, close));
+                }
+            }
+        }
+        // Candidates: ended streams other than the newest.
+        let Some(&newest) = self.retirable_image_logs.keys().next_back() else {
             return;
         };
+        if !self
+            .retirable_image_logs
+            .range(..newest)
+            .any(|(_, (_, close))| close.is_some())
+        {
+            return;
+        }
         let Some(runtime) = self.shared_region_runtime.clone() else {
             self.retirable_image_logs.clear();
             return;
@@ -3010,7 +3327,6 @@ impl TransactionState {
             self.retirable_image_logs.clear();
             return;
         }
-        self.retirable_image_logs.insert(stream_id, block);
         let outstanding = !self.post_commit_linear_undo_chunks.is_empty()
             || !self.pending_linear_undo_chunks.is_empty()
             || runtime.image_chunks_outstanding().unwrap_or(true);
@@ -3020,17 +3336,15 @@ impl TransactionState {
         if outstanding {
             return;
         }
-        let newest = *self
-            .retirable_image_logs
-            .keys()
-            .next_back()
-            .expect("just inserted");
         let older = self
             .retirable_image_logs
             .range(..newest)
-            .map(|(&stream, &block)| (stream, block))
+            .filter_map(|(&stream, &(block, close))| Some((stream, block, close?)))
             .collect::<Vec<_>>();
-        for (stream, block) in older {
+        for (stream, block, close) in older {
+            if self.held_image_stream_blocks(&runtime, close) {
+                continue; // retried at a later commit
+            }
             self.retirable_image_logs.remove(&stream);
             if stream < seal_floor {
                 continue; // captured by the selected seal: persistent GC's
@@ -3041,6 +3355,54 @@ impl TransactionState {
                 .durable_log
                 .retire_committed_image_log_block(block, stream);
         }
+    }
+
+    /// Whether a held image stream born before `close` still holds a block
+    /// that closed then, after taking (retiring) the idle ones.
+    fn held_image_stream_blocks(&mut self, runtime: &TransactionRegionRuntime, close: u64) -> bool {
+        if !runtime.held_image_streams_born_before(close).unwrap_or(true) {
+            return false;
+        }
+        let identity = self.durable_log.cleanup_identity().clone();
+        let durable_log = &mut self.durable_log;
+        let _ = runtime.take_idle_held_image_streams(&identity, Some(close), &mut |chunk| {
+            durable_log.retire_committed_linear_undo_chunk(chunk).is_ok()
+        });
+        runtime.held_image_streams_born_before(close).unwrap_or(true)
+    }
+
+    /// The Store is going away: retire its held image stream's chunks, so a
+    /// clean shutdown leaves no image chunk live (reopen would otherwise hold
+    /// image-log retirement back for a leftover, `note_leftover_image_chunks`).
+    /// A stream busy in a transaction keeps its chunks for recovery.
+    pub(crate) fn end_held_image_stream(&mut self) {
+        let Some(lease) = self.held_log_segment.as_mut().filter(|lease| lease.holds_images) else {
+            return;
+        };
+        let Some(segment) = lease.segment else {
+            return;
+        };
+        lease.holds_images = false;
+        let runtime = lease.runtime.clone();
+        let identity = self.durable_log.cleanup_identity().clone();
+        let durable_log = &mut self.durable_log;
+        let _ = runtime.take_idle_held_image_stream(&identity, segment.stream_id(), &mut |chunk| {
+            durable_log.retire_committed_linear_undo_chunk(chunk).is_ok()
+        });
+    }
+
+    /// Retire the chunks of every idle held image stream of this durable log
+    /// (this state's own included): the moving GC needs every image body
+    /// retired. Their owners' next images open fresh chunks.
+    pub(crate) fn take_idle_held_image_streams(&mut self) {
+        let Some(runtime) = self.shared_region_runtime.clone() else {
+            return;
+        };
+        let identity = self.durable_log.cleanup_identity().clone();
+        let durable_log = &mut self.durable_log;
+        let _ = runtime.take_idle_held_image_streams(&identity, None, &mut |chunk| {
+            durable_log.retire_committed_linear_undo_chunk(chunk).is_ok()
+        });
     }
 
     /// See `retire_committed_image_logs`.
@@ -9766,7 +10128,10 @@ impl TransactionState {
         }
         let visibility = self.selected_visibility.take();
         let snapshot = self.visibility_snapshot.take();
-        let log_segment = self.active_publication.take();
+        let mut log_segment = self.active_publication.take();
+        if let Some(publication) = log_segment.as_mut() {
+            self.settle_held_images_at_end(publication);
+        }
         let mut result = Ok(());
         if let Some(transaction) = self.active {
             if self.terminal_commit_active {

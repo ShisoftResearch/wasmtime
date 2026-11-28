@@ -9,8 +9,8 @@
 //! retirement retires the chunk (and the image-log blocks the commits kept),
 //! and its end clears both reopen flags (`reopen_leftovers_discharged`): the
 //! seal discharges the leftover. Commit-time retirement then resumes in the
-//! same process. The known limit is the window before that cycle: a block
-//! per commit.
+//! same process. Before that cycle the commits continue one held image
+//! stream, so the stalled retirement costs no block per commit.
 
 use crate::prelude::*;
 use crate::runtime::transaction::TransactionPersistentCollector;
@@ -169,12 +169,10 @@ fn a_leftover_image_chunk_is_discharged_by_the_next_completed_cycle() -> Result<
             );
             leftovers += usize::from(leftover);
             let base = commits(&mut store, &instance, 200)?;
-            if leftover {
-                // Commit-time retirement waits: every commit keeps its block.
-                assert!(blocks(&store) >= base + 30, "{cut}: {}", blocks(&store));
-            } else {
-                assert!(blocks(&store) <= base + 2, "{cut}: {}", blocks(&store));
-            }
+            // Commit-time retirement waits while the leftover stalls it, but
+            // the commits continue one held image stream, so they add no
+            // block per commit either way.
+            assert!(blocks(&store) <= base + 2, "{cut}: {}", blocks(&store));
             collect(&mut store)?;
             assert!(
                 !live_chunks(&store),

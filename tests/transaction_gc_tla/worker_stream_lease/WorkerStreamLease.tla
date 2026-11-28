@@ -21,6 +21,21 @@
    fresh chunk. Holding while cleanup is pending would let the next
    transaction's images share a chunk the deferred cleanup later retires.
 
+   Held image streams (2026-11-28, `HoldImages`): a commit that logged only
+   undo or redo images used to release its lease, so every such commit took
+   a fresh stream (a new log block and image chunk). Now the worker keeps
+   the lease and the stream's image chunk stays live, owned by the lease
+   ("held"): the next transaction appends to the same block and chunk. The
+   stream ends (`images_end`) once its block is half full, after an abort
+   with effects, or when a Redo install is deferred: its chunk is retired
+   (by the owner, synchronously) and the lease released. A lease dropped
+   between transactions (Store drop, another runtime) hands its held chunk
+   to the deferred cleanup (`pending`), which other states may then retire.
+   Block retirement and recovery are the logging-retirement model's
+   (`docs/shisoft/logging-retirement-model/held_streams.py`); this model
+   checks the lease side: a retired or handed-off chunk is never appended
+   to again, and every held chunk has exactly one owning lease.
+
    Volatile: the fresh-name high-water, leases and their bound regions.
    Durable: streams with records (<<region, name>>), the selected seal's
    captured streams and its birth floor. A GC capture runs with every worker
@@ -34,16 +49,21 @@ CONSTANTS Workers, Regions, MaxName, MaxTxns, MaxCaptures, MaxCrashes,
           SkipRebind,  \* control: reuse a held lease without binding it
           HoldDirty,   \* control: also keep the lease after an abort with effects
           HoldCompleted, \* keep the lease after a commit whose cleanup completed (the Undo fix)
-          HoldPending    \* control: also keep it while cleanup is still pending
+          HoldPending,   \* control: also keep it while cleanup is still pending
+          HoldImages,    \* keep the lease after an image-only commit; its chunk stays held (G1)
+          HoldAfterEnd,  \* control: keep the lease after the stream ended (chunk retired)
+          HandOffHeld    \* control: hand a held chunk to deferred cleanup but keep the lease
 
 VARIABLES next, lease, bound, phase, effects, region, durable, dirty,
           captured, floor, fresh, forced, txns, captures, crashes, bad,
           pending,          \* names whose undo chunk awaits deferred retirement
+          held,             \* names whose image chunk is live and owned by the lease
+          retired,          \* names whose image chunk was retired
           entitled, shadow  \* ghosts for FreshOnlyWhenForced
 
 vars == <<next, lease, bound, phase, effects, region, durable, dirty,
           captured, floor, fresh, forced, txns, captures, crashes, bad,
-          pending, entitled, shadow>>
+          pending, held, retired, entitled, shadow>>
 
 None == 0
 Names(S) == {p[2] : p \in S}
@@ -67,8 +87,10 @@ Init ==
     /\ captures = 0
     /\ crashes = 0
     /\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE,
-              shared_undo |-> FALSE]
+              shared_undo |-> FALSE, append_retired |-> FALSE]
     /\ pending = {}
+    /\ held = {}
+    /\ retired = {}
     /\ entitled = [w \in Workers |-> TRUE]
     /\ shadow = [w \in Workers |-> None]
 
@@ -87,7 +109,7 @@ Begin(w, r) ==
            others == {lease[x] : x \in Workers \ {w}}
        IN
        \/ /\ keep
-          /\ UNCHANGED <<next, lease, fresh, bad>>
+          /\ UNCHANGED <<next, lease, fresh, bad, pending, held>>
        \/ /\ ~keep
           /\ next <= MaxName
           /\ next' = next + 1
@@ -96,6 +118,11 @@ Begin(w, r) ==
           /\ bad' = [bad EXCEPT !.reissue = bad.reissue
                          \/ n \in Names(durable) \/ n \in Names(captured)
                          \/ n \in others \/ n \in dirty]
+          \* The bind replaced a held lease with a fresh name (another region,
+          \* or uncaptured below the floor): the old stream gets no more
+          \* appends, so its held chunk goes to the deferred cleanup.
+          /\ pending' = IF lease[w] \in held THEN pending \cup {lease[w]} ELSE pending
+          /\ held' = held \ {lease[w]}
     \* Forced: a held lease could not continue here. Without a lease, that is
     \* a start, crash or required release (`entitled`), or another region than
     \* the clean lease the worker gave up voluntarily would have had.
@@ -109,7 +136,7 @@ Begin(w, r) ==
     /\ phase' = [phase EXCEPT ![w] = "txn"]
     /\ effects' = [effects EXCEPT ![w] = FALSE]
     /\ txns' = txns + 1
-    /\ UNCHANGED <<durable, dirty, captured, floor, captures, crashes, pending>>
+    /\ UNCHANGED <<durable, dirty, captured, floor, captures, crashes, retired>>
 
 \* A durable data, undo or LP record on the worker's stream.
 Effect(w) ==
@@ -124,10 +151,12 @@ Effect(w) ==
             !.scope = bad.scope
                 \/ \E r2 \in Regions \ {r} : <<r2, n>> \in durable \cup captured,
             !.reuse_dirty = bad.reuse_dirty \/ n \in dirty,
-            !.shared_undo = bad.shared_undo \/ n \in pending]
+            !.shared_undo = bad.shared_undo \/ n \in pending,
+            !.append_retired = bad.append_retired \/ n \in retired]
     /\ effects' = [effects EXCEPT ![w] = TRUE]
     /\ UNCHANGED <<next, lease, bound, phase, region, dirty, captured, floor,
-                   fresh, forced, txns, captures, crashes, pending, entitled, shadow>>
+                   fresh, forced, txns, captures, crashes, pending, held, retired,
+                   entitled, shadow>>
 
 Release(w) ==
     /\ lease' = [lease EXCEPT ![w] = None]
@@ -136,41 +165,79 @@ Release(w) ==
 Keep(w) == UNCHANGED <<lease, bound>>
 
 \* `outcome`: "clean" (no cleanup needed), "done" (cleanup needed and already
-\* completed at release, `take_completed_cleanup`), or "pending" (deferred).
+\* completed at release, `take_completed_cleanup`), "pending" (deferred),
+\* "images" (only images logged; with `HoldImages` the stream continues and
+\* its chunk is held, without it the old forced release) or "images_end"
+\* (the stream ends: its chunk, held or not, is retired by the owner).
 Commit(w, outcome) ==
     /\ phase[w] = "txn"
-    \* Cleanup exists only for undo images the transaction wrote.
+    \* Cleanup exists only for images the transaction wrote.
     /\ outcome # "clean" => effects[w]
     /\ phase' = [phase EXCEPT ![w] = "idle"]
-    /\ LET keep == Hold /\ (outcome = "clean"
+    /\ LET n == lease[w]
+           keep == Hold /\ (outcome = "clean"
                              \/ (outcome = "done" /\ HoldCompleted)
-                             \/ (outcome = "pending" /\ HoldPending))
+                             \/ (outcome = "pending" /\ HoldPending)
+                             \/ (outcome = "images" /\ HoldImages)
+                             \/ (outcome = "images_end" /\ HoldAfterEnd))
+           \* A stream that ended, or (old design) an image-only commit,
+           \* must release: that release is forced, not voluntary.
+           forcedRelease == outcome = "pending" \/ outcome = "images_end"
+                            \/ (outcome = "images" /\ ~HoldImages)
        IN /\ IF keep THEN Keep(w) ELSE Release(w)
-          \* Only pending cleanup forces a release.
-          /\ entitled' = [entitled EXCEPT ![w] = outcome = "pending" /\ ~keep]
-    /\ pending' = IF outcome = "pending" THEN pending \cup {lease[w]} ELSE pending
+          /\ entitled' = [entitled EXCEPT ![w] = forcedRelease /\ ~keep]
+          \* Any other release of a stream with a held chunk hands the chunk
+          \* to the deferred cleanup (the runtime ends the stream: what its
+          \* retirement leaves is deferred).
+          /\ pending' = IF outcome = "pending"
+                            \/ (~keep /\ n \in held /\ outcome # "images_end")
+                         THEN pending \cup {n} ELSE pending
+          /\ held' = CASE outcome = "images" /\ HoldImages -> held \cup {n}
+                        [] outcome = "images_end" \/ ~keep -> held \ {n}
+                        [] OTHER -> held
+          /\ retired' = IF outcome = "images_end" THEN retired \cup {n} ELSE retired
     /\ UNCHANGED <<next, effects, region, durable, dirty, captured, floor,
                    fresh, forced, txns, captures, crashes, bad, shadow>>
+
+\* The worker's lease is dropped between transactions (Store drop, or a
+\* transaction on another runtime): a held chunk goes to the deferred
+\* cleanup, which any state may retire.
+DropLease(w) ==
+    /\ phase[w] = "idle"
+    /\ lease[w] # None
+    /\ LET n == lease[w] IN
+       /\ IF HandOffHeld THEN Keep(w) ELSE Release(w)
+       /\ pending' = IF n \in held THEN pending \cup {n} ELSE pending
+       /\ held' = held \ {n}
+    /\ entitled' = [entitled EXCEPT ![w] = TRUE]
+    /\ UNCHANGED <<next, phase, effects, region, durable, dirty, captured, floor,
+                   fresh, forced, txns, captures, crashes, bad, retired, shadow>>
 
 \* A deferred cleanup retires the name's pending undo chunk.
 CleanupDone(n) ==
     /\ n \in pending
     /\ pending' = pending \ {n}
+    /\ retired' = retired \cup {n}
     /\ UNCHANGED <<next, lease, bound, phase, effects, region, durable, dirty,
                    captured, floor, fresh, forced, txns, captures, crashes, bad,
-                   entitled, shadow>>
+                   held, entitled, shadow>>
 
 Abort(w) ==
     /\ phase[w] = "txn"
     /\ phase' = [phase EXCEPT ![w] = "idle"]
+    \* An abort with effects ends the stream: its held chunk is no longer
+    \* the lease's (Redo retires it, Undo leaves it for recovery); the name
+    \* is dirty, so nothing appends to it again.
     /\ IF effects[w]
          THEN /\ dirty' = dirty \cup {lease[w]}
+              /\ held' = held \ {lease[w]}
               /\ IF HoldDirty THEN Keep(w) ELSE Release(w)
          ELSE /\ dirty' = dirty
+              /\ held' = held
               /\ IF Hold THEN Keep(w) ELSE Release(w)
     /\ entitled' = [entitled EXCEPT ![w] = effects[w]]
     /\ UNCHANGED <<next, effects, region, durable, captured, floor,
-                   fresh, forced, txns, captures, crashes, bad, pending, shadow>>
+                   fresh, forced, txns, captures, crashes, bad, pending, retired, shadow>>
 
 \* Quiescent capture and seal: every assigned lease and physical stream.
 Capture ==
@@ -180,7 +247,7 @@ Capture ==
     /\ floor' = next
     /\ captures' = captures + 1
     /\ UNCHANGED <<next, lease, bound, phase, effects, region, durable, dirty,
-                   fresh, forced, txns, crashes, bad, pending, entitled, shadow>>
+                   fresh, forced, txns, crashes, bad, pending, held, retired, entitled, shadow>>
 
 Crash ==
     /\ crashes < MaxCrashes
@@ -194,8 +261,10 @@ Crash ==
     /\ dirty' = dirty \cup {lease[w] : w \in {x \in Workers : phase[x] = "txn" /\ effects[x]}}
     /\ crashes' = crashes + 1
     /\ entitled' = [w \in Workers |-> TRUE]
+    \* Held chunks become leftovers of the dead process; no lease owns them.
+    /\ held' = {}
     /\ UNCHANGED <<region, durable, captured, floor, fresh, forced, txns, captures, bad,
-                   pending, shadow>>
+                   pending, retired, shadow>>
 
 Done ==
     /\ txns = MaxTxns
@@ -204,8 +273,9 @@ Done ==
 
 Next ==
     \/ \E w \in Workers, r \in Regions : Begin(w, r)
-    \/ \E w \in Workers : Effect(w) \/ Abort(w)
-                         \/ \E o \in {"clean", "done", "pending"} : Commit(w, o)
+    \/ \E w \in Workers : Effect(w) \/ Abort(w) \/ DropLease(w)
+                         \/ \E o \in {"clean", "done", "pending", "images", "images_end"} :
+                                Commit(w, o)
     \/ \E n \in pending : CleanupDone(n)
     \/ Capture
     \/ Crash
@@ -239,14 +309,26 @@ UniqueLease == \A w1, w2 \in Workers :
 \* below the floor. Releasing on every transaction (the regression) violates
 \* this, as does releasing after an Undo commit whose cleanup already finished.
 FreshOnlyWhenForced == fresh <= forced
+\* No transaction appends to a stream whose image chunk was retired (by the
+\* owner at the stream's end, or by a deferred cleanup).
+NoAppendRetired == ~bad.append_retired
+\* Every held chunk belongs to exactly one live lease of that name, and is
+\* never also awaiting deferred cleanup.
+HeldOwned == \A n \in held :
+    /\ \E w \in Workers : lease[w] = n
+    /\ n \notin pending
 
 Safe == TypeOK /\ Authority /\ ScopeStable /\ NoReissue /\ NoReuseDirty /\ UniqueLease
-        /\ NoSharedUndoChunk
+        /\ NoSharedUndoChunk /\ NoAppendRetired /\ HeldOwned
 
 \* Witness: a held lease continues as Known across a capture.
 NoKnownContinuation ==
     ~\E w \in Workers : phase[w] = "txn" /\ effects[w] /\ floor # None
         /\ <<region[w], lease[w]>> \in captured
+
+\* Witness: a held image stream carries a second transaction's images.
+NoHeldContinuation ==
+    ~\E w \in Workers : phase[w] = "txn" /\ effects[w] /\ lease[w] \in held
 
 \* Witness: a worker writes two transactions into one stream.
 NoSharedStream ==
