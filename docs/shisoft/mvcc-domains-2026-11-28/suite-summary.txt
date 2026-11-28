@@ -1,0 +1,76 @@
+suite c1 parallel+undo+mvcc rc=0 base_tests=2750 base_ignored=61 tip_tests=2754 test result: ok. 2693 passed; 0 failed; 61 ignored; 0 measured; 0 filtered out; finished in 339.22s secs=339
+  LISTDIFF parallel+undo+mvcc > runtime::transaction::mvcc::domains::tests::crossing_multi_shard_prepares_do_not_deadlock: test
+  LISTDIFF parallel+undo+mvcc > runtime::transaction::mvcc::domains::tests::object_and_its_granule_share_a_shard: test
+  LISTDIFF parallel+undo+mvcc > runtime::transaction::mvcc::domains::tests::prepare_holds_only_its_shards_and_excludes_their_readers: test
+  LISTDIFF parallel+undo+mvcc > runtime::transaction::mvcc::domains::tests::prepare_refuses_a_key_outside_its_shards_and_keeps_nothing: test
+  warnings-tip parallel+undo+mvcc 100
+suite c1 parallel+mvcc rc=0 base_tests=2692 base_ignored=26 tip_tests=2696 test result: ok. 2670 passed; 0 failed; 26 ignored; 0 measured; 0 filtered out; finished in 542.29s secs=543
+  LISTDIFF parallel+mvcc > runtime::transaction::mvcc::domains::tests::crossing_multi_shard_prepares_do_not_deadlock: test
+  LISTDIFF parallel+mvcc > runtime::transaction::mvcc::domains::tests::object_and_its_granule_share_a_shard: test
+  LISTDIFF parallel+mvcc > runtime::transaction::mvcc::domains::tests::prepare_holds_only_its_shards_and_excludes_their_readers: test
+  LISTDIFF parallel+mvcc > runtime::transaction::mvcc::domains::tests::prepare_refuses_a_key_outside_its_shards_and_keeps_nothing: test
+  warnings-tip parallel+mvcc 98
+suite c1 nowait-abort+mvcc rc=101 base_tests=0 base_ignored=0 tip_tests=0  secs=4
+  warnings-tip nowait-abort+mvcc 54
+suite c1 wound-wait+mvcc rc=101 base_tests=0 base_ignored=0 tip_tests=0  secs=4
+  warnings-tip wound-wait+mvcc 54
+suite c1 timestamp-ordering+mvcc+offset+redo rc=101 base_tests=0 base_ignored=0 tip_tests=0  secs=4
+  warnings-tip timestamp-ordering+mvcc+offset+redo 54
+lane 2 done 06:49:06
+suite c1 mvcc rc=0 base_tests=2685 base_ignored=24 tip_tests=2689 test result: ok. 2665 passed; 0 failed; 24 ignored; 0 measured; 0 filtered out; finished in 692.20s secs=693
+  LISTDIFF mvcc > runtime::transaction::mvcc::domains::tests::crossing_multi_shard_prepares_do_not_deadlock: test
+  LISTDIFF mvcc > runtime::transaction::mvcc::domains::tests::object_and_its_granule_share_a_shard: test
+  LISTDIFF mvcc > runtime::transaction::mvcc::domains::tests::prepare_holds_only_its_shards_and_excludes_their_readers: test
+  LISTDIFF mvcc > runtime::transaction::mvcc::domains::tests::prepare_refuses_a_key_outside_its_shards_and_keeps_nothing: test
+  warnings-tip mvcc 97
+rel mvcc.table.zero rc=0 base_tests=2707 base_ignored=31 test result: ok. 2680 passed; 0 failed; 31 ignored; 0 measured; 0 filtered out; finished in 123.02s
+rel mvcc.table.undo rc=0 base_tests=2761 base_ignored=66 test result: ok. 2699 passed; 0 failed; 66 ignored; 0 measured; 0 filtered out; finished in 155.22s
+rel mvcc.table.redo rc=0 base_tests=2755 base_ignored=66 test result: ok. 2693 passed; 0 failed; 66 ignored; 0 measured; 0 filtered out; finished in 159.32s
+rel mvcc.offset.zero rc=0 base_tests=2977 base_ignored=31 test result: ok. 2950 passed; 0 failed; 31 ignored; 0 measured; 0 filtered out; finished in 108.62s
+rel mvcc.offset.undo rc=0 base_tests=3047 base_ignored=67 test result: ok. 2984 passed; 0 failed; 67 ignored; 0 measured; 0 filtered out; finished in 103.29s
+suite c1 offset+mvcc rc=0 base_tests=2955 base_ignored=24 tip_tests=2959 test result: ok. 2935 passed; 0 failed; 24 ignored; 0 measured; 0 filtered out; finished in 444.17s secs=445
+  LISTDIFF offset+mvcc > runtime::transaction::mvcc::domains::tests::crossing_multi_shard_prepares_do_not_deadlock: test
+  LISTDIFF offset+mvcc > runtime::transaction::mvcc::domains::tests::object_and_its_granule_share_a_shard: test
+  LISTDIFF offset+mvcc > runtime::transaction::mvcc::domains::tests::prepare_holds_only_its_shards_and_excludes_their_readers: test
+  LISTDIFF offset+mvcc > runtime::transaction::mvcc::domains::tests::prepare_refuses_a_key_outside_its_shards_and_keeps_nothing: test
+  warnings-tip offset+mvcc 112
+rel mvcc.offset.redo rc=0 base_tests=3046 base_ignored=67 test result: ok. 2983 passed; 0 failed; 67 ignored; 0 measured; 0 filtered out; finished in 117.99s
+rel done 07:01:55
+suite c1 offset+undo+mvcc rc=0 base_tests=3025 base_ignored=60 tip_tests=3029 test result: ok. 2969 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 379.07s secs=380
+  LISTDIFF offset+undo+mvcc > runtime::transaction::mvcc::domains::tests::crossing_multi_shard_prepares_do_not_deadlock: test
+  LISTDIFF offset+undo+mvcc > runtime::transaction::mvcc::domains::tests::object_and_its_granule_share_a_shard: test
+  LISTDIFF offset+undo+mvcc > runtime::transaction::mvcc::domains::tests::prepare_holds_only_its_shards_and_excludes_their_readers: test
+  LISTDIFF offset+undo+mvcc > runtime::transaction::mvcc::domains::tests::prepare_refuses_a_key_outside_its_shards_and_keeps_nothing: test
+  warnings-tip offset+undo+mvcc 115
+suite c1 offset+redo+mvcc rc=0 base_tests=3024 base_ignored=60 tip_tests=3028 test result: ok. 2968 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 340.80s secs=342
+  LISTDIFF offset+redo+mvcc > runtime::transaction::mvcc::domains::tests::crossing_multi_shard_prepares_do_not_deadlock: test
+  LISTDIFF offset+redo+mvcc > runtime::transaction::mvcc::domains::tests::object_and_its_granule_share_a_shard: test
+  LISTDIFF offset+redo+mvcc > runtime::transaction::mvcc::domains::tests::prepare_holds_only_its_shards_and_excludes_their_readers: test
+  LISTDIFF offset+redo+mvcc > runtime::transaction::mvcc::domains::tests::prepare_refuses_a_key_outside_its_shards_and_keeps_nothing: test
+  warnings-tip offset+redo+mvcc 115
+suite c1 gcmoving+redo+mvcc rc=0 base_tests=3064 base_ignored=63 tip_tests=3068 test result: ok. 3005 passed; 0 failed; 63 ignored; 0 measured; 0 filtered out; finished in 300.63s secs=301
+  LISTDIFF gcmoving+redo+mvcc > runtime::transaction::mvcc::domains::tests::crossing_multi_shard_prepares_do_not_deadlock: test
+  LISTDIFF gcmoving+redo+mvcc > runtime::transaction::mvcc::domains::tests::object_and_its_granule_share_a_shard: test
+  LISTDIFF gcmoving+redo+mvcc > runtime::transaction::mvcc::domains::tests::prepare_holds_only_its_shards_and_excludes_their_readers: test
+  LISTDIFF gcmoving+redo+mvcc > runtime::transaction::mvcc::domains::tests::prepare_refuses_a_key_outside_its_shards_and_keeps_nothing: test
+  warnings-tip gcmoving+redo+mvcc 118
+lane 1 done 07:28:35
+suite c1 nowait-abort+mvcc rc=0 base_tests=2659 base_ignored=24 tip_tests=2663 test result: ok. 2639 passed; 0 failed; 24 ignored; 0 measured; 0 filtered out; finished in 792.50s secs=793
+  LISTDIFF nowait-abort+mvcc > runtime::transaction::mvcc::domains::tests::crossing_multi_shard_prepares_do_not_deadlock: test
+  LISTDIFF nowait-abort+mvcc > runtime::transaction::mvcc::domains::tests::object_and_its_granule_share_a_shard: test
+  LISTDIFF nowait-abort+mvcc > runtime::transaction::mvcc::domains::tests::prepare_holds_only_its_shards_and_excludes_their_readers: test
+  LISTDIFF nowait-abort+mvcc > runtime::transaction::mvcc::domains::tests::prepare_refuses_a_key_outside_its_shards_and_keeps_nothing: test
+  warnings-tip nowait-abort+mvcc 97
+suite c1 wound-wait+mvcc rc=0 base_tests=2670 base_ignored=24 tip_tests=2674 test result: ok. 2650 passed; 0 failed; 24 ignored; 0 measured; 0 filtered out; finished in 799.60s secs=800
+  LISTDIFF wound-wait+mvcc > runtime::transaction::mvcc::domains::tests::crossing_multi_shard_prepares_do_not_deadlock: test
+  LISTDIFF wound-wait+mvcc > runtime::transaction::mvcc::domains::tests::object_and_its_granule_share_a_shard: test
+  LISTDIFF wound-wait+mvcc > runtime::transaction::mvcc::domains::tests::prepare_holds_only_its_shards_and_excludes_their_readers: test
+  LISTDIFF wound-wait+mvcc > runtime::transaction::mvcc::domains::tests::prepare_refuses_a_key_outside_its_shards_and_keeps_nothing: test
+  warnings-tip wound-wait+mvcc 97
+suite c1 timestamp-ordering+mvcc+offset+redo rc=0 base_tests=2999 base_ignored=60 tip_tests=3003 test result: ok. 2943 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 348.74s secs=350
+  LISTDIFF timestamp-ordering+mvcc+offset+redo > runtime::transaction::mvcc::domains::tests::crossing_multi_shard_prepares_do_not_deadlock: test
+  LISTDIFF timestamp-ordering+mvcc+offset+redo > runtime::transaction::mvcc::domains::tests::object_and_its_granule_share_a_shard: test
+  LISTDIFF timestamp-ordering+mvcc+offset+redo > runtime::transaction::mvcc::domains::tests::prepare_holds_only_its_shards_and_excludes_their_readers: test
+  LISTDIFF timestamp-ordering+mvcc+offset+redo > runtime::transaction::mvcc::domains::tests::prepare_refuses_a_key_outside_its_shards_and_keeps_nothing: test
+  warnings-tip timestamp-ordering+mvcc+offset+redo 115
+lane 3 done 08:10:54
