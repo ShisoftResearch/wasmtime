@@ -1,0 +1,80 @@
+== everycut-redo+mvcc.log
+12 ~ doctest = false
+12 ~ doctest = false
+test runtime::transaction::held_image_stream_tests::install_groups::a_group_born_before_a_block_closed_holds_it_back_under_every_cut has been running for over 60 seconds
+test runtime::transaction::in_place_home_tests::a_promotion_and_a_home_update_are_atomic_under_every_cut has been running for over 60 seconds
+test runtime::transaction::in_place_home_tests::mixed_chunk_compaction_recovers_under_every_cut has been running for over 60 seconds
+test runtime::transaction::in_place_home_tests::object_and_memory_commit_atomically_under_every_cut has been running for over 60 seconds
+test runtime::transaction::in_place_home_tests::object_update_is_atomic_under_every_cut_after_restart has been running for over 60 seconds
+test runtime::transaction::in_place_home_tests::object_update_is_atomic_under_every_cut_while_ending_a_held_stream has been running for over 60 seconds
+test runtime::transaction::in_place_home_tests::object_update_is_atomic_under_every_cut_without_restart has been running for over 60 seconds
+test runtime::transaction::restart_undo_tests::tmemory_commit_is_atomic_under_every_cut_while_ending_a_held_stream has been running for over 60 seconds
+test runtime::transaction::restart_undo_tests::tmemory_commit_is_atomic_under_every_cut_while_retiring_logs has been running for over 60 seconds
+test runtime::transaction::restart_undo_tests::tmemory_commit_is_atomic_under_every_cut_with_one_commit_per_stream has been running for over 60 seconds
+test runtime::transaction::restart_undo_tests::tmemory_two_granule_commit_is_atomic_under_every_cut_after_restart has been running for over 60 seconds
+test runtime::transaction::restart_undo_tests::tmemory_two_granule_commit_is_atomic_under_every_cut_without_restart has been running for over 60 seconds
+retiring-log-cuts: 28 cuts, live log blocks 1 -> 1, 0 violations
+object-update-cuts scheme=Redo restart=false: 36 cuts, 0 violations []
+restart-undo-cuts restart=false: 36 cuts, 0 violations
+held-stream-cuts ending=true capacity=11: 40 cuts, 0 violations
+object-update-cuts scheme=Redo restart=true: 48 cuts, 0 violations []
+object-update-cuts scheme=Redo ending a held stream: 56 cuts, 0 violations []
+restart-undo-cuts restart=true: 64 cuts, 0 violations
+promotion-commit-cuts scheme=Redo: 74 cuts, 0 violations []
+held-stream-cuts ending=false capacity=1: 76 cuts, 0 violations
+mixed-cuts scheme=Redo: 84 cuts, 0 violations []
+install-group cuts: 116 cuts, 0 violations []
+mixed-compaction-cuts scheme=Redo: 102 cuts, 0 failures []
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 2741 filtered out; finished in 340.71s
+test runtime::transaction::restart_undo_tests::tmemory_commit_is_atomic_under_every_cut_while_retiring_logs ... ok
+test runtime::transaction::in_place_home_tests::object_update_is_atomic_under_every_cut_without_restart ... ok
+test runtime::transaction::restart_undo_tests::tmemory_two_granule_commit_is_atomic_under_every_cut_without_restart ... ok
+test runtime::transaction::restart_undo_tests::tmemory_commit_is_atomic_under_every_cut_while_ending_a_held_stream ... ok
+test runtime::transaction::in_place_home_tests::object_update_is_atomic_under_every_cut_after_restart ... ok
+test runtime::transaction::in_place_home_tests::object_update_is_atomic_under_every_cut_while_ending_a_held_stream ... ok
+test runtime::transaction::restart_undo_tests::tmemory_two_granule_commit_is_atomic_under_every_cut_after_restart ... ok
+test runtime::transaction::in_place_home_tests::a_promotion_and_a_home_update_are_atomic_under_every_cut ... ok
+test runtime::transaction::restart_undo_tests::tmemory_commit_is_atomic_under_every_cut_with_one_commit_per_stream ... ok
+test runtime::transaction::in_place_home_tests::object_and_memory_commit_atomically_under_every_cut ... ok
+test runtime::transaction::held_image_stream_tests::install_groups::a_group_born_before_a_block_closed_holds_it_back_under_every_cut ... ok
+test runtime::transaction::in_place_home_tests::mixed_chunk_compaction_recovers_under_every_cut ... ok
+== everycut-redo.log
+12 ~ doctest = false
+12 ~ doctest = false
+test runtime::transaction::held_image_stream_tests::install_groups::a_group_born_before_a_block_closed_holds_it_back_under_every_cut has been running for over 60 seconds
+test runtime::transaction::in_place_home_tests::a_promotion_and_a_home_update_are_atomic_under_every_cut has been running for over 60 seconds
+test runtime::transaction::in_place_home_tests::mixed_chunk_compaction_recovers_under_every_cut has been running for over 60 seconds
+test runtime::transaction::in_place_home_tests::object_and_memory_commit_atomically_under_every_cut has been running for over 60 seconds
+test runtime::transaction::in_place_home_tests::object_update_is_atomic_under_every_cut_after_restart has been running for over 60 seconds
+test runtime::transaction::in_place_home_tests::object_update_is_atomic_under_every_cut_while_ending_a_held_stream has been running for over 60 seconds
+test runtime::transaction::in_place_home_tests::object_update_is_atomic_under_every_cut_without_restart has been running for over 60 seconds
+test runtime::transaction::restart_undo_tests::tmemory_commit_is_atomic_under_every_cut_while_ending_a_held_stream has been running for over 60 seconds
+test runtime::transaction::restart_undo_tests::tmemory_commit_is_atomic_under_every_cut_while_retiring_logs has been running for over 60 seconds
+test runtime::transaction::restart_undo_tests::tmemory_commit_is_atomic_under_every_cut_with_one_commit_per_stream has been running for over 60 seconds
+test runtime::transaction::restart_undo_tests::tmemory_two_granule_commit_is_atomic_under_every_cut_after_restart has been running for over 60 seconds
+test runtime::transaction::restart_undo_tests::tmemory_two_granule_commit_is_atomic_under_every_cut_without_restart has been running for over 60 seconds
+retiring-log-cuts: 20 cuts, live log blocks 1 -> 1, 0 violations
+object-update-cuts scheme=Redo ending a held stream: 24 cuts, 0 violations []
+restart-undo-cuts restart=false: 26 cuts, 0 violations
+object-update-cuts scheme=Redo restart=false: 32 cuts, 0 violations []
+held-stream-cuts ending=true capacity=11: 30 cuts, 0 violations
+object-update-cuts scheme=Redo restart=true: 44 cuts, 0 violations []
+restart-undo-cuts restart=true: 54 cuts, 0 violations
+held-stream-cuts ending=false capacity=1: 66 cuts, 0 violations
+promotion-commit-cuts scheme=Redo: 70 cuts, 0 violations []
+mixed-cuts scheme=Redo: 70 cuts, 0 violations []
+install-group cuts: 116 cuts, 0 violations []
+mixed-compaction-cuts scheme=Redo: 102 cuts, 0 failures []
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 2575 filtered out; finished in 455.70s
+test runtime::transaction::restart_undo_tests::tmemory_commit_is_atomic_under_every_cut_while_retiring_logs ... ok
+test runtime::transaction::in_place_home_tests::object_update_is_atomic_under_every_cut_while_ending_a_held_stream ... ok
+test runtime::transaction::restart_undo_tests::tmemory_two_granule_commit_is_atomic_under_every_cut_without_restart ... ok
+test runtime::transaction::in_place_home_tests::object_update_is_atomic_under_every_cut_without_restart ... ok
+test runtime::transaction::restart_undo_tests::tmemory_commit_is_atomic_under_every_cut_while_ending_a_held_stream ... ok
+test runtime::transaction::in_place_home_tests::object_update_is_atomic_under_every_cut_after_restart ... ok
+test runtime::transaction::restart_undo_tests::tmemory_two_granule_commit_is_atomic_under_every_cut_after_restart ... ok
+test runtime::transaction::restart_undo_tests::tmemory_commit_is_atomic_under_every_cut_with_one_commit_per_stream ... ok
+test runtime::transaction::in_place_home_tests::a_promotion_and_a_home_update_are_atomic_under_every_cut ... ok
+test runtime::transaction::in_place_home_tests::object_and_memory_commit_atomically_under_every_cut ... ok
+test runtime::transaction::held_image_stream_tests::install_groups::a_group_born_before_a_block_closed_holds_it_back_under_every_cut ... ok
+test runtime::transaction::in_place_home_tests::mixed_chunk_compaction_recovers_under_every_cut ... ok

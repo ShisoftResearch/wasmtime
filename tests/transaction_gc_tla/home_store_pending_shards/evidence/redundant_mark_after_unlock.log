@@ -1,0 +1,26 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 7 and seed -5794714082252409037 with 8 workers on 32 cores with 3641MB heap and 64MB offheap memory [pid: 2390665] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/mvcc-redo-drain-2026-11-28/tests/transaction_gc_tla/home_store_pending_shards/HomeStorePendingShards.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module HomeStorePendingShards
+Starting... (2026-11-28 07:52:52)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-28 07:52:52.
+Progress(32) at 2026-11-28 07:52:55: 6,544,671 states generated (6,544,671 s/min), 1,925,412 distinct states found (1,925,412 ds/min), 420,502 states left on queue.
+Progress(51) at 2026-11-28 07:53:55: 155,305,430 states generated (148,760,759 s/min), 41,613,001 distinct states found (39,687,589 ds/min), 4,165,818 states left on queue.
+Progress(58) at 2026-11-28 07:54:55: 288,708,861 states generated (133,403,431 s/min), 74,957,116 distinct states found (33,344,115 ds/min), 3,973,303 states left on queue.
+Progress(68) at 2026-11-28 07:55:55: 403,136,979 states generated (114,428,118 s/min), 102,655,068 distinct states found (27,697,952 ds/min), 1,978,168 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = .0020
+  based on the actual fingerprints:  val = 1.7E-4
+448069972 states generated, 112437893 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 130.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 7 and the 95th percentile is 2).
+Finished in 03min 28s at (2026-11-28 07:56:20)

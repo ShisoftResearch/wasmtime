@@ -1,0 +1,109 @@
+suite tip redo rc=101 base_tests=2580 base_ignored=61 tip_tests=2587 test result: FAILED. 2525 passed; 1 failed; 61 ignored; 0 measured; 0 filtered out; finished in 448.10s secs=1139
+  LISTDIFF redo > runtime::transaction::held_image_stream_tests::install_groups::a_block_that_closed_before_a_group_was_born_retires_while_it_is_outstanding: test
+  LISTDIFF redo > runtime::transaction::held_image_stream_tests::install_groups::a_group_born_before_a_block_closed_holds_it_back_under_every_cut: test
+  LISTDIFF redo > runtime::transaction::held_image_stream_tests::install_groups::a_group_born_before_a_block_closed_holds_it_back_until_its_chunks_retire: test
+  LISTDIFF redo > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF redo > runtime::transaction::home_versions::tests::a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point: test
+  LISTDIFF redo > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF redo > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  FAILED     runtime::transaction::benchmark::object::tests::object_cells_run_and_check_their_invariants
+  warnings-tip redo 98
+suite tip mvcc rc=0 base_tests=2695 base_ignored=24 tip_tests=2699 test result: ok. 2675 passed; 0 failed; 24 ignored; 0 measured; 0 filtered out; finished in 759.72s secs=1591
+  LISTDIFF mvcc > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF mvcc > runtime::transaction::home_versions::tests::a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point: test
+  LISTDIFF mvcc > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF mvcc > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  warnings-tip mvcc 97
+suite tip redo+mvcc rc=101 base_tests=2746 base_ignored=59 tip_tests=2753 test result: FAILED. 2693 passed; 1 failed; 59 ignored; 0 measured; 0 filtered out; finished in 519.82s secs=2080
+  LISTDIFF redo+mvcc > runtime::transaction::held_image_stream_tests::install_groups::a_block_that_closed_before_a_group_was_born_retires_while_it_is_outstanding: test
+  LISTDIFF redo+mvcc > runtime::transaction::held_image_stream_tests::install_groups::a_group_born_before_a_block_closed_holds_it_back_under_every_cut: test
+  LISTDIFF redo+mvcc > runtime::transaction::held_image_stream_tests::install_groups::a_group_born_before_a_block_closed_holds_it_back_until_its_chunks_retire: test
+  LISTDIFF redo+mvcc > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF redo+mvcc > runtime::transaction::home_versions::tests::a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point: test
+  LISTDIFF redo+mvcc > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF redo+mvcc > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  FAILED     runtime::transaction::benchmark::object::tests::object_cells_run_and_check_their_invariants
+  warnings-tip redo+mvcc 99
+suite tip offset+mvcc rc=101 base_tests=2965 base_ignored=24 tip_tests=2969 test result: FAILED. 2944 passed; 1 failed; 24 ignored; 0 measured; 0 filtered out; finished in 445.04s secs=1196
+  LISTDIFF offset+mvcc > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF offset+mvcc > runtime::transaction::home_versions::tests::a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point: test
+  LISTDIFF offset+mvcc > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF offset+mvcc > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  FAILED     runtime::transaction::benchmark::object::tests::object_cells_run_and_check_their_invariants
+  warnings-tip offset+mvcc 112
+suite tip offset+redo+mvcc rc=101 base_tests=3037 base_ignored=60 tip_tests=3044 test result: FAILED. 2983 passed; 1 failed; 60 ignored; 0 measured; 0 filtered out; finished in 397.58s secs=678
+  LISTDIFF offset+redo+mvcc > runtime::transaction::held_image_stream_tests::install_groups::a_block_that_closed_before_a_group_was_born_retires_while_it_is_outstanding: test
+  LISTDIFF offset+redo+mvcc > runtime::transaction::held_image_stream_tests::install_groups::a_group_born_before_a_block_closed_holds_it_back_under_every_cut: test
+  LISTDIFF offset+redo+mvcc > runtime::transaction::held_image_stream_tests::install_groups::a_group_born_before_a_block_closed_holds_it_back_until_its_chunks_retire: test
+  LISTDIFF offset+redo+mvcc > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF offset+redo+mvcc > runtime::transaction::home_versions::tests::a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point: test
+  LISTDIFF offset+redo+mvcc > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF offset+redo+mvcc > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  FAILED     runtime::transaction::benchmark::object::tests::object_cells_run_and_check_their_invariants
+  warnings-tip offset+redo+mvcc 115
+suite tip offset+undo+mvcc rc=0 base_tests=3038 base_ignored=60 tip_tests=3042 test result: ok. 2982 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 306.16s secs=307
+  LISTDIFF offset+undo+mvcc > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF offset+undo+mvcc > runtime::transaction::home_versions::tests::a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point: test
+  LISTDIFF offset+undo+mvcc > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF offset+undo+mvcc > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  warnings-tip offset+undo+mvcc 115
+suite tip gcmoving+redo+mvcc rc=0 base_tests=3077 base_ignored=63 tip_tests=3084 test result: ok. 3021 passed; 0 failed; 63 ignored; 0 measured; 0 filtered out; finished in 359.14s secs=359
+  LISTDIFF gcmoving+redo+mvcc > runtime::transaction::held_image_stream_tests::install_groups::a_block_that_closed_before_a_group_was_born_retires_while_it_is_outstanding: test
+  LISTDIFF gcmoving+redo+mvcc > runtime::transaction::held_image_stream_tests::install_groups::a_group_born_before_a_block_closed_holds_it_back_under_every_cut: test
+  LISTDIFF gcmoving+redo+mvcc > runtime::transaction::held_image_stream_tests::install_groups::a_group_born_before_a_block_closed_holds_it_back_until_its_chunks_retire: test
+  LISTDIFF gcmoving+redo+mvcc > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF gcmoving+redo+mvcc > runtime::transaction::home_versions::tests::a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point: test
+  LISTDIFF gcmoving+redo+mvcc > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF gcmoving+redo+mvcc > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  warnings-tip gcmoving+redo+mvcc 118
+suite tip parallel+undo+mvcc rc=0 base_tests=2763 base_ignored=61 tip_tests=2767 test result: ok. 2706 passed; 0 failed; 61 ignored; 0 measured; 0 filtered out; finished in 368.14s secs=369
+  LISTDIFF parallel+undo+mvcc > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF parallel+undo+mvcc > runtime::transaction::home_versions::tests::a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point: test
+  LISTDIFF parallel+undo+mvcc > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF parallel+undo+mvcc > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  warnings-tip parallel+undo+mvcc 100
+suite tip timestamp-ordering+mvcc+offset+redo rc=0 base_tests=3012 base_ignored=60 tip_tests=3019 test result: ok. 2959 passed; 0 failed; 60 ignored; 0 measured; 0 filtered out; finished in 333.69s secs=334
+  LISTDIFF timestamp-ordering+mvcc+offset+redo > runtime::transaction::held_image_stream_tests::install_groups::a_block_that_closed_before_a_group_was_born_retires_while_it_is_outstanding: test
+  LISTDIFF timestamp-ordering+mvcc+offset+redo > runtime::transaction::held_image_stream_tests::install_groups::a_group_born_before_a_block_closed_holds_it_back_under_every_cut: test
+  LISTDIFF timestamp-ordering+mvcc+offset+redo > runtime::transaction::held_image_stream_tests::install_groups::a_group_born_before_a_block_closed_holds_it_back_until_its_chunks_retire: test
+  LISTDIFF timestamp-ordering+mvcc+offset+redo > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF timestamp-ordering+mvcc+offset+redo > runtime::transaction::home_versions::tests::a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point: test
+  LISTDIFF timestamp-ordering+mvcc+offset+redo > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF timestamp-ordering+mvcc+offset+redo > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  warnings-tip timestamp-ordering+mvcc+offset+redo 115
+suite tip parallel+mvcc rc=101 base_tests=2702 base_ignored=26 tip_tests=2706 test result: FAILED. 2679 passed; 1 failed; 26 ignored; 0 measured; 0 filtered out; finished in 683.26s secs=684
+  LISTDIFF parallel+mvcc > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF parallel+mvcc > runtime::transaction::home_versions::tests::a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point: test
+  LISTDIFF parallel+mvcc > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF parallel+mvcc > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  FAILED     runtime::transaction::benchmark::object::tests::object_cells_run_and_check_their_invariants
+  warnings-tip parallel+mvcc 98
+suite tip undo rc=101 base_tests=2577 base_ignored=61 tip_tests=2581 test result: FAILED. 2519 passed; 1 failed; 61 ignored; 0 measured; 0 filtered out; finished in 414.31s secs=415
+  LISTDIFF undo > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF undo > runtime::transaction::home_versions::tests::a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point: test
+  LISTDIFF undo > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF undo > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  FAILED     runtime::transaction::benchmark::object::tests::object_cells_run_and_check_their_invariants
+  warnings-tip undo 98
+suite tip undo+mvcc rc=0 base_tests=2752 base_ignored=59 tip_tests=2756 test result: ok. 2697 passed; 0 failed; 59 ignored; 0 measured; 0 filtered out; finished in 504.89s secs=505
+  LISTDIFF undo+mvcc > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF undo+mvcc > runtime::transaction::home_versions::tests::a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point: test
+  LISTDIFF undo+mvcc > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF undo+mvcc > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  warnings-tip undo+mvcc 99
+lane A done 22:19:56
+suite tip nowait-abort+mvcc rc=101 base_tests=2669 base_ignored=24 tip_tests=2673 test result: FAILED. 2648 passed; 1 failed; 24 ignored; 0 measured; 0 filtered out; finished in 780.72s secs=781
+  LISTDIFF nowait-abort+mvcc > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF nowait-abort+mvcc > runtime::transaction::home_versions::tests::a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point: test
+  LISTDIFF nowait-abort+mvcc > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF nowait-abort+mvcc > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  FAILED     runtime::transaction::benchmark::object::tests::object_cells_run_and_check_their_invariants
+  warnings-tip nowait-abort+mvcc 97
+suite tip wound-wait+mvcc rc=101 base_tests=2680 base_ignored=24 tip_tests=2684 test result: FAILED. 2659 passed; 1 failed; 24 ignored; 0 measured; 0 filtered out; finished in 809.29s secs=810
+  LISTDIFF wound-wait+mvcc > runtime::transaction::home_versions::tests::a_collapsed_chain_above_the_horizon_keeps_its_shard_pending: test
+  LISTDIFF wound-wait+mvcc > runtime::transaction::home_versions::tests::a_skip_busy_sweep_leaves_a_held_shard_for_the_next_service_point: test
+  LISTDIFF wound-wait+mvcc > runtime::transaction::home_versions::tests::concurrent_registrations_and_sweeps_leave_nothing_behind: test
+  LISTDIFF wound-wait+mvcc > runtime::transaction::home_versions::tests::sweeps_skip_shards_without_pending_work: test
+  FAILED     runtime::transaction::benchmark::object::tests::object_cells_run_and_check_their_invariants
+  warnings-tip wound-wait+mvcc 97
+lane B done 22:38:19

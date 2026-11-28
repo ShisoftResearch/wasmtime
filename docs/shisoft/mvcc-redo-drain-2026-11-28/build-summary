@@ -1,0 +1,65 @@
+base mvcc.offset.redo features=transaction-storage-optane,transaction-mvcc,transaction-address-offset,transaction-logging-redo start 10:17:04
+base mvcc.table.redo features=transaction-storage-optane,transaction-mvcc,transaction-logging-redo start 10:17:04
+base mvcc.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.table.redo/release/build/wasmtime/44db5c635efff165/out/wasmtime-44db5c635efff165 end 10:20:11
+base mvcc.table.zero features=transaction-storage-optane,transaction-mvcc start 10:20:11
+base mvcc.offset.redo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.offset.redo/release/build/wasmtime/b2fc9d4e1feb6ef0/out/wasmtime-b2fc9d4e1feb6ef0 end 10:20:16
+base mvcc.offset.zero features=transaction-storage-optane,transaction-mvcc,transaction-address-offset start 10:20:16
+base mvcc.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.table.zero/release/build/wasmtime/cb0e32efa0528faf/out/wasmtime-cb0e32efa0528faf end 10:23:02
+base mvcc.table.undo features=transaction-storage-optane,transaction-mvcc,transaction-logging-undo start 10:23:02
+base mvcc.offset.zero rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.offset.zero/release/build/wasmtime/2f99dcf5b9dcd3fe/out/wasmtime-2f99dcf5b9dcd3fe end 10:23:12
+base mvcc.offset.undo features=transaction-storage-optane,transaction-mvcc,transaction-address-offset,transaction-logging-undo start 10:23:13
+base mvcc.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.table.undo/release/build/wasmtime/586c3718ac722b66/out/wasmtime-586c3718ac722b66 end 10:26:04
+base done 10:26:04
+base mvcc.offset.undo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.offset.undo/release/build/wasmtime/f2b33d27ebda7ba0/out/wasmtime-f2b33d27ebda7ba0 end 10:26:23
+base done 10:26:24
+c1 mvcc.table.redo features=transaction-storage-optane,transaction-mvcc,transaction-logging-redo start 10:30:49
+c1 mvcc.offset.redo features=transaction-storage-optane,transaction-mvcc,transaction-address-offset,transaction-logging-redo start 10:30:49
+c1 mvcc.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.table.redo/release/build/wasmtime/44db5c635efff165/out/wasmtime-44db5c635efff165 end 10:33:45
+c1 mvcc.table.zero features=transaction-storage-optane,transaction-mvcc start 10:33:45
+c1 mvcc.offset.redo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.offset.redo/release/build/wasmtime/b2fc9d4e1feb6ef0/out/wasmtime-b2fc9d4e1feb6ef0 end 10:33:50
+c1 mvcc.offset.zero features=transaction-storage-optane,transaction-mvcc,transaction-address-offset start 10:33:50
+c1 mvcc.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.table.zero/release/build/wasmtime/cb0e32efa0528faf/out/wasmtime-cb0e32efa0528faf end 10:36:36
+c1 mvcc.table.undo features=transaction-storage-optane,transaction-mvcc,transaction-logging-undo start 10:36:36
+c1 mvcc.offset.zero rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.offset.zero/release/build/wasmtime/2f99dcf5b9dcd3fe/out/wasmtime-2f99dcf5b9dcd3fe end 10:36:47
+c1 mvcc.offset.undo features=transaction-storage-optane,transaction-mvcc,transaction-address-offset,transaction-logging-undo start 10:36:47
+c1 mvcc.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.table.undo/release/build/wasmtime/586c3718ac722b66/out/wasmtime-586c3718ac722b66 end 10:39:31
+c1 done 10:39:31
+c1 mvcc.offset.undo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.offset.undo/release/build/wasmtime/f2b33d27ebda7ba0/out/wasmtime-f2b33d27ebda7ba0 end 10:39:56
+c1 done 10:39:56
+inst mvcc.table.zero features=transaction-storage-optane,transaction-mvcc start 10:49:48
+inst mvcc.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.table.zero/release/build/wasmtime/cb0e32efa0528faf/out/wasmtime-cb0e32efa0528faf end 10:52:30
+inst done 10:52:30
+c2 mvcc.table.redo features=transaction-storage-optane,transaction-mvcc,transaction-logging-redo start 11:47:36
+c2 mvcc.offset.redo features=transaction-storage-optane,transaction-mvcc,transaction-address-offset,transaction-logging-redo start 11:47:36
+c2 mvcc.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.table.redo/release/build/wasmtime/44db5c635efff165/out/wasmtime-44db5c635efff165 end 11:53:01
+c2 mvcc.table.zero features=transaction-storage-optane,transaction-mvcc start 11:53:01
+c2 mvcc.offset.redo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.offset.redo/release/build/wasmtime/b2fc9d4e1feb6ef0/out/wasmtime-b2fc9d4e1feb6ef0 end 11:53:09
+c2 mvcc.offset.zero features=transaction-storage-optane,transaction-mvcc,transaction-address-offset start 11:53:09
+c2 mvcc.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.table.zero/release/build/wasmtime/cb0e32efa0528faf/out/wasmtime-cb0e32efa0528faf end 13:19:42
+c2 mvcc.table.undo features=transaction-storage-optane,transaction-mvcc,transaction-logging-undo start 13:19:42
+c2 mvcc.offset.zero rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.offset.zero/release/build/wasmtime/2f99dcf5b9dcd3fe/out/wasmtime-2f99dcf5b9dcd3fe end 13:22:05
+c2 mvcc.offset.undo features=transaction-storage-optane,transaction-mvcc,transaction-address-offset,transaction-logging-undo start 13:22:05
+c2 mvcc.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.table.undo/release/build/wasmtime/586c3718ac722b66/out/wasmtime-586c3718ac722b66 end 13:22:35
+c2 done 13:22:35
+c2 mvcc.offset.undo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.offset.undo/release/build/wasmtime/f2b33d27ebda7ba0/out/wasmtime-f2b33d27ebda7ba0 end 13:24:48
+c2 done 13:24:48
+c3 mvcc.offset.redo features=transaction-storage-optane,transaction-mvcc,transaction-address-offset,transaction-logging-redo start 13:38:37
+c3 mvcc.table.redo features=transaction-storage-optane,transaction-mvcc,transaction-logging-redo start 13:38:37
+c3 mvcc.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.table.redo/release/build/wasmtime/44db5c635efff165/out/wasmtime-44db5c635efff165 end 13:44:22
+c3 mvcc.table.zero features=transaction-storage-optane,transaction-mvcc start 13:44:22
+c3 mvcc.offset.redo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.offset.redo/release/build/wasmtime/b2fc9d4e1feb6ef0/out/wasmtime-b2fc9d4e1feb6ef0 end 13:44:27
+c3 mvcc.offset.zero features=transaction-storage-optane,transaction-mvcc,transaction-address-offset start 13:44:28
+c3 mvcc.table.zero rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.table.zero/release/build/wasmtime/cb0e32efa0528faf/out/wasmtime-cb0e32efa0528faf end 13:47:23
+c3 mvcc.table.undo features=transaction-storage-optane,transaction-mvcc,transaction-logging-undo start 13:47:23
+c3 mvcc.offset.zero rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.offset.zero/release/build/wasmtime/2f99dcf5b9dcd3fe/out/wasmtime-2f99dcf5b9dcd3fe end 13:47:38
+c3 mvcc.offset.undo features=transaction-storage-optane,transaction-mvcc,transaction-address-offset,transaction-logging-undo start 13:47:38
+c3 mvcc.table.undo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.table.undo/release/build/wasmtime/586c3718ac722b66/out/wasmtime-586c3718ac722b66 end 13:54:25
+c3 done 13:54:25
+c3 mvcc.offset.undo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.offset.undo/release/build/wasmtime/f2b33d27ebda7ba0/out/wasmtime-f2b33d27ebda7ba0 end 13:54:48
+c3 done 13:54:48
+c4 mvcc.table.redo features=transaction-storage-optane,transaction-mvcc,transaction-logging-redo start 13:55:35
+c4 mvcc.table.redo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.table.redo/release/build/wasmtime/44db5c635efff165/out/wasmtime-44db5c635efff165 end 14:00:34
+c4 mvcc.offset.redo features=transaction-storage-optane,transaction-mvcc,transaction-address-offset,transaction-logging-redo start 14:00:34
+c4 mvcc.offset.redo rc=0 exe=/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/target-mvcc.offset.redo/release/build/wasmtime/b2fc9d4e1feb6ef0/out/wasmtime-b2fc9d4e1feb6ef0 end 14:03:30
+c4 done 14:03:30
+c4 mvcc.table.zero features=transaction-storage-optane,transaction-mvcc start 14:15:48

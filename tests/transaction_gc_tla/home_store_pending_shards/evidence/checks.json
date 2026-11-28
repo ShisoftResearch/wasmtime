@@ -1,0 +1,120 @@
+{
+  "java": "openjdk version \"25.0.5.1\" 2026-11-17\nOpenJDK Runtime Environment (build 25.0.5.1+2-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.1+2-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "HomeStorePendingShards.tla": "2ab21cb0e11a3ccd3990810a3651d03619cabc10b41b6dd44b4d41242d463c9b",
+    "check.py": "66bdf041a4fc7ac45a8c35c8ec31519dfdff6212c2ca95a07337d7ea6e8fe149",
+    "README.md": "53a670c17bb60e91cda7978db00a00783504a9fb39cf2f628b327add77d7f1fe",
+    "bad_clear_after_install.cfg": "76cc27176ea61006a29ab24d241f4f67ed7c32fdf34119a9655a2bcd81c1cc19",
+    "bad_clear_after_unlock.cfg": "cf8f435a2e922e6df6e418fb8c89262ed8b624c15df4596bda19226d9ab91f0d",
+    "bad_mark_before_lock.cfg": "9d428107e8dc7cc8141d75d855fe9f2af3b773d861e5d5b7bad749e7a069fbbe",
+    "bad_no_release_mark.cfg": "d86851c19dec224d71eb331095ed7d15de4c829c983fe18eb653c1470aa3a328",
+    "bad_release_clear_on_candidates.cfg": "6ae98f62a9cbaa04023abe62f825671a0f0e7ca0f9ddd501ea88eb915b78e4f1",
+    "bad_skip_without_request.cfg": "f44c1ef2f4d18cfb05b2fbfefda0b6e1c3c4a66c27befa6c9b41e5cc9387816a",
+    "redundant_mark_after_unlock.cfg": "20303b6c9dcbbbc69202ebea60a0c2dd398b36722fbecc2f6202c824647ff4d1",
+    "safe.cfg": "dc612d11c25c1d7ea9959f4f369ffaba978add1098c2c68d7cd57e29bbf50797",
+    "witness_skip.cfg": "2607f73d2403d9ccaec744c23a17eae2592a8b3c6b129462788eb78b3c102ed8"
+  },
+  "results": [
+    {
+      "case": "safe",
+      "expected": "pass",
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 319690716,
+        "distinct": 82028859,
+        "queued": 0
+      }
+    },
+    {
+      "case": "redundant_mark_after_unlock",
+      "expected": "pass",
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 448069972,
+        "distinct": 112437893,
+        "queued": 0
+      }
+    },
+    {
+      "case": "bad_mark_before_lock",
+      "expected": "QuiescentDrained",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 132264889,
+        "distinct": 36191831,
+        "queued": 4024338
+      }
+    },
+    {
+      "case": "bad_clear_after_unlock",
+      "expected": "QuiescentDrained",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 307494350,
+        "distinct": 82087646,
+        "queued": 4253992
+      }
+    },
+    {
+      "case": "bad_clear_after_install",
+      "expected": "QuiescentDrained",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 87727254,
+        "distinct": 24402197,
+        "queued": 3233521
+      }
+    },
+    {
+      "case": "bad_release_clear_on_candidates",
+      "expected": "QuiescentDrained",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 245741770,
+        "distinct": 66532861,
+        "queued": 4406551
+      }
+    },
+    {
+      "case": "bad_no_release_mark",
+      "expected": "QuiescentDrained",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 12057227,
+        "distinct": 3259534,
+        "queued": 377513
+      }
+    },
+    {
+      "case": "bad_skip_without_request",
+      "expected": "QuiescentDrained",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 132525090,
+        "distinct": 37342053,
+        "queued": 1939079
+      }
+    },
+    {
+      "case": "witness_skip",
+      "expected": "NoSkippedShard",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 240,
+        "distinct": 118,
+        "queued": 47
+      }
+    }
+  ]
+}

@@ -14,6 +14,7 @@ mod lock_authority;
 use lock_authority::{GranuleGuard, LockAuthority, StatusGuard};
 mod log_streams;
 mod held_images;
+pub(crate) use held_images::InstallBirthSlot;
 mod undo_cleanup;
 mod user_permits;
 use user_permits::{GcStateGuard, UserPermitStripes};
@@ -2608,10 +2609,11 @@ impl TransactionRegionRuntime {
 
     /// Whether an image-chunk retirement is deferred in this runtime or was
     /// left by an earlier process: log retirement waits until none is.
+    /// Install groups (Redo) are not in it: they hold back only the blocks
+    /// that closed after they were born (`install_groups_born_before`).
     pub(crate) fn image_chunks_outstanding(&self) -> Result<bool> {
         Ok(self.0.leftover_image_chunks.load(Ordering::Acquire)
-            || self.0.deferred_linear_undo_cleanup.may_have_entries()
-            || self.redo_installs_outstanding())
+            || self.0.deferred_linear_undo_cleanup.may_have_entries())
     }
 
     /// Whether an image-chunk retirement of a commit in this runtime is
@@ -2687,6 +2689,24 @@ impl TransactionRegionRuntime {
     /// body, which recovery would replay without the block (Redo).
     pub(crate) fn held_image_streams_born_before(&self, close: u64) -> Result<bool> {
         self.0.held_image_streams.born_before(close)
+    }
+
+    /// Redo: a birth slot for one Store's install groups (see `held_images`).
+    pub(crate) fn register_install_birth_slot(&self) -> Arc<held_images::InstallBirthSlot> {
+        self.0.held_image_streams.register_install_birth_slot()
+    }
+
+    /// Whether the log block of an image stream that closed at `close` must
+    /// stay because an install group born before it still has live chunks:
+    /// they may hold an older image of one of the block's granules, which
+    /// recovery would replay without the block (Redo).
+    pub(crate) fn install_groups_born_before(&self, close: u64) -> bool {
+        self.0.held_image_streams.install_groups_born_before(close)
+    }
+
+    /// The birth of `stream`'s held registration, if it has one.
+    pub(crate) fn held_image_stream_birth(&self, stream: u32) -> Result<Option<u64>> {
+        self.0.held_image_streams.birth(stream)
     }
 
     pub(crate) fn held_image_streams_any(&self) -> bool {
