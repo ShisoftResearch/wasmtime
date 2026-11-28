@@ -41,7 +41,7 @@ For a Zero A/B case (variant `offset | mvcc | table`, harness case) that regress
    `LA_SERIALIZE`); Cranelift's output does not depend on how Cranelift itself was compiled. The ELF text of base
    and tip is compared per guest symbol with the strict normalization; the fixture's export order maps a case
    to its function index.
-4. **Layout noise** (`la-ld.sh`, `la-run.py`, `la-stats.py`). The release build links through a wrapper linker
+4. **Layout noise** (`la-cc.sh`, `la-run.py`, `la-stats.py`). The release build links through a wrapper linker
    that, for the harness binary only, relinks the same inputs once per seed with rust-lld and
    `-Wl,--shuffle-sections=*=<seed>` (rustc emits one section per function and per data object; lld shuffles
    input sections before placement). Seeds 1..K are random layouts of the identical code; seed 0 is the
@@ -59,3 +59,24 @@ For a Zero A/B case (variant `offset | mvcc | table`, harness case) that regress
 | layout (b) | executed code differs, R includes 0 or lies within +-1%, and R's upper bound <= +3% (the Zero bar) |
 | abstraction cost | executed code differs and R's lower bound > +1%; the functions and instructions are named (`la-fndiff.py`) |
 | unresolved | anything else, e.g. R too wide to exclude a 3% cost |
+
+### Implementation notes (found while building the tools)
+
+- rustc 1.100 already links x86_64 Linux with its bundled rust-lld (`-fuse-ld=lld -B<sysroot>/.../gcc-ld`
+  on every link line), so the ordinary A/B binaries and the s0 link here use the same linker. `la-cc.sh` adds
+  only `--shuffle-sections` for the seeded relinks. The wrapper must be named like a C compiler: a linker path
+  ending in `-ld` makes rustc switch to the raw-ld flavor (`--as-needed` without `-Wl,`).
+- cargo 1.100's build-dir layout links the binary as `.../build/<pkg>/<hash>/out/wasmtime_offset_read_cost`
+  (no `deps/<name>-<hash>`); the wrapper recognizes both.
+- `-C instrument-coverage` makes rustc use v0 symbol mangling, while release builds use legacy mangling: the
+  coverage and release names differ in form (generic arguments, crate disambiguators, closure spelling).
+  `la_common.coarse()` maps both to one key: disambiguators and hashes dropped, `{{closure}}`/`{closure#N}`
+  unified, generic arguments dropped, `<Type>::item` written `Type::item`. Every instance of a generic function
+  shares its key, so a hot instance makes all instances count as executed (conservative).
+- Coverage profiles must be merged without `-sparse`: a sparse profile drops never-run functions, which would
+  then look uninstrumented and inflate the `maybe` set.
+- Instrumented build scripts and proc macros run during the coverage build and write `default_*.profraw` into
+  their crate directories unless `LLVM_PROFILE_FILE` points elsewhere (the build sends them to the target dir).
+- Trees on Selene are `git archive` copies without `docs/` and `reports/` (0.5 GB, no build input), made over
+  the slow link as a copy of an existing tree plus the differing paths, and verified file by file against
+  `git ls-tree` with `git hash-object` (`la-mktree.sh`).

@@ -6,7 +6,7 @@
 #  - per case, two runs with the timing runs' arguments but CALLS1 and CALLS2 measured calls (default 1, 21).
 #    Setup, compile, warmup and validation are the same in both, so a function whose counters grow from the first
 #    to the second run executes inside the measured transactions ("hot"); nonzero at all = "process".
-#    -> $LA_ROOT/ev/cov/<name>-<variant>-<case>.c<N>.profdata (llvm-profdata merge -sparse).
+#    -> $LA_ROOT/ev/cov/<name>-<variant>-<case>.c<N>.profdata (llvm-profdata merge).
 set -u
 R=${LA_ROOT:-/mnt/nvme-scratch/shisoft/layout-attr-20261128}; name=$1; v=$2; shift 2
 TB=$HOME/.rustup/toolchains/1.100-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/bin
@@ -24,7 +24,7 @@ for c in "$@"; do
       --calls $n $temp --label cov-$name-$v-$c > $O/$name-$v-$c.c$n.json 2> $O/$name-$v-$c.c$n.err
     echo "$name $v $c c$n rc=$?" >> $O/summary
     [ -z "$ser" ] || [ -s "$ser" ] || echo "$name $v serialize failed" >> $O/summary
-    $TB/llvm-profdata merge -sparse $P/*.profraw -o $O/$name-$v-$c.c$n.profdata 2>> $O/$name-$v-$c.c$n.err
+    $TB/llvm-profdata merge $P/*.profraw -o $O/$name-$v-$c.c$n.profdata 2>> $O/$name-$v-$c.c$n.err
   done
 done
 rm -rf $D

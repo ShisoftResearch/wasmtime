@@ -22,7 +22,7 @@ Verdict (R = randomized tip/base CI, lo..hi in %):
 """
 import argparse, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from la_common import load_json
+from la_common import load_json, coarse
 
 ap = argparse.ArgumentParser(); ap.add_argument('--dis', required=True); ap.add_argument('--stats', required=True)
 ap.add_argument('--covdir', required=True); ap.add_argument('--base', required=True); ap.add_argument('--tip', required=True)
@@ -64,26 +64,27 @@ for key in cases:
         covok.append(t); h = get(p)['names']
         instr |= set(h)
         hot |= {n for n, k in h.items() if k == 'hot'}; proc |= {n for n, k in h.items() if k == 'process'}
-    G = dis['graph']
-    # uninstrumented closure from hot functions
-    seen = set(); stack = [n for n in hot if n in G]; maybe = set()
+    G = dis['graph']; K = {}
+    key = lambda n: K[n] if n in K else K.setdefault(n, coarse(n))
+    # uninstrumented closure from hot functions (release names; coverage keys are mangling-independent)
+    stack = [n for n in G if key(n) in hot]; seen = set(stack); maybe = set()
     while stack:
         n = stack.pop()
         for m in G.get(n, ()):
-            if m in seen or m in instr:
+            if m in seen or key(m) in instr:
                 continue
             seen.add(m); stack.append(m)
             if m in diff:
                 maybe.add(m)
-    on = sorted(n for n in diff if n in hot)
-    procd = sorted(n for n in diff if n in proc and n not in hot)
+    on = sorted(n for n in diff if key(n) in hot)
+    procd = sorted(n for n in diff if key(n) in proc and key(n) not in hot)
     jit = []
     if v in JIT or '*' in JIT:
         jj = get(JIT.get(v, JIT.get('*')))
         jit = jj['cases'].get(c, {}).get('changed', [])
     code = bool(on or maybe or jit)
     st = S.get(key, {}); R = st.get('rand')
-    if R is None or len(covok) < 2:
+    if R is None or not covok:
         verdict = 'unresolved (missing evidence)'
     else:
         lo, hi = R['lo'], R['hi']

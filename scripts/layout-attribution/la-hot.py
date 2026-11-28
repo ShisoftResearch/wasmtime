@@ -7,15 +7,17 @@ the doc for the cross-check against llvm-cov export) and classifies every instru
   hot      its counter sum grows from the SMALL to the BIG run (it runs inside the measured transactions)
   process  nonzero in BIG but not growing (setup, compile, warmup, validation)
   cold     instrumented, never executed
-Names: mangled (the profile name, `file;` prefix of internal symbols dropped) and normalized (demangled,
-hash-stripped, renamed; the release binaries' names in la-discmp.py use the same normalization).
+Names: mangled (the profile name, `file;` prefix of internal symbols dropped; rustc forces v0 mangling with
+-C instrument-coverage, the release build uses legacy mangling), demangled+renamed, and the mangling-independent
+`key` of la_common.coarse(); `names` maps each key to its highest class (hot > process > cold). The profile must
+be merged without -sparse, so that instrumented functions that never ran are present as cold.
 Coverage counters are inserted before inlining, so an executed function counts even where it is inlined; a
 release symbol that la-discmp.py reports changed is on the path iff its normalized name is hot here (the
 release body executes only when the function executes), with the uninstrumented closure in la-verdict.py.
 """
 import sys, os, re, subprocess, argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from la_common import demangle_all, norm_name, load_renames, save_json
+from la_common import demangle_all, norm_name, load_renames, save_json, coarse
 TB = os.path.expanduser('~/.rustup/toolchains/1.100-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/bin')
 
 
@@ -44,12 +46,13 @@ fn = {}
 for m in set(s) | set(b):
     x, y = s.get(m, 0), b.get(m, 0)
     cls = 'hot' if y > x else 'process' if y > 0 else 'cold'
-    fn[m] = {'name': norm_name(dm.get(m, m), ren), 'small': x, 'big': y, 'class': cls}
+    nm = norm_name(dm.get(m, m), ren)
+    fn[m] = {'name': nm, 'key': coarse(nm), 'small': x, 'big': y, 'class': cls}
 names = {}
 rank = {'cold': 0, 'process': 1, 'hot': 2}
 for m, e in fn.items():
-    if rank[e['class']] >= rank.get(names.get(e['name'], 'cold'), 0):
-        names[e['name']] = e['class']
+    if rank[e['class']] >= rank.get(names.get(e['key'], 'cold'), 0):
+        names[e['key']] = e['class']
 save_json(a.out, {'small': a.small, 'big': a.big, 'functions': fn, 'names': names})
 c = {k: sum(1 for v in names.values() if v == k) for k in rank}
 print(f'{len(fn)} instrumented symbols, {len(names)} names: {c}')

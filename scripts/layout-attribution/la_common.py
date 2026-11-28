@@ -157,3 +157,43 @@ def load_json(path):
     op = gzip.open if path.endswith('.gz') else open
     with op(path, 'rt') as f:
         return json.load(f)
+
+
+def strip_generics(n):
+    """Drop generic argument lists (`Foo<..>`, turbofish `::<..>`), keep qualified paths `<A as B>`."""
+    out = []; i = 0; L = len(n)
+    while i < L:
+        ch = n[i]
+        if ch == '<' and out and (out[-1][-1:].isalnum() or out[-1][-1:] in '_:'):
+            depth = 0
+            while i < L:
+                if n[i] == '<': depth += 1
+                elif n[i] == '>' and not (i > 0 and n[i - 1] == '-'):
+                    depth -= 1
+                    if depth == 0: break
+                i += 1
+            i += 1
+            if len(out) >= 2 and out[-1] == ':' and out[-2] == ':':
+                del out[-2:]
+            continue
+        out.append(ch); i += 1
+    return ''.join(out)
+
+
+def coarse(n):
+    """Mangling-independent key of a demangled Rust name, to map coverage functions (rustc forces v0 mangling with
+    -C instrument-coverage) to release symbols (legacy mangling): crate disambiguators `[hex]` and `::h<hash>`
+    dropped, closures/constants/shims unified, generic arguments dropped, `<Type>::item` -> `Type::item`.
+    Coarse by design: every instance of a generic function shares a key (a hot instance makes the key hot)."""
+    n = re.sub(r'\[[0-9a-f]+\]', '', HASH.sub('', n))
+    n = re.sub(r'\{\{closure\}\}|\{closure#\d+\}', '{closure}', n)
+    n = re.sub(r'\{\{constant\}\}|\{constant#\d+\}', '{constant}', n)
+    n = re.sub(r'\{shim:[^}]*\}', '{shim}', n)
+    n = re.sub(r'\{K#\d+\}', '{K}', n)
+    n = strip_generics(n)
+    prev = None
+    while prev != n:
+        prev = n
+        n = re.sub(r'<([^<>]*?)>::', lambda m: (m.group(1) + '::') if ' as ' not in m.group(1) else m.group(0), n)
+    n = re.sub(r'\s+', ' ', n).strip()
+    return n
