@@ -222,7 +222,7 @@ impl TransactionState {
             #[cfg(not(feature = "transaction-mvcc"))]
             let (outcome, timestamp) = (
                 Arc::new(CommitRecord::pending()),
-                runtime.direct_chain().next_timestamp()?,
+                runtime.direct_chain().reserve_timestamp()?,
             );
             self.set_direct_chain_publication(stream, transaction, timestamp, outcome)?;
             let current = self.ext.chain_publication.as_mut().unwrap();

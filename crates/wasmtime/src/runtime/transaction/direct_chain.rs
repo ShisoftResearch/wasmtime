@@ -132,7 +132,18 @@ impl ObjectState {
 struct ChainState {
     publications: BTreeMap<DirectPublicationKey, Publication>,
     objects: BTreeMap<ObjectId, ObjectState>,
+    /// The greatest committed chain timestamp (`observe_timestamp`; in
+    /// recovery the greatest durable committed one).
     timestamp_floor: u64,
+    /// Single-version builds: the last chain timestamp reserved
+    /// (`reserve_timestamp`). Commits on disjoint objects reserve outside a
+    /// common gate, so the counter must reserve: `timestamp_floor + 1`
+    /// alone hands two overlapping commits the same timestamp (model
+    /// `WriteSetChain.tla`, fault `floor-plus-one`). Aborted values are
+    /// burned. Not persisted: recovery restarts it at the recovered floor,
+    /// which is above every committed timestamp. MVCC builds reserve from the
+    /// coordinator instead.
+    issued: u64,
     epoch: u64,
     revision: u64,
 }
@@ -236,6 +247,9 @@ impl DirectChainInstallGuard<'_> {
             "stale direct-chain checkpoint install"
         );
         prepared.state.timestamp_floor = prepared.state.timestamp_floor.max(self.0.timestamp_floor);
+        // A live checkpoint keeps the clock: values reserved before it stay
+        // burned.
+        prepared.state.issued = prepared.state.issued.max(self.0.issued);
         core::mem::swap(&mut *self.0, &mut prepared.state);
         prepared.expected_live = None;
         prepared
@@ -811,11 +825,21 @@ impl DirectChain {
     pub(crate) fn timestamp_floor(&self) -> Result<u64> {
         Ok(self.lock_recovered_install()?.0.timestamp_floor)
     }
+    /// Reserve the next single-version chain timestamp: above every
+    /// committed and every earlier reserved one, never handed out again.
+    /// Taken under the written objects' gates, so the writers of one object
+    /// reserve in chain order (`ChainOrder`).
+    #[cfg_attr(feature = "transaction-mvcc", allow(dead_code))]
+    pub(crate) fn reserve_timestamp(&self) -> Result<u64> {
+        let mut guard = self.lock_recovered_install()?;
+        let timestamp = next_chain_timestamp(&guard.0)?;
+        guard.0.issued = timestamp;
+        Ok(timestamp)
+    }
+    /// The timestamp the next reservation would take.
+    #[cfg(test)]
     pub(crate) fn next_timestamp(&self) -> Result<u64> {
-        self.timestamp_floor()?
-            .checked_add(1)
-            .filter(|t| *t < u64::MAX)
-            .context("direct-chain timestamp exhausted")
+        next_chain_timestamp(&self.lock_recovered_install()?.0)
     }
     pub(crate) fn observe_timestamp(&self, timestamp: u64) -> Result<()> {
         ensure!(timestamp < u64::MAX, "invalid direct-chain timestamp");
@@ -827,6 +851,15 @@ impl DirectChain {
         }
         Ok(())
     }
+}
+
+fn next_chain_timestamp(state: &ChainState) -> Result<u64> {
+    state
+        .issued
+        .max(state.timestamp_floor)
+        .checked_add(1)
+        .filter(|t| *t < u64::MAX)
+        .context("direct-chain timestamp exhausted")
 }
 
 /// Validate the entire exact membership merge BEFORE modifying staged state.
