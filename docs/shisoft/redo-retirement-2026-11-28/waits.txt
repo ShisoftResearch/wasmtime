@@ -1,0 +1,390 @@
+== P-c1-mvcc.offset.redo-w16.log: workers=16 mean_lat=300.0us thr=45460/s
+  waits (calls/commit, us/commit):
+    w_home_shard_read@home_versions.rs:2082                    14.2    36.90
+    io_flush                                                   14.9    24.05
+    w_home_shard_read@home_versions.rs:3004                     8.7    17.99
+    w_map_bytes_slice                                         143.2    16.68
+    io_write                                                   10.0    12.59
+    w_dirty_take                                               14.9     9.29
+    w_arena                                                    13.9     7.92
+  steps (us/commit):
+    lp.image_chunk_cleanup                                    110.89
+    mv.home_images_and_writes                                  61.52
+    mv.cleanup                                                 23.09
+    lp.authority                                               21.51
+    dc.resolve_pin                                             21.23
+    lp.image_log_retire                                        13.06
+    mv.prepare                                                 12.55
+  events (per commit):
+    alloc.data_chunk                                           1.000
+    alloc.log_block                                            1.000
+    retire.image_chunk                                         1.000
+    retire.image_log_block                                     0.969
+    stream.fresh                                               1.000
+== P-c1-mvcc.offset.redo-w4.log: workers=4 mean_lat=162.1us thr=20147/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   14.9    21.46
+    w_map_bytes_slice                                         137.9    10.10
+    io_write                                                   10.0     9.83
+    w_dirty_take                                               14.9     7.82
+    w_map_read@block_region.rs:2602                           137.9     3.82
+    w_dirty_mark                                               15.9     3.27
+    w_home_shard_read@home_versions.rs:2082                     3.8     2.20
+  steps (us/commit):
+    mv.home_images_and_writes                                  53.97
+    lp.image_chunk_cleanup                                     31.37
+    lp.authority                                               17.95
+    dc.resolve_pin                                             14.43
+    lp.image_log_retire                                         9.29
+    mv.prepare                                                  8.00
+    mv.publication_ids                                          3.54
+  events (per commit):
+    alloc.data_chunk                                           1.000
+    alloc.log_block                                            1.000
+    retire.image_chunk                                         1.000
+    retire.image_log_block                                     0.953
+    stream.fresh                                               1.000
+== P-c1-mvcc.offset.undo-w16.log: workers=16 mean_lat=172.9us thr=74408/s
+  waits (calls/commit, us/commit):
+    w_arena                                                     4.0    33.50
+    w_map_bytes_slice                                         112.0    21.77
+    w_stripe#34                                                16.5    14.26
+    io_flush                                                    5.0     9.69
+    io_write                                                    6.0     9.60
+    w_rt_objdir                                                13.0     6.90
+    w_map_read@block_region.rs:2602                           112.0     3.41
+  steps (us/commit):
+    mv.home_images_and_writes                                  77.03
+    dc.resolve_pin                                             21.87
+    lp.authority                                               17.82
+    mv.cleanup                                                 15.97
+    mv.prepare                                                 10.71
+    mv.stage_values                                             5.11
+    mv.validate                                                 4.35
+  events (per commit):
+    stream.held                                                1.000
+== P-c1-mvcc.table.redo-w16.log: workers=16 mean_lat=202.9us thr=62572/s
+  waits (calls/commit, us/commit):
+    w_home_shard_read@home_versions.rs:2082                    14.2    17.83
+    io_flush                                                   15.0    17.52
+    w_home_shard_read@home_versions.rs:3004                    11.1    12.25
+    w_dirty_take                                               15.0     7.29
+    io_write                                                   10.0     6.92
+    w_rt_objdir                                                11.0     5.69
+    w_home_shard_write@home_versions.rs:2135                   13.1     4.66
+  steps (us/commit):
+    lp.image_chunk_cleanup                                     85.87
+    mv.home_images_and_writes                                  43.11
+    mv.cleanup                                                 15.69
+    lp.authority                                               12.71
+    mv.prepare                                                  9.72
+    lp.image_log_retire                                         8.95
+    mv.validate                                                 4.49
+  events (per commit):
+    alloc.data_chunk                                           1.000
+    alloc.log_block                                            1.000
+    retire.image_chunk                                         1.000
+    retire.image_log_block                                     1.004
+    stream.fresh                                               1.000
+== P-c1-mvcc.table.redo-w4.log: workers=4 mean_lat=109.8us thr=32311/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   15.0    16.54
+    w_dirty_take                                               15.0     6.56
+    io_write                                                   10.0     6.17
+    w_map_read@block_region.rs:2602                           102.2     2.85
+    w_dirty_mark                                               16.0     2.81
+    io_fence                                                   15.0     1.49
+    w_arena                                                    14.0     1.16
+  steps (us/commit):
+    mv.home_images_and_writes                                  39.90
+    lp.image_chunk_cleanup                                     24.94
+    lp.authority                                               11.13
+    lp.image_log_retire                                         8.03
+    mv.prepare                                                  6.07
+    mv.publication_ids                                          3.00
+    mv.validate                                                 2.69
+  events (per commit):
+    alloc.data_chunk                                           1.000
+    alloc.log_block                                            1.000
+    retire.image_chunk                                         1.000
+    retire.image_log_block                                     0.990
+    stream.fresh                                               1.000
+== P-c1-mvcc.table.undo-w16.log: workers=16 mean_lat=100.1us thr=109277/s
+  waits (calls/commit, us/commit):
+    w_rt_objdir                                                12.0    11.28
+    io_flush                                                    5.0     6.89
+    io_write                                                    6.0     4.23
+    w_arena                                                     4.0     3.13
+    w_dirty_take                                                5.0     3.04
+    w_rt_metadata                                               2.0     2.77
+    w_map_read@block_region.rs:2602                            76.0     2.40
+  steps (us/commit):
+    mv.home_images_and_writes                                  29.76
+    mv.cleanup                                                 20.88
+    mv.prepare                                                 11.22
+    lp.authority                                               10.82
+    mv.validate                                                 5.49
+    mv.stage_values                                             5.10
+    mv.publication_ids                                          3.33
+  events (per commit):
+    stream.held                                                1.000
+== P-c2-mvcc.offset.redo-w16.log: workers=16 mean_lat=225.7us thr=57699/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   14.9    22.94
+    w_map_bytes_slice                                         142.2    16.81
+    w_arena                                                    14.0    13.39
+    io_write                                                   10.0    12.74
+    w_dirty_take                                               14.9     8.88
+    w_stripe#34                                                13.9     7.23
+    w_dirty_mark                                               15.9     4.09
+  steps (us/commit):
+    lp.image_chunk_cleanup                                     58.93
+    mv.home_images_and_writes                                  58.87
+    dc.resolve_pin                                             22.09
+    lp.authority                                               20.02
+    lp.image_log_retire                                        12.50
+    mv.prepare                                                 11.13
+    mv.publish_homes                                            6.89
+  events (per commit):
+    alloc.data_chunk                                           1.000
+    alloc.log_block                                            1.000
+    retire.image_chunk                                         1.000
+    retire.image_log_block                                     0.975
+    stream.fresh                                               1.000
+== P-c2-mvcc.offset.redo-w4.log: workers=4 mean_lat=146.4us thr=25253/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   14.9    20.06
+    w_map_bytes_slice                                         138.1     9.41
+    io_write                                                   10.0     9.17
+    w_dirty_take                                               14.9     7.28
+    w_map_read@block_region.rs:2602                           138.1     3.58
+    w_dirty_mark                                               15.9     3.14
+    w_map_bytes_write                                          10.0     1.62
+  steps (us/commit):
+    mv.home_images_and_writes                                  50.04
+    lp.image_chunk_cleanup                                     26.49
+    lp.authority                                               16.64
+    dc.resolve_pin                                             13.10
+    lp.image_log_retire                                         8.81
+    mv.prepare                                                  7.23
+    mv.publication_ids                                          3.42
+  events (per commit):
+    alloc.data_chunk                                           1.000
+    alloc.log_block                                            1.000
+    retire.image_chunk                                         1.000
+    retire.image_log_block                                     0.969
+    stream.fresh                                               1.000
+== P-c2-mvcc.offset.undo-w16.log: workers=16 mean_lat=170.1us thr=82262/s
+  waits (calls/commit, us/commit):
+    w_arena                                                     4.0    38.82
+    w_map_bytes_slice                                         112.0    21.18
+    w_stripe#34                                                16.5    14.06
+    io_write                                                    6.0     9.29
+    io_flush                                                    5.0     9.19
+    w_rt_objdir                                                13.0     6.41
+    w_map_read@block_region.rs:2602                           112.0     3.37
+  steps (us/commit):
+    mv.home_images_and_writes                                  80.90
+    dc.resolve_pin                                             20.84
+    lp.authority                                               16.98
+    mv.cleanup                                                 11.44
+    mv.prepare                                                 10.28
+    mv.stage_values                                             5.09
+    mv.validate                                                 4.24
+  events (per commit):
+    stream.held                                                1.000
+== P-c2-mvcc.table.redo-w16.log: workers=16 mean_lat=169.6us thr=72114/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   14.9    18.93
+    w_dirty_take                                               14.9     8.27
+    io_write                                                   10.0     7.85
+    w_rt_objdir                                                11.0     5.24
+    w_arena                                                    13.9     5.13
+    w_dirty_mark                                               15.9     3.78
+    w_map_read@block_region.rs:2602                           106.3     3.16
+  steps (us/commit):
+    lp.image_chunk_cleanup                                     53.68
+    mv.home_images_and_writes                                  46.93
+    lp.authority                                               13.29
+    lp.image_log_retire                                        13.23
+    mv.prepare                                                  9.57
+    mv.validate                                                 4.06
+    mv.stage_values                                             3.91
+  events (per commit):
+    alloc.data_chunk                                           1.000
+    alloc.log_block                                            1.000
+    retire.image_chunk                                         0.999
+    retire.image_log_block                                     0.973
+    stream.fresh                                               1.000
+== P-c2-mvcc.table.redo-w4.log: workers=4 mean_lat=100.8us thr=36214/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   15.0    15.77
+    w_dirty_take                                               15.0     6.50
+    io_write                                                   10.0     5.88
+    w_dirty_mark                                               16.0     2.77
+    w_map_read@block_region.rs:2602                           102.2     2.72
+    w_rt_objdir                                                11.0     1.50
+    io_fence                                                   15.0     1.43
+  steps (us/commit):
+    mv.home_images_and_writes                                  37.73
+    lp.image_chunk_cleanup                                     20.88
+    lp.authority                                               10.38
+    lp.image_log_retire                                         7.14
+    mv.prepare                                                  6.15
+    mv.publication_ids                                          2.83
+    mv.validate                                                 2.55
+  events (per commit):
+    alloc.data_chunk                                           1.000
+    alloc.log_block                                            1.000
+    retire.image_chunk                                         1.000
+    retire.image_log_block                                     0.993
+    stream.fresh                                               1.000
+== P-c2-mvcc.table.undo-w16.log: workers=16 mean_lat=90.4us thr=142227/s
+  waits (calls/commit, us/commit):
+    w_rt_objdir                                                12.0    11.77
+    io_flush                                                    5.0     6.56
+    io_write                                                    6.0     3.96
+    w_rt_metadata                                               2.0     3.04
+    w_arena                                                     4.0     2.93
+    w_dirty_take                                                5.0     2.85
+    w_map_read@block_region.rs:2602                            76.0     2.36
+  steps (us/commit):
+    mv.home_images_and_writes                                  28.27
+    mv.cleanup                                                 13.28
+    mv.prepare                                                 10.75
+    lp.authority                                               10.62
+    mv.stage_values                                             5.59
+    mv.validate                                                 5.58
+    mv.publication_ids                                          3.30
+  events (per commit):
+    stream.held                                                1.000
+== P-main-mvcc.offset.redo-w16.log: workers=16 mean_lat=318.1us thr=43383/s
+  waits (calls/commit, us/commit):
+    w_home_shard_read@home_versions.rs:1914                    63.3    39.38
+    w_home_shard_read@home_versions.rs:2817                    63.3    27.13
+    io_flush                                                   14.9    25.46
+    w_map_bytes_slice                                         142.9    17.35
+    io_write                                                   10.0    13.61
+    w_dirty_take                                               14.9     9.33
+    w_arena                                                    14.0     9.30
+  steps (us/commit):
+    lp.image_chunk_cleanup                                    124.26
+    mv.home_images_and_writes                                  64.71
+    mv.cleanup                                                 25.15
+    lp.authority                                               22.88
+    dc.resolve_pin                                             22.42
+    mv.prepare                                                 11.55
+    lp.image_log_retire                                        10.76
+  events (per commit):
+    alloc.data_chunk                                           1.000
+    alloc.log_block                                            1.000
+    retire.image_chunk                                         1.000
+    retire.image_log_block                                     0.949
+    stream.fresh                                               1.000
+== P-main-mvcc.offset.redo-w4.log: workers=4 mean_lat=184.1us thr=20377/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   14.4    23.07
+    io_write                                                   10.0    13.31
+    w_map_bytes_slice                                         135.3    10.97
+    w_dirty_take                                               14.4     8.89
+    w_home_shard_read@home_versions.rs:1914                    64.0     4.11
+    w_dirty_mark                                               15.4     3.89
+    w_map_read@block_region.rs:2602                           135.3     3.46
+  steps (us/commit):
+    mv.home_images_and_writes                                  61.06
+    lp.image_chunk_cleanup                                     48.82
+    lp.authority                                               18.92
+    dc.resolve_pin                                             14.12
+    mv.prepare                                                  8.17
+    lp.image_log_retire                                         6.40
+    mv.publication_ids                                          3.79
+  events (per commit):
+    alloc.data_chunk                                           1.000
+    alloc.log_block                                            1.000
+    retire.image_chunk                                         1.000
+    retire.image_log_block                                     0.683
+    stream.fresh                                               1.000
+== P-main-mvcc.offset.undo-w16.log: workers=16 mean_lat=173.4us thr=75951/s
+  waits (calls/commit, us/commit):
+    w_arena                                                     4.0    29.52
+    w_map_bytes_slice                                         112.0    21.66
+    w_stripe#34                                                16.5    14.14
+    io_flush                                                    5.0     9.63
+    io_write                                                    6.0     9.49
+    w_home_shard_read@home_versions.rs:1914                    64.0     3.62
+    w_map_read@block_region.rs:2602                           112.0     3.43
+  steps (us/commit):
+    mv.home_images_and_writes                                  72.76
+    mv.cleanup                                                 21.29
+    dc.resolve_pin                                             21.00
+    lp.authority                                               17.58
+    mv.prepare                                                 11.00
+    mv.stage_values                                             4.78
+    mv.publication_ids                                          3.82
+  events (per commit):
+    stream.held                                                1.000
+== P-main-mvcc.table.redo-w16.log: workers=16 mean_lat=230.5us thr=56386/s
+  waits (calls/commit, us/commit):
+    w_home_shard_read@home_versions.rs:1914                    63.6    22.95
+    io_flush                                                   14.7    21.26
+    w_home_shard_read@home_versions.rs:2817                    63.6    17.07
+    w_dirty_take                                               14.7     9.33
+    io_write                                                   10.0     9.19
+    w_rt_objdir                                                11.0     7.05
+    w_arena                                                    14.5     4.22
+  steps (us/commit):
+    lp.image_chunk_cleanup                                     91.76
+    mv.home_images_and_writes                                  54.89
+    mv.cleanup                                                 19.54
+    lp.authority                                               14.64
+    mv.prepare                                                 10.73
+    lp.image_log_retire                                         9.31
+    mv.validate                                                 4.85
+  events (per commit):
+    alloc.data_chunk                                           1.000
+    alloc.log_block                                            1.000
+    retire.image_chunk                                         1.000
+    retire.image_log_block                                     0.842
+    stream.fresh                                               1.000
+== P-main-mvcc.table.redo-w4.log: workers=4 mean_lat=137.2us thr=23017/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   14.4    18.53
+    io_write                                                   10.0     8.38
+    w_dirty_take                                               14.4     7.87
+    w_home_shard_read@home_versions.rs:1914                    63.9     4.21
+    w_dirty_mark                                               15.4     3.34
+    w_home_shard_read@home_versions.rs:2817                    63.9     3.01
+    w_map_read@block_region.rs:2602                           100.3     2.81
+  steps (us/commit):
+    mv.home_images_and_writes                                  46.05
+    lp.image_chunk_cleanup                                     40.94
+    lp.authority                                               12.04
+    mv.prepare                                                  6.69
+    lp.image_log_retire                                         5.11
+    mv.cleanup                                                  4.95
+    mv.publication_ids                                          3.22
+  events (per commit):
+    alloc.data_chunk                                           1.000
+    alloc.log_block                                            1.000
+    retire.image_chunk                                         1.000
+    retire.image_log_block                                     0.693
+    stream.fresh                                               1.000
+== P-main-mvcc.table.undo-w16.log: workers=16 mean_lat=99.1us thr=109798/s
+  waits (calls/commit, us/commit):
+    w_rt_objdir                                                12.0     9.82
+    io_flush                                                    5.0     6.65
+    io_write                                                    6.0     4.11
+    w_home_shard_read@home_versions.rs:1914                    64.0     4.08
+    w_arena                                                     4.0     3.04
+    w_dirty_take                                                5.0     2.87
+    w_map_read@block_region.rs:2602                            76.0     2.37
+  steps (us/commit):
+    mv.home_images_and_writes                                  28.89
+    mv.cleanup                                                 23.54
+    lp.authority                                               10.82
+    mv.prepare                                                 10.04
+    mv.validate                                                 5.14
+    mv.stage_values                                             4.69
+    mv.publication_ids                                          3.23
+  events (per commit):
+    stream.held                                                1.000

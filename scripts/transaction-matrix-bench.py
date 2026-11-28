@@ -597,6 +597,16 @@ def run_one(cell: dict[str, Any], rep: int, args: argparse.Namespace, manifest: 
             versions=metrics["versions"],
             fairness=metrics["fairness"],
             anomalous_conflict=metrics["anomalous_conflict"],
+            # Commit-time image-log retirement over the window (Undo/Redo
+            # builds; None without a home version store or counter).
+            image_log_retirement={
+                name: ((metrics.get("in_place") or {}).get("totals") or {}).get(name)
+                for name in (
+                    "image_log_blocks_retired",
+                    "image_log_blocks_held_by_install_group",
+                    "image_log_retirements_put_off_region_wide",
+                )
+            },
             compiled_spec={k: cell_record["spec"][k] for k in ("policy", "visibility_mode", "concurrency_control", "logging_scheme", "addressing")},
         )
         # The binary must be the build the cell names.

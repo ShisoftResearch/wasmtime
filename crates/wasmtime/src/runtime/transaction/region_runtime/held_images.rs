@@ -24,10 +24,129 @@
 //!   to a fresh chunk, or keeps it from being taken while its uncommitted
 //!   images share the chunk.
 //!
+//! - Install groups under Redo. A commit whose object images wait for a
+//!   delayed install keeps its image chunks live until its owner retires
+//!   them after the last image is installed or superseded
+//!   (`TransactionState::poll_redo_retirements`). Those are older images too,
+//!   so they hold blocks back the same way: each group takes a birth stamp
+//!   from the same clock before its commit point, and a block is retired only
+//!   once no group born before its close is outstanding
+//!   (`InstallGroupBirths`). The guard used to hold every block back while
+//!   any group of the region was outstanding, which under MVCC Redo (every
+//!   commit defers) left almost no moment to retire anything.
+//!
 //! Checked by `docs/shisoft/logging-retirement-model/held_streams.py` (the
-//! guards) and `tests/transaction_gc_tla/worker_stream_lease` (the lease).
+//! guards; `--mvcc` for the install groups under MVCC) and
+//! `tests/transaction_gc_tla/worker_stream_lease` (the lease).
 use super::*;
 use std::sync::atomic::AtomicUsize;
+
+/// No birth: the slot holds no outstanding install group.
+const NO_BIRTH: u64 = u64::MAX;
+
+/// One Store's install-group births, read lock-free by every retirer. Only
+/// its owner writes it.
+#[derive(Debug)]
+pub(crate) struct InstallBirthSlot {
+    /// Birth of the active commit's install group, stamped before its commit
+    /// point and kept until its chunks are retired or handed to a deferred
+    /// group (`deferred` is lowered first, so the birth never leaves the
+    /// slot in between).
+    active: AtomicU64,
+    /// The oldest birth among the Store's deferred groups whose chunks are
+    /// not yet retired.
+    deferred: AtomicU64,
+}
+
+impl InstallBirthSlot {
+    fn new() -> Self {
+        Self {
+            active: AtomicU64::new(NO_BIRTH),
+            deferred: AtomicU64::new(NO_BIRTH),
+        }
+    }
+
+    fn oldest(&self) -> u64 {
+        self.active
+            .load(Ordering::Acquire)
+            .min(self.deferred.load(Ordering::Acquire))
+    }
+
+    fn is_empty(&self) -> bool {
+        self.oldest() == NO_BIRTH
+    }
+
+    /// The active commit's group is born: `birth` was just stamped.
+    pub(crate) fn set_active(&self, birth: u64) {
+        self.active.store(birth, Ordering::Release);
+    }
+
+    /// The active commit's group is done with (its chunks retired or handed
+    /// to a deferred group, or it aborted before its commit point).
+    pub(crate) fn clear_active(&self) {
+        self.active.store(NO_BIRTH, Ordering::Release);
+    }
+
+    /// The active birth, if a commit's group holds one.
+    pub(crate) fn active(&self) -> Option<u64> {
+        let birth = self.active.load(Ordering::Acquire);
+        (birth != NO_BIRTH).then_some(birth)
+    }
+
+    /// The oldest birth of the owner's deferred groups (`None`: none). Lowering
+    /// it is ordered before whatever the owner does next, so a retirer that
+    /// sees the owner's later steps sees it too.
+    pub(crate) fn set_deferred(&self, oldest: Option<u64>) {
+        self.deferred
+            .store(oldest.unwrap_or(NO_BIRTH), Ordering::Release);
+    }
+}
+
+/// The install-group birth slots of the Stores of a region.
+///
+/// Why a slot per Store and not a registry entry per group: under MVCC Redo
+/// every object commit has a group, so a shared lock per commit would be one
+/// more convoy. A slot is written only by its owner (two plain stores per
+/// commit) and scanned by a retirer under a read lock; the write lock is
+/// taken only when a Store attaches or leaves.
+#[derive(Debug, Default)]
+pub(super) struct InstallGroupBirths {
+    slots: RwLock<Vec<Arc<InstallBirthSlot>>>,
+}
+
+impl InstallGroupBirths {
+    /// A slot for a Store. Slots whose Store is gone (only this registry
+    /// holds them) go here once empty; one that still holds a birth stays,
+    /// as the old gauge stayed counted: its chunks are live and only
+    /// recovery (whose reset clears the slots) settles them.
+    fn register(&self) -> Arc<InstallBirthSlot> {
+        let slot = Arc::new(InstallBirthSlot::new());
+        let mut slots = self.slots.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+        slots.retain(|other| Arc::strong_count(other) > 1 || !other.is_empty());
+        slots.push(slot.clone());
+        slot
+    }
+
+    fn born_before(&self, close: u64) -> bool {
+        self.slots
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .any(|slot| slot.oldest() < close)
+    }
+
+    /// The home store was reset (recovery admission): the groups of the old
+    /// storage never complete, and reopen's leftover guard covers their
+    /// chunks, as for the old gauge. Slots of Stores that left go.
+    fn reset(&self) {
+        let mut slots = self.slots.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+        for slot in slots.iter() {
+            slot.clear_active();
+            slot.set_deferred(None);
+        }
+        slots.retain(|slot| Arc::strong_count(slot) > 1);
+    }
+}
 
 #[derive(Debug)]
 struct HeldImageStream {
@@ -47,6 +166,8 @@ pub(super) struct HeldImageStreams {
     count: AtomicUsize,
     /// Birth and close stamps.
     clock: AtomicU64,
+    /// Install-group births (Redo), on the same clock.
+    install_births: InstallGroupBirths,
 }
 
 fn poisoned() -> crate::Error {
@@ -118,6 +239,23 @@ impl HeldImageStreams {
 
     pub(super) fn any(&self) -> bool {
         self.count.load(Ordering::Acquire) != 0
+    }
+
+    pub(super) fn register_install_birth_slot(&self) -> Arc<InstallBirthSlot> {
+        self.install_births.register()
+    }
+
+    pub(super) fn install_groups_born_before(&self, close: u64) -> bool {
+        self.install_births.born_before(close)
+    }
+
+    pub(super) fn reset_install_births(&self) {
+        self.install_births.reset()
+    }
+
+    /// The birth of `stream`'s registration, if it is registered.
+    pub(super) fn birth(&self, stream: u32) -> Result<Option<u64>> {
+        Ok(self.lock()?.get(&stream).map(|held| held.birth))
     }
 
     /// Whether a registration was born before `close`.

@@ -1,0 +1,39 @@
+mx build mxmain rc=0
+mx build mxc2 rc=0
+mx run mxmain w=4 rep=0 rc=1 13:40:03
+mx run mxc2 w=4 rep=0 rc=1 13:40:06
+mx run mxc2 w=4 rep=1 rc=1 13:40:09
+mx run mxmain w=4 rep=1 rc=1 13:40:13
+mx run mxmain w=16 rep=0 rc=0 13:40:38
+mx run mxc2 w=16 rep=0 rc=1 13:40:40
+mx run mxc2 w=16 rep=1 rc=1 13:40:43
+mx run mxmain w=16 rep=1 rc=0 13:41:08
+mx timing done 13:41:08
+mx build mxc3 rc=0
+mx run mxc3 w=4 rep=0 rc=1 13:49:09
+mx run mxmain w=4 rep=2 rc=1 13:49:28
+mx run mxmain w=4 rep=3 rc=1 13:49:44
+mx run mxc3 w=4 rep=1 rc=1 13:49:46
+mx run mxc3 w=16 rep=0 rc=1 13:49:49
+mx run mxmain w=16 rep=2 rc=0 13:50:13
+mx run mxmain w=16 rep=3 rc=0 13:50:37
+mx run mxc3 w=16 rep=1 rc=1 13:50:40
+mx3 timing done 13:50:40
+mx build mxc4 rc=0
+mx run mxc4 w=4 rep=0 rc=1 14:14:38
+mx run mxmain w=4 rep=4 rc=1 14:14:42
+mx run mxmain w=4 rep=5 rc=1 14:14:51
+mx run mxc4 w=4 rep=1 rc=1 14:14:54
+mx run mxc4 w=16 rep=0 rc=1 14:14:56
+mx run mxmain w=16 rep=4 rc=0 14:15:21
+mx run mxmain w=16 rep=5 rc=0 14:15:45
+mx run mxc4 w=16 rep=1 rc=1 14:15:48
+mx build mxc1 rc=0
+mx run mxc1 w=4 rep=0 rc=1 14:23:55
+mx run mxmain w=4 rep=6 rc=1 14:24:06
+mx run mxmain w=4 rep=7 rc=1 14:24:23
+mx run mxc1 w=4 rep=1 rc=1 14:24:41
+mx run mxc1 w=16 rep=0 rc=0 14:25:06
+mx run mxmain w=16 rep=6 rc=0 14:25:30
+mx run mxmain w=16 rep=7 rc=0 14:25:54
+mx run mxc1 w=16 rep=1 rc=0 14:26:19

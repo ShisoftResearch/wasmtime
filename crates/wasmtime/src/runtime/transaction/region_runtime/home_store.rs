@@ -308,7 +308,10 @@ impl TransactionRegionRuntime {
         if unpinned {
             if let Some(home) = self.0.home_versions.as_ref() {
                 if <SelectedVersionStore as VersionStore>::drain_after_gc_unpin(&home.store) {
-                    self.0.visibility.release_collapsed_home_chains(&home.store);
+                    self.0.visibility.release_collapsed_home_chains(
+                        &home.store,
+                        super::super::home_versions::SweepWait::Every,
+                    );
                 }
             }
         }
@@ -392,6 +395,7 @@ impl TransactionRegionRuntime {
             let mut state = self.lock_gc_state()?;
             state.home_gc_pin = None;
             home.store.reset();
+            self.0.held_image_streams.reset_install_births();
             drop(state);
             home.io.clear_reader();
         }

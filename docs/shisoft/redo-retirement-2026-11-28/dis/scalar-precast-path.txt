@@ -1,0 +1,510 @@
+[0] DIFF copies 0/1 insns 0/15 :: <<std::sync::once::Once>::call_once_force<<std::sync::once_lock::OnceLock<alloc::sync::Arc<wasmtime::runtime::transaction::region_runtime::held_images::InstallBirthSlot>>>::initialize<<std::sync::once
+      + call/jmp <wasmtime::runtime::transaction::region_runtime::held_images::HeldImageStreams>::register_install_birth_slot> x1
+[1] same copies 1/1 insns 80/80 :: <<wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::
+[2] same copies 1/1 insns 19/19 :: <<wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::
+[3] same copies 1/1 insns 1/1 :: <<wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::
+[4] same copies 1/1 insns 22/22 :: <<wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::
+[5] same copies 1/1 insns 1/1 :: <<wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::
+[6] same copies 1/1 insns 1/1 :: <<wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::
+[7] same copies 1/1 insns 7/7 :: <<wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::
+[8] same copies 1/1 insns 109/109 :: <alloc::collections::btree::map::BTreeMap<wasmtime::runtime::transaction::state::PersistentRootKey, u32> as core::iter::traits::collect::FromIterator<(wasmtime::runtime::transaction::state::Persistent
+[9] same copies 1/1 insns 100/100 :: <alloc::collections::btree::set::BTreeSet<wasmtime::runtime::transaction::ids::ObjectId> as core::iter::traits::collect::FromIterator<wasmtime::runtime::transaction::ids::ObjectId>>::from_iter::<core:
+[10] same copies 1/1 insns 89/89 :: <alloc::collections::btree::set::BTreeSet<wasmtime::runtime::transaction::ids::ObjectId> as core::iter::traits::collect::FromIterator<wasmtime::runtime::transaction::ids::ObjectId>>::from_iter::<core:
+[11] same copies 1/1 insns 94/94 :: <alloc::collections::btree::set::BTreeSet<wasmtime::runtime::transaction::ids::ObjectId> as core::iter::traits::collect::FromIterator<wasmtime::runtime::transaction::ids::ObjectId>>::from_iter::<core:
+[12] same copies 1/1 insns 83/83 :: <alloc::collections::btree::set::BTreeSet<wasmtime::runtime::transaction::state::PersistentRootKey> as core::iter::traits::collect::FromIterator<wasmtime::runtime::transaction::state::PersistentRootKe
+[13] DIFF copies 1/1 insns 237/235 :: <alloc::vec::Vec<(u32, u32, u64)> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<(u32, u32, u64), core::iter::adapters::filter_map::FilterMap<alloc::collections::btree::map::Range<u32, (u32,
+[14] DIFF copies 1/0 insns 56/0 :: <alloc::vec::Vec<(wasmtime::runtime::transaction::direct_chain::DirectPublicationKey, alloc::sync::Arc<wasmtime::runtime::transaction::commit_record::CommitRecord>, alloc::vec::Vec<wasmtime::runtime::
+      - call/jmp <alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::persist::direct_chain_recovery::RecoveredDirectChainPublication> as core::iter::traits::iterato x1
+      - call/jmp <alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::persist::direct_chain_recovery::RecoveredDirectChainPublication>>::forget_allocation_drop_remai x1
+      - call/jmp <alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::persist::direct_chain_recovery::RecoveredDirectChainPublication> as core::ops::drop::Drop>::dro x2
+      - call/jmp core::ptr::drop_glue::<alloc::vec::in_place_drop::InPlaceDstDataSrcBufDrop<wasmtime::runtime::transaction::persist::direct_chain_recovery::RecoveredDirectChainP x1
+      - call/jmp _Unwind_Resume@plt> x1
+[15] same copies 1/1 insns 163/163 :: <alloc::vec::Vec<(wasmtime::runtime::transaction::granule::GranuleId, u64)> as alloc::vec::spec_from_iter::SpecFromIter<(wasmtime::runtime::transaction::granule::GranuleId, u64), core::iter::adapters:
+[16] same copies 1/1 insns 138/138 :: <alloc::vec::Vec<(wasmtime::runtime::transaction::granule::GranuleId, u64)> as alloc::vec::spec_from_iter::SpecFromIter<(wasmtime::runtime::transaction::granule::GranuleId, u64), core::iter::adapters:
+[17] DIFF copies 1/1 insns 244/244 :: <alloc::vec::Vec<(wasmtime::runtime::transaction::granule::GranuleId, wasmtime::runtime::transaction::state::GlobalSnapshot)> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<(wasmtime::runtim
+[18] DIFF copies 1/1 insns 63/63 :: <alloc::vec::Vec<(wasmtime::runtime::transaction::granule::TableElementKey, wasmtime::runtime::transaction::state::TableElementSnapshot)> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<(wasm
+[19] DIFF copies 0/1 insns 0/59 :: <alloc::vec::Vec<(wasmtime::runtime::transaction::ids::ObjectId, wasmtime::runtime::transaction::object_value::ObjectPayload)> as alloc::vec::spec_from_iter::SpecFromIter<(wasmtime::runtime::transacti
+      + call/jmp <core::iter::adapters::map::Map<alloc::collections::btree::map::Iter<wasmtime::runtime::transaction::ids::ObjectId, wasmtime::runtime::transaction::state::Stage x1
+      + call/jmp core::ptr::drop_glue::<alloc::vec::Vec<(wasmtime::runtime::transaction::ids::ObjectId, wasmtime::runtime::transaction::object_value::ObjectPayload)>>> x1
+      + call/jmp _Unwind_Resume@plt> x1
+[20] same copies 1/1 insns 150/150 :: <alloc::vec::Vec<(wasmtime::runtime::transaction::ids::ObjectId, wasmtime::runtime::transaction::object_value::ObjectPayload, bool, bool)> as alloc::vec::spec_from_iter::SpecFromIter<(wasmtime::runtim
+[21] same copies 1/1 insns 136/136 :: <alloc::vec::Vec<(wasmtime::runtime::transaction::state::PersistentRootKey, u32)> as alloc::vec::spec_from_iter::SpecFromIter<(wasmtime::runtime::transaction::state::PersistentRootKey, u32), core::ite
+[22] same copies 1/1 insns 136/136 :: <alloc::vec::Vec<(wasmtime::runtime::transaction::state::PersistentRootKey, u32)> as alloc::vec::spec_from_iter::SpecFromIter<(wasmtime::runtime::transaction::state::PersistentRootKey, u32), core::ite
+[23] DIFF copies 1/1 insns 136/135 :: <alloc::vec::Vec<u64> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<u64, core::iter::adapters::map::Map<core::slice::iter::ChunksExact<u8>, <wasmtime::runtime::transaction::state::Transacti
+[24] same copies 1/1 insns 185/185 :: <alloc::vec::Vec<wasmtime::runtime::transaction::direct_chain::DirectChainMember> as alloc::vec::spec_from_iter::SpecFromIter<wasmtime::runtime::transaction::direct_chain::DirectChainMember, core::ite
+[25] DIFF copies 1/1 insns 251/251 :: <alloc::vec::Vec<wasmtime::runtime::transaction::granule::GranuleId> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<wasmtime::runtime::transaction::granule::GranuleId, core::iter::adapters::
+[26] DIFF copies 1/1 insns 204/204 :: <alloc::vec::Vec<wasmtime::runtime::transaction::ids::ObjectId> as alloc::vec::spec_from_iter::SpecFromIter<wasmtime::runtime::transaction::ids::ObjectId, core::iter::adapters::filter_map::FilterMap<a
+[27] DIFF copies 1/1 insns 111/111 :: <alloc::vec::Vec<wasmtime::runtime::transaction::ids::ObjectId> as alloc::vec::spec_from_iter::SpecFromIter<wasmtime::runtime::transaction::ids::ObjectId, core::iter::adapters::filter_map::FilterMap<c
+[28] same copies 1/1 insns 140/140 :: <alloc::vec::Vec<wasmtime::runtime::transaction::ids::ObjectId> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<wasmtime::runtime::transaction::ids::ObjectId, core::iter::adapters::filter_map
+[29] same copies 1/1 insns 39/39 :: <alloc::vec::Vec<wasmtime::runtime::transaction::ids::ObjectId>>::extend_desugared::<core::iter::adapters::filter_map::FilterMap<core::slice::iter::Iter<wasmtime::runtime::transaction::object_value::O
+[30] DIFF copies 1/1 insns 257/368 :: <alloc::vec::Vec<wasmtime::runtime::transaction::ids::TransactionId> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<wasmtime::runtime::transaction::ids::TransactionId, core::iter::adapters::
+      - call/jmp <alloc::collections::btree::map::Iter<wasmtime::runtime::transaction::ids::TransactionId, wasmtime::runtime::transaction::state::TransactionWorkspace> as core:: x3
+[31] DIFF copies 1/0 insns 50/0 :: <alloc::vec::Vec<wasmtime::runtime::transaction::object_value::ObjectValue> as alloc::vec::spec_from_iter::SpecFromIter<wasmtime::runtime::transaction::object_value::ObjectValue, core::iter::adapters:
+      - call/jmp <alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::object_value::ObjectValue> as core::iter::traits::iterator::Iterator>::try_fold::<alloc::vec::i x1
+      - call/jmp _Unwind_Resume@plt> x2
+[32] DIFF copies 1/0 insns 50/0 :: <alloc::vec::Vec<wasmtime::runtime::transaction::object_value::ObjectValue> as alloc::vec::spec_from_iter::SpecFromIter<wasmtime::runtime::transaction::object_value::ObjectValue, core::iter::adapters:
+      - call/jmp <alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::object_value::ObjectValue> as core::iter::traits::iterator::Iterator>::try_fold::<alloc::vec::i x1
+      - call/jmp _Unwind_Resume@plt> x2
+[33] DIFF copies 1/0 insns 50/0 :: <alloc::vec::Vec<wasmtime::runtime::transaction::object_value::ObjectValue> as alloc::vec::spec_from_iter::SpecFromIter<wasmtime::runtime::transaction::object_value::ObjectValue, core::iter::adapters:
+      - call/jmp <alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::promotion::OrdinaryGcPromotionValue> as core::iter::traits::iterator::Iterator>::try_fold::<all x1
+      - call/jmp _Unwind_Resume@plt> x2
+[34] DIFF copies 1/0 insns 50/0 :: <alloc::vec::Vec<wasmtime::runtime::transaction::object_value::ObjectValue> as alloc::vec::spec_from_iter::SpecFromIter<wasmtime::runtime::transaction::object_value::ObjectValue, core::iter::adapters:
+      - call/jmp <alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::promotion::OrdinaryGcPromotionValue> as core::iter::traits::iterator::Iterator>::try_fold::<all x1
+      - call/jmp _Unwind_Resume@plt> x2
+[35] DIFF copies 1/1 insns 225/225 :: <alloc::vec::Vec<wasmtime::runtime::transaction::state::GlobalSnapshot> as alloc::vec::spec_from_iter::SpecFromIter<wasmtime::runtime::transaction::state::GlobalSnapshot, core::iter::adapters::map::Ma
+[36] DIFF copies 1/1 insns 248/249 :: <alloc::vec::Vec<wasmtime::runtime::transaction::state::PersistentRootKey> as alloc::vec::spec_from_iter::SpecFromIter<wasmtime::runtime::transaction::state::PersistentRootKey, core::iter::adapters::c
+[37] same copies 1/1 insns 81/81 :: <alloc::vec::into_iter::IntoIter<u64> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::adapters::map::map_try_fold<u64, core::result::Result<wasmtime::runtime::transaction::direc
+[38] same copies 1/1 insns 133/133 :: <alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::granule::GranuleId> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::adapters::filter::filter_try_fold<wasmtime::
+[39] DIFF copies 1/0 insns 79/0 :: <alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::object_value::ObjectValue> as core::iter::traits::iterator::Iterator>::try_fold::<alloc::vec::in_place_drop::InPlaceDrop<wasmtime::runt
+      - call/jmp <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::ad x1
+      - call/jmp _Unwind_Resume@plt> x1
+[40] same copies 1/1 insns 128/128 :: <alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::persist::direct_chain_recovery::RecoveredDirectChainPublication> as core::iter::traits::iterator::Iterator>::try_fold::<alloc::vec::in_
+[41] DIFF copies 1/0 insns 80/0 :: <alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::promotion::OrdinaryGcPromotionValue> as core::iter::traits::iterator::Iterator>::try_fold::<alloc::vec::in_place_drop::InPlaceDrop<wasm
+      - call/jmp <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::ad x1
+      - call/jmp _Unwind_Resume@plt> x1
+[42] same copies 1/1 insns 101/101 :: <core::iter::adapters::copied::Copied<alloc::collections::btree::map::Keys<wasmtime::runtime::transaction::state::PersistentRootKey, alloc::collections::btree::set::BTreeSet<wasmtime::runtime::transac
+[43] same copies 1/1 insns 108/108 :: <core::iter::adapters::copied::Copied<alloc::collections::btree::map::Keys<wasmtime::runtime::transaction::state::PersistentRootKey, alloc::collections::btree::set::BTreeSet<wasmtime::runtime::transac
+[44] same copies 1/1 insns 132/132 :: <core::iter::adapters::copied::Copied<alloc::collections::btree::set::Iter<wasmtime::runtime::transaction::granule::GranuleId>> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::a
+[45] same copies 1/1 insns 150/150 :: <core::iter::adapters::map::Map<alloc::collections::btree::map::Iter<wasmtime::runtime::transaction::granule::TableElementKey, wasmtime::runtime::transaction::state::TableElementSnapshot>, <wasmtime::
+[46] DIFF copies 1/1 insns 291/300 :: <core::iter::adapters::map::Map<alloc::collections::btree::map::Iter<wasmtime::runtime::transaction::ids::ObjectId, wasmtime::runtime::transaction::state::StagedObjectRecord>, <wasmtime::runtime::tran
+[47] DIFF copies 1/1 insns 210/215 :: <core::iter::adapters::map::Map<alloc::collections::btree::map::Iter<wasmtime::runtime::transaction::ids::ObjectId, wasmtime::runtime::transaction::state::StagedObjectRecord>, <wasmtime::runtime::tran
+[48] same copies 1/1 insns 132/132 :: <core::iter::adapters::map::Map<alloc::collections::btree::map::Values<wasmtime::runtime::transaction::persist::gc_control::ControlScope, wasmtime::runtime::transaction::persist::gc_control::ControlFl
+[49] same copies 1/1 insns 54/54 :: <core::option::Option<wasmtime::runtime::transaction::ids::ObjectId> as wasmtime_internal_core::error::context::Context<wasmtime::runtime::transaction::ids::ObjectId, !>>::with_context::<alloc::string
+[50] same copies 1/1 insns 57/57 :: <core::option::Option<wasmtime::runtime::transaction::ids::ObjectId> as wasmtime_internal_core::error::context::Context<wasmtime::runtime::transaction::ids::ObjectId, !>>::with_context::<alloc::string
+[51] same copies 1/1 insns 57/57 :: <core::option::Option<wasmtime::runtime::transaction::ids::ObjectId> as wasmtime_internal_core::error::context::Context<wasmtime::runtime::transaction::ids::ObjectId, !>>::with_context::<alloc::string
+[52] same copies 1/1 insns 57/57 :: <core::option::Option<wasmtime::runtime::transaction::ids::ObjectId> as wasmtime_internal_core::error::context::Context<wasmtime::runtime::transaction::ids::ObjectId, !>>::with_context::<alloc::string
+[53] same copies 1/1 insns 60/60 :: <core::option::Option<wasmtime::runtime::transaction::object_value::ObjectReadResult> as wasmtime_internal_core::error::context::Context<wasmtime::runtime::transaction::object_value::ObjectReadResult,
+[54] same copies 1/1 insns 55/55 :: <core::option::Option<wasmtime::runtime::transaction::state::TransactionWorkspace> as wasmtime_internal_core::error::context::Context<wasmtime::runtime::transaction::state::TransactionWorkspace, !>>::
+[55] DIFF copies 0/1 insns 0/15 :: <std::sync::once::Once>::call_once_force::<<std::sync::once_lock::OnceLock<alloc::sync::Arc<wasmtime::runtime::transaction::region_runtime::held_images::InstallBirthSlot>>>::initialize<<std::sync::onc
+      + call/jmp <wasmtime::runtime::transaction::region_runtime::held_images::HeldImageStreams>::register_install_birth_slot> x1
+[56] DIFF copies 0/1 insns 0/20 :: <std::sync::once_lock::OnceLock<alloc::sync::Arc<wasmtime::runtime::transaction::region_runtime::held_images::InstallBirthSlot>>>::initialize::<<std::sync::once_lock::OnceLock<alloc::sync::Arc<wasmtim
+[57] same copies 1/1 insns 146/146 :: <wasmtime::runtime::gc::enabled::rooting::PreparedTransactionSlotFixups>::prepare::<<wasmtime::runtime::store::StoreOpaque>::prepare_transaction_host_root_fixups<<wasmtime::runtime::transaction::addre
+[58] same copies 1/1 insns 674/674 :: <wasmtime::runtime::gc::enabled::rooting::RootSet>::prepare_transaction_root_fixups::<<wasmtime::runtime::store::StoreOpaque>::prepare_transaction_host_root_fixups<<wasmtime::runtime::transaction::add
+[59] DIFF copies 1/0 insns 648/0 :: <wasmtime::runtime::store::transaction_stack_roots::TransactionStackRoots>::prepare_fixups::<<wasmtime::runtime::transaction::addressing::offset::DirectCommitStaging as wasmtime::runtime::transaction:
+      - call/jmp memcpy@GLIBC_2.14> x2
+      - call/jmp <alloc::raw_vec::RawVecInner<_>>::reserve::do_reserve_and_handle::<alloc::alloc::Global>> x2
+      - call/jmp <wasmtime::runtime::gc::enabled::rooting::RootSet>::prepare_transaction_root_fixups::<<wasmtime::runtime::store::StoreOpaque>::prepare_transaction_host_root_fix x1
+      - call/jmp <wasmtime::runtime::gc::enabled::rooting::PreparedTransactionSlotFixups>::prepare::<<wasmtime::runtime::store::StoreOpaque>::prepare_transaction_host_root_fixup x1
+      - call/jmp core::ptr::drop_glue::<wasmtime::runtime::gc::enabled::rooting::PreparedTransactionRootFixups>> x3
+      - call/jmp <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::ad x1
+      - call/jmp core::ptr::drop_glue::<wasmtime::runtime::store::transaction_host_roots::PreparedTransactionHostRootFixups>> x1
+      - call/jmp _Unwind_Resume@plt> x1
+[60] DIFF copies 1/1 insns 88/696 :: <wasmtime::runtime::transaction::addressing::offset::DirectCommitStaging as wasmtime::runtime::transaction::addressing::commit_staging::CommitStaging>::preserve_commit_stack_roots
+      + call/jmp memcpy@GLIBC_2.14> x2
+      + call/jmp <alloc::raw_vec::RawVecInner<_>>::reserve::do_reserve_and_handle::<alloc::alloc::Global>> x2
+      + call/jmp <wasmtime::runtime::gc::enabled::rooting::RootSet>::prepare_transaction_root_fixups::<<wasmtime::runtime::store::StoreOpaque>::prepare_transaction_host_root_fix x1
+      + call/jmp <wasmtime::runtime::gc::enabled::rooting::PreparedTransactionSlotFixups>::prepare::<<wasmtime::runtime::store::StoreOpaque>::prepare_transaction_host_root_fixup x1
+      + call/jmp core::ptr::drop_glue::<wasmtime::runtime::gc::enabled::rooting::PreparedTransactionRootFixups>> x2
+      + call/jmp <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::ad x1
+      + call/jmp core::ptr::drop_glue::<wasmtime::runtime::store::transaction_stack_roots::PreparedTransactionStackFixups>> x1
+      + call/jmp core::ptr::drop_glue::<wasmtime::runtime::store::transaction_host_roots::PreparedTransactionHostRootFixups>> x1
+      - call/jmp <wasmtime::runtime::store::transaction_stack_roots::TransactionStackRoots>::prepare_fixups::<<wasmtime::runtime::transaction::addressing::offset::DirectCommitSt x1
+[61] same copies 1/1 insns 111/111 :: <wasmtime::runtime::transaction::addressing::offset::DirectCommitStaging as wasmtime::runtime::transaction::addressing::commit_staging::CommitStaging>::publish_object_publications::<wasmtime::runtime:
+[62] DIFF copies 1/0 insns 58/0 :: <wasmtime::runtime::transaction::addressing::offset::PersistentOffset as wasmtime::runtime::transaction::addressing::ExternAddressing>::extern_ref_value
+[63] DIFF copies 1/1 insns 100/100 :: <wasmtime::runtime::transaction::addressing::offset::PersistentOffset as wasmtime::runtime::transaction::addressing::ReferenceAddressing>::live_ref_value
+[64] DIFF copies 1/1 insns 262/208 :: <wasmtime::runtime::transaction::concurrency::lock_based::LockBased as wasmtime::runtime::transaction::concurrency::ConcurrencyControl>::acquire_granule_read
+      + call/jmp <alloc::collections::btree::map::entry::Entry<(wasmtime::runtime::transaction::ids::TransactionId, wasmtime::runtime::transaction::granule::GranuleId), u64>>::o x1
+      - call/jmp <alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, (wasmtime::runtime::transaction: x1
+[65] same copies 1/1 insns 383/383 :: <wasmtime::runtime::transaction::object_table::ObjectTable>::persistent_gc_cleanup_step::<<wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::
+[66] DIFF copies 0/1 insns 0/348 :: <wasmtime::runtime::transaction::object_table::ObjectTable>::reserve_transaction_ref_handle_avoiding::<<wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::compone
+      + call/jmp <alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Immut, u32, u32, alloc::collections::btree::node::marker::LeafOrInternal>>::f x1
+      + call/jmp <alloc::collections::btree::map::BTreeMap<u32, alloc::collections::btree::set_val::SetValZST>>::insert> x2
+[67] same copies 1/1 insns 348/348 :: <wasmtime::runtime::transaction::object_table::ObjectTable>::reserve_transaction_ref_handle_avoiding::<<wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::compone
+[68] DIFF copies 0/1 insns 0/457 :: <wasmtime::runtime::transaction::object_table::ObjectTable>::transaction_ref_handle_for_object_id_avoiding::<<wasmtime::runtime::transaction::addressing::offset::PersistentOffset as wasmtime::runtime:
+      + call/jmp <core::option::Option<&wasmtime::runtime::transaction::object_table::ObjectTableSlot> as wasmtime_internal_core::error::context::Context<&wasmtime::runtime::tra x2
+      + call/jmp <alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Immut, u32, u32, alloc::collections::btree::node::marker::LeafOrInternal>>::f x1
+      + call/jmp <alloc::collections::btree::map::BTreeMap<u32, alloc::collections::btree::set_val::SetValZST>>::insert> x1
+      + call/jmp <wasmtime::runtime::transaction::object_table::ObjectTable>::associate_transaction_ref_handle_for_object_id> x1
+[69] DIFF copies 1/1 insns 139/149 :: <wasmtime::runtime::transaction::object_value::ObjectRead>::project
+[70] same copies 1/1 insns 263/263 :: <wasmtime::runtime::transaction::persist::PendingPublication>::persistent_root::<core::iter::adapters::chain::Chain<core::iter::adapters::map::Map<alloc::collections::btree::set::Iter<wasmtime::runtim
+[71] same copies 1/1 insns 227/227 :: <wasmtime::runtime::transaction::persist::PendingPublication>::persistent_root::<core::iter::adapters::map::Map<alloc::collections::btree::set::Iter<wasmtime::runtime::transaction::ids::ObjectId>, <wa
+[72] same copies 1/1 insns 202/202 :: <wasmtime::runtime::transaction::persist::TxDurableLog>::install_control_publication::<<wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::Bui
+[73] same copies 1/1 insns 46/46 :: <wasmtime::runtime::transaction::persist::TxDurableLog>::open_file_backed_transition_inner::<((wasmtime::runtime::transaction::object_table::ObjectTable, core::option::Option<u64>), wasmtime::runtime:
+[74] same copies 1/1 insns 927/927 :: <wasmtime::runtime::transaction::persist::TxDurableLog>::open_persistent_transition_for_runtime::<((wasmtime::runtime::transaction::object_table::ObjectTable, core::option::Option<u64>), wasmtime::run
+[75] same copies 1/1 insns 46/46 :: <wasmtime::runtime::transaction::persist::TxDurableLog>::open_persistent_transition_for_runtime::<((wasmtime::runtime::transaction::object_table::ObjectTable, core::option::Option<u64>), wasmtime::run
+[76] same copies 1/1 insns 403/403 :: <wasmtime::runtime::transaction::persist::TxDurableLog>::recover_owned_transition_for_runtime::<((wasmtime::runtime::transaction::object_table::ObjectTable, core::option::Option<u64>), wasmtime::runti
+[77] DIFF copies 1/1 insns 17/17 :: <wasmtime::runtime::transaction::persist::direct_address::read_bytes::copy_into::{closure#0} as core::ops::function::FnOnce<(&[u8],)>>::call_once::{shim:vtable#0}
+[78] same copies 1/1 insns 119/119 :: <wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserReadScope>::attach_frame
+[79] DIFF copies 1/1 insns 65/64 :: <wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserReadScope>::attach_selected
+[80] DIFF copies 1/1 insns 67/69 :: <wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserReadScope>::reference_at_record_offset
+[81] DIFF copies 1/1 insns 916/894 :: <wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserReadScope>::resolve
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<wasmtime::runtime::transaction::persist::direct_address::user_read::G x1
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<core::option::Option<alloc::sync::Weak<wasmtime::runtime::vm::memory: x1
+[82] DIFF copies 1/1 insns 49/50 :: <wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserReadScope>::resolve_with_cached_identity
+[83] DIFF copies 1/1 insns 95/94 :: <wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserReadScope>::select_version_from_keyed_bounded
+[84] DIFF copies 1/1 insns 678/659 :: <wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserReadScope>::select_version_with_budget
+[85] DIFF copies 1/1 insns 237/242 :: <wasmtime::runtime::transaction::persist::gc_pages::GcPageReader>::with_region_view::<(alloc::sync::Arc<dyn wasmtime::runtime::vm::memory::tmemory::block_region::MappedRegionSource>, alloc::sync::Arc<
+[86] same copies 1/1 insns 52/52 :: <wasmtime::runtime::transaction::persist::gc_pages::GcPageReader>::with_region_view::<u32, <wasmtime::runtime::transaction::persist::TxDurableLog>::recover_owned_transition_for_runtime<((wasmtime::run
+[87] same copies 1/1 insns 489/489 :: <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::acquire_granule_read
+[88] DIFF copies 1/1 insns 1248/1241 :: <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::install_committed_transaction_object_directory_entries::<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasm
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<core::option::Option<alloc::sync::Weak<wasmtime::runtime::vm::memory: x1
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::sync::Arc<dyn wasmtime::runtime::transaction::object_gc::Trans x1
+[89] DIFF copies 1/1 insns 411/400 :: <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::reserve_persistent_object_record_versions::<core::iter::adapters::filter_map::FilterMap<core::slice::iter::Iter<(wasmtime::r
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<core::option::Option<alloc::sync::Weak<wasmtime::runtime::vm::memory: x1
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::sync::Arc<dyn wasmtime::runtime::transaction::object_gc::Trans x1
+[90] same copies 1/1 insns 287/287 :: <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::reserve_persistent_root_versions::<core::iter::adapters::copied::Copied<core::iter::adapters::filter::Filter<alloc::collecti
+[91] DIFF copies 1/1 insns 577/508 :: <wasmtime::runtime::transaction::region_runtime::control_authority::PreparedControlRuntimeAuthority>::commit_with_native::<<wasmtime::runtime::vm::memory::tmemory::block_region::append_policy::capture
+      + call/jmp <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::close_user_admission_fast> x1
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::mutex::MutexGuard<wasmtime::runtime::transaction::region_runtime::PersistentMetadataState>>> x6
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::sync::Arc<dyn wasmtime::runtime::transaction::object_gc::Trans x3
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<core::option::Option<wasmtime::runtime::transaction::region_runtime:: x3
+[92] DIFF copies 1/1 insns 480/481 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>> as 
+[93] same copies 1/1 insns 284/284 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[94] same copies 1/1 insns 60/60 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[95] same copies 1/1 insns 516/516 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[96] same copies 1/1 insns 151/151 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[97] same copies 1/1 insns 158/158 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[98] same copies 1/1 insns 150/150 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[99] same copies 1/1 insns 150/150 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[100] same copies 1/1 insns 206/206 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[101] same copies 1/1 insns 109/109 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[102] same copies 1/1 insns 109/109 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[103] same copies 1/1 insns 122/122 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[104] same copies 1/1 insns 122/122 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[105] same copies 1/1 insns 166/166 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[106] same copies 1/1 insns 139/139 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[107] same copies 1/1 insns 104/104 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[108] same copies 1/1 insns 60/60 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[109] same copies 1/1 insns 88/88 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[110] same copies 1/1 insns 78/78 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[111] same copies 1/1 insns 197/197 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[112] DIFF copies 1/1 insns 3972/3853 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+      + call/jmp <wasmtime::runtime::vm::memory::tmemory::recovery::retained::RetainedObjectInventory>::materialize> x1
+      - call/jmp <core::option::Option<wasmtime::runtime::instance::TransactionModuleNamespace> as wasmtime_internal_core::error::context::Context<wasmtime::runtime::instance::T x1
+      - call/jmp <alloc::collections::btree::map::BTreeMap<u64, (usize, wasmtime::runtime::vm::memory::tmemory::recovery::relocations::ObjectCandidate)>>::get::<u64>> x1
+      - call/jmp <core::option::Option<&(usize, wasmtime::runtime::vm::memory::tmemory::recovery::relocations::ObjectCandidate)> as wasmtime_internal_core::error::context::Conte x1
+      - call/jmp <core::option::Option<&wasmtime::runtime::transaction::direct_chain::Publication> as wasmtime_internal_core::error::context::Context<&wasmtime::runtime::transac x1
+      - call/jmp <wasmtime::runtime::vm::memory::tmemory::recovery::relocations::ObjectCandidate>::validate_materialize> x1
+      - call/jmp <wasmtime_internal_core::error::error::Error>::new::<core::num::error::TryFromIntError>> x1
+      - call/jmp wasmtime::runtime::vm::memory::tmemory::recovery::adjust_block_id> x1
+[113] same copies 1/1 insns 80/80 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[114] same copies 1/1 insns 554/554 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[115] DIFF copies 1/1 insns 781/781 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[116] same copies 1/1 insns 92/92 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[117] same copies 1/1 insns 92/92 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[118] DIFF copies 1/1 insns 497/497 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[119] same copies 1/1 insns 113/113 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+[120] DIFF copies 1/1 insns 62/126 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::a
+      + call/jmp <std::sync::poison::rwlock::RwLockWriteGuard<alloc::vec::Vec<alloc::sync::Arc<wasmtime::runtime::transaction::region_runtime::held_images::InstallBirthSlot>>> a x1
+      + call/jmp _Unwind_Resume@plt> x1
+      - call/jmp <wasmtime::runtime::transaction::region_runtime::home_store::RegionHomeIo>::attach_reader> x1
+[121] same copies 1/1 insns 122/122 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::b
+[122] same copies 1/1 insns 90/90 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::b
+[123] same copies 1/1 insns 83/83 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::b
+[124] DIFF copies 1/1 insns 223/222 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::b
+[125] DIFF copies 1/1 insns 193/193 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::b
+[126] DIFF copies 1/1 insns 81/81 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::b
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::collections::btree::map::BTreeMap<u32, wasmtime::runtime::tran x1
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::mutex::MutexGuard<wasmtime::runtime::transaction::state::direct_mutator::DirectMutatorState>>> x1
+[127] same copies 1/1 insns 120/120 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[128] DIFF copies 1/1 insns 107/107 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::collections::btree::map::BTreeMap<u32, wasmtime::runtime::tran x1
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::mutex::MutexGuard<wasmtime::runtime::transaction::state::direct_mutator::DirectMutatorState>>> x1
+[129] DIFF copies 1/1 insns 209/209 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::collections::btree::map::BTreeMap<u32, wasmtime::runtime::tran x1
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::mutex::MutexGuard<wasmtime::runtime::transaction::state::direct_mutator::DirectMutatorState>>> x1
+[130] same copies 1/1 insns 144/144 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[131] same copies 1/1 insns 38/38 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[132] same copies 1/1 insns 174/174 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[133] same copies 1/1 insns 207/207 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[134] same copies 1/1 insns 73/73 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[135] same copies 1/1 insns 40/40 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[136] same copies 1/1 insns 57/57 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[137] same copies 1/1 insns 242/242 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[138] DIFF copies 1/1 insns 252/435 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[139] same copies 1/1 insns 40/40 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[140] same copies 1/1 insns 271/271 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[141] same copies 1/1 insns 389/389 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[142] same copies 1/1 insns 88/88 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[143] same copies 1/1 insns 251/251 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[144] same copies 1/1 insns 182/182 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[145] same copies 1/1 insns 111/111 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[146] same copies 1/1 insns 92/92 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::c
+[147] DIFF copies 1/1 insns 337/338 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::d
+[148] DIFF copies 1/1 insns 400/400 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::d
+      + call/jmp <wasmtime::runtime::transaction::object_table::ObjectTable>::transaction_ref_handle_for_object_id_avoiding::<<wasmtime::runtime::transaction::addressing::offset x1
+      + call/jmp <wasmtime::runtime::transaction::object_table::ObjectTable>::reserve_transaction_ref_handle_avoiding::<<wasmtime::runtime::transaction::state::TransactionStateG x1
+      - call/jmp <wasmtime::runtime::transaction::object_table::ObjectTable>::transaction_ref_handle_for_object_id_avoiding::<wasmtime::runtime::vm::libcalls::live_transaction_a x1
+      - call/jmp <wasmtime::runtime::transaction::object_table::ObjectTable>::reserve_transaction_ref_handle_avoiding::<<wasmtime::runtime::transaction::state::TransactionStateG x1
+[149] DIFF copies 1/1 insns 136/136 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::d
+      + call/jmp <wasmtime::runtime::transaction::object_table::ObjectTable>::transaction_ref_handle_for_object_id_avoiding::<<wasmtime::runtime::transaction::addressing::offset x1
+      - call/jmp <wasmtime::runtime::transaction::object_table::ObjectTable>::transaction_ref_handle_for_object_id_avoiding::<wasmtime::runtime::vm::libcalls::live_transaction_a x1
+[150] DIFF copies 1/1 insns 243/249 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::d
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::collections::btree::map::BTreeMap<u32, wasmtime::runtime::tran x2
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::mutex::MutexGuard<wasmtime::runtime::transaction::state::direct_mutator::DirectMutatorState>>> x2
+[151] DIFF copies 1/1 insns 461/461 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::d
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::collections::btree::map::BTreeMap<u32, wasmtime::runtime::tran x2
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::mutex::MutexGuard<wasmtime::runtime::transaction::state::direct_mutator::DirectMutatorState>>> x2
+[152] DIFF copies 1/1 insns 438/440 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::d
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::collections::btree::map::BTreeMap<u32, wasmtime::runtime::tran x2
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::mutex::MutexGuard<wasmtime::runtime::transaction::state::direct_mutator::DirectMutatorState>>> x2
+[153] same copies 1/1 insns 218/218 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::d
+[154] same copies 1/1 insns 159/159 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::d
+[155] same copies 1/1 insns 199/199 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::d
+[156] same copies 1/1 insns 51/51 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::d
+[157] DIFF copies 1/1 insns 523/546 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::d
+[158] same copies 1/1 insns 352/352 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::d
+[159] DIFF copies 1/1 insns 3411/3424 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::d
+      + call/jmp wasmtime::runtime::transaction::state::gc_manifest_encode> x1
+      - call/jmp wasmtime::runtime::transaction::state::frontier::encode> x1
+[160] DIFF copies 1/1 insns 386/381 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::d
+      - call/jmp _Unwind_Resume@plt> x1
+[161] DIFF copies 1/1 insns 370/371 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::d
+      + call/jmp <wasmtime::runtime::transaction::region_runtime::held_images::HeldImageStreams>::mark_busy> x1
+      - call/jmp <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::mark_held_image_stream_busy> x1
+[162] same copies 1/1 insns 218/218 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::f
+[163] DIFF copies 1/1 insns 2055/2083 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::f
+[164] same copies 1/1 insns 187/187 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::f
+[165] DIFF copies 1/1 insns 806/956 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::f
+      + call/jmp <wasmtime::runtime::transaction::region_runtime::held_images::HeldImageStreams>::hold> x1
+      + call/jmp <wasmtime::runtime::transaction::region_runtime::held_images::HeldImageStreams>::chunks> x1
+      + call/jmp <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::ad x1
+      + call/jmp <alloc::collections::btree::map::BTreeMap<u32, (u32, core::option::Option<u64>)>>::remove::<u32>> x1
+      - call/jmp <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::hold_image_stream> x1
+      - call/jmp <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::held_image_stream_chunks> x1
+[166] same copies 1/1 insns 170/170 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::f
+[167] DIFF copies 1/1 insns 1654/1654 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::f
+[168] same copies 1/1 insns 120/120 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::f
+[169] same copies 1/1 insns 71/71 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::g
+[170] same copies 1/1 insns 182/182 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::h
+[171] DIFF copies 1/1 insns 132/148 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::h
+      + call/jmp <wasmtime::runtime::transaction::region_runtime::held_images::HeldImageStreams>::born_before> x2
+      - call/jmp <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::held_image_streams_born_before> x2
+[172] same copies 1/1 insns 17/17 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::h
+[173] DIFF copies 1/1 insns 297/318 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::i
+[174] same copies 1/1 insns 177/177 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::i
+[175] same copies 1/1 insns 377/377 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::i
+[176] same copies 1/1 insns 810/810 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::i
+[177] DIFF copies 1/1 insns 80/80 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::i
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::collections::btree::map::BTreeMap<u32, wasmtime::runtime::tran x1
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::mutex::MutexGuard<wasmtime::runtime::transaction::state::direct_mutator::DirectMutatorState>>> x1
+[178] same copies 1/1 insns 59/59 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::i
+[179] same copies 1/1 insns 318/318 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::m
+[180] same copies 1/1 insns 153/153 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::o
+[181] DIFF copies 1/1 insns 168/169 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::o
+[182] DIFF copies 1/1 insns 1248/1274 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::o
+      + call/jmp core::ptr::drop_glue::<std::sync::once_lock::OnceLock<alloc::sync::Arc<wasmtime::runtime::transaction::region_runtime::held_images::InstallBirthSlot>>>> x2
+[183] DIFF copies 1/1 insns 1203/1205 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::o
+      + call/jmp <alloc::vec::Vec<wasmtime::runtime::transaction::ids::ObjectId> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<wasmtime::runtime::transaction::ids::Ob x1
+      + call/jmp <std::sync::poison::rwlock::RwLockWriteGuard<core::option::Option<wasmtime::runtime::vm::sys::unix::signals::TrapHandler>> as core::ops::drop::Drop>::drop> x3
+      + call/jmp <wasmtime::runtime::vm::memory::tmemory::recovery::undo_recovery::UndoMetadata>::max_logged_version> x1
+      - call/jmp <alloc::vec::Vec<wasmtime::runtime::transaction::ids::ObjectId> as alloc::vec::spec_from_iter::SpecFromIter<wasmtime::runtime::transaction::ids::ObjectId, core: x1
+      - call/jmp <std::sync::poison::rwlock::RwLockWriteGuard<()> as core::ops::drop::Drop>::drop> x3
+      - call/jmp <wasmtime::runtime::vm::memory::tmemory::recovery::RecoveredRegion>::tmemory_version_floor> x1
+[184] same copies 1/1 insns 89/89 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::o
+[185] same copies 1/1 insns 21/21 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[186] same copies 1/1 insns 656/656 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[187] same copies 1/1 insns 499/499 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[188] same copies 1/1 insns 139/139 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[189] same copies 1/1 insns 104/104 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[190] same copies 1/1 insns 580/580 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[191] DIFF copies 1/1 insns 1360/1327 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[192] DIFF copies 1/1 insns 711/703 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[193] DIFF copies 1/1 insns 986/859 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+      + call/jmp <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::ad x2
+      - call/jmp <alloc::collections::btree::map::BTreeMap<u32, alloc::collections::btree::set_val::SetValZST>>::insert> x6
+[194] same copies 1/1 insns 843/843 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[195] DIFF copies 1/1 insns 103/218 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+      + call/jmp <alloc::collections::btree::map::entry::VacantEntry<u32, alloc::collections::btree::set_val::SetValZST>>::insert_entry> x3
+      - call/jmp <alloc::collections::btree::map::BTreeMap<u32, alloc::collections::btree::set_val::SetValZST>>::insert> x3
+[196] DIFF copies 1/1 insns 252/237 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+      - call/jmp <alloc::collections::btree::map::BTreeMap<wasmtime::runtime::transaction::ids::TransactionId, u64>>::get::<wasmtime::runtime::transaction::ids::TransactionId>> x1
+[197] DIFF copies 0/1 insns 0/203 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+      + call/jmp <alloc::collections::btree::map::entry::VacantEntry<u32, alloc::collections::btree::set_val::SetValZST>>::insert_entry> x3
+[198] DIFF copies 1/1 insns 196/222 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+      - call/jmp <alloc::collections::btree::map::BTreeMap<wasmtime::runtime::transaction::ids::TransactionId, u64>>::get::<wasmtime::runtime::transaction::ids::TransactionId>> x1
+[199] same copies 1/1 insns 86/86 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[200] DIFF copies 1/1 insns 512/527 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+      + call/jmp <alloc::vec::Vec<(wasmtime::runtime::transaction::direct_chain::DirectPublicationKey, alloc::sync::Arc<wasmtime::runtime::transaction::commit_record::CommitReco x1
+      - call/jmp core::ptr::drop_glue::<[(wasmtime::runtime::transaction::direct_chain::DirectPublicationKey, alloc::sync::Arc<wasmtime::runtime::transaction::commit_record::Com x1
+[201] same copies 1/1 insns 68/68 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[202] same copies 1/1 insns 50/50 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[203] DIFF copies 1/1 insns 619/619 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+      + call/jmp core::iter::adapters::try_process::<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::promotion::OrdinaryGcPromotio x1
+      - call/jmp core::iter::adapters::try_process::<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::promotion::OrdinaryGcPromotio x1
+[204] DIFF copies 1/1 insns 1266/1234 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+      + call/jmp <alloc::vec::Vec<(wasmtime::runtime::transaction::ids::ObjectId, wasmtime::runtime::transaction::object_value::ObjectPayload)> as alloc::vec::spec_from_iter::Sp x1
+      - call/jmp <core::iter::adapters::map::Map<alloc::collections::btree::map::Iter<wasmtime::runtime::transaction::ids::ObjectId, wasmtime::runtime::transaction::state::Stage x1
+      - call/jmp core::ptr::drop_glue::<alloc::vec::Vec<(wasmtime::runtime::transaction::ids::ObjectId, wasmtime::runtime::transaction::object_value::ObjectPayload)>>> x1
+      - call/jmp _Unwind_Resume@plt> x1
+[205] same copies 1/1 insns 460/460 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[206] same copies 1/1 insns 172/172 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[207] same copies 1/1 insns 77/77 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[208] same copies 1/1 insns 313/313 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[209] DIFF copies 0/1 insns 0/133 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[210] DIFF copies 1/1 insns 244/273 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+      + call/jmp <std::sync::once_lock::OnceLock<alloc::sync::Arc<wasmtime::runtime::transaction::region_runtime::held_images::InstallBirthSlot>>>::initialize::<<std::sync::once x1
+[211] DIFF copies 1/1 insns 347/370 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+      - call/jmp <alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, wasmtime::runtime::transaction::type_layout::TypeLayoutId, wasmtime::run x1
+[212] same copies 1/1 insns 72/72 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::p
+[213] same copies 1/1 insns 64/64 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::q
+[214] same copies 1/1 insns 61/61 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[215] DIFF copies 1/1 insns 392/392 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[216] DIFF copies 1/1 insns 426/426 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[217] same copies 1/1 insns 314/314 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[218] DIFF copies 1/1 insns 349/349 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[219] same copies 1/1 insns 219/219 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[220] same copies 1/1 insns 72/72 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[221] DIFF copies 1/1 insns 250/248 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[222] DIFF copies 1/1 insns 1422/1413 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+      + call/jmp wasmtime::runtime::transaction::state::gc_manifest_encode> x1
+      - call/jmp wasmtime::runtime::transaction::state::frontier::encode> x1
+[223] DIFF copies 1/1 insns 72/77 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[224] DIFF copies 1/1 insns 155/188 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+      - call/jmp <alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, (wasmtime::runtime::transaction::ids::TransactionId, wasmtime::runtime:: x1
+[225] same copies 1/1 insns 28/28 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[226] same copies 1/1 insns 107/107 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[227] same copies 1/1 insns 70/70 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[228] same copies 1/1 insns 191/191 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[229] same copies 1/1 insns 430/430 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[230] same copies 1/1 insns 70/70 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[231] same copies 1/1 insns 26/26 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[232] same copies 1/1 insns 157/157 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[233] DIFF copies 1/1 insns 127/200 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+      + call/jmp <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::collective_source_admission_generation> x1
+      + call/jmp <wasmtime::runtime::vm::memory::tmemory::block_region::execution_owner::StorageExecutionOwner>::validate> x1
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::collections::btree::map::BTreeMap<u32, wasmtime::runtime::tran x1
+      - call/jmp <wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserAddressSpace>::revalidate_collective> x1
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::mutex::MutexGuard<wasmtime::runtime::transaction::state::direct_mutator::DirectMutatorState>>> x1
+[234] same copies 1/1 insns 38/38 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[235] DIFF copies 1/1 insns 284/303 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+      + call/jmp <wasmtime::runtime::transaction::region_runtime::held_images::HeldImageStreams>::remove> x1
+      - call/jmp <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::remove_held_image_stream> x1
+[236] DIFF copies 1/1 insns 104/110 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+      + call/jmp <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::deferred_linear_undo_cleanup_streams> x1
+      - call/jmp <wasmtime::runtime::transaction::region_runtime::undo_cleanup::DeferredCleanupShards>::unclaimed_streams> x1
+[237] same copies 1/1 insns 291/291 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[238] DIFF copies 1/1 insns 204/223 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[239] DIFF copies 1/1 insns 196/196 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+      + call/jmp core::iter::adapters::try_process::<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::object_value::ObjectValue>, < x1
+      - call/jmp core::iter::adapters::try_process::<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::object_value::ObjectValue>, < x1
+[240] same copies 1/1 insns 163/163 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[241] same copies 1/1 insns 154/154 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::r
+[242] DIFF copies 1/1 insns 85/85 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::collections::btree::map::BTreeMap<u32, wasmtime::runtime::tran x1
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::mutex::MutexGuard<wasmtime::runtime::transaction::state::direct_mutator::DirectMutatorState>>> x1
+[243] DIFF copies 1/1 insns 92/110 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[244] same copies 1/1 insns 105/105 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[245] same copies 1/1 insns 697/697 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[246] DIFF copies 1/1 insns 143/245 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+      + call/jmp <wasmtime::runtime::transaction::region_runtime::held_images::HeldImageStreams>::remove> x2
+      + call/jmp <wasmtime::runtime::transaction::region_runtime::held_images::HeldImageStreams>::chunks> x1
+      + call/jmp <wasmtime::runtime::transaction::region_runtime::held_images::HeldImageStreams>::lock> x1
+      + call/jmp <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::ad x1
+      - call/jmp <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::remove_held_image_stream> x2
+      - call/jmp <wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::held_image_stream_chunks> x1
+[247] same copies 1/1 insns 125/125 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[248] same copies 1/1 insns 186/186 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[249] same copies 1/1 insns 129/129 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[250] same copies 1/1 insns 369/369 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[251] same copies 1/1 insns 125/125 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[252] same copies 1/1 insns 125/125 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[253] same copies 1/1 insns 129/129 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[254] same copies 1/1 insns 44/44 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[255] same copies 1/1 insns 44/44 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[256] DIFF copies 1/1 insns 324/320 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[257] same copies 1/1 insns 119/119 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[258] same copies 1/1 insns 529/529 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[259] DIFF copies 1/1 insns 909/905 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[260] same copies 1/1 insns 33/33 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[261] DIFF copies 1/1 insns 440/428 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[262] same copies 1/1 insns 418/418 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[263] DIFF copies 1/1 insns 129/133 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[264] same copies 1/1 insns 26/26 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[265] DIFF copies 1/1 insns 81/81 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::collections::btree::map::BTreeMap<u32, wasmtime::runtime::tran x1
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::mutex::MutexGuard<wasmtime::runtime::transaction::state::direct_mutator::DirectMutatorState>>> x1
+[266] same copies 1/1 insns 273/273 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+[267] DIFF copies 1/1 insns 86/86 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::s
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::collections::btree::map::BTreeMap<u32, wasmtime::runtime::tran x1
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::mutex::MutexGuard<wasmtime::runtime::transaction::state::direct_mutator::DirectMutatorState>>> x1
+[268] DIFF copies 1/1 insns 121/144 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::t
+[269] same copies 1/1 insns 64/64 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::t
+[270] same copies 1/1 insns 386/386 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::t
+[271] same copies 1/1 insns 251/251 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::t
+[272] same copies 1/1 insns 251/251 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::t
+[273] same copies 1/1 insns 251/251 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::t
+[274] same copies 1/1 insns 43/43 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::t
+[275] same copies 1/1 insns 69/69 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::t
+[276] DIFF copies 1/1 insns 1173/1172 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::t
+[277] same copies 1/1 insns 184/184 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::v
+[278] same copies 1/1 insns 169/169 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::v
+[279] DIFF copies 1/1 insns 188/169 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::v
+      - call/jmp <alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, wasmtime::runtime::transaction::granule::GranuleId, wasmtime::runtime::t x1
+[280] same copies 1/1 insns 183/183 :: <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::PersistentOffset>>>::w
+[281] DIFF copies 1/1 insns 694/692 :: <wasmtime::runtime::vm::memory::tmemory::block_region::append_policy::capture::installation::PreparedControlInstall>::commit_with_runtime::<<wasmtime::runtime::transaction::state::TransactionStateG<wa
+      + call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::collections::btree::map::BTreeMap<wasmtime::runtime::vm::memor x3
+      - call/jmp core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::sync::Arc<dyn wasmtime::runtime::transaction::object_gc::Trans x3
+[282] same copies 1/1 insns 239/239 :: <wasmtime::runtime::vm::memory::tmemory::block_region::append_policy::capture::installation::PreparedControlInstall>::commit_with_runtime::<<wasmtime::runtime::transaction::state::TransactionStateG<wa
+[283] same copies 1/1 insns 249/249 :: <wasmtime_internal_cranelift::func_environ::FuncEnvironment>::translate_transaction_tglobal_get
+[284] same copies 1/1 insns 95/95 :: <wasmtime_internal_cranelift::func_environ::FuncEnvironment>::translate_transaction_tref_cast_read
+[285] same copies 1/1 insns 158/158 :: <wasmtime_internal_cranelift::func_environ::FuncEnvironment>::translate_transaction_tstruct_get
+[286] DIFF copies 0/1 insns 0/95 :: alloc::vec::in_place_collect::from_iter_in_place::<core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::object_value::Objec
+      + call/jmp <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::ad x1
+      + call/jmp _Unwind_Resume@plt> x1
+[287] DIFF copies 0/1 insns 0/112 :: alloc::vec::in_place_collect::from_iter_in_place::<core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::persist::direct_cha
+      + call/jmp <alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::persist::direct_chain_recovery::RecoveredDirectChainPublication> as core::iter::traits::iterato x1
+      + call/jmp core::ptr::drop_glue::<core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::persist x2
+      + call/jmp core::ptr::drop_glue::<wasmtime::runtime::transaction::persist::direct_chain_recovery::RecoveredDirectChainPublication>> x1
+      + call/jmp core::ptr::drop_glue::<alloc::vec::in_place_drop::InPlaceDstDataSrcBufDrop<wasmtime::runtime::transaction::persist::direct_chain_recovery::RecoveredDirectChainP x1
+      + call/jmp _Unwind_Resume@plt> x1
+[288] DIFF copies 0/1 insns 0/98 :: alloc::vec::in_place_collect::from_iter_in_place::<core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::promotion::Ordinary
+      + call/jmp <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::ad x1
+      + call/jmp _Unwind_Resume@plt> x1
+[289] same copies 1/1 insns 78/78 :: core::iter::adapters::try_process::<core::iter::adapters::map::Map<alloc::collections::btree::map::Iter<wasmtime::runtime::transaction::ids::ObjectId, wasmtime::runtime::transaction::state::StagedObje
+[290] DIFF copies 1/1 insns 50/50 :: core::iter::adapters::try_process::<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::object_value::ObjectValue>, <wasmtime::runtime::transaction::state::T
+      + call/jmp alloc::vec::in_place_collect::from_iter_in_place::<core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::r x1
+      - call/jmp <alloc::vec::Vec<wasmtime::runtime::transaction::object_value::ObjectValue> as alloc::vec::spec_from_iter::SpecFromIter<wasmtime::runtime::transaction::object_v x1
+[291] DIFF copies 1/0 insns 50/0 :: core::iter::adapters::try_process::<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::object_value::ObjectValue>, <wasmtime::runtime::transaction::state::T
+      - call/jmp <alloc::vec::Vec<wasmtime::runtime::transaction::object_value::ObjectValue> as alloc::vec::spec_from_iter::SpecFromIter<wasmtime::runtime::transaction::object_v x1
+      - call/jmp _Unwind_Resume@plt> x1
+[292] DIFF copies 1/1 insns 62/61 :: core::iter::adapters::try_process::<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::persist::direct_chain_recovery::RecoveredDirectChainPublication>, <wa
+      + call/jmp alloc::vec::in_place_collect::from_iter_in_place::<core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::r x1
+      + call/jmp <alloc::vec::Vec<(wasmtime::runtime::transaction::direct_chain::DirectPublicationKey, alloc::sync::Arc<wasmtime::runtime::transaction::commit_record::CommitReco x1
+      - call/jmp <alloc::vec::Vec<(wasmtime::runtime::transaction::direct_chain::DirectPublicationKey, alloc::sync::Arc<wasmtime::runtime::transaction::commit_record::CommitReco x1
+      - call/jmp core::ptr::drop_glue::<[(wasmtime::runtime::transaction::direct_chain::DirectPublicationKey, alloc::sync::Arc<wasmtime::runtime::transaction::commit_record::Com x1
+[293] DIFF copies 1/1 insns 50/50 :: core::iter::adapters::try_process::<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::promotion::OrdinaryGcPromotionValue>, <wasmtime::runtime::transaction
+      + call/jmp alloc::vec::in_place_collect::from_iter_in_place::<core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::r x1
+      - call/jmp <alloc::vec::Vec<wasmtime::runtime::transaction::object_value::ObjectValue> as alloc::vec::spec_from_iter::SpecFromIter<wasmtime::runtime::transaction::object_v x1
+[294] DIFF copies 1/0 insns 50/0 :: core::iter::adapters::try_process::<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::promotion::OrdinaryGcPromotionValue>, <wasmtime::runtime::transaction
+      - call/jmp <alloc::vec::Vec<wasmtime::runtime::transaction::object_value::ObjectValue> as alloc::vec::spec_from_iter::SpecFromIter<wasmtime::runtime::transaction::object_v x1
+      - call/jmp _Unwind_Resume@plt> x1
+[295] same copies 1/1 insns 72/72 :: core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::iter::adapters::copied::Copied<alloc::collections::btree::map::Keys<wasmtime::runtime::transaction::state::PersistentRootKey, a
+[296] DIFF copies 0/1 insns 0/85 :: core::ptr::drop_glue::<core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<wasmtime::runtime::transaction::persist::direct_chain_recovery::RecoveredDirect
+      + call/jmp core::ptr::drop_glue::<wasmtime::runtime::transaction::persist::direct_chain_recovery::RecoveredDirectChainPublication>> x1
+      + call/jmp _Unwind_Resume@plt> x1
+[297] DIFF copies 2/2 insns 1308/1364 :: core::ptr::drop_glue::<wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::BuildComponents<wasmtime::runtime::transaction::addressing::offset::
+      + call/jmp core::ptr::drop_glue::<std::sync::once_lock::OnceLock<alloc::sync::Arc<wasmtime::runtime::transaction::region_runtime::held_images::InstallBirthSlot>>>> x2
+[298] same copies 1/1 insns 58/58 :: core::slice::sort::shared::pivot::median3_rec::<(wasmtime::runtime::transaction::ids::ObjectId, wasmtime::runtime::transaction::ids::ObjectId), <[(wasmtime::runtime::transaction::ids::ObjectId, wasmti
+[299] same copies 1/1 insns 226/226 :: core::slice::sort::shared::pivot::median3_rec::<(wasmtime::runtime::transaction::state::PersistentRootKey, u32), <[(wasmtime::runtime::transaction::state::PersistentRootKey, u32)]>::sort_by<<alloc::co
+[300] same copies 1/1 insns 222/222 :: core::slice::sort::shared::smallsort::insert_tail::<(wasmtime::runtime::transaction::state::PersistentRootKey, u32), <[(wasmtime::runtime::transaction::state::PersistentRootKey, u32)]>::sort_by<<alloc
+[301] same copies 1/1 insns 42/42 :: core::slice::sort::shared::smallsort::insertion_sort_shift_left::<(wasmtime::runtime::transaction::ids::ObjectId, wasmtime::runtime::transaction::ids::ObjectId), <[(wasmtime::runtime::transaction::ids
+[302] same copies 1/1 insns 387/387 :: core::slice::sort::shared::smallsort::sort4_stable::<(wasmtime::runtime::transaction::state::PersistentRootKey, u32), <[(wasmtime::runtime::transaction::state::PersistentRootKey, u32)]>::sort_by<<allo
+[303] same copies 1/1 insns 244/244 :: core::slice::sort::shared::smallsort::sort8_stable::<(wasmtime::runtime::transaction::ids::ObjectId, wasmtime::runtime::transaction::ids::ObjectId), <[(wasmtime::runtime::transaction::ids::ObjectId, w
+[304] same copies 1/1 insns 682/682 :: core::slice::sort::stable::drift::sort::<(wasmtime::runtime::transaction::state::PersistentRootKey, u32), <[(wasmtime::runtime::transaction::state::PersistentRootKey, u32)]>::sort_by<<alloc::collectio
+[305] DIFF copies 1/1 insns 81/81 :: core::slice::sort::stable::driftsort_main::<(wasmtime::runtime::transaction::state::PersistentRootKey, u32), <[(wasmtime::runtime::transaction::state::PersistentRootKey, u32)]>::sort_by<<alloc::collec
+[306] same copies 1/1 insns 1034/1034 :: core::slice::sort::stable::quicksort::quicksort::<(wasmtime::runtime::transaction::state::PersistentRootKey, u32), <[(wasmtime::runtime::transaction::state::PersistentRootKey, u32)]>::sort_by<<alloc::
+[307] DIFF copies 1/1 insns 49/47 :: wasmtime::runtime::transaction::persist::direct_address::read_bytes::copy_exact::<28, <wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserReadScope>::resolve::{closure#0}>
+[308] DIFF copies 1/1 insns 17/17 :: wasmtime::runtime::transaction::persist::direct_address::read_bytes::copy_into::{closure#0}
+[309] DIFF copies 0/1 insns 0/118 :: wasmtime::runtime::transaction::persist::direct_address::read_bytes::copy_range::<<wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserRecord>::read_range::{closure#0}>
+      + call/jmp <alloc::raw_vec::RawVecInner>::finish_grow> x1
+      + call/jmp memset@GLIBC_2.2.5> x1
+      + call/jmp _Unwind_Resume@plt> x1
+[310] DIFF copies 1/1 insns 283/289 :: wasmtime::runtime::transaction::state::direct_chain_read::project_admitted_direct_value::<<wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::runtime::transaction::components::bundle::
+[311] DIFF copies 1/1 insns 184/174 :: wasmtime::runtime::transaction::state::visit_recovery_context::<wasmtime::runtime::transaction::persist::gc_pages::GcPageReader, <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::run
+[312] DIFF copies 1/1 insns 307/303 :: wasmtime::runtime::transaction::state::visit_recovery_context::<wasmtime::runtime::transaction::persist::gc_pages::GcPageReader, <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::run
+      - call/jmp wasmtime::runtime::transaction::state::frontier::validate_header> x1
+[313] DIFF copies 1/1 insns 221/207 :: wasmtime::runtime::transaction::state::visit_recovery_context::<wasmtime::runtime::transaction::persist::gc_pages::GcPageReader, <wasmtime::runtime::transaction::state::TransactionStateG<wasmtime::run
+[314] same copies 1/1 insns 47/47 :: wasmtime::runtime::vm::libcalls::begin_transaction_constructor_boundary
+[315] same copies 1/1 insns 98/98 :: wasmtime::runtime::vm::libcalls::finish_transaction_constructor_boundary::<core::num::nonzero::NonZero<u64>>
+[316] same copies 1/1 insns 98/98 :: wasmtime::runtime::vm::libcalls::finish_transaction_constructor_boundary::<wasmtime::runtime::transaction::object_value::ObjectValueAbi>
+[317] same copies 1/1 insns 123/123 :: wasmtime::runtime::vm::libcalls::flush_pending_tmemory_store
+[318] same copies 1/1 insns 18/18 :: wasmtime::runtime::vm::libcalls::raw::transaction_tglobal_get
+[319] same copies 1/1 insns 18/18 :: wasmtime::runtime::vm::libcalls::raw::transaction_tref_cast_read
+[320] same copies 1/1 insns 24/24 :: wasmtime::runtime::vm::libcalls::raw::transaction_tstruct_get
+[321] same copies 1/1 insns 459/459 :: wasmtime::runtime::vm::libcalls::transaction_tglobal_get
+[322] same copies 1/1 insns 102/102 :: wasmtime::runtime::vm::libcalls::transaction_tref_cast_read
+[323] same copies 1/1 insns 203/203 :: wasmtime::runtime::vm::libcalls::transaction_tstruct_get
+[324] same copies 1/1 insns 122/122 :: wasmtime::runtime::vm::traphandlers::catch_unwind_and_record_trap::<core::result::Result<(), wasmtime_internal_core::error::error::Error>, <wasmtime::runtime::vm::instance::Instance>::enter_host_from_
+[325] same copies 1/1 insns 121/121 :: wasmtime::runtime::vm::traphandlers::catch_unwind_and_record_trap::<core::result::Result<*mut u8, wasmtime_internal_core::error::error::Error>, <wasmtime::runtime::vm::instance::Instance>::enter_host_
+[326] same copies 1/1 insns 125/125 :: wasmtime::runtime::vm::traphandlers::catch_unwind_and_record_trap::<core::result::Result<*mut u8, wasmtime_internal_core::error::error::Error>, <wasmtime::runtime::vm::instance::Instance>::enter_host_

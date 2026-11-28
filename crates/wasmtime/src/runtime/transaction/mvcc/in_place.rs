@@ -31,7 +31,7 @@
 use super::{MvccDomainState, MvccRuntime};
 use crate::prelude::*;
 use crate::runtime::transaction::home_versions::{
-    SelectedHomeStore, SnapshotPinSource, Stamp, StoreVisible,
+    SelectedHomeStore, SnapshotPinSource, Stamp, StoreVisible, SweepWait,
 };
 use crate::runtime::transaction::version_store::{SelectedVersionStore, VersionStore};
 use crate::runtime::transaction::visibility::CommitTimestamp;
@@ -217,7 +217,7 @@ impl MvccRuntime {
     /// otherwise answer reads). Returns how many were released.
     pub(crate) fn release_collapsed_in_place_chains(&self) -> Result<usize> {
         match self.in_place.get() {
-            Some(store) => self.release_collapsed_in_place_chains_of(store),
+            Some(store) => self.release_collapsed_in_place_chains_of(store, SweepWait::Every),
             None => Ok(0),
         }
     }
@@ -226,6 +226,7 @@ impl MvccRuntime {
     pub(crate) fn release_collapsed_in_place_chains_of(
         &self,
         store: &SelectedHomeStore,
+        wait: SweepWait,
     ) -> Result<usize> {
         // Coordinator first and released, then domains shards, then store
         // shards.
@@ -239,7 +240,7 @@ impl MvccRuntime {
         // removed only under that domains shard. One that collapses after
         // the scan waits for the next release, as one collapsing after a
         // sweep always did. One domains shard is held at a time.
-        let mut candidates = store.collapsed_chain_candidates(horizon);
+        let mut candidates = store.collapsed_chain_candidates(horizon, wait);
         if candidates.is_empty() {
             return Ok(0);
         }

@@ -710,8 +710,10 @@ commits T1..Tk, all committed):
   would replay it once B is gone. Any such image was committed, under the
   granule's lock, before B's image, so before B closed; its stream therefore
   registered before B closed, and the birth guard keeps B until that stream
-  ends or is taken. Deferred installs and failed chunk retirements hold
-  retirement back as before (deferred guard).
+  ends or is taken. Failed chunk retirements hold retirement back as
+  before (deferred guard). Deferred installs did too, region-wide, until
+  2026-11-28; since then they carry a birth stamp like held streams and
+  hold back only the blocks that closed after it (8.10).
 - Takers. A taker retires an idle stream's chunks under the registry lock;
   the owner marks its stream busy (under the same lock) before its next
   transaction's first durable effect, so a taken chunk never holds an
@@ -905,3 +907,37 @@ Redo) or 3 (Zero) new tests added (`lists-tip-vs-main.txt`).
 **Bases used:** Zero A/B, the 1/8/16 sweep of all six cells, the 16-worker
 diagnostic and the 15 lib rows: `9dbf63673c`. MVCC sweep and the 7 MVCC
 Undo/Redo lib rows: `ec24bbd4c6`. Sections 8.2-8.8: `159d469c32`.
+
+### 8.10 Install groups get birth stamps (2026-11-28, `fix/redo-retirement-birth-2026-11-28`)
+
+The deferred guard of 8.7 had one region-wide term that held streams did
+not: no block was retired while any deferred Redo install (an install
+group, `redo_groups_retained`) was outstanding anywhere in the region.
+Under MVCC Redo every object commit defers its install, so with several
+workers the region was almost never free of groups, and the comparison
+matrix's 4-worker runs exhausted the 4096-block log (F2,
+`2026-11-28-comparison-matrix-harness.md`). The term is replaced by the
+held-stream rule applied to groups: every Redo commit takes a birth stamp
+from the held-image clock after its images are durable and before its
+commit point, the birth moves with the commit's chunks (active, then the
+deferred group, which also takes the birth of a held stream whose chunks it
+takes over) until they are retired, and a block is held back only while a
+birth older than its close is outstanding. The argument is 8.7's: an older
+live image of one of the block's granules belongs to a commit that reached
+its commit point before the block's newer image committed, so its birth is
+older than the block's close. Stamping after the commit point is not
+enough under MVCC (the granule is released at publication, before the
+group would register); the extended `held_streams.py` (`--mvcc`) finds that
+trace and passes the design. Failed or in-flight chunk retirements and
+reopen leftovers still hold every block (region-wide, unchanged), as does
+`image_retirements_outstanding` for the direct moving GC. Design, model,
+crash-consistency argument and evidence: `2026-11-28-redo-retirement.md`.
+
+Results (Selene, `2026-11-28-redo-retirement.md` section 7): the matrix
+harness's F2 cells (MVCC Redo, table and offset, 4 and 16 workers, 1 s +
+10 s, 4096 blocks) run ok in 40 of 40 runs with one block retired per
+commit, where the main line exhausted its log at 4 workers; the busy-shard
+skip of the drain round, which had stopped retirement, is re-applied and
+scales MVCC Redo from 4.3x to 5.1x (table) and 4.5x to 5.4x (offset) at 16
+workers. The held-streams model with groups (`held_streams.py`, lock and
+MVCC mode) passes the design and fails every control.

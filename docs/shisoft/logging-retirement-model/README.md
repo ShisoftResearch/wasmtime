@@ -296,3 +296,98 @@ store 1's stale image of g0.
 python3 -I held_streams.py                       # every policy, both schemes (6.5 min)
 python3 -I held_streams.py --granules 1 --transactions 3 --policies held,no-birth,take-busy
 ```
+
+## Install groups (2026-11-28)
+
+`held_streams.py` now also models deferred Redo installs as install groups
+(`docs/shisoft/2026-11-28-redo-retirement.md`): the question is whether a
+block may be retired while install groups elsewhere in the region are
+outstanding, which the runtime refused until then (no block while any group
+was outstanding), and which ran MVCC Redo out of its log at 4 workers.
+
+What is new in the model:
+
+- **Groups.** A deferred install is a group: its stream's chunks stay live,
+  any Store's drain completes it once the pins allow (an image committed at
+  commit order `k` may be installed only when every open snapshot already
+  sees `k`), installing its image unless a newer installed one superseded
+  it, and only its owner retires the chunks, at a later poll. The poll's
+  retirement attempt still counts the group (as `poll_redo_retirements`,
+  which runs `retire_redo_chunks` before it releases the group). Before,
+  the model's drain retired the chunks itself.
+- **Birth stamps.** Every Redo commit stamps a birth from the held-image
+  clock after its image is durable and before its commit point (`stamp`),
+  visible to every retirer; the birth stays with the commit until its chunks
+  are held or retired, or moves to its deferred group, which also takes over
+  the held stream's (older) birth with its chunks.
+- **The guard.** A block that closed at `c` is held back while any birth
+  older than `c` (a commit's or a group's) is outstanding. The old guard is
+  the policy `region-groups`.
+- **MVCC mode** (`--mvcc`). A snapshot opens at begin and closes after the
+  commit sequence; the granule is released at the publication, right after
+  the commit point, so a later writer may commit a newer image before this
+  commit registers anything after its commit point; and the commit's own
+  snapshot keeps its images out of their homes, so every commit defers. Lock
+  mode is the single-version order: granules stay locked to the end, and a
+  deferral (a GC pin) is a free choice.
+
+Controls: `groups-unstamped` (groups hold nothing back), `groups-ignore-drained`
+(a group stops counting once its images are installed, before its owner
+retired its chunks), `groups-own-only` (a retirer looks only at its own
+Store's groups), `stamp-after-lp` (the birth is stamped when the install is
+deferred, after the commit point), `no-inherit` (a deferred group does not
+take the held stream's birth). Positive variants: `region-groups` (the old
+guard), `stamp-at-begin`.
+
+Results (2 Stores, 2 granules, 2 transactions per Store, one crash at any
+state, aborts, chunk failures; `results-groups-lock-g2t2.txt`,
+`results-groups-mvcc-g2t2.txt`, one process per policy, TLC-style 64-bit
+fingerprints, Python 3.14 on the laptop, 6-40 min per positive case):
+
+| policy | lock mode, Undo | lock mode, Redo | MVCC mode, Redo |
+|---|---|---|---|
+| held (the design: birth-stamped groups) | ok 877,447 | ok 32,949,355 | ok 13,039,629 |
+| per-commit / no-take | ok 280,937 / 873,263 | ok 21,840,021 / 32,788,681 | |
+| region-groups (the old guard) | | ok 16,749,069 | ok 5,319,649 |
+| stamp-at-begin | | ok 21,148,637 | ok 8,572,241 |
+| stamp-after-lp | | ok 18,537,513 (granule still locked) | **DURABLE** 1,232,873 |
+| groups-unstamped | | **DURABLE** 1,564,503 | **DURABLE** 660,178 |
+| groups-ignore-drained | | **DURABLE** 2,487,332 | **DURABLE** 922,519 |
+| groups-own-only | | **DURABLE** 2,427,046 | **DURABLE** 2,287,918 |
+| no-inherit | | **DURABLE** 26,051,108 | (no held streams under MVCC) |
+| no-birth (held streams) | ok 876,687 | **DURABLE** 3,637,091 | |
+| no-keep-newest | **NAMES** 231 | **NAMES** 465 | (see below) |
+| no-block | **DURABLE** 46,144 | | |
+| retire-on-defer | | **DURABLE** 108 | **DURABLE** 211 |
+| take-busy | **MISSING** 356,144 | **DURABLE** 3,045,885 | |
+
+Every case as expected (0 unexpected). The design passes in both modes and
+every control fails. State counts of the cases that existed before differ
+from the held-streams table above: the state now also carries the commit
+order, the snapshots and the stamps, and groups are completed by drains and
+retired by polls in separate steps; the earlier results stand for the
+earlier revision of the script (`f3f595d13d`).
+
+- **The design and the old guard both pass**, so the narrower guard loses
+  nothing the old one protected within the bound.
+- **`stamp-after-lp` under MVCC** is the reason the birth is stamped before
+  the commit point: store A commits and publishes granule 0; store B
+  commits a newer image of granule 0 and its stream closes; only then does
+  A register its group, with a later stamp; a drain installs B's image
+  (superseding A's), B polls, B's later commit retires its block while A's
+  chunk is live, and the crash replays A's value. In lock mode the granule
+  is still locked when the group registers, so the same rule passes there.
+- **`no-inherit`**: A's held stream keeps an installed image of granule 0;
+  B commits granule 0 again and ends its stream; A's next commit defers and
+  its group takes over the held chunk with its own, later birth; B's next
+  commit retires the block and the crash replays A's older image.
+- MVCC `no-keep-newest` was not run to the end and is not listed: under
+  MVCC a stream's block is still held by its own group at the owner's last
+  retirement attempt within the bound, so the control has no reachable
+  violation there (it fails in lock mode).
+
+```
+python3 -I held_streams.py                  # lock mode, every policy, both schemes
+python3 -I held_streams.py --mvcc           # MVCC mode (Redo)
+python3 -I held_streams.py --policies held  # one policy (the runs above were one process per policy)
+```
