@@ -1,8 +1,10 @@
 # Zero on offsets: per-object publication gates
 
 Date: 2026-11-28. Branch `feat/zero-offset-gate-2026-11-28`, worktree
-`.worktrees/zero-offset-gate-2026-11-28`, from the main line `9dbf63673c`
-(every measurement compares against it). The user decided (2026-11-28) to
+`.worktrees/zero-offset-gate-2026-11-28`, started from the main line
+`9dbf63673c` and rebased onto `783d4572e9` (sharded MVCC domains and the
+Undo/Redo fairness changes in between); the final measurements compare
+against `783d4572e9`. The user decided (2026-11-28) to
 implement the per-object publication gate that
 `2026-11-28-offset-scaling.md` section 5 modelled, before the code freeze,
 correctness first.
@@ -132,8 +134,9 @@ replace `reserved_timestamp: Option`.
 whose publication is registered and pending. A member is registered before
 its forward cell is installed, so a reachable member always has an outcome.
 A pending member decided right after the check is merely skipped (the stop
-point is a decided member; readers walk on). The shortening CAS is only
-attempted when the stop point is strictly after the anchor.
+point is a decided member; readers walk on). It is a separate cold walk and
+does not shorten forward cells (an optimization `tail` keeps); `tail` itself
+is unchanged byte for byte (section 6, the A/B).
 
 ## 4. Recovery
 
@@ -159,6 +162,47 @@ recovery must not trust the old process's clocks:
   `UniqueStamps` concerns committed members only.
 
 Every-cut test: `zero_offset_gate_tests::chain_timestamps_restart_above_the_durable_floor_under_every_cut`.
+
+## 4b. The 16-worker failure (fixed here; not caused by the gate)
+
+Reported by the MVCC-domains round: on the main line `mvcc.offset.zero`
+object commits failed at 16 workers with "direct publication requires
+storage recovery". Reproduced on Optane with the profile harness at 16
+workers and 2,000 commits per worker, base and fix alike
+(`evidence/repro16/`): "transactional DAX PMEM block region is out of
+contiguous chunks; durable publication outcome requires recovery, rollback
+not attempted". The profile runs no persistent GC on a fixed log (4,096
+blocks by default) and Zero appends a fresh chunk per commit, so 16 workers
+fill the log; 8 workers do not.
+
+Cause: `settle_direct_publication` quarantined the publication on **any**
+error of a direct record batch. That is right once a record body may have
+reached storage: its predecessor word names the object's current tail, and
+a retry would write a second body with the same predecessor, a fork that
+recovery rejects. But a failed *reservation* (`prepare_direct_records`)
+writes no record (an abandoned reservation leaves only empty framed chunks,
+which consume their stream sequences), so nothing can fork. The quarantine
+then closed the region: other workers' commits failed at admission, and
+even durably committed ones failed completion ("MVCC publication recovery
+required").
+
+Fix (`persist.rs`, `state/direct_refs.rs`): the reservation error carries the
+context `DirectBatchNotWritten`; `settle_direct_publication` lets such a
+commit abort like any commit that failed before its durable step (the chain
+plan registered nothing; the abort releases the timestamp reservation, and
+under MVCC the coordinator reservation). Any later batch failure still
+quarantines. The per-object gate did not cause this and does not remove it
+(the fix tree failed the same way before this change).
+
+Regression test `zero_offset_gate_tests::sixteen_workers_never_push_the_region_into_recovery`
+(every offset build): 16 workers commit on disjoint objects until a
+2,048-block file-backed log is full. With the fix (SV and MVCC): about
+2,000 commits acknowledged, 534 failed with "no record of the direct batch
+was written: ... out of contiguous chunks", none required recovery; after a
+persistent GC every acknowledged count is visible and survives a reopen.
+Without the fix (the same tree, the abort arm removed, `suites-fixrn/`):
+297 begins refused with "durable publication outcome requires recovery", 7
+durably committed transactions failed completion, test failed.
 
 ## 5. Model mapping
 
@@ -217,99 +261,105 @@ Findings of the new model:
 ## 6. Numbers
 
 Evidence on Selene: `/mnt/nvme-scratch/shisoft/zero-gate-20261128/evidence/`
-(`COMMIT`: fix `d4fbdfb81c` for every timing binary, base `9dbf63673c`; the
-later `a543c637bd` only gates a test module). Scripts copied from the offset
-agent with paths renamed (`zg-*.sh`, `zg-sweep-an.py`, `zg-summ.py`,
+(`COMMIT`). Final runs: fix `79ca630744` (tree `fixq`) against the main line
+`783d4572e9` (tree `baseq`), both verified file by file against git
+(`fixq-head.check`, `baseq.sha256`). Scripts copied from the offset agent
+with paths renamed (`zg-*.sh`, `zg-sweep-an.py`, `zg-summ.py`,
 `zg-ab-*.{sh,py}`; local copies in `~/.cache/wasmtime-zero-gate-20261128/`).
+The branch was rebased twice while the evidence ran (main line `9dbf63673c`
+→ `ec24bbd4c6`, the sharded MVCC domains → `783d4572e9`, the Undo/Redo
+fairness changes); the first full sweep and wait profile (fix `d4fbdfb81c`
+against `9dbf63673c`, `evidence/sweep/`, `sweep.txt`, `diag/`) agree with
+the final ones within their CIs and are kept as evidence only.
 
 ### Worker sweeps
 
 `logging_cost_object_commit_profile` (one object per commit, disjoint
 objects, 400 commits after 100 warm-up per worker), release lib test
 binaries of base and fix (`zg-build.sh`), Optane fsdax, node 0, probe and wait
-timers off. 5 repetitions, each one `timing-guard.sh` batch; within a
-repetition each (cell, workers) pair runs base and fix back to back, order
-alternating with the repetition, cells rotated (`zg-sweep.sh`,
-`evidence/sweep/`, `sweep.txt`; 300 runs, all rc=0). Latency: median over
-repetitions of the mean over workers of the per-commit mean. Paired %: median
-over repetitions of fix/base, bootstrap 95 % CI. Throughput: sum over workers
-of 1/wall-time per commit; scaling: its median at *w* workers over its median
-at 1 worker, bootstrap 95 % CI.
+timers off. 5 repetitions, each one timing-guard batch; within a repetition
+each (cell, workers) pair runs base and fix back to back, order alternating
+with the repetition, cells rotated (`zg-sweep.sh`, `evidence/sweep-q/`,
+`sweep-q.txt`; 300 runs, all rc=0). Latency: median over repetitions of the
+mean over workers of the per-commit mean. Paired %: median over repetitions
+of fix/base, bootstrap 95 % CI. Throughput: sum over workers of 1/wall-time
+per commit; scaling: its median at *w* workers over its median at 1 worker,
+bootstrap 95 % CI.
 
 | cell | workers | base µs | fix µs | paired % [95% CI] | base commits/s | fix commits/s | base scaling [CI] | fix scaling [CI] |
 | --- | ---: | ---: | ---: | --- | ---: | ---: | --- | --- |
-| sv.offset.zero | 1 | 82.8 | 90.7 | +9.6 [-9.3, +42.5] | 11514 | 10505 | 1.00 [0.78, 1.28] | 1.00 [0.72, 1.39] |
-| sv.offset.zero | 2 | 196.2 | 101.3 | -54.4 [-65.0, -43.9] | 9930 | 19234 | 0.86 [0.62, 1.10] | 1.83 [1.44, 2.50] |
-| sv.offset.zero | 4 | 968.6 | 100.9 | -89.7 [-89.8, -75.5] | 4073 | 38078 | 0.35 [0.32, 0.83] | 3.62 [3.09, 4.71] |
-| sv.offset.zero | 8 | 1959.1 | 149.4 | -92.4 [-92.7, -91.4] | 4064 | 52208 | 0.35 [0.32, 0.45] | 4.97 [4.22, 6.46] |
-| sv.offset.zero | 16 | 3725.0 | 327.8 | -91.1 [-92.1, -90.8] | 4306 | 48152 | 0.37 [0.32, 0.48] | 4.58 [3.89, 5.96] |
-| mvcc.offset.zero | 1 | 82.0 | 85.0 | +3.2 [+2.6, +7.3] | 11597 | 11165 | 1.00 [0.98, 1.02] | 1.00 [0.97, 1.04] |
-| mvcc.offset.zero | 2 | 226.9 | 107.4 | -55.6 [-62.5, -51.1] | 8568 | 17706 | 0.74 [0.57, 0.78] | 1.59 [1.55, 1.69] |
-| mvcc.offset.zero | 4 | 1075.0 | 118.2 | -88.9 [-89.5, -87.7] | 3667 | 32193 | 0.32 [0.31, 0.32] | 2.88 [2.57, 3.02] |
-| mvcc.offset.zero | 8 | 2146.8 | 194.1 | -91.0 [-91.3, -90.0] | 3701 | 39039 | 0.32 [0.31, 0.36] | 3.50 [3.42, 3.65] |
-| mvcc.offset.zero | 16 | 4386.5 | 637.4 | -85.4 [-88.0, -84.3] | 3645 | 23384 | 0.31 [0.30, 0.32] | 2.09 [1.93, 2.59] |
-| sv.offset.undo | 1 | 57.8 | 66.0 | +10.8 [-13.5, +25.0] | 16082 | 14131 | 1.00 [0.79, 1.27] | 1.00 [0.92, 1.09] |
-| sv.offset.undo | 2 | 70.1 | 66.3 | -10.4 [-18.9, +9.5] | 27026 | 28397 | 1.68 [1.50, 2.13] | 2.01 [1.84, 2.23] |
-| sv.offset.undo | 4 | 65.7 | 74.7 | +17.9 [-17.3, +28.1] | 56732 | 51642 | 3.53 [3.21, 4.47] | 3.65 [3.19, 4.37] |
-| sv.offset.undo | 8 | 83.1 | 72.2 | -3.7 [-24.4, +10.7] | 93776 | 102037 | 5.83 [5.49, 7.39] | 7.22 [6.11, 7.66] |
-| sv.offset.undo | 16 | 123.6 | 126.0 | -0.3 [-5.0, +14.5] | 125882 | 123635 | 7.83 [7.19, 9.93] | 8.75 [7.89, 9.34] |
-| sv.offset.redo | 1 | 57.6 | 66.1 | +4.0 [-9.7, +37.8] | 16194 | 14078 | 1.00 [0.79, 1.27] | 1.00 [0.83, 1.20] |
-| sv.offset.redo | 2 | 67.1 | 71.0 | +7.3 [+5.3, +14.3] | 28224 | 26558 | 1.74 [1.57, 2.23] | 1.89 [1.59, 2.26] |
-| sv.offset.redo | 4 | 71.4 | 77.2 | +9.5 [-1.4, +41.7] | 53423 | 49496 | 3.30 [3.18, 4.19] | 3.52 [2.95, 4.22] |
-| sv.offset.redo | 8 | 83.7 | 81.8 | -2.2 [-23.7, +15.3] | 93979 | 92900 | 5.80 [5.26, 7.38] | 6.60 [5.89, 7.92] |
-| sv.offset.redo | 16 | 132.3 | 126.9 | +4.8 [-10.2, +10.7] | 121078 | 122560 | 7.48 [6.90, 9.51] | 8.71 [7.34, 10.57] |
-| mvcc.offset.undo | 1 | 68.6 | 65.4 | -6.6 [-21.2, +39.7] | 13523 | 14211 | 1.00 [0.85, 1.17] | 1.00 [0.72, 1.44] |
-| mvcc.offset.undo | 2 | 85.1 | 79.6 | -6.7 [-10.1, +8.9] | 22033 | 23513 | 1.63 [1.45, 1.95] | 1.65 [1.48, 2.31] |
-| mvcc.offset.undo | 4 | 88.3 | 86.2 | -4.1 [-5.5, +8.3] | 42847 | 43795 | 3.17 [2.83, 3.72] | 3.08 [2.93, 4.31] |
-| mvcc.offset.undo | 8 | 109.1 | 104.4 | -2.9 [-14.8, +16.5] | 67939 | 70790 | 5.02 [4.45, 5.90] | 4.98 [4.47, 6.97] |
-| mvcc.offset.undo | 16 | 239.5 | 216.1 | -20.3 [-28.7, +10.3] | 57217 | 65002 | 4.23 [3.54, 4.97] | 4.57 [4.04, 6.40] |
-| mvcc.offset.redo | 1 | 67.8 | 71.0 | -0.6 [-26.6, +44.6] | 13740 | 13166 | 1.00 [0.70, 1.43] | 1.00 [0.69, 1.46] |
-| mvcc.offset.redo | 2 | 85.3 | 88.1 | +1.6 [-3.6, +14.8] | 21845 | 21926 | 1.59 [1.50, 2.27] | 1.67 [1.43, 2.34] |
-| mvcc.offset.redo | 4 | 98.3 | 96.0 | -0.4 [-27.5, +13.0] | 37936 | 38839 | 2.76 [2.19, 3.94] | 2.95 [2.63, 4.12] |
-| mvcc.offset.redo | 8 | 116.9 | 124.1 | +5.0 [-20.4, +32.1] | 62890 | 59426 | 4.58 [3.74, 6.53] | 4.51 [3.81, 6.51] |
-| mvcc.offset.redo | 16 | 257.9 | 251.4 | -5.1 [-15.6, +25.0] | 56713 | 56202 | 4.13 [3.65, 5.88] | 4.27 [3.98, 6.22] |
+| sv.offset.zero | 1 | 77.3 | 77.8 | +1.5 [-36.2, +6.2] | 12360 | 12260 | 1.00 [0.66, 1.53] | 1.00 [0.92, 1.09] |
+| sv.offset.zero | 2 | 201.3 | 90.4 | -55.1 [-69.5, -52.0] | 9678 | 21178 | 0.78 [0.56, 1.19] | 1.73 [1.48, 1.87] |
+| sv.offset.zero | 4 | 1004.4 | 100.4 | -90.0 [-90.1, -88.7] | 3930 | 38260 | 0.32 [0.31, 0.49] | 3.12 [2.90, 3.36] |
+| sv.offset.zero | 8 | 2003.8 | 152.7 | -92.4 [-92.6, -92.2] | 3968 | 51147 | 0.32 [0.32, 0.49] | 4.17 [3.94, 4.49] |
+| sv.offset.zero | 16 | 3980.8 | 337.4 | -91.5 [-91.8, -91.0] | 4076 | 46830 | 0.33 [0.32, 0.50] | 3.82 [3.65, 4.11] |
+| mvcc.offset.zero | 1 | 82.1 | 93.2 | +13.6 [-6.0, +56.0] | 11577 | 10188 | 1.00 [0.92, 1.08] | 1.00 [0.73, 1.37] |
+| mvcc.offset.zero | 2 | 239.4 | 102.3 | -57.8 [-66.2, -43.7] | 8116 | 18601 | 0.70 [0.55, 0.80] | 1.83 [1.59, 2.50] |
+| mvcc.offset.zero | 4 | 1067.7 | 118.9 | -88.9 [-89.5, -88.0] | 3692 | 32186 | 0.32 [0.32, 0.35] | 3.16 [2.81, 4.33] |
+| mvcc.offset.zero | 8 | 2136.6 | 187.5 | -91.2 [-91.6, -90.6] | 3719 | 41109 | 0.32 [0.32, 0.35] | 4.04 [3.58, 5.53] |
+| mvcc.offset.zero | 16 | 4344.9 | 479.4 | -88.9 [-91.2, -86.6] | 3686 | 32382 | 0.32 [0.31, 0.39] | 3.18 [2.82, 4.36] |
+| sv.offset.undo | 1 | 44.8 | 44.2 | +13.1 [-15.9, +33.0] | 20209 | 20482 | 1.00 [0.85, 1.18] | 1.00 [0.87, 1.15] |
+| sv.offset.undo | 2 | 53.9 | 44.1 | -2.8 [-25.5, +12.4] | 34283 | 41007 | 1.70 [1.41, 2.04] | 2.00 [1.55, 2.30] |
+| sv.offset.undo | 4 | 61.4 | 49.4 | -14.1 [-25.0, +23.0] | 62870 | 75172 | 3.11 [2.62, 3.88] | 3.67 [3.30, 4.34] |
+| sv.offset.undo | 8 | 55.9 | 56.7 | -0.1 [-5.4, +1.6] | 128249 | 126705 | 6.35 [5.31, 7.23] | 6.19 [6.00, 7.26] |
+| sv.offset.undo | 16 | 101.4 | 98.4 | +0.4 [-5.4, +6.3] | 145446 | 149386 | 7.20 [6.09, 8.20] | 7.29 [6.61, 8.50] |
+| sv.offset.redo | 1 | 52.0 | 39.9 | -19.8 [-26.2, +4.1] | 17454 | 22721 | 1.00 [0.75, 1.33] | 1.00 [0.95, 1.05] |
+| sv.offset.redo | 2 | 47.0 | 45.3 | -4.1 [-6.7, +23.1] | 38631 | 39936 | 2.21 [1.68, 2.30] | 1.76 [1.48, 1.85] |
+| sv.offset.redo | 4 | 63.7 | 58.2 | -8.2 [-23.8, +4.3] | 61038 | 62196 | 3.50 [2.65, 3.73] | 2.74 [2.65, 3.27] |
+| sv.offset.redo | 8 | 57.0 | 59.0 | +3.1 [-1.6, +9.7] | 127370 | 121695 | 7.30 [5.33, 7.49] | 5.36 [5.10, 5.62] |
+| sv.offset.redo | 16 | 95.7 | 98.5 | +2.3 [-0.2, +5.0] | 152467 | 148340 | 8.74 [6.63, 8.94] | 6.53 [6.33, 6.83] |
+| mvcc.offset.undo | 1 | 49.4 | 48.0 | -2.0 [-23.5, +34.2] | 18324 | 18798 | 1.00 [0.75, 1.33] | 1.00 [0.77, 1.30] |
+| mvcc.offset.undo | 2 | 65.5 | 54.9 | -1.0 [-23.3, +2.4] | 28310 | 32988 | 1.54 [1.44, 2.31] | 1.75 [1.54, 2.28] |
+| mvcc.offset.undo | 4 | 70.3 | 64.5 | +0.4 [-22.5, +4.3] | 53904 | 54754 | 2.94 [2.73, 3.87] | 2.91 [2.80, 3.79] |
+| mvcc.offset.undo | 8 | 69.4 | 70.9 | +2.1 [-4.6, +8.9] | 103761 | 101372 | 5.66 [5.24, 7.34] | 5.39 [5.16, 7.01] |
+| mvcc.offset.undo | 16 | 107.8 | 108.6 | +0.5 [-4.0, +5.9] | 133484 | 132485 | 7.28 [6.85, 9.27] | 7.05 [6.68, 9.16] |
+| mvcc.offset.redo | 1 | 68.7 | 68.3 | -1.4 [-3.1, +17.7] | 13626 | 13666 | 1.00 [0.83, 1.21] | 1.00 [0.84, 1.20] |
+| mvcc.offset.redo | 2 | 90.2 | 83.3 | -5.7 [-15.2, +5.9] | 20965 | 22546 | 1.54 [1.45, 1.86] | 1.65 [1.46, 1.98] |
+| mvcc.offset.redo | 4 | 94.9 | 99.1 | +1.7 [-14.5, +23.6] | 39751 | 38154 | 2.92 [2.45, 3.53] | 2.79 [2.48, 3.36] |
+| mvcc.offset.redo | 8 | 129.2 | 121.0 | -3.0 [-18.5, +9.6] | 61067 | 64737 | 4.48 [4.19, 5.42] | 4.74 [4.13, 5.72] |
+| mvcc.offset.redo | 16 | 236.3 | 208.1 | -5.6 [-23.5, +25.5] | 68386 | 72287 | 5.02 [4.76, 6.17] | 5.29 [5.04, 6.54] |
 
 Reading the table:
 
-- **Zero now scales.** Single-version Zero: 52 thousand commits/s at 8
-  workers against 4 thousand (latency -92 %), 4.97x the 1-worker throughput
-  where base fell to 0.35x. MVCC Zero: 39 thousand against 3.7 thousand,
-  3.50x where base fell to 0.32x.
-- **MVCC Zero flattens at 16 workers** (2.09x, below its 8-worker 3.50x): the
-  ordered publication waits for smaller reservations (wait profile below),
-  and the per-commit work of section 7 of the offset-scaling doc remains.
-- **1 worker.** MVCC Zero +3.2 % [+2.6, +7.3] (82.0 to 85.0 µs): the
-  reservation set (one `BTreeSet` insert and removal per commit) and the
-  shared entry and object gate. Single-version Zero +9.6 % with a CI that
-  includes 0 ([-9.3, +42.5]); the Undo/Redo cells, which take no gate and
-  whose code did not change on this path, move by as much (+4 to +11 % at 1
-  worker, CIs including 0), so the 1-worker single-version cells are noisy
-  here.
-- **Undo/Redo** take no gate (in-place commits, offset-scaling fix 1): no
-  significant change at any worker count except sv.offset.redo at 2 workers
-  (+7.3 % [+5.3, +14.3]), an unchanged path; the MVCC Undo/Redo
-  publications now reserve only when another reservation is outstanding,
-  which never happens in these cells.
+- **Zero now scales.** Single-version Zero: 51 thousand commits/s at 8
+  workers against 4.0 thousand (latency -92 %), 4.17x the 1-worker
+  throughput where base fell to 0.32x; 3.82x at 16. MVCC Zero: 41 thousand
+  against 3.7 thousand, 4.04x where base fell to 0.32x; 3.18x at 16.
+- **MVCC Zero flattens from 8 to 16 workers** (4.04x to 3.18x): the
+  ordered publication waits for smaller reservations (16 µs per commit at 8
+  workers, wait profile below), plus each commit's own durable work.
+- **1 worker.** Single-version Zero +1.5 % [-36.2, +6.2], MVCC Zero +13.6 %
+  [-6.0, +56.0]: both CIs include 0; the 1-worker MVCC points are bimodal
+  from run to run in both builds (also seen by the MVCC-domains round). In
+  the first sweep against `9dbf63673c` MVCC Zero at 1 worker was +3.2 %
+  [+2.6, +7.3], which is the best estimate of the per-commit cost of the
+  shared entry, the object gate and the reservation set.
+- **Undo/Redo** take no gate (in-place commits): no significant change at any
+  worker count (every CI includes 0). Their MVCC publications reserve only
+  when another reservation is outstanding, which never happens in these
+  cells.
 - **Undo/Redo promotions** could not be swept: a promotion relocates local
   handles, which requires exactly one attached Store
   (`begin_direct_reference_relocation`), so the multi-Store profile cannot
-  promote concurrently at all, before or after this change. Promotions keep
-  the exclusive gate (section 3.1).
+  run promotions concurrently, before or after this change. Promotions keep
+  the exclusive gate (section 3.1) and are covered by the lib suites of every
+  Undo/Redo row (section 7).
 
 ### Wait profile at 8 workers
 
-`evidence/diag/` (`zg-diag.sh`, both trees, probe and wait timers on, node 0,
-300 commits after 100 warm-up; the timers add cost), `summary.txt`. Per commit:
+`evidence/diag-q/` (`zg-diag.sh`, both trees, probe and wait timers on,
+node 0, 300 commits after 100 warm-up; the timers add cost),
+`summary.txt`. Per commit:
 
 | cell | base mean | fix mean | largest steps (fix) | largest waits (fix) |
 | --- | ---: | ---: | --- | --- |
-| sv Zero | 5,658 µs (`w_direct_chain_gate` 4,833) | 242 µs | `sv.publish_records` 73, `pa.prepare_records` 35, `pr.chain_plan` 31 | byte access 30, flush 18, write 17; no gate wait in the top 10 |
-| MVCC Zero | 6,577 µs (`w_direct_chain_gate` 5,649) | 333 µs | `mv.publish_records` 87, `pa.prepare_records` 44, `pr.chain_plan` 37, `mv.record_stamp` 24 | byte access 34, `w_mvcc_coordinator_publish` 22 (ordered publication), flush 20, write 19 |
-| sv Undo / Redo | 159 / 162 µs | 153 / 168 µs | `sv.object_images` 55-62 | flush 23, byte access 16 |
-| MVCC Undo / Redo | 206 / 263 µs | 189 / 244 µs | `mv.home_images_and_writes` 71, `lp.image_chunk_cleanup` (Redo) 77 | flush 23, byte access 14-16 |
+| sv Zero | 5,762 µs (`w_direct_chain_gate` 4,946) | 259 µs | `sv.publish_records` 78, `pa.prepare_records` 38, `pr.chain_plan` 33 | byte access 31, flush 19, write 18; no gate wait in the top 10 |
+| MVCC Zero | 6,507 µs (`w_direct_chain_gate` 5,611) | 309 µs | `mv.publish_records` 86, `pa.prepare_records` 41, `pr.chain_plan` 36, `mv.record_stamp` 18 | byte access 32, flush 20, write 19, `w_mvcc_coordinator_publish` 16 (ordered publication) |
+| sv Undo / Redo | 116 / 121 µs | 110 / 121 µs | unchanged | unchanged |
+| MVCC Undo / Redo | 134 / 247 µs | 136 / 241 µs | unchanged | unchanged |
 
 The gate is gone from Zero's profile; what remains is the commit's own
-durable work and, under MVCC, about 22 µs of waiting for smaller
+durable work and, under MVCC, about 16 µs of waiting for smaller
 reservations to publish.
 
 ### Zero A/B (14 cases)
