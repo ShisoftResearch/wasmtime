@@ -1,0 +1,1123 @@
+== P-base-mvcc.offset.redo-w16.log: workers=16 mean_lat=324.6us thr=44178/s
+  waits (calls/commit, us/commit):
+    w_home_shard_read@home_versions.rs:1914                    63.5    37.23
+    w_home_shard_read@home_versions.rs:2817                    63.5    29.76
+    io_flush                                                   14.8    26.67
+    w_map_bytes_slice                                         142.9    18.23
+    io_write                                                   10.0    14.44
+    w_dirty_take                                               14.8     9.90
+    w_arena                                                    13.9     9.27
+    w_stripe#34                                                15.1     7.48
+    w_rt_objdir                                                12.3     6.10
+    w_home_shard_write@home_versions.rs:1961                   14.0     5.42
+    w_map_read@block_region.rs:2602                           142.9     4.31
+    w_dirty_mark                                               15.8     4.17
+    w_map_bytes_write                                          10.0     3.08
+    w_home_shard_read@home_versions.rs:2698                     1.3     2.03
+  steps (us/commit):
+    lp.image_chunk_cleanup                                    122.98
+    mv.home_images_and_writes                                  69.35
+    mv.cleanup                                                 26.04
+    lp.authority                                               23.87
+    dc.resolve_pin                                             22.37
+    mv.prepare                                                 12.11
+    lp.image_log_retire                                        11.41
+    mv.stage_values                                             4.96
+    mv.validate                                                 4.84
+    mv.publication_ids                                          4.56
+    mv.certification                                            4.52
+    mv.publish_homes                                            3.53
+    mv.force_install                                            2.45
+    mv.promote                                                  2.09
+== P-base-mvcc.offset.redo-w8.log: workers=8 mean_lat=228.7us thr=30509/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   14.5    25.57
+    io_write                                                   10.0    16.02
+    w_map_bytes_slice                                         140.5    14.73
+    w_home_shard_read@home_versions.rs:1914                    63.8    11.15
+    w_dirty_take                                               14.5     9.47
+    w_home_shard_read@home_versions.rs:2817                    63.8     7.81
+    w_stripe#34                                                14.6     4.22
+    w_dirty_mark                                               15.5     4.03
+    w_map_read@block_region.rs:2602                           140.5     3.75
+    w_arena                                                    14.4     3.13
+    w_map_bytes_write                                          10.0     2.86
+    w_rt_objdir                                                12.1     1.83
+    io_fence                                                   14.5     1.59
+    w_home_shard_read@home_versions.rs:2698                     1.7     1.36
+  steps (us/commit):
+    lp.image_chunk_cleanup                                     68.74
+    mv.home_images_and_writes                                  67.63
+    lp.authority                                               21.94
+    dc.resolve_pin                                             17.23
+    lp.image_log_retire                                        10.43
+    mv.prepare                                                  8.82
+    mv.cleanup                                                  5.31
+    mv.publication_ids                                          4.11
+    mv.validate                                                 3.68
+    mv.certification                                            3.45
+    mv.stage_values                                             3.26
+    mv.publish_homes                                            2.47
+    mv.force_install                                            2.08
+    mv.promote                                                  1.89
+== P-base-mvcc.offset.undo-w16.log: workers=16 mean_lat=171.8us thr=80956/s
+  waits (calls/commit, us/commit):
+    w_arena                                                     4.0    29.55
+    w_map_bytes_slice                                         112.0    21.78
+    w_stripe#34                                                16.5    14.73
+    io_flush                                                    5.0     9.50
+    io_write                                                    6.0     9.33
+    w_home_shard_read@home_versions.rs:1914                    64.0     4.82
+    w_map_read@block_region.rs:2602                           112.0     3.34
+    w_dirty_take                                                5.0     3.19
+    w_map_bytes_write                                           6.0     2.89
+    w_rt_objdir                                                13.0     2.40
+    w_dirty_mark                                                6.0     1.40
+    w_map_read@block_region.rs:3703                            30.0     0.84
+    w_map_read@block_region.rs:3329                            12.0     0.75
+    w_home_shard_write@home_versions.rs:1961                   16.8     0.71
+  steps (us/commit):
+    mv.home_images_and_writes                                  71.81
+    mv.cleanup                                                 22.38
+    dc.resolve_pin                                             21.40
+    lp.authority                                               17.00
+    mv.prepare                                                 10.74
+    mv.stage_values                                             5.03
+    mv.publication_ids                                          3.84
+    mv.validate                                                 3.56
+    mv.certification                                            2.61
+    mv.force_install                                            1.98
+    mv.promote                                                  1.91
+    mv.epilogue                                                 1.21
+    lp.image_chunk_cleanup                                      0.93
+    dc.address_space                                            0.86
+== P-base-mvcc.offset.undo-w8.log: workers=8 mean_lat=114.8us thr=61834/s
+  waits (calls/commit, us/commit):
+    w_map_bytes_slice                                         112.0    12.93
+    io_flush                                                    5.0     8.03
+    io_write                                                    6.0     7.13
+    w_stripe#34                                                16.8     6.02
+    w_home_shard_read@home_versions.rs:1914                    64.0     3.63
+    w_map_read@block_region.rs:2602                           112.0     3.02
+    w_arena                                                     4.0     2.96
+    w_dirty_take                                                5.0     2.76
+    w_map_bytes_write                                           6.0     1.90
+    w_rt_objdir                                                13.0     1.27
+    w_dirty_mark                                                6.0     1.22
+    w_map_read@block_region.rs:3703                            30.0     0.78
+    w_map_read@block_region.rs:3329                            12.0     0.59
+    io_fence                                                    5.0     0.52
+  steps (us/commit):
+    mv.home_images_and_writes                                  38.59
+    mv.cleanup                                                 16.58
+    lp.authority                                               15.28
+    dc.resolve_pin                                             13.64
+    mv.prepare                                                  7.89
+    mv.publication_ids                                          3.36
+    mv.stage_values                                             2.98
+    mv.validate                                                 2.88
+    mv.certification                                            2.22
+    mv.force_install                                            1.76
+    mv.promote                                                  1.61
+    mv.epilogue                                                 1.09
+    lp.image_chunk_cleanup                                      0.80
+    dc.address_space                                            0.72
+== P-base-mvcc.offset.zero-w8.log: workers=8 mean_lat=6311.6us thr=1086/s
+  waits (calls/commit, us/commit):
+    w_direct_chain_gate                                         1.0  5339.43
+    w_map_bytes_slice                                         372.3    94.29
+    io_flush                                                   10.0    66.16
+    io_write                                                    8.0    61.81
+    w_map_read@block_region.rs:2602                           372.3    33.97
+    w_dirty_take                                               10.0    29.78
+    w_dirty_mark                                                9.0     9.55
+    w_map_bytes_write                                           8.0     6.25
+    w_map_read@block_region.rs:3703                            40.3     3.75
+    io_fence                                                   10.0     3.32
+    w_map_read@block_region.rs:3329                            35.0     3.30
+    w_map_bytes_cell                                            4.0     3.30
+    w_arena                                                    10.1     3.16
+    w_cc_certify                                                1.0     2.31
+  steps (us/commit):
+    dc.gate_wait                                             5341.77
+    mv.publish_records                                        255.46
+    pa.prepare_records                                        153.68
+    pr.chain_plan                                             117.34
+    pr.append                                                  79.05
+    lp.authority                                               71.00
+    dc.resolve_pin                                             51.06
+    pa.write_records                                           41.22
+    mv.force_install                                           27.26
+    mv.prepare                                                 23.65
+    mv.validate                                                22.80
+    mv.cleanup                                                 20.34
+    mv.publication_ids                                         17.31
+    mv.epilogue                                                14.00
+== P-base-mvcc.table.redo-w16.log: workers=16 mean_lat=227.3us thr=57013/s
+  waits (calls/commit, us/commit):
+    w_home_shard_read@home_versions.rs:1914                    63.6    22.21
+    io_flush                                                   14.3    21.42
+    w_home_shard_read@home_versions.rs:2817                    63.6    14.27
+    io_write                                                   10.0    10.87
+    w_dirty_take                                               14.3     9.68
+    w_rt_objdir                                                11.0     7.17
+    w_arena                                                    14.6     4.59
+    w_dirty_mark                                               15.3     4.04
+    w_home_shard_write@home_versions.rs:1961                   14.5     3.51
+    w_map_read@block_region.rs:2602                           105.7     3.12
+    w_journal                                                   5.6     1.90
+    io_fence                                                   14.3     1.71
+    w_rt_metadata                                               2.0     1.41
+    w_home_shard_read@home_versions.rs:2698                     2.0     1.34
+  steps (us/commit):
+    lp.image_chunk_cleanup                                     89.88
+    mv.home_images_and_writes                                  57.91
+    mv.cleanup                                                 15.98
+    lp.authority                                               15.04
+    mv.prepare                                                 10.90
+    lp.image_log_retire                                         7.04
+    mv.validate                                                 5.19
+    mv.stage_values                                             4.82
+    mv.publication_ids                                          3.87
+    mv.certification                                            3.48
+    mv.force_install                                            2.77
+    mv.publish_homes                                            2.38
+    mv.promote                                                  1.80
+    mv.epilogue                                                 1.37
+== P-base-mvcc.table.redo-w8.log: workers=8 mean_lat=164.5us thr=43326/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   14.0    19.99
+    io_write                                                   10.0    10.87
+    w_dirty_take                                               14.0     8.85
+    w_home_shard_read@home_versions.rs:1914                    63.8     8.03
+    w_home_shard_read@home_versions.rs:2817                    63.8     5.06
+    w_dirty_mark                                               15.0     3.70
+    w_map_read@block_region.rs:2602                           102.2     2.71
+    w_rt_objdir                                                11.0     2.23
+    w_arena                                                    13.9     2.09
+    io_fence                                                   14.0     1.50
+    w_map_read@block_region.rs:3703                            42.5     1.11
+    w_home_shard_read@home_versions.rs:2698                     2.0     1.06
+    w_home_shard_read@home_versions.rs:2544                     2.0     0.95
+    w_home_shard_write@home_versions.rs:1961                    8.5     0.83
+  steps (us/commit):
+    lp.image_chunk_cleanup                                     55.62
+    mv.home_images_and_writes                                  55.03
+    lp.authority                                               13.67
+    mv.prepare                                                  8.10
+    lp.image_log_retire                                         5.07
+    mv.validate                                                 3.63
+    mv.publication_ids                                          3.46
+    mv.cleanup                                                  3.37
+    mv.stage_values                                             2.95
+    mv.certification                                            2.76
+    mv.force_install                                            1.95
+    mv.publish_homes                                            1.77
+    mv.promote                                                  1.58
+    mv.admission                                                1.41
+== P-base-mvcc.table.undo-w16.log: workers=16 mean_lat=102.9us thr=108859/s
+  waits (calls/commit, us/commit):
+    w_rt_objdir                                                12.0     9.73
+    io_flush                                                    5.0     6.94
+    w_home_shard_read@home_versions.rs:1914                    64.0     4.54
+    io_write                                                    6.0     4.30
+    w_dirty_take                                                5.0     3.01
+    w_arena                                                     4.0     2.92
+    w_map_read@block_region.rs:2602                            76.0     2.34
+    w_rt_metadata                                               2.0     2.30
+    w_dirty_mark                                                6.0     1.47
+    w_home_shard_write@home_versions.rs:1961                   16.3     1.13
+    w_map_read@block_region.rs:3329                            10.0     0.92
+    w_map_read@block_region.rs:3703                            26.0     0.75
+    w_mvcc_coordinator@coordinator.rs:225                       2.0     0.69
+    w_journal                                                   4.0     0.63
+  steps (us/commit):
+    mv.home_images_and_writes                                  29.89
+    mv.cleanup                                                 24.52
+    lp.authority                                               11.27
+    mv.prepare                                                 10.63
+    mv.validate                                                 5.10
+    mv.stage_values                                             4.80
+    mv.publication_ids                                          3.35
+    mv.certification                                            2.48
+    mv.force_install                                            2.06
+    mv.promote                                                  1.50
+    mv.epilogue                                                 1.14
+    mv.record_stamp                                             1.02
+    lp.image_chunk_cleanup                                      0.91
+    mv.publish_homes                                            0.82
+== P-base-mvcc.table.undo-w8.log: workers=8 mean_lat=72.7us thr=98378/s
+  waits (calls/commit, us/commit):
+    io_flush                                                    5.0     6.13
+    io_write                                                    6.0     3.60
+    w_home_shard_read@home_versions.rs:1914                    64.0     2.71
+    w_dirty_take                                                5.0     2.57
+    w_map_read@block_region.rs:2602                            76.0     2.12
+    w_rt_objdir                                                12.0     1.86
+    w_dirty_mark                                                6.0     1.23
+    w_arena                                                     4.0     0.86
+    w_map_read@block_region.rs:3703                            26.0     0.70
+    w_map_read@block_region.rs:3329                            10.0     0.66
+    io_fence                                                    5.0     0.52
+    w_dirty_block#37                                            2.8     0.50
+    w_cc_certify                                                1.0     0.49
+    w_gate                                                     13.0     0.46
+  steps (us/commit):
+    mv.home_images_and_writes                                  23.85
+    mv.cleanup                                                 15.24
+    lp.authority                                                9.94
+    mv.prepare                                                  5.47
+    mv.publication_ids                                          2.86
+    mv.validate                                                 2.81
+    mv.stage_values                                             2.30
+    mv.certification                                            1.90
+    mv.force_install                                            1.57
+    mv.promote                                                  1.25
+    mv.epilogue                                                 0.92
+    lp.image_chunk_cleanup                                      0.73
+    mv.record_stamp                                             0.67
+    mv.publish_homes                                            0.53
+== P-base-mvcc.table.zero-w16.log: workers=16 mean_lat=94.8us thr=136991/s
+  waits (calls/commit, us/commit):
+    w_rt_metadata                                               3.0    17.45
+    w_rt_objdir                                                12.0    14.24
+    io_flush                                                    4.0     5.28
+    io_write                                                    5.0     3.10
+    w_map_read@block_region.rs:2602                            75.0     2.12
+    w_dirty_take                                                4.0     2.11
+    w_dirty_mark                                                5.0     0.98
+    w_map_read@block_region.rs:3703                            24.0     0.68
+    w_mvcc_coordinator@coordinator.rs:225                       2.0     0.65
+    w_cc_certify                                                1.0     0.56
+    w_journal                                                   3.0     0.47
+    w_gate                                                     12.0     0.45
+    w_mvcc_coordinator@coordinator.rs:446                       1.0     0.43
+    io_fence                                                    4.0     0.42
+  steps (us/commit):
+    pr.append                                                  19.89
+    mv.prepare                                                 17.79
+    mv.force_install                                           13.18
+    lp.authority                                               10.92
+    mv.validate                                                 6.50
+    mv.cleanup                                                  6.13
+    mv.stage_values                                             5.91
+    mv.publication_ids                                          3.13
+    mv.certification                                            2.14
+    mv.promote                                                  1.46
+    mv.epilogue                                                 1.23
+    mv.record_stamp                                             1.09
+    pr.layouts                                                  0.97
+    mv.before_lp                                                0.67
+== P-base-mvcc.table.zero-w8.log: workers=8 mean_lat=60.5us thr=106532/s
+  waits (calls/commit, us/commit):
+    io_flush                                                    4.0     4.87
+    w_rt_objdir                                                12.0     3.14
+    io_write                                                    5.0     2.75
+    w_map_read@block_region.rs:2602                            75.0     2.00
+    w_dirty_take                                                4.0     1.92
+    w_rt_metadata                                               3.0     1.15
+    w_dirty_mark                                                5.0     0.91
+    w_map_read@block_region.rs:3703                            24.0     0.64
+    w_cc_certify                                                1.0     0.49
+    w_gate                                                     12.0     0.41
+    io_fence                                                    4.0     0.38
+    w_mvcc_coordinator@coordinator.rs:225                       2.0     0.37
+    w_journal                                                   3.0     0.31
+    w_cc_authority                                              5.0     0.27
+  steps (us/commit):
+    pr.append                                                  17.96
+    lp.authority                                                9.96
+    mv.force_install                                            5.42
+    mv.prepare                                                  4.72
+    mv.cleanup                                                  4.65
+    mv.validate                                                 3.26
+    mv.publication_ids                                          2.76
+    mv.stage_values                                             2.58
+    mv.certification                                            1.67
+    mv.promote                                                  1.27
+    mv.epilogue                                                 1.07
+    pr.layouts                                                  0.87
+    mv.record_stamp                                             0.66
+    mv.before_lp                                                0.52
+== P-c1-mvcc.offset.redo-w16.log: workers=16 mean_lat=299.2us thr=45623/s
+  waits (calls/commit, us/commit):
+    w_home_shard_read@home_versions.rs:2072                    14.4    38.54
+    io_flush                                                   14.9    24.85
+    w_map_bytes_slice                                         143.0    17.49
+    w_home_shard_read@home_versions.rs:2994                     8.6    17.24
+    io_write                                                   10.0    13.28
+    w_dirty_take                                               14.9     9.68
+    w_arena                                                    14.0     8.74
+    w_rt_objdir                                                12.3     8.47
+    w_home_shard_write@home_versions.rs:2125                   13.5     7.90
+    w_stripe#34                                                15.0     6.50
+    w_map_read@block_region.rs:2602                           143.0     4.20
+    w_dirty_mark                                               15.9     4.12
+    w_map_bytes_write                                          10.0     2.91
+    io_fence                                                   14.9     1.76
+  steps (us/commit):
+    lp.image_chunk_cleanup                                    111.96
+    mv.home_images_and_writes                                  62.61
+    mv.cleanup                                                 21.59
+    lp.authority                                               21.45
+    dc.resolve_pin                                             20.21
+    mv.prepare                                                 12.15
+    lp.image_log_retire                                        10.92
+    mv.publish_homes                                            5.29
+    mv.validate                                                 5.22
+    mv.stage_values                                             5.02
+    mv.publication_ids                                          4.36
+    mv.certification                                            3.84
+    mv.force_install                                            2.46
+    mv.promote                                                  2.12
+== P-c1-mvcc.offset.redo-w8.log: workers=8 mean_lat=212.3us thr=35443/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   14.1    25.30
+    io_write                                                   10.0    19.02
+    w_map_bytes_slice                                         140.2    14.79
+    w_dirty_take                                               14.1     9.97
+    w_home_shard_read@home_versions.rs:2072                     7.9     8.11
+    w_stripe#34                                                14.2     4.18
+    w_dirty_mark                                               15.1     4.18
+    w_map_read@block_region.rs:2602                           140.2     3.62
+    w_map_bytes_write                                          10.0     2.85
+    w_home_shard_read@home_versions.rs:2994                     5.3     2.78
+    w_rt_objdir                                                12.0     2.16
+    w_arena                                                    14.7     2.10
+    w_home_shard_write@home_versions.rs:2125                    8.8     1.44
+    io_fence                                                   14.1     1.43
+  steps (us/commit):
+    mv.home_images_and_writes                                  69.68
+    lp.image_chunk_cleanup                                     53.34
+    lp.authority                                               21.51
+    dc.resolve_pin                                             16.99
+    lp.image_log_retire                                        11.05
+    mv.prepare                                                  8.84
+    mv.publication_ids                                          4.10
+    mv.validate                                                 3.79
+    mv.certification                                            3.32
+    mv.stage_values                                             3.19
+    mv.publish_homes                                            2.34
+    mv.force_install                                            2.18
+    mv.promote                                                  2.05
+    mv.cleanup                                                  1.98
+== P-c1-mvcc.offset.undo-w16.log: workers=16 mean_lat=165.9us thr=83676/s
+  waits (calls/commit, us/commit):
+    w_arena                                                     4.0    33.57
+    w_map_bytes_slice                                         112.0    20.96
+    w_stripe#34                                                16.5    13.81
+    io_flush                                                    5.0     9.23
+    io_write                                                    6.0     9.18
+    w_rt_objdir                                                13.0     5.57
+    w_map_read@block_region.rs:2602                           112.0     3.27
+    w_dirty_take                                                5.0     3.01
+    w_map_bytes_write                                           6.0     2.73
+    w_dirty_mark                                                6.0     1.38
+    w_home_shard_read@home_versions.rs:2072                    15.7     0.89
+    w_map_read@block_region.rs:3703                            30.0     0.82
+    w_map_read@block_region.rs:3329                            12.0     0.72
+    w_home_shard_write@home_versions.rs:2125                   16.7     0.71
+  steps (us/commit):
+    mv.home_images_and_writes                                  75.10
+    dc.resolve_pin                                             20.30
+    lp.authority                                               16.72
+    mv.cleanup                                                 15.15
+    mv.prepare                                                 10.06
+    mv.stage_values                                             4.81
+    mv.validate                                                 3.96
+    mv.publication_ids                                          3.76
+    mv.certification                                            2.62
+    mv.force_install                                            1.99
+    mv.promote                                                  1.91
+    mv.epilogue                                                 1.18
+    lp.image_chunk_cleanup                                      0.91
+    dc.address_space                                            0.85
+== P-c1-mvcc.offset.undo-w8.log: workers=8 mean_lat=108.3us thr=66698/s
+  waits (calls/commit, us/commit):
+    w_map_bytes_slice                                         112.0    13.08
+    io_flush                                                    5.0     8.14
+    io_write                                                    6.0     7.22
+    w_stripe#34                                                16.8     6.19
+    w_arena                                                     4.0     3.11
+    w_map_read@block_region.rs:2602                           112.0     3.06
+    w_dirty_take                                                5.0     2.79
+    w_map_bytes_write                                           6.0     1.93
+    w_rt_objdir                                                13.0     1.43
+    w_dirty_mark                                                6.0     1.23
+    w_map_read@block_region.rs:3703                            30.0     0.78
+    w_map_read@block_region.rs:3329                            12.0     0.59
+    io_fence                                                    5.0     0.56
+    w_cc_certify                                                1.0     0.55
+  steps (us/commit):
+    mv.home_images_and_writes                                  39.05
+    lp.authority                                               15.26
+    dc.resolve_pin                                             13.60
+    mv.cleanup                                                 10.22
+    mv.prepare                                                  6.95
+    mv.publication_ids                                          3.31
+    mv.stage_values                                             3.06
+    mv.validate                                                 2.98
+    mv.certification                                            2.33
+    mv.force_install                                            1.72
+    mv.promote                                                  1.58
+    mv.epilogue                                                 1.04
+    lp.image_chunk_cleanup                                      0.79
+    dc.address_space                                            0.78
+ev/runs/P-c1-mvcc.offset.zero-w16.log: no COSTJSON
+== P-c1-mvcc.offset.zero-w8.log: workers=8 mean_lat=7090.1us thr=1033/s
+  waits (calls/commit, us/commit):
+    w_direct_chain_gate                                         1.0  6088.34
+    w_map_bytes_slice                                         374.7    96.74
+    io_flush                                                   10.0    66.90
+    io_write                                                    8.0    65.26
+    w_map_read@block_region.rs:2602                           374.7    35.11
+    w_dirty_take                                               10.0    30.37
+    w_dirty_mark                                                9.0     9.57
+    w_map_bytes_write                                           8.0     6.50
+    w_map_read@block_region.rs:3703                            42.7     4.03
+    w_arena                                                    11.6     3.71
+    io_fence                                                   10.0     3.48
+    w_map_bytes_cell                                            4.0     3.34
+    w_map_read@block_region.rs:3329                            35.0     3.34
+    w_cc_certify                                                1.0     2.53
+  steps (us/commit):
+    dc.gate_wait                                             6091.05
+    mv.publish_records                                        257.12
+    pa.prepare_records                                        166.54
+    pr.chain_plan                                             118.61
+    pr.append                                                  79.97
+    lp.authority                                               72.56
+    dc.resolve_pin                                             47.37
+    pa.write_records                                           41.56
+    mv.force_install                                           29.34
+    mv.validate                                                25.24
+    mv.prepare                                                 25.16
+    mv.cleanup                                                 22.42
+    mv.publication_ids                                         17.46
+    mv.epilogue                                                15.22
+== P-c1-mvcc.table.redo-w16.log: workers=16 mean_lat=224.0us thr=61544/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   14.9    22.33
+    w_home_shard_read@home_versions.rs:2072                    14.6    19.59
+    w_home_shard_read@home_versions.rs:2994                    10.1    10.64
+    io_write                                                   10.0     9.50
+    w_dirty_take                                               14.9     9.36
+    w_rt_objdir                                                11.0     5.79
+    w_home_shard_write@home_versions.rs:2125                   14.0     4.81
+    w_dirty_mark                                               15.9     4.21
+    w_arena                                                    14.4     3.23
+    w_map_read@block_region.rs:2602                           107.7     3.11
+    w_journal                                                   6.0     2.85
+    io_fence                                                   14.9     1.67
+    w_map_read@block_region.rs:3703                            45.4     1.28
+    w_home_shard_read@home_versions.rs:2865                     2.0     1.18
+  steps (us/commit):
+    lp.image_chunk_cleanup                                     88.40
+    mv.home_images_and_writes                                  55.06
+    lp.authority                                               15.25
+    mv.cleanup                                                 14.36
+    lp.image_log_retire                                        11.42
+    mv.prepare                                                 10.84
+    mv.validate                                                 4.90
+    mv.stage_values                                             4.82
+    mv.publication_ids                                          3.98
+    mv.certification                                            3.39
+    mv.force_install                                            2.27
+    mv.publish_homes                                            2.04
+    mv.promote                                                  1.69
+    mv.epilogue                                                 1.46
+== P-c1-mvcc.table.redo-w8.log: workers=8 mean_lat=150.3us thr=46945/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   14.1    20.79
+    io_write                                                   10.0    11.90
+    w_dirty_take                                               14.1     9.29
+    w_home_shard_read@home_versions.rs:2072                     7.9     4.67
+    w_dirty_mark                                               15.1     3.87
+    w_map_read@block_region.rs:2602                           101.5     2.69
+    w_home_shard_read@home_versions.rs:2994                     5.3     1.99
+    w_rt_objdir                                                11.0     1.97
+    io_fence                                                   14.1     1.43
+    w_arena                                                    14.3     1.42
+    w_map_read@block_region.rs:3703                            41.7     1.09
+    w_home_shard_write@home_versions.rs:2125                    8.8     1.03
+    w_journal                                                   5.7     0.75
+    w_home_shard_read@home_versions.rs:2865                     2.0     0.72
+  steps (us/commit):
+    mv.home_images_and_writes                                  54.46
+    lp.image_chunk_cleanup                                     43.69
+    lp.authority                                               13.85
+    mv.prepare                                                  7.61
+    lp.image_log_retire                                         6.43
+    mv.publication_ids                                          3.51
+    mv.validate                                                 3.47
+    mv.stage_values                                             3.01
+    mv.certification                                            2.67
+    mv.force_install                                            1.99
+    mv.cleanup                                                  1.75
+    mv.promote                                                  1.56
+    mv.publish_homes                                            1.51
+    mv.epilogue                                                 1.25
+== P-c1-mvcc.table.undo-w16.log: workers=16 mean_lat=96.9us thr=132052/s
+  waits (calls/commit, us/commit):
+    w_rt_objdir                                                12.0     9.26
+    io_flush                                                    5.0     6.75
+    io_write                                                    6.0     4.19
+    w_arena                                                     4.0     2.96
+    w_dirty_take                                                5.0     2.86
+    w_home_shard_read@home_versions.rs:2072                    15.8     2.54
+    w_map_read@block_region.rs:2602                            76.0     2.34
+    w_rt_metadata                                               2.0     2.30
+    w_dirty_mark                                                6.0     1.44
+    w_home_shard_write@home_versions.rs:2125                   16.7     1.16
+    w_map_read@block_region.rs:3329                            10.0     0.99
+    w_mvcc_coordinator@coordinator.rs:225                       2.0     0.77
+    w_map_read@block_region.rs:3703                            26.0     0.75
+    w_journal                                                   4.0     0.63
+  steps (us/commit):
+    mv.home_images_and_writes                                  29.19
+    mv.cleanup                                                 19.66
+    lp.authority                                               11.03
+    mv.prepare                                                 10.63
+    mv.validate                                                 5.12
+    mv.stage_values                                             4.89
+    mv.publication_ids                                          3.38
+    mv.certification                                            2.52
+    mv.force_install                                            2.04
+    mv.promote                                                  1.52
+    mv.epilogue                                                 1.14
+    mv.record_stamp                                             1.02
+    lp.image_chunk_cleanup                                      0.86
+    mv.publish_homes                                            0.74
+== P-c1-mvcc.table.undo-w8.log: workers=8 mean_lat=76.5us thr=69189/s
+  waits (calls/commit, us/commit):
+    io_flush                                                    5.0     6.76
+    io_write                                                    6.0     3.89
+    w_dirty_take                                                5.0     2.82
+    w_rt_objdir                                                12.0     2.44
+    w_map_read@block_region.rs:2602                            76.0     2.34
+    w_dirty_mark                                                6.0     1.33
+    w_arena                                                     4.0     1.15
+    w_home_shard_read@home_versions.rs:2072                     7.6     1.01
+    w_map_read@block_region.rs:3703                            26.0     0.76
+    w_map_read@block_region.rs:3329                            10.0     0.69
+    io_fence                                                    5.0     0.56
+    w_dirty_block#37                                            2.8     0.53
+    w_cc_certify                                                1.0     0.51
+    w_gate                                                     13.0     0.48
+  steps (us/commit):
+    mv.home_images_and_writes                                  26.64
+    mv.cleanup                                                 11.51
+    lp.authority                                               10.79
+    mv.prepare                                                  7.16
+    mv.validate                                                 3.28
+    mv.publication_ids                                          3.18
+    mv.stage_values                                             2.55
+    mv.certification                                            2.09
+    mv.force_install                                            1.82
+    mv.promote                                                  1.38
+    mv.epilogue                                                 1.04
+    lp.image_chunk_cleanup                                      0.82
+    mv.record_stamp                                             0.73
+    mv.publish_homes                                            0.66
+== P-c1-mvcc.table.zero-w16.log: workers=16 mean_lat=94.1us thr=139688/s
+  waits (calls/commit, us/commit):
+    w_rt_metadata                                               3.0    17.37
+    w_rt_objdir                                                12.0    14.48
+    io_flush                                                    4.0     5.25
+    io_write                                                    5.0     3.17
+    w_map_read@block_region.rs:2602                            75.0     2.10
+    w_dirty_take                                                4.0     2.08
+    w_dirty_mark                                                5.0     1.00
+    w_map_read@block_region.rs:3703                            24.0     0.67
+    w_mvcc_coordinator@coordinator.rs:225                       2.0     0.67
+    w_cc_certify                                                1.0     0.57
+    w_mvcc_coordinator@coordinator.rs:446                       1.0     0.47
+    w_gate                                                     12.0     0.47
+    io_fence                                                    4.0     0.42
+    w_journal                                                   3.0     0.40
+  steps (us/commit):
+    pr.append                                                  19.45
+    mv.prepare                                                 17.75
+    mv.force_install                                           13.23
+    lp.authority                                               10.71
+    mv.validate                                                 6.47
+    mv.cleanup                                                  6.33
+    mv.stage_values                                             6.01
+    mv.publication_ids                                          3.06
+    mv.certification                                            2.08
+    mv.promote                                                  1.50
+    mv.epilogue                                                 1.19
+    mv.record_stamp                                             1.08
+    pr.layouts                                                  0.87
+    mv.before_lp                                                0.69
+== P-c1-mvcc.table.zero-w8.log: workers=8 mean_lat=60.2us thr=108303/s
+  waits (calls/commit, us/commit):
+    io_flush                                                    4.0     4.98
+    w_rt_objdir                                                12.0     3.07
+    io_write                                                    5.0     2.80
+    w_dirty_take                                                4.0     1.96
+    w_map_read@block_region.rs:2602                            75.0     1.95
+    w_rt_metadata                                               3.0     1.06
+    w_dirty_mark                                                5.0     0.90
+    w_map_read@block_region.rs:3703                            24.0     0.63
+    w_cc_certify                                                1.0     0.49
+    w_gate                                                     12.0     0.40
+    io_fence                                                    4.0     0.38
+    w_mvcc_coordinator@coordinator.rs:225                       2.0     0.36
+    w_journal                                                   3.0     0.30
+    w_cc_authority                                              5.0     0.28
+  steps (us/commit):
+    pr.append                                                  17.87
+    lp.authority                                                9.93
+    mv.force_install                                            5.36
+    mv.cleanup                                                  4.70
+    mv.prepare                                                  4.61
+    mv.validate                                                 3.23
+    mv.publication_ids                                          2.81
+    mv.stage_values                                             2.55
+    mv.certification                                            1.68
+    mv.promote                                                  1.31
+    mv.epilogue                                                 1.03
+    pr.layouts                                                  0.79
+    mv.record_stamp                                             0.67
+    mv.before_lp                                                0.53
+ev/runs/P-c2-mvcc.offset.redo-w16.log: no COSTJSON
+== P-c2-mvcc.offset.redo-w8.log: workers=8 mean_lat=194.0us thr=37680/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   13.0    24.33
+    io_write                                                   10.0    19.87
+    w_map_bytes_slice                                         134.2    14.34
+    w_dirty_take                                               13.0     9.61
+    w_stripe#34                                                14.0     4.83
+    w_arena                                                    13.4     3.97
+    w_dirty_mark                                               14.0     3.88
+    w_map_read@block_region.rs:2602                           134.2     3.43
+    w_map_bytes_write                                          10.0     2.95
+    w_rt_objdir                                                12.0     1.51
+    io_fence                                                   13.0     1.29
+    w_map_read@block_region.rs:3703                            45.1     1.16
+    w_home_shard_write@home_versions.rs:2206                    1.0     0.90
+    w_home_shard_read@home_versions.rs:2965                     2.0     0.65
+  steps (us/commit):
+    mv.home_images_and_writes                                  74.91
+    lp.image_chunk_cleanup                                     38.39
+    lp.authority                                               22.61
+    dc.resolve_pin                                             18.26
+    mv.prepare                                                  8.80
+    mv.publication_ids                                          4.07
+    mv.validate                                                 3.72
+    mv.publish_homes                                            3.13
+    mv.certification                                            3.01
+    mv.stage_values                                             2.86
+    mv.force_install                                            2.11
+    mv.promote                                                  2.02
+    mv.epilogue                                                 1.40
+    mv.cleanup                                                  1.37
+== P-c2-mvcc.offset.undo-w16.log: workers=16 mean_lat=170.6us thr=82488/s
+  waits (calls/commit, us/commit):
+    w_arena                                                     4.0    39.81
+    w_map_bytes_slice                                         112.0    21.56
+    w_stripe#34                                                16.5    14.42
+    io_flush                                                    5.0     9.41
+    io_write                                                    6.0     9.32
+    w_map_read@block_region.rs:2602                           112.0     3.36
+    w_dirty_take                                                5.0     2.99
+    w_map_bytes_write                                           6.0     2.83
+    w_rt_objdir                                                13.0     2.25
+    w_dirty_mark                                                6.0     1.38
+    w_map_read@block_region.rs:3703                            30.0     0.85
+    w_map_read@block_region.rs:3329                            12.0     0.72
+    w_cc_certify                                                1.0     0.61
+    io_fence                                                    5.0     0.59
+  steps (us/commit):
+    mv.home_images_and_writes                                  82.95
+    dc.resolve_pin                                             21.18
+    lp.authority                                               17.30
+    mv.cleanup                                                 10.81
+    mv.prepare                                                 10.21
+    mv.stage_values                                             4.80
+    mv.publication_ids                                          3.85
+    mv.validate                                                 3.64
+    mv.certification                                            2.68
+    mv.force_install                                            2.00
+    mv.promote                                                  1.79
+    mv.epilogue                                                 1.23
+    lp.image_chunk_cleanup                                      0.92
+    dc.address_space                                            0.81
+== P-c2-mvcc.offset.undo-w8.log: workers=8 mean_lat=108.7us thr=64441/s
+  waits (calls/commit, us/commit):
+    w_map_bytes_slice                                         112.0    13.40
+    io_flush                                                    5.0     8.24
+    io_write                                                    6.0     7.24
+    w_stripe#34                                                16.8     6.26
+    w_arena                                                     4.0     3.37
+    w_map_read@block_region.rs:2602                           112.0     3.05
+    w_dirty_take                                                5.0     2.77
+    w_map_bytes_write                                           6.0     1.95
+    w_rt_objdir                                                13.0     1.32
+    w_dirty_mark                                                6.0     1.25
+    w_map_read@block_region.rs:3703                            30.0     0.79
+    w_map_read@block_region.rs:3329                            12.0     0.59
+    io_fence                                                    5.0     0.54
+    w_cc_certify                                                1.0     0.53
+  steps (us/commit):
+    mv.home_images_and_writes                                  40.29
+    lp.authority                                               15.50
+    dc.resolve_pin                                             13.78
+    mv.prepare                                                  7.93
+    mv.cleanup                                                  7.90
+    mv.publication_ids                                          3.37
+    mv.stage_values                                             3.05
+    mv.validate                                                 2.90
+    mv.certification                                            2.37
+    mv.force_install                                            1.77
+    mv.promote                                                  1.60
+    mv.epilogue                                                 1.04
+    lp.image_chunk_cleanup                                      0.82
+    dc.address_space                                            0.73
+== P-c2-mvcc.offset.zero-w8.log: workers=8 mean_lat=6156.7us thr=1179/s
+  waits (calls/commit, us/commit):
+    w_direct_chain_gate                                         1.0  5262.69
+    w_map_bytes_slice                                         373.7    89.42
+    io_flush                                                   10.0    61.68
+    io_write                                                    8.0    56.17
+    w_map_read@block_region.rs:2602                           373.7    32.69
+    w_dirty_take                                               10.0    27.02
+    w_dirty_mark                                                9.0     8.62
+    w_map_bytes_write                                           8.0     5.83
+    w_map_read@block_region.rs:3703                            41.7     3.65
+    w_arena                                                    13.9     3.63
+    io_fence                                                   10.0     3.20
+    w_map_read@block_region.rs:3329                            35.0     3.09
+    w_map_bytes_cell                                            4.0     3.08
+    w_rt_objdir                                                14.0     2.16
+  steps (us/commit):
+    dc.gate_wait                                             5264.66
+    mv.publish_records                                        239.94
+    pa.prepare_records                                        144.41
+    pr.chain_plan                                             106.72
+    pr.append                                                  73.31
+    lp.authority                                               66.88
+    dc.resolve_pin                                             43.54
+    pa.write_records                                           38.79
+    mv.force_install                                           25.35
+    mv.prepare                                                 20.08
+    mv.validate                                                19.98
+    mv.cleanup                                                 18.51
+    mv.publication_ids                                         14.84
+    mv.epilogue                                                13.21
+ev/runs/P-c2-mvcc.table.redo-w16.log: no COSTJSON
+== P-c2-mvcc.table.redo-w8.log: workers=8 mean_lat=136.8us thr=52370/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   13.0    20.02
+    io_write                                                   10.0    13.80
+    w_dirty_take                                               13.0     9.14
+    w_dirty_mark                                               14.0     3.70
+    w_map_read@block_region.rs:2602                            98.4     2.66
+    w_arena                                                    13.6     2.49
+    w_rt_objdir                                                11.0     1.57
+    io_fence                                                   13.0     1.35
+    w_map_read@block_region.rs:3703                            41.3     1.12
+    w_journal                                                   5.0     0.55
+    w_cc_certify                                                1.0     0.51
+    w_map_read@block_region.rs:3329                             8.0     0.50
+    w_gate                                                     14.0     0.47
+    w_map_write                                                14.0     0.39
+  steps (us/commit):
+    mv.home_images_and_writes                                  60.50
+    lp.image_chunk_cleanup                                     30.03
+    lp.authority                                               14.58
+    mv.prepare                                                  6.94
+    mv.publication_ids                                          3.40
+    mv.validate                                                 3.29
+    mv.stage_values                                             2.68
+    mv.certification                                            2.63
+    mv.force_install                                            1.99
+    mv.promote                                                  1.57
+    mv.admission                                                1.49
+    mv.publish_homes                                            1.49
+    mv.epilogue                                                 1.22
+    mv.cleanup                                                  1.12
+== P-c2-mvcc.table.undo-w16.log: workers=16 mean_lat=91.9us thr=118578/s
+  waits (calls/commit, us/commit):
+    w_rt_objdir                                                12.0    12.05
+    io_flush                                                    5.0     6.66
+    io_write                                                    6.0     4.15
+    w_arena                                                     4.0     3.64
+    w_rt_metadata                                               2.0     2.96
+    w_dirty_take                                                5.0     2.85
+    w_map_read@block_region.rs:2602                            76.0     2.31
+    w_dirty_mark                                                6.0     1.36
+    w_map_read@block_region.rs:3329                            10.0     1.06
+    w_mvcc_coordinator@coordinator.rs:225                       2.0     0.80
+    w_map_read@block_region.rs:3703                            26.0     0.73
+    w_journal                                                   4.0     0.66
+    io_fence                                                    5.0     0.58
+    w_cc_certify                                                1.0     0.58
+  steps (us/commit):
+    mv.home_images_and_writes                                  29.60
+    mv.cleanup                                                 13.49
+    mv.prepare                                                 11.17
+    lp.authority                                               10.85
+    mv.validate                                                 5.26
+    mv.stage_values                                             5.19
+    mv.publication_ids                                          3.36
+    mv.certification                                            2.56
+    mv.force_install                                            2.04
+    mv.promote                                                  1.38
+    mv.epilogue                                                 1.09
+    mv.record_stamp                                             1.08
+    lp.image_chunk_cleanup                                      0.85
+    mv.publish_homes                                            0.76
+== P-c2-mvcc.table.undo-w8.log: workers=8 mean_lat=68.4us thr=97194/s
+  waits (calls/commit, us/commit):
+    io_flush                                                    5.0     6.38
+    io_write                                                    6.0     3.83
+    w_rt_objdir                                                12.0     3.44
+    w_dirty_take                                                5.0     2.69
+    w_map_read@block_region.rs:2602                            76.0     2.15
+    w_dirty_mark                                                6.0     1.32
+    w_arena                                                     4.0     1.14
+    w_map_read@block_region.rs:3703                            26.0     0.71
+    w_map_read@block_region.rs:3329                            10.0     0.64
+    io_fence                                                    5.0     0.55
+    w_dirty_block#37                                            2.8     0.53
+    w_journal                                                   4.0     0.50
+    w_gate                                                     13.0     0.48
+    w_cc_certify                                                1.0     0.48
+  steps (us/commit):
+    mv.home_images_and_writes                                  25.15
+    lp.authority                                               10.16
+    mv.cleanup                                                  8.10
+    mv.prepare                                                  6.24
+    mv.validate                                                 2.98
+    mv.publication_ids                                          2.92
+    mv.stage_values                                             2.39
+    mv.certification                                            1.96
+    mv.force_install                                            1.65
+    mv.promote                                                  1.22
+    mv.epilogue                                                 0.97
+    lp.image_chunk_cleanup                                      0.74
+    mv.record_stamp                                             0.70
+    mv.publish_homes                                            0.55
+== P-c2-mvcc.table.zero-w16.log: workers=16 mean_lat=91.3us thr=144300/s
+  waits (calls/commit, us/commit):
+    w_rt_metadata                                               3.0    17.01
+    w_rt_objdir                                                12.0    13.57
+    io_flush                                                    4.0     5.09
+    io_write                                                    5.0     3.02
+    w_map_read@block_region.rs:2602                            75.0     2.02
+    w_dirty_take                                                4.0     2.02
+    w_dirty_mark                                                5.0     0.94
+    w_map_read@block_region.rs:3703                            24.0     0.65
+    w_mvcc_coordinator@coordinator.rs:225                       2.0     0.62
+    w_cc_certify                                                1.0     0.54
+    w_mvcc_coordinator@coordinator.rs:446                       1.0     0.45
+    w_journal                                                   3.0     0.45
+    w_gate                                                     12.0     0.43
+    io_fence                                                    4.0     0.41
+  steps (us/commit):
+    pr.append                                                  19.10
+    mv.prepare                                                 17.37
+    mv.force_install                                           12.63
+    lp.authority                                               10.47
+    mv.cleanup                                                  6.19
+    mv.validate                                                 6.09
+    mv.stage_values                                             5.65
+    mv.publication_ids                                          3.09
+    mv.certification                                            2.03
+    mv.promote                                                  1.42
+    mv.epilogue                                                 1.12
+    mv.record_stamp                                             1.00
+    pr.layouts                                                  0.89
+    mv.admission                                                0.63
+== P-c2-mvcc.table.zero-w8.log: workers=8 mean_lat=58.4us thr=120366/s
+  waits (calls/commit, us/commit):
+    io_flush                                                    4.0     4.75
+    w_rt_objdir                                                12.0     2.95
+    io_write                                                    5.0     2.65
+    w_map_read@block_region.rs:2602                            75.0     1.92
+    w_dirty_take                                                4.0     1.88
+    w_rt_metadata                                               3.0     1.10
+    w_dirty_mark                                                5.0     0.86
+    w_map_read@block_region.rs:3703                            24.0     0.61
+    w_cc_certify                                                1.0     0.45
+    w_gate                                                     12.0     0.42
+    io_fence                                                    4.0     0.39
+    w_mvcc_coordinator@coordinator.rs:225                       2.0     0.36
+    w_journal                                                   3.0     0.28
+    w_cc_authority                                              5.0     0.27
+  steps (us/commit):
+    pr.append                                                  17.20
+    lp.authority                                                9.70
+    mv.force_install                                            5.17
+    mv.cleanup                                                  4.66
+    mv.prepare                                                  4.56
+    mv.validate                                                 3.02
+    mv.publication_ids                                          2.74
+    mv.stage_values                                             2.51
+    mv.certification                                            1.66
+    mv.promote                                                  1.23
+    mv.epilogue                                                 0.98
+    pr.layouts                                                  0.82
+    mv.record_stamp                                             0.64
+    mv.before_lp                                                0.49
+ev/runs/P-c3-mvcc.offset.redo-w16.log: no COSTJSON
+== P-c3-mvcc.offset.redo-w8.log: workers=8 mean_lat=196.1us thr=36350/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   13.0    24.00
+    io_write                                                   10.0    19.87
+    w_map_bytes_slice                                         135.6    14.13
+    w_dirty_take                                               13.0     9.52
+    w_arena                                                    14.9     5.33
+    w_stripe#34                                                14.0     4.50
+    w_dirty_mark                                               14.0     3.89
+    w_map_read@block_region.rs:2602                           135.6     3.52
+    w_map_bytes_write                                          10.0     2.92
+    w_rt_objdir                                                12.0     1.63
+    io_fence                                                   13.0     1.34
+    w_map_read@block_region.rs:3703                            46.5     1.20
+    w_home_shard_write@home_versions.rs:2206                    2.0     1.18
+    w_home_shard_read@home_versions.rs:2965                     1.9     0.74
+  steps (us/commit):
+    mv.home_images_and_writes                                  76.49
+    lp.image_chunk_cleanup                                     38.81
+    lp.authority                                               22.05
+    dc.resolve_pin                                             17.72
+    mv.prepare                                                  8.33
+    mv.publication_ids                                          4.07
+    mv.validate                                                 3.84
+    mv.publish_homes                                            3.81
+    mv.certification                                            3.31
+    mv.stage_values                                             2.88
+    mv.force_install                                            2.18
+    mv.promote                                                  1.95
+    mv.cleanup                                                  1.71
+    mv.epilogue                                                 1.41
+ev/runs/P-c3-mvcc.table.redo-w16.log: no COSTJSON
+== P-c3-mvcc.table.redo-w8.log: workers=8 mean_lat=137.2us thr=50993/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   13.0    20.14
+    io_write                                                   10.0    13.88
+    w_dirty_take                                               13.0     9.22
+    w_dirty_mark                                               14.0     3.78
+    w_map_read@block_region.rs:2602                            96.0     2.61
+    w_rt_objdir                                                11.0     1.89
+    w_arena                                                    13.4     1.81
+    io_fence                                                   13.0     1.36
+    w_map_read@block_region.rs:3703                            39.0     1.06
+    w_journal                                                   5.0     0.61
+    w_cc_certify                                                1.0     0.53
+    w_gate                                                     14.0     0.49
+    w_map_read@block_region.rs:3329                             8.0     0.48
+    w_map_write                                                14.0     0.40
+  steps (us/commit):
+    mv.home_images_and_writes                                  59.66
+    lp.image_chunk_cleanup                                     31.30
+    lp.authority                                               14.36
+    mv.prepare                                                  7.14
+    mv.publication_ids                                          3.49
+    mv.validate                                                 3.39
+    mv.stage_values                                             2.74
+    mv.certification                                            2.46
+    mv.force_install                                            2.05
+    mv.publish_homes                                            1.60
+    mv.promote                                                  1.57
+    mv.cleanup                                                  1.31
+    mv.epilogue                                                 1.19
+    lp.image_log_retire                                         1.15
+ev/runs/P-c4-mvcc.offset.redo-w16.log: no COSTJSON
+== P-c4-mvcc.offset.redo-w8.log: workers=8 mean_lat=206.5us thr=30876/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   13.0    25.04
+    io_write                                                   10.0    20.10
+    w_map_bytes_slice                                         136.0    14.23
+    w_dirty_take                                               13.0     9.89
+    w_arena                                                    17.5     6.82
+    w_stripe#34                                                13.9     4.33
+    w_dirty_mark                                               14.0     3.99
+    w_map_read@block_region.rs:2602                           136.0     3.55
+    w_map_bytes_write                                          10.0     2.94
+    w_rt_objdir                                                12.0     1.63
+    io_fence                                                   13.0     1.33
+    w_home_shard_write@home_versions.rs:2206                    2.0     1.27
+    w_map_read@block_region.rs:3703                            46.8     1.23
+    w_home_shard_read@home_versions.rs:2965                     1.9     0.96
+  steps (us/commit):
+    mv.home_images_and_writes                                  82.85
+    lp.image_chunk_cleanup                                     38.87
+    lp.authority                                               23.30
+    dc.resolve_pin                                             18.78
+    mv.prepare                                                  8.83
+    mv.publication_ids                                          4.31
+    mv.publish_homes                                            3.93
+    mv.validate                                                 3.85
+    mv.certification                                            3.41
+    mv.stage_values                                             2.95
+    mv.cleanup                                                  2.23
+    mv.force_install                                            2.14
+    mv.promote                                                  1.99
+    mv.epilogue                                                 1.41
+ev/runs/P-c4-mvcc.table.redo-w16.log: no COSTJSON
+== P-c4-mvcc.table.redo-w8.log: workers=8 mean_lat=138.1us thr=44187/s
+  waits (calls/commit, us/commit):
+    io_flush                                                   13.0    20.71
+    io_write                                                   10.0    13.69
+    w_dirty_take                                               13.0     9.48
+    w_dirty_mark                                               14.0     3.71
+    w_map_read@block_region.rs:2602                            94.4     2.52
+    w_arena                                                    15.6     1.86
+    w_rt_objdir                                                11.0     1.58
+    io_fence                                                   13.0     1.34
+    w_map_read@block_region.rs:3703                            37.3     0.99
+    w_journal                                                   5.0     0.63
+    w_cc_certify                                                1.0     0.54
+    w_map_read@block_region.rs:3329                             8.0     0.51
+    w_gate                                                     14.0     0.48
+    w_home_shard_read@home_versions.rs:2965                     2.0     0.46
+  steps (us/commit):
+    mv.home_images_and_writes                                  60.79
+    lp.image_chunk_cleanup                                     29.97
+    lp.authority                                               14.43
+    mv.prepare                                                  7.25
+    mv.publication_ids                                          3.53
+    mv.validate                                                 3.39
+    mv.stage_values                                             2.78
+    mv.certification                                            2.53
+    mv.force_install                                            1.95
+    mv.publish_homes                                            1.79
+    mv.cleanup                                                  1.50
+    mv.promote                                                  1.49
+    lp.image_log_retire                                         1.36
+    mv.admission                                                1.21
+== P-inst-mvcc.table.zero-w16.log: workers=16 mean_lat=91.3us thr=143738/s
+  waits (calls/commit, us/commit):
+    w_rt_objdir@region_runtime.rs:1462                          6.0     7.55
+    w_rt_metadata@region_runtime.rs:3743                        1.0     7.22
+    w_rt_metadata@region_runtime.rs:1262                        1.0     5.89
+    w_rt_objdir@region_runtime.rs:1443                          4.0     5.06
+    io_flush                                                    4.0     4.98
+    w_rt_metadata@region_runtime.rs:3719                        1.0     4.37
+    io_write                                                    5.0     2.87
+    w_map_read@block_region.rs:2602                            75.0     2.02
+    w_dirty_take                                                4.0     1.94
+    w_dirty_mark                                                5.0     0.95
+    w_map_read@block_region.rs:3703                            24.0     0.65
+    w_rt_objdir@region_runtime.rs:1263                          1.0     0.64
+    w_mvcc_coordinator@coordinator.rs:225                       2.0     0.60
+    w_rt_objdir@region_runtime.rs:3744                          1.0     0.60
+  steps (us/commit):
+    pr.append                                                  18.53
+    mv.prepare                                                 17.83
+    mv.force_install                                           12.71
+    lp.authority                                               10.64
+    mv.validate                                                 6.31
+    mv.cleanup                                                  5.91
+    mv.stage_values                                             5.82
+    mv.publication_ids                                          3.03
+    mv.certification                                            1.99
+    mv.promote                                                  1.41
+    mv.epilogue                                                 1.12
+    mv.record_stamp                                             1.00
+    pr.layouts                                                  0.91
+    mv.admission                                                0.59

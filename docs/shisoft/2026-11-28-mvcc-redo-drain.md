@@ -346,9 +346,122 @@ reconsider.
 
 ## 7. Evidence
 
-(In progress when this was committed: the 5-rep sweep base vs c1, the
-remaining lib rows, PMEM and the Zero A/B run on Selene; see the next
-commit.)
+Selene (Xeon Platinum 8276M), data on Optane fsdax. Timing on NUMA node 0
+under `timing-guard.sh` until 11:30, `timing-guard2.sh` (whole machine idle)
+after; builds and functional tests on node 1 (under `build-guard.sh` after
+11:30). Release `cargo test --lib` binaries with `transaction-storage-optane`,
+one per cell (`base` = `783d4572e9`, `c1` = `e56f80192d`, whose crates tree
+the branch tip has), `logging_cost_object_commit_profile`, 2000 commits per
+worker after 200 warmup, data in `docs/shisoft/mvcc-redo-drain-2026-11-28/`
+(raw logs on Selene in `/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/evidence/`
+until cleanup).
+
+Two caveats on conditions. The first profile batch and sweep rep 1 (before
+11:30) ran under the old guard while other agents' builds and tests ran on
+node 1 (observed: zero-gate debug tests, a matrix build); rep 1 is excluded
+below. Profile logs carry the cell name, so a repeated profile overwrote the
+earlier log: section 1's base numbers are from the first batch (10:29),
+`waits.txt` holds the latest batch of each name (they agree within ±3 µs).
+
+### Worker sweep (5 alternating reps r2-r6, probe and timers off; `sweep.txt`)
+
+Paired % = geometric mean over reps of c1/base throughput of the same rep
+(adjacent runs, order flipped per rep and cell), 95% bootstrap CI;
+scaling = median throughput at the top worker count over 1 worker, 95%
+bootstrap CI.
+
+| cell | W | base commits/s | c1 commits/s | paired [95% CI] |
+|---|---|---|---|---|
+| mvcc.table.redo | 1 / 2 / 4 | 20,219 / 33,132 / 55,892 | 19,755 / 32,645 / 57,434 | -2.7% [-5.3, -0.4] / -1.6% [-3.5, +0.3] / +5.1% [-4.2, +20.2] |
+| mvcc.table.redo | 8 | 90,917 | 79,522 | **-12.2% [-19.4, -4.3]** |
+| mvcc.table.redo | 16 | 89,786 | 88,221 | -1.3% [-6.2, +6.4] |
+| mvcc.offset.redo | 1 / 2 / 4 | 17,140 / 27,809 / 47,266 | 17,114 / 28,297 / 48,116 | +1.5% [-0.6, +4.3] / +0.6% [-1.0, +2.8] / +2.2% [+0.3, +4.6] |
+| mvcc.offset.redo | 8 / 16 | 75,139 / 77,869 | 72,707 / 81,914 | -3.0% [-9.3, +3.1] / **+4.0% [+0.1, +7.8]** |
+| mvcc.table.undo | 1 / 2 / 4 / 8 / 16 | 30,244 / 50,369 / 86,419 / 137,729 / 166,020 | 30,328 / 49,796 / 92,300 / 146,260 / 157,521 | +3.3 / -2.6 / +3.6 / -0.6 / -6.2% [-11.1, +0.0] |
+| mvcc.offset.undo | 1 / 2 / 4 / 8 / 16 | 24,629 / 40,501 / 72,390 / 118,410 / 115,637 | 24,581 / 41,733 / 74,417 / 108,691 / 112,903 | -0.0 / +3.2 / +1.4 / -2.4 / -2.9% [-8.2, +0.4] |
+| mvcc.table.zero | 1 / 2 / 4 / 8 / 16 | 34,495 / 59,801 / 113,343 / 171,914 / 196,930 | 34,324 / 58,908 / 111,449 / 181,542 / 192,035 | -0.4 / -1.9 / +3.8 / -1.8 / -4.5% [-7.3, -1.4] |
+| mvcc.offset.zero | 1 / 2 / 4 / 8 | 12,774 / 4,203 / 3,553 / 3,423 | 12,627 / 5,890 / 3,557 / 3,490 | direct-chain gate (other agent) |
+
+| cell | base 1->16 | c1 1->16 |
+|---|---|---|
+| mvcc.table.redo | 4.44x [4.20, 4.65] | 4.47x [4.15, 4.88] |
+| mvcc.offset.redo | 4.54x [4.46, 4.86] | 4.79x [4.58, 4.90] |
+| mvcc.table.undo | 5.49x [4.89, 6.38] | 5.19x [4.71, 5.49] |
+| mvcc.offset.undo | 4.70x [4.55, 5.22] | 4.59x [4.53, 4.89] |
+| mvcc.table.zero | 5.71x [5.62, 5.88] | 5.59x [5.28, 5.69] |
+
+**The bits do not change MVCC Redo scaling** (4.44x -> 4.47x table, 4.54x
+-> 4.79x offset). Offset Redo at 16 workers is +4.0% with a CI just clear
+of 0; table Redo at 8 workers is -12.2% with its CI clear of 0 (every c1
+rep 68.7k-81.9k against base 89-94k but for one 72k rep); the 8-worker
+probe-on profiles went the other way (c1 +8% table, +16% offset), so it is
+not a fixed cost of the bits, but it is not explained either. MVCC table
+Zero runs none of the changed code (no region builds a home store under
+Zero) and moves -4.5% at 16 workers, which bounds what code placement does
+to these cells. MVCC offset Zero at 16 workers is not run (it fails on the
+main line in the direct-chain gate, `feat/zero-offset-gate-2026-11-28`).
+
+### Wait profile at 16 workers (timers and probe on; `waits.txt`)
+
+Section 6's table: the sweeps' read locks fall from 64 to 14.4 and 10.3 per
+commit, their wait by a fifth (table Redo 35-40 -> 29-32 µs, offset 65-67 ->
+53-56 µs). Image-log blocks retired per commit (probe events): table Redo
+c1 1.05 against base 0.65, offset 0.97 against 0.92; at 8 workers 0.75
+against 0.52 (table) and 0.98 both (offset).
+
+### Zero A/B (offset-read-cost, 14 cases; `ab.txt`)
+
+Protocol of `2026-11-23-small-correctness-fixes.md` (release harness per
+variant, CPU 14, Optane data, 6 rounds in two guarded batches, tree order
+alternating per round); ns per call, c1 vs base, geometric mean of
+per-round ratios, 95% bootstrap CI:
+
+| variant | case | delta [95% CI] |
+|---|---|---|
+| mvcc | alias / array_scalar / cold_transactions | -0.0 [-0.8, +0.8] / +2.9 [-0.0, +6.5] / -1.3 [-4.5, +1.9] |
+| mvcc | round_robin / scalar_cast / scalar_precast | -0.8 [-2.5, +0.6] / -0.2 [-2.2, +2.0] / +0.1 [-2.9, +3.5] |
+| offset | alias / array_scalar / cold_transactions | -1.7 [-2.8, -0.8] / +0.4 [-1.7, +2.4] / +1.1 [-0.8, +2.9] |
+| offset | round_robin / scalar_cast / scalar_precast | -0.9 [-1.8, +0.0] / -2.0 [-4.1, -0.2] / +1.1 [-1.0, +3.6] |
+| table | cold_transactions / scalar_cast | +1.4 [-2.7, +6.7] / -0.9 [-2.3, +0.5] |
+
+Every point estimate within 3% (worst mvcc array_scalar +2.9%). Zero builds
+run none of the changed code.
+
+### Correctness
+
+Debug lib suites on the c1 tree (`cargo test -p wasmtime --lib -j 24
+--test-threads 24`, node 1; the CC-policy rows with `--no-default-features`
+plus every default but `transaction-cc-lockbased`), each against the main
+line's `--list` (`suite-summary.txt`):
+
+| row | passed / ignored | main-line list (ignored) | list difference |
+|---|---|---|---|
+| mvcc | 2671 / 24 | 2692 (24) | +3 |
+| offset + mvcc | 2941 / 24 | 2962 (24) | +3 |
+| offset + undo + mvcc | 2978 / 60 | 3035 (60) | +3 |
+| offset + redo + mvcc | 2977 / 60 | 3034 (60) | +3 |
+| gcmoving + redo + mvcc | 3014 / 63 | 3074 (63) | +3 |
+| parallel + undo + mvcc | 2702 / 61 | 2760 (61) | +3 |
+| parallel + mvcc | 2676 / 26 | 2699 (26) | +3 |
+| nowait-abort + mvcc | 2645 / 24 | 2666 (24) | +3 |
+| wound-wait + mvcc | 2656 / 24 | 2677 (24) | +3 |
+| timestamp-ordering + mvcc + offset + redo | 2952 / 60 | 3009 (60) | +3 |
+| redo + mvcc | 2687 / 59 | 2743 (59) | +3 |
+| undo | 2516 / 61 | 2574 (61) | +3 |
+REDO_ROWS
+
+0 failed in every row; the only list difference in each is the three
+tests of section 5. No compiler warning in `home_versions.rs` in any row.
+(`offset + redo + mvcc` and `wound-wait + mvcc` completed after their
+summary loop was stopped for the protocol change; their results come from
+the complete logs.) The store tests, the in-place suites and the MVCC
+suites also passed on every reverted follow-up before it was measured.
+
+PMEM_ROW
+
+TLA+: `home_store_pending_shards` 9 of 9 as expected (section 4). The
+`inplace_version_store` suite was not re-run (it does not model the
+sweeps, and this change does not touch the rules it checks).
 
 ## 8. MVCC Zero region-runtime waits (report only)
 
@@ -430,4 +543,48 @@ at 16 workers on the main line, `waits.txt`); under Redo 6-9 µs.
 
 ## 9. Status
 
-(See the next commit.)
+Branch `fix/mvcc-redo-drain-2026-11-28` (from `783d4572e9`):
+
+- `e56f80192d` perf(home-store): the pending-shard bits (the code of the
+  tip).
+- `0154abec47`, `ec4d69ba49`, `be557422ff`: the busy-shard skip, the
+  own-image install, the retirement reorder; reverted by `32f76f4b15`
+  (section 6). Kept in history as the measured record.
+- `2c3c9c3a74` the TLA+ model; the docs and evidence commits.
+
+What the branch does and does not achieve:
+
+1. **Correct and modelled**: the two store-wide sweeps visit only shards
+   with pending work, with a set-under-write-lock / clear-under-read-lock-
+   with-recheck protocol (section 3), checked by TLC with five lost-work
+   mutants (section 4), and an invariant asserted at every sweep in test
+   builds. Lock acquisitions per commit fall from 128 to about 25 at 16
+   workers; the block retirement rate rises (section 7).
+2. **Not a scaling fix.** MVCC Redo 1->16 scaling is unchanged (4.4x
+   table, 4.5-4.8x offset), throughput moves -12% (table Redo, 8 workers)
+   to +4% (offset Redo, 16 workers). The previous round's attribution was
+   right about where the wait is and wrong about why: the sweeps wait behind
+   other committers' installs on the few shards that matter, not for the
+   number of shards. Whether to merge the bits alone is the author's call:
+   they are cheap and correct, but measure as noise-to-slightly-negative on
+   their own.
+3. **What would scale MVCC Redo** (both need the logging-retirement owner,
+   section 6): first, the image-log retirement guard keyed on the birth of
+   outstanding install groups instead of "no group outstanding in the
+   region" (also what keeps sustained 4-worker runs from exhausting the
+   log, the matrix harness's F2); then, with that in place, the drain's
+   busy-shard skip (`0154abec47`, +12% at 8 workers in the profiles with
+   the waits gone) becomes usable.
+4. **Matrix F2 answered** (section 6): the 4-worker exhaustion is not
+   inherent to deferred installs; it is the region-wide retirement guard.
+   The bits do not fix it (4-worker runs get further but still exhaust in
+   10 s at 4096 blocks); at 16 workers the main line and the bits keep up.
+5. MVCC table Zero's `w_rt_metadata` / `w_rt_objdir`: attributed in
+   section 8, not changed.
+
+Cleanup: the Selene build trees, target dirs and stale binaries of c2-c4
+and the instrumentation build were removed; `evidence/` is kept (see the
+report for the final state). The merge commits used for the harness runs
+(`e2c2e7ec75`, `237725025e`, `20488b9eb5`, `2e632039ac`) are unreferenced
+objects, not branches; their trees are this branch's commits merged with
+`f0ab1d38fb` (`git merge-tree --write-tree <commit> f0ab1d38fb`).
