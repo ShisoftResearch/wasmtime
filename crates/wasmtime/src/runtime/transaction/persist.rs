@@ -991,6 +991,19 @@ pub(crate) struct TxDurableLog {
     /// (`direct_address_space`): building it takes the storage operation
     /// lock, drains commits and locks every arena.
     direct_strict_space: Mutex<Option<direct_address::DirectAddressSpace>>,
+    /// The held image stream this log's Store keeps (`TransactionState::hold_image_chunks`):
+    /// when the log goes (its Store's drop), the stream's committed image
+    /// chunks are retired, so a clean shutdown leaves no live chunk, which
+    /// reopen would treat as a leftover (`note_leftover_image_chunks`).
+    held_image_stream: Option<(super::TransactionRegionRuntime, u32)>,
+}
+
+impl Drop for TxDurableLog {
+    fn drop(&mut self) {
+        if let Some((runtime, stream)) = self.held_image_stream.take() {
+            self.end_held_image_stream(&runtime, stream);
+        }
+    }
 }
 
 /// Storage backend for the transaction-owned durable log.
@@ -3093,7 +3106,34 @@ impl TxDurableLog {
             publication_revision: AtomicU64::new(0),
             direct_user_reader: Mutex::new(None),
             direct_strict_space: Mutex::new(None),
+            held_image_stream: None,
         }
+    }
+
+    /// Record the held image stream this log's Store keeps, or (`None`) that
+    /// it ended; `Drop` retires a recorded one.
+    pub(crate) fn note_held_image_stream(
+        &mut self,
+        held: Option<(&super::TransactionRegionRuntime, u32)>,
+    ) {
+        match held {
+            Some((runtime, stream)) => {
+                if self.held_image_stream.as_ref().map(|(_, held)| *held) != Some(stream) {
+                    self.held_image_stream = Some((runtime.clone(), stream));
+                }
+            }
+            None => self.held_image_stream = None,
+        }
+    }
+
+    // Rare (a Store drop): out of line.
+    #[cold]
+    #[inline(never)]
+    fn end_held_image_stream(&mut self, runtime: &super::TransactionRegionRuntime, stream: u32) {
+        let identity = self.cleanup_identity.clone();
+        let _ = runtime.take_idle_held_image_stream(&identity, stream, &mut |chunk| {
+            self.storage.retire_committed_linear_undo_chunk(chunk).is_ok()
+        });
     }
 
     #[cfg(test)]

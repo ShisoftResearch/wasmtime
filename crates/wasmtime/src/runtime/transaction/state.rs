@@ -3262,6 +3262,7 @@ impl TransactionState {
         }
         lease.holds_images = true;
         lease.mark_commit_lp(false);
+        self.durable_log.note_held_image_stream(Some((&runtime, stream_id)));
         true
     }
 
@@ -3462,29 +3463,6 @@ impl TransactionState {
             durable_log.retire_committed_linear_undo_chunk(chunk).is_ok()
         });
         runtime.held_image_streams_born_before(close).unwrap_or(true)
-    }
-
-    /// The Store is going away: retire its held image stream's chunks, so a
-    /// clean shutdown leaves no image chunk live (reopen would otherwise hold
-    /// image-log retirement back for a leftover, `note_leftover_image_chunks`).
-    /// A stream busy in a transaction keeps its chunks for recovery.
-    // Rare (a stream ends, a GC call, a Store drop): out of line.
-    #[cold]
-    #[inline(never)]
-    pub(crate) fn end_held_image_stream(&mut self) {
-        let Some(lease) = self.held_log_segment.as_mut().filter(|lease| lease.holds_images) else {
-            return;
-        };
-        let Some(segment) = lease.segment else {
-            return;
-        };
-        lease.holds_images = false;
-        let runtime = lease.runtime.clone();
-        let identity = self.durable_log.cleanup_identity().clone();
-        let durable_log = &mut self.durable_log;
-        let _ = runtime.take_idle_held_image_stream(&identity, segment.stream_id(), &mut |chunk| {
-            durable_log.retire_committed_linear_undo_chunk(chunk).is_ok()
-        });
     }
 
     /// Retire the chunks of every idle held image stream of this durable log

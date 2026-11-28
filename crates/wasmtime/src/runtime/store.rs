@@ -3655,10 +3655,6 @@ impl Drop for StoreOpaque {
         // NB it's important that this destructor does not access `self.data`.
         // That is deallocated by `Drop for Store<T>` above.
 
-        // A held image stream ends with its Store (`end_held_image_stream`).
-        #[cfg(feature = "transaction")]
-        self.transaction_state_mut().end_held_image_stream();
-
         unsafe {
             let allocator = self.engine.allocator();
             let ondemand = OnDemandInstanceAllocator::default();
