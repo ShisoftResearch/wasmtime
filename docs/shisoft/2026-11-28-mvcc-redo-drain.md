@@ -354,7 +354,7 @@ one per cell (`base` = `783d4572e9`, `c1` = `e56f80192d`, whose crates tree
 the branch tip has), `logging_cost_object_commit_profile`, 2000 commits per
 worker after 200 warmup, data in `docs/shisoft/mvcc-redo-drain-2026-11-28/`
 (raw logs on Selene in `/mnt/nvme-scratch/shisoft/mvcc-redo-drain-20261128/evidence/`
-until cleanup; removed at the end, the summaries here are what remains).
+kept after the cleanup).
 
 Two caveats on conditions. The first profile batch and sweep rep 1 (before
 11:30) ran under the old guard while other agents' builds and tests ran on
