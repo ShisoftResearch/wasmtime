@@ -392,6 +392,9 @@ mod install_groups {
         region: &Region,
         cut: Option<(&Path, usize, Failure)>,
     ) -> Result<(Vec<u32>, usize, Vec<bool>, Vec<ObjectId>)> {
+        // A cut can leave this thread's transaction behind; recovery needs
+        // none (as in `enumerate_object_update_cuts_with`).
+        let _clear = clear_current_thread_transaction_on_drop_for_test();
         let (owner, ids) = region.create()?;
         let (mut a, a_instance) = attach(&region.engine, &region.module, &owner)?;
         let (mut b, b_instance) = attach(&region.engine, &region.module, &owner)?;
