@@ -154,7 +154,7 @@ paths have equal length. Each variant is built once in release (CGU 16, the harn
 seeds 1..10 (controls, item 2 and item 3: also 11..30, from a byte-identical rebuild: every s0 md5 matched the
 first build). Timing: `la-run.py` on CPU 14 under `timing-guard3.sh`, history 8, parents 16. Warm cases:
 1000 iterations x 400 calls, 3 runs per layout. Cold cases: 4000 calls, 5 or 9 runs per layout. All
-5,170 runs were ok. Evidence: `ev/<label>/` (runs/, stats.md, verdict.md, verdict.json, fndiff-hot.txt,
+3,951 runs were ok. Evidence: `ev/<label>/` (runs/, stats.md, verdict.md, verdict.json, fndiff-hot.txt,
 dis-*.json.gz, jit-*.json, cov/*.hot.json), `ev/build/` (logs, md5s), `ev/xcheck/` (llvm-cov export
 cross-check).
 
@@ -287,3 +287,20 @@ the default link, -0.5% [-1.8, +0.7] over 30 random layouts. **Item 3 (N1) is a 
 and `DirectReadCacheGuard::drop` out of line, `DirectMutatorState::clear` inlined elsewhere), not from a new
 abstraction layer in the source; the out-of-line `with_range` is still on the main line. The cumulative check
 finds one further cost over the bar, mvcc cold_transactions after F2 (+3.6%), not yet attributed.
+
+## Cleanup and what is kept
+
+Removed after the campaign: the source trees `t/` (`git archive` copies; the shared `wasm-tools-transaction`
+symlink target is untouched), all binaries `bin/` (13 GB; rebuilds are byte-identical, see the s0 md5 check),
+target dirs, Optane data dirs, the scratch branches `scratch/la-gate-inline-2026-11-28` (`#[inline]` on
+`fn thread_stripe()`), `scratch/la-pos-2026-11-28` (`#[inline(always)]` -> `#[inline(never)]` on
+`PersistentOffset::read_field`, `addressing/offset.rs`) and `scratch/la-neg-2026-11-28` (swap of
+`UserPermitStripes::freeze` and `observe` in `user_permits.rs`), and their worktree. None was merged. Kept on Selene
+(2.5 GB): `ev/` (runs, statistics, verdicts, disassembly diffs, coverage profiles and hot sets; the
+`*.hot.json` files are gzipped, so gunzip them before re-running `la-verdict.py`), `jit/` (serialized modules),
+`scripts/`, and `ev/queue-scripts/` (the exact batch scripts that ran).
+
+Open follow-ups: (1) attribute mvcc cold_transactions after F2 (+3.6% cumulative, +2.2% for the F2 step) with
+coverage and 30 layouts; (2) test `#[inline(always)]` on `StableReadRange::with_range` and on
+`<DirectReadCacheGuard as Drop>::drop` against item 3's cost; (3) rerun the small "unresolved" cumulative cases
+with 30 layouts.
