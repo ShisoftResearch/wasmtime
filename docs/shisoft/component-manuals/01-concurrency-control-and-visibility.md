@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the `ConcurrencyControl` interface (1.2) describes `6d34ebf0b3`; 1.2 and 1.9.1 describe `refactor/review-pass-2026-11-22`; 1.2 (the trait route of the facade), 1.9.1 and 1.10 describe `63e339de08` (2026-11-25).
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the `ConcurrencyControl` interface (1.2) describes `6d34ebf0b3`; 1.2 and 1.9.1 describe `refactor/review-pass-2026-11-22`; 1.2 (the trait route of the facade), 1.9.1 and 1.10 describe `63e339de08` (2026-11-25); the coordinator's reservations ("Snapshots and the clock") describe `feat/zero-offset-gate-2026-11-28`.
 
 # 1. Concurrency control and visibility
 
@@ -484,15 +484,15 @@ trait: recorded future work (a commit-driver interface).
 
 ### Snapshots and the clock
 
-`MvccCoordinator` (`mvcc/coordinator.rs`) holds `CoordinatorState`: `visible_timestamp`, `baseline_timestamp`, `active_snapshots` (timestamp → count), `pending_commits`, `gc_active`, `gc_trace_active`, `reserved_timestamp` and `recovery_required` (the last two are used in offset builds only).
+`MvccCoordinator` (`mvcc/coordinator.rs`) holds `CoordinatorState`: `visible_timestamp`, `baseline_timestamp`, `active_snapshots` (timestamp → count), `pending_commits`, `gc_active`, `gc_trace_active`, `issued` (the last timestamp handed out), `reserved` (the outstanding reservations) and `recovery_required` (offset builds only). Since 2026-11-28 (`docs/shisoft/2026-11-28-zero-offset-gate.md`) several reservations may be outstanding at once; every one is above `visible_timestamp`, and publications happen in timestamp order, so a snapshot sees exactly a decided prefix. A timestamp is never handed out twice between recoveries (an aborted reservation is burned); recovery restarts `issued` at the durable floor.
 
 | Operation | Location | Effect |
 | --- | --- | --- |
 | `begin_snapshot` | | Captures `visible_timestamp`, counts it. |
 | `register_pending_commit` | | Counts a pending commit. Fails while GC is active. |
-| `reserve_timestamp` (offset builds) | | Reserves `visible + 1` for the durable seal. Other reservations and publications wait. |
-| `publish` | | Commits the record at the reserved or next timestamp. Sets `visible_timestamp`. Timestamps are consecutive. |
-| `abort` | | Aborts the record. The caller removes its versions with `remove_aborted_commit_versions` (`mvcc/domains.rs`). |
+| `reserve_timestamp` (offset builds) | | Reserves `issued + 1` for the durable seal. Does not wait: other reservations may be outstanding. |
+| `publish` | | With a reservation, or while others are outstanding (reserving one then), waits until no smaller reservation is outstanding; then commits the record and sets `visible_timestamp` to its timestamp. With neither (every object-table commit), takes `issued + 1` at once. Timestamps are consecutive unless a reservation aborted. |
+| `abort` | | Aborts the record and releases (burns) its reservation. The caller removes its versions with `remove_aborted_commit_versions` (`mvcc/domains.rs`). |
 | `pruning_horizon` | | Oldest active snapshot, or `visible_timestamp`. |
 
 `latest_committed_timestamp(granule)` (`mvcc/domains.rs`) returns the newest committed timestamp in the chain, or `baseline_timestamp` if no chain exists. Certification compares it with the snapshot.
