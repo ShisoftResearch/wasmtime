@@ -213,6 +213,10 @@ impl DirectUserAddressSpace {
     /// frame, selection or payload; those stay bound to this exact guard and
     /// nonce and keep their own per-read checks. `Ok(false)` or an error means
     /// the caller must perform the ordinary release/reacquire handoff.
+    // Called at every stopped-mutator poll of a read loop: keep it inlinable
+    // into the poll path in other codegen units (an unrelated change of
+    // module sizes once left it out of line there, +5-9 % on MVCC reads).
+    #[inline]
     pub(crate) fn revalidate_collective(
         &self,
         guard: &Arc<UserTransactionRegionPermit>,
