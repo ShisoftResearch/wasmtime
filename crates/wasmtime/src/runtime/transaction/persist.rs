@@ -4093,14 +4093,28 @@ where
     let header_offset =
         usize::try_from(write.data_record_offset).context("object home offset overflow")?;
     let header_len = size_of::<TxDataRecordHeader>();
-    let header = TxDataRecordHeader::from_bytes(region.read(header_offset, header_len)?)?;
+    let object_header_len = size_of::<TxObjectHeader>();
     ensure!(
-        header.logical_id == write.logical_id
-            && header.version == write.home_version
-            && header.role()? == TxDataRecordRole::TObjectPub
-            && usize::try_from(header.payload_len)? == write.record.len(),
-        "object home record identity changed"
+        write.record.len() >= object_header_len,
+        "in-place object update must keep the object record header"
     );
+    // The record header and the object header are adjacent: check both in
+    // place, in one borrowed read of the mapping, with the same checks.
+    region.with_mapped_slice(header_offset, header_len + object_header_len, &mut |bytes| {
+        let header = TxDataRecordHeader::from_bytes(&bytes[..header_len])?;
+        ensure!(
+            header.logical_id == write.logical_id
+                && header.version == write.home_version
+                && header.role()? == TxDataRecordRole::TObjectPub
+                && usize::try_from(header.payload_len)? == write.record.len(),
+            "object home record identity changed"
+        );
+        ensure!(
+            bytes[header_len..] == write.record[..object_header_len],
+            "in-place object update must keep the object record header"
+        );
+        Ok(())
+    })?;
     let block = u32::try_from(header_offset / region.block_size())
         .context("object home block index overflow")?;
     let meta = BlockRegionBackendView::new(&*region).block_meta(block)?;
@@ -4111,12 +4125,6 @@ where
     let record_offset = header_offset
         .checked_add(header_len)
         .context("object home record offset overflow")?;
-    let object_header_len = size_of::<TxObjectHeader>();
-    ensure!(
-        write.record.len() >= object_header_len
-            && region.read(record_offset, object_header_len)? == write.record[..object_header_len],
-        "in-place object update must keep the object record header"
-    );
     <super::SelectedAddressing as super::addressing::HomeAddressing>::validate_home_frame(
         &mut |offset, len| region.read(offset, len),
         header_offset,
