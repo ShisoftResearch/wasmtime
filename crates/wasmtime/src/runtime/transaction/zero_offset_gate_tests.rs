@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Barrier};
 
-const OBJECTS: usize = 8;
+const OBJECTS: usize = 16;
 /// Seed value of root `i` is `i * SEED_STRIDE`, so a read names its root.
 const SEED_STRIDE: i32 = 1_000_000;
 /// Zero appends a fresh chunk per commit until GC, which these tests do not run.
@@ -123,6 +123,17 @@ fn attempt(
     instance: &Instance,
     objects: &[ObjectId],
 ) -> Result<core::result::Result<(), String>> {
+    attempt_with(store, instance, objects, true)
+}
+
+/// One attempt; `strict` fails on a commit error that is not a conflict,
+/// otherwise every commit error is returned as the attempt's reason.
+fn attempt_with(
+    store: &mut Store<()>,
+    instance: &Instance,
+    objects: &[ObjectId],
+    strict: bool,
+) -> Result<core::result::Result<(), String>> {
     let runtime = runtime(store);
     let id: TransactionId = store
         .transaction_state_mut()
@@ -164,7 +175,7 @@ fn attempt(
             // A certification or lock conflict aborts the attempt; anything
             // else (an uncertain outcome, a storage error) fails the test.
             ensure!(
-                text.contains("conflict") || text.contains("abort"),
+                !strict || text.contains("conflict") || text.contains("abort"),
                 "commit failed: {text}"
             );
             Ok(Err(format!("commit: {text}")))
@@ -534,5 +545,126 @@ fn chain_timestamps_restart_above_the_durable_floor_under_every_cut() -> Result<
         TransactionLoggingScheme::compiled(),
         events * 2
     );
+    Ok(())
+}
+
+/// Regression (2026-11-28, found by the MVCC-domains round on the main line):
+/// with 16 workers, MVCC Zero object commits on offsets failed with "direct
+/// publication requires storage recovery". Sixteen workers commit on
+/// disjoint objects until the log is full (the profile harness ran no
+/// persistent GC on a fixed log): every commit must succeed or fail
+/// retryably, and no failure may push the region into recovery; afterwards
+/// the region still admits transactions and every acknowledged commit
+/// survives a reopen.
+#[test]
+fn sixteen_workers_never_push_the_region_into_recovery() -> Result<()> {
+    const WORKERS: usize = 16;
+    const ATTEMPTS: usize = 160;
+    let _clear = clear_current_thread_transaction_on_drop_for_test();
+    let (engine, module) = module()?;
+    let directory = tempfile::tempdir()?;
+    // Small enough that 16 workers x 160 Zero commits (a fresh chunk each)
+    // run the log out of space, large enough for the seed.
+    let (expected, errors) = {
+        let (mut owner, instance) = open(&engine, &module, directory.path(), Some(2048))?;
+        instance
+            .get_typed_func::<(), ()>(&mut owner, "seed")?
+            .call(&mut owner, ())?;
+        let objects = seeded_objects(&mut owner)?;
+        let mut stores = (0..WORKERS)
+            .map(|_| attach(&engine, &module, &owner))
+            .collect::<Result<Vec<_>>>()?;
+        for (worker, (store, instance)) in stores.iter_mut().enumerate() {
+            ensure!(
+                increment(store, instance, &[objects[worker]])?,
+                "worker {worker}'s first commit failed"
+            );
+        }
+        let barrier = Arc::new(Barrier::new(WORKERS));
+        let results = std::thread::scope(|scope| {
+            let handles = stores
+                .into_iter()
+                .enumerate()
+                .map(|(worker, (mut store, instance))| {
+                    let barrier = barrier.clone();
+                    let object = objects[worker];
+                    scope.spawn(move || -> Result<(usize, Vec<String>)> {
+                        let _clear = clear_current_thread_transaction_on_drop_for_test();
+                        crate::runtime::vm::block_region::image_refresh_counter::without_checks_on_this_thread();
+                        barrier.wait();
+                        let mut committed = 1;
+                        let mut errors = Vec::new();
+                        for _ in 1..ATTEMPTS {
+                            match attempt_with(&mut store, &instance, &[object], false) {
+                                Ok(Ok(())) => committed += 1,
+                                Ok(Err(reason)) => errors.push(reason),
+                                Err(error) => errors.push(format!("begin/abort: {error:#}")),
+                            }
+                        }
+                        // The worker's own Store still admits transactions.
+                        let runtime = runtime(&store);
+                        if let Err(error) = store
+                            .transaction_state_mut()
+                            .begin_with_region_runtime(&runtime)
+                            .and_then(|_| store.transaction_state_mut().abort())
+                        {
+                            errors.push(format!("final begin: {error:#}"));
+                        }
+                        drop((store, instance));
+                        Ok((committed, errors))
+                    })
+                })
+                .collect::<Vec<_>>();
+            handles
+                .into_iter()
+                .map(|handle| handle.join().expect("worker panicked"))
+                .collect::<Result<Vec<_>>>()
+        })?;
+        let mut expected = vec![0i32; OBJECTS];
+        let mut errors = BTreeMap::<String, usize>::new();
+        for (worker, (committed, reasons)) in results.into_iter().enumerate() {
+            expected[worker] = i32::try_from(committed)?;
+            for reason in reasons {
+                *errors.entry(reason).or_default() += 1;
+            }
+        }
+        eprintln!(
+            "sixteen-workers scheme={:?}: committed {:?}; failures {errors:#?}",
+            TransactionLoggingScheme::compiled(),
+            expected
+        );
+        // A full log leaves a durable GC pending, which refuses new
+        // transactions (a retryable refusal); the owner is now the only
+        // Store and runs it.
+        let mut values = roots(&mut owner, &instance);
+        for _ in 0..4 {
+            if values.is_ok() {
+                break;
+            }
+            owner.transaction_persistent_gc(crate::TransactionPersistentGcConfig::default())?;
+            values = roots(&mut owner, &instance);
+        }
+        for (root, (&value, &count)) in values?.iter().zip(&expected).enumerate() {
+            ensure!(
+                value == i32::try_from(root)? * SEED_STRIDE + count,
+                "root {root}: {count} commits acknowledged, {value} visible"
+            );
+        }
+        (expected, errors)
+    };
+    for reason in errors.keys() {
+        ensure!(
+            !reason.contains("recovery"),
+            "a commit pushed the region into recovery: {reason}"
+        );
+    }
+    let (mut store, instance) = open(&engine, &module, directory.path(), None)?;
+    let values = roots(&mut store, &instance)?;
+    for (root, (&value, &count)) in values.iter().zip(&expected).enumerate() {
+        ensure!(
+            value == i32::try_from(root)? * SEED_STRIDE + count,
+            "root {root} after reopen: {value}, {count} acknowledged"
+        );
+    }
     Ok(())
 }

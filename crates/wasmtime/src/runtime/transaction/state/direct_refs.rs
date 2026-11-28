@@ -456,6 +456,10 @@ impl TransactionState {
                     );
                 }
             }
+            // Nothing of the batch reached storage: abort like any commit
+            // that failed before its durable step (the chain plan registered
+            // nothing; the caller's abort releases the reservation).
+            Err(error) if error.is::<persist::DirectBatchNotWritten>() => {}
             Err(_) => {
                 self.quarantine_active_publication_for_recovery()?;
             }
