@@ -651,6 +651,9 @@ mod global_read_tests;
 mod restart_undo_tests;
 #[cfg(test)]
 mod in_place_home_tests;
+// Commits after a persistent GC skip the publication rescan (F4, 2026-11-28).
+#[cfg(all(test, feature = "cranelift", feature = "gc", feature = "wat", unix))]
+mod gc_after_commit_tests;
 // In-place homes on persistent offsets with Undo or Redo logging (design
 // 2026-11-20, phases 1 and 2).
 #[cfg(all(

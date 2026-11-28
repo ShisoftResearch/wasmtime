@@ -1,0 +1,17 @@
+case                           aabase      fix
+mvcc alias                      -0.5%    +0.8%
+mvcc array_scalar               +0.3%    -0.5%
+mvcc cold_transactions          +0.2%    -1.6%
+mvcc round_robin                -0.4%    +0.6%
+mvcc scalar_cast                -0.3%    -1.1%
+mvcc scalar_precast             +0.9%    -5.1%
+offset alias                    +0.5%    -3.2%
+offset array_scalar             +1.4%    -1.7%
+offset cold_transactions        +0.4%    -2.7%
+offset round_robin              +0.1%    -1.7%
+offset scalar_cast              -0.1%    -0.9%
+offset scalar_precast           +2.0%    -1.4%
+table cold_transactions         +0.1%    +0.6%
+table scalar_cast               +0.3%    +1.1%
+worst                           +2.0%    +1.1%
+all 14 within 3%                  yes      yes
