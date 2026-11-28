@@ -257,8 +257,11 @@ PLAN_PARTS: dict[str, dict[str, Any]] = {
         "read_ratios": [0],
         "gc": ["off", "on"],
         "workers": [1],
+        # About 40k commits/s at 1 worker and one GC per 4096 write commits
+        # (smoke, 2026-11-28): 10 s gives tens of GC calls even for Zero's
+        # slower GC-on cells (about 11k/s).
         "warmup_ms": 1000,
-        "measure_ms": 20000,
+        "measure_ms": 10000,
         "repetitions": 5,
     },
 }
