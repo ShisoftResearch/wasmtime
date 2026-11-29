@@ -6,7 +6,8 @@ changed code, or cases moved both ways between builds. This document defines a p
 causes, validates it with controls, and applies it to the accepted shifts. Tools: `scripts/layout-attribution/`
 (prefix `la-`). Selene directory: `/mnt/nvme-scratch/shisoft/layout-attr-20261128/` (`ev/` holds the evidence).
 
-STATUS: protocol built, validated by controls, and applied to the accepted shifts, the gate case and F2 (2026-11-28/29).
+STATUS: protocol built, validated by controls, applied to the accepted shifts, the gate case and F2; the N1
+read-path cost is fixed on `fix/direct-read-inlining-2026-11-29` (2026-11-29 follow-ups at the end).
 
 ## Protocol
 
@@ -300,7 +301,125 @@ target dirs, Optane data dirs, the scratch branches `scratch/la-gate-inline-2026
 `*.hot.json` files are gzipped, so gunzip them before re-running `la-verdict.py`), `jit/` (serialized modules),
 `scripts/`, and `ev/queue-scripts/` (the exact batch scripts that ran).
 
-Open follow-ups: (1) attribute mvcc cold_transactions after F2 (+3.6% cumulative, +2.2% for the F2 step) with
-coverage and 30 layouts; (2) test `#[inline(always)]` on `StableReadRange::with_range` and on
-`<DirectReadCacheGuard as Drop>::drop` against item 3's cost; (3) rerun the small "unresolved" cumulative cases
-with 30 layouts.
+Follow-ups (1)-(3) of 2026-11-28 are done; see the 2026-11-29 section below.
+
+## Follow-ups 2026-11-29 (main line eee0c63027)
+
+All with 30 random layouts plus the unshuffled link (seeds 0..30). Warm cases: 3 runs per layout. Cold
+cases: 9 runs per layout. 5,580 runs, all ok. Evidence on Selene: `ev/fix1/`, `ev/f2m/`, `ev/u30/`,
+`ev/fix0-624699505e/` (the first candidate), `ev/suite-8c81ed8168/` (lib suites).
+
+### 1. The N1 read-path cost: fixed by one attribute
+
+`fix/direct-read-inlining-2026-11-29` (`66c137ef70`; measured as `8c81ed8168`, the same tree before the
+commit message was reworded): `#[inline(always)]` on `StableReadRange::with_range`
+(`block_region/immutable_read.rs`) only.
+
+- A first candidate (`624699505e`) also put `#[inline]` on the `ImmutableMappedRange::with_range` forwarder and
+  on `<DirectReadCacheGuard as Drop>::drop`. On the main line the guard's drop is already inline (no
+  out-of-line symbol in `eee0c63027`), and the forwarder is not on the path, so both were dropped to keep the
+  change minimal.
+
+**Disassembly, main vs fix (offset):**
+- 39 functions differ; only 2 are on the path.
+  - `DirectBorrowedView::read_admitted` (68 -> 113 instructions) now contains the range check and decode.
+  - The out-of-line `StableReadRange::with_range::<DirectBorrowedRead, read_admitted::{closure#0}>`
+    (82 instructions) is gone.
+- On the scalar path the read makes one call (the numeric decode, through the GOT) where the main line made
+  two (`with_range`, then the decode).
+- The other new `call *` sites in `read_admitted` are error constructors (`ensure!`/`context` paths).
+  `la-fndiff.py` counts GOT-relative calls to functions in other codegen units as "indirect" (rustc's no-plt
+  default); they are not dynamic dispatch.
+- MVCC: 18 functions on the path. The `transaction_*` libcall shims now inline
+  `catch_unwind_and_record_trap` (more inlining, no new out-of-line function).
+- Table: the same attribute changes inlining on the table read path. `ObjectTableAddressing::read_field`
+  grows 169 -> 321 instructions, and `decode_object_numeric_abi`/`decode_object_value` become out-of-line
+  calls. The table cases measure +0.5% [-0.5, +1.6] and -0.6% [-1.7, +0.6], i.e. layout.
+
+| case | default link | randomized fix/main | verdict |
+| --- | --- | --- | --- |
+| offset scalar_precast | -6.7 | **-5.6 [-7.5, -4.1]** | abstraction gain |
+| mvcc scalar_precast | -7.6 | **-6.1 [-7.1, -5.0]** | abstraction gain |
+| mvcc alias | -6.2 | -3.2 [-4.0, -2.3] | abstraction gain |
+| mvcc scalar_cast | +5.1 | -2.1 [-3.4, -0.7] | unresolved (faster) |
+| mvcc round_robin | -0.8 | -1.8 [-2.7, -0.8] | unresolved (faster) |
+| mvcc array_scalar | +3.1 | -1.7 [-3.3, -0.0] | unresolved (faster) |
+| offset alias | -1.4 | -1.2 [-2.3, -0.2] | unresolved (faster) |
+| mvcc cold_transactions | -5.4 | -0.8 [-1.9, +0.3] | layout (b) |
+| offset array_scalar | -5.6 | -0.2 [-1.3, +0.9] | layout (b) |
+| offset cold_transactions | -5.7 | -0.3 [-1.2, +0.6] | layout (a+b) |
+| offset round_robin | -1.4 | -0.7 [-1.7, +0.2] | layout (b) |
+| offset scalar_cast | -2.0 | -0.0 [-1.1, +1.0] | layout (b) |
+| table cold_transactions | +1.0 | -0.6 [-1.7, +0.6] | layout (b) |
+| table scalar_cast | -4.8 | +0.5 [-0.5, +1.6] | layout (b) |
+
+No case got slower: the largest upper bound is +1.6% (table scalar_cast). The "unresolved (faster)" rows are
+faster, with an upper bound between -1% and 0. The gain on scalar_precast (-5.6% / -6.1%) matches N1's
++4.5% / +3.8%.
+
+### 2. mvcc cold_transactions after F2 (30 layouts, one run set of four trees)
+
+| step | randomized | verdict |
+| --- | --- | --- |
+| e5541a4fb6 -> 85afd4f89d | +2.0 [+0.8, +3.2] | not attributed (8 merges) |
+| 85afd4f89d -> cb4552884d (F2) | +0.9 [-0.3, +2.0] | **layout (b)** (117 / 41 executed changed; JIT identical) |
+| cb4552884d -> eee0c63027 (F4) | -0.4 [-1.7, +0.8] | layout |
+| e5541a4fb6 -> eee0c63027 | +2.5 [+1.2, +3.8] | cumulative |
+
+With 30 layouts the +3.6% of the 10-layout run is +2.9% [+1.7, +4.1] (e5541a4fb6 -> cb4552884d). F2 is not
+the cause. The remaining +2.0% lies in the merges between e5541a4fb6 and 85afd4f89d: logging cost model,
+watchdog, N1 in-flight scan, object-commit scaling, offset commit scaling, MVCC domains, logging fairness and
+the matrix harness. Naming it needs a per-merge bisection (about 8 more trees); not done yet.
+
+### 3. The small unresolved cumulative cases, 30 layouts (e5541a4fb6 -> eee0c63027)
+
+| case | default link | randomized | verdict | fix vs main (same day, other run set) |
+| --- | --- | --- | --- | --- |
+| offset alias | +2.6 | +1.6 [+0.4, +2.8] | unresolved | -1.2 [-2.3, -0.2] |
+| offset scalar_cast | -2.2 | +1.4 [+0.3, +2.6] | unresolved | -0.0 [-1.1, +1.0] |
+| mvcc alias | +1.1 | +2.0 [+0.8, +3.1] | unresolved | -3.2 [-4.0, -2.3] |
+| mvcc scalar_cast | +7.5 | +2.7 [+0.9, +4.3] | unresolved | -2.1 [-3.4, -0.7] |
+
+With 30 layouts all four are small but real slowdowns (lower bounds +0.3 to +0.9%), below the "abstraction
+cost" threshold (lower bound > 1%) and under 3% at the point estimate. mvcc scalar_cast's upper bound is
++4.3%. With the fix, the last column more than cancels both alias cases and mvcc scalar_cast. That is an
+estimate from two different run sets, not a measured fix-vs-e5541a4fb6 comparison.
+
+### Lib suites of the fix (offset and MVCC rows of the 2026-11-27 matrix)
+
+`cargo test -p wasmtime --lib`, the feature mapping of `fm27-job.sh`, `-j 24 --test-threads 32`, three rows at
+a time on node 1 (`ev/queue-scripts/la-suite.sh`, `ev/suite-8c81ed8168/`). All 13 rows compile, and every
+test passes except one, which also fails on the main line:
+
+| row | passed / failed / ignored |
+| --- | --- |
+| offset | 2764 / 1 / 23 |
+| offset + mvcc | 2945 / 1 / 24 |
+| offset + undo + mvcc | 2982 / 1 / 60 |
+| offset + redo + mvcc | 2984 / 1 / 60 |
+| gcmoving | 2800 / 1 / 25 |
+| gcmoving + redo + mvcc | 3021 / 1 / 63 |
+| optimistic-validation + offset + undo | 2752 / 1 / 62 |
+| timestamp-ordering + mvcc + offset + redo | 2959 / 1 / 60 |
+| mvcc | 2675 / 1 / 24 |
+| parallel + mvcc | 2680 / 1 / 26 |
+| parallel + undo + mvcc | 2706 / 1 / 61 |
+| nowait-abort + mvcc | 2649 / 1 / 24 |
+| wound-wait + mvcc | 2660 / 1 / 24 |
+
+The one failure is in every row: `runtime::transaction::benchmark::object::tests::object_cells_run_and_check_their_invariants`
+(matrix harness, `db325e5527`). Its assertion `record.metrics.gc.barriers > 0` failed for a different GC
+cell (`gc: true, workers: 1`; HotKey, DisjointWrites, WriteSkew) in different rows. That check needs at least
+16 write commits inside a 100 ms measurement window.
+
+It is not caused by the fix:
+- The test passes alone on both trees.
+- With the full offset+mvcc suite run alone, one at a time, it fails on the fix (`seq1`) and on main
+  `eee0c63027` (`seq2`, DisjointWrites); see `ev/suite-main-check/`.
+- A first main run while two fix suites were also running passed (2946 / 0 / 24).
+
+So it is a load-dependent test on the main line, and its owner should look at it (window or interval). The
+other counts equal main's offset+mvcc count (2946 = 2945 + 1); the attribute adds no test.
+
+Cleanup (2026-11-29): trees, binaries, target dirs and the test TMPDIRs are removed again. `ev/` (3.8 GB with
+`jit/`; hot sets gzipped) and `scripts/` are kept.
