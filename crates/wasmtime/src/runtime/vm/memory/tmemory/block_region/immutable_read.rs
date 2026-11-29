@@ -174,6 +174,12 @@ impl StableReadRange<'_> {
     /// The callback must perform only non-reentrant decoding into owned values:
     /// no runtime/guest/host calls, yielding, mutation or admission invalidation.
     /// It must not save a mapped reference or raw pointer for later access.
+    //
+    // Inlined into every direct scalar read (`DirectBorrowedView::read_admitted`).
+    // Since N1 (3520ff94cd) changed unrelated code in this crate, LLVM kept this
+    // instance out of line: +4.5% offset / +3.8% MVCC `scalar_precast` over 30
+    // random link layouts (docs/shisoft/2026-11-28-layout-attribution.md, item 3).
+    #[inline(always)]
     pub(crate) unsafe fn with_range<R>(
         &self,
         relative_offset: usize,
