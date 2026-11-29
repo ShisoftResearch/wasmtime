@@ -908,8 +908,44 @@ test), `e0eace8111` (read fix and tests). Evidence on Selene:
 `evidence/suites-g5-pre-fix/`, `suites-g5-fix1/`, `suites-g5-fix2/`,
 `suites-g5-targeted/` (targeted runs while the tests were written),
 `suites-g5-full-ff286b/` (the first full run, stopped after the offset row
-for the watchdog finding below), `suites-g5/` (the full suites), tree `g5`
-= `78d3c2bf8a` (`suites-g5.note`).
+for the watchdog finding below), `suites-g5-full-78d3c2/` (stopped after
+three rows, all passing, for the main-line merge), `suites-g5/` (the full
+suites), tree `g5` = `e887f42e42`, the merge of the main line `cb4552884d`
+(Redo retirement F2, home-store pending shards; no conflicts) into
+`78d3c2bf8a` (`suites-g5.note`; `crates/` checked equal with
+`rsync -rlcn`).
+
+**Lib suites at `e887f42e42`** (the 10 offset rows and 5 MVCC rows of
+`2026-11-27-final-matrix.md`, debug, node 1, `--test-threads 16`, under
+`build-guard2.sh`; `suites-g5/`):
+
+| row | passed | failed | ignored |
+| --- | ---: | ---: | ---: |
+| offset | 2,784 | 0 | 23 |
+| offset-mvcc | 2,969 | 0 | 24 |
+| offset-undo | 2,794 | 0 | 62 |
+| offset-redo | 2,804 | 0 | 62 |
+| offset-undo-mvcc | 3,006 | 0 | 60 |
+| offset-redo-mvcc | 3,008 | 0 | 60 |
+| gcmoving | 2,820 | 0 | 25 |
+| gcmoving-redo-mvcc | 3,045 | 0 | 63 |
+| ov-offset-undo | 2,772 | 0 | 62 |
+| to-mvcc-offset-redo | 2,983 | 0 | 60 |
+| mvcc | 2,677 | 0 | 24 |
+| parallel-undo-mvcc | 2,708 | 0 | 61 |
+| parallel-mvcc | 2,682 | 0 | 26 |
+| nowait-abort-mvcc | 2,651 | 0 | 24 |
+| wound-wait-mvcc | 2,662 | 0 | 24 |
+
+Every row passes with 0 failures, including the harness test. Test names
+(`scripts/zg5-listdiff/`, `suites-g5/listdiff.txt`): the tip's run-log names
+(should-panic lines included) against the `--list` of `f0ab1d38fb`
+(`suites-basem*`; `85afd4f89d` changed docs only), every added name is one
+this branch adds (20 in single-version offset rows, 24 in MVCC offset rows,
+2 in the object-table rows: `graph_commit_read_tests`) or one the main line
+added up to `cb4552884d` (4 or 7 per row); the only removed names are the
+two coordinator tests this branch renamed (section 7), in the MVCC offset
+rows. Nothing else differs.
 
 **Model** (section 5.1): the directory entries are installed one object at a
 time after the commit point and before publication, as the code does. One
