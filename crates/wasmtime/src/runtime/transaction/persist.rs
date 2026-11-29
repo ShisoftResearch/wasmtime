@@ -5686,6 +5686,25 @@ pub(crate) struct StreamPublisher<'a, S> {
     direct_chain: Option<DirectPublicationPlan>,
 }
 
+
+/// Context of a direct record batch whose reservation failed (for example
+/// when the log is out of chunks): no record of the batch was written, so no
+/// durable body names an object's current tail as its predecessor, and the
+/// commit can abort and be retried instead of requiring recovery
+/// (`TransactionState::settle_direct_publication`). Any later failure of a
+/// batch may have left such a body (a retry would fork the chain), so it
+/// still quarantines.
+/// It displays the reservation error's own message, so the error text a
+/// caller sees is unchanged.
+#[derive(Debug)]
+pub(crate) struct DirectBatchNotWritten(String);
+
+impl core::fmt::Display for DirectBatchNotWritten {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
 impl<'a, S> StreamPublisher<'a, S>
 where
     S: DurableSink,
@@ -5952,7 +5971,18 @@ where
             let batch = if lengths.is_empty() {
                 None
             } else {
-                Some(self.sink.prepare_direct_records(&lengths)?)
+                // A failed reservation wrote no record of this batch (an
+                // abandoned reservation leaves only empty framed chunks), so
+                // no body names the current tail: the caller may abort the
+                // commit instead of quarantining it (`DirectBatchNotWritten`).
+                Some(
+                    self.sink
+                        .prepare_direct_records(&lengths)
+                        .map_err(|error| {
+                            let message = error.to_string();
+                            error.context(DirectBatchNotWritten(message))
+                        })?,
+                )
             };
             #[cfg(test)]
             super::cost_probe::mark("pa.prepare_records");

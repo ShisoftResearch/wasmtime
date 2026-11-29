@@ -1013,6 +1013,28 @@ pub(crate) trait ObjectAccessAddressing: Addressing {
         object: ObjectId,
         request: ObjectRead,
     ) -> Result<Option<ObjectReadResult>>;
+    /// The version of the durable object `object` visible to the active
+    /// transaction's snapshot, where the mode keeps durable versions outside
+    /// the visibility layer; `None` takes the visibility layer's read.
+    /// Called by `TransactionStateG::read_object_request`'s canonical path
+    /// after the read permission and validation of a persistent object.
+    /// Offsets under MVCC: a durable commit's object versions live only in
+    /// the physical chain (`stage_native_commit_history` keeps no RAM
+    /// history of them), and the object's current record is the newest
+    /// installed member, which a commit installs before its timestamp is
+    /// published and later commits keep replacing; so the read selects
+    /// along the chain like a direct read of the object's word
+    /// (2026-11-28, matrix finding F3). Single-version offsets, the in-place
+    /// schemes (Undo/Redo: the home version store answers through the
+    /// visibility layer) and the object table: always `None` (the current
+    /// record is the version the concurrency policy admits; the MVCC domains
+    /// hold the table's history).
+    fn read_durable_object(
+        state: &mut TransactionStateG<Self::Components>,
+        objects: &mut ObjectTable,
+        object: ObjectId,
+        request: ObjectRead,
+    ) -> Result<Option<ObjectReadResult>>;
 }
 
 /// How a control capture certifies a survivor whose current record has no

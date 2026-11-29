@@ -6,8 +6,9 @@ from pathlib import Path
 here=Path(__file__).resolve().parent
 jar=Path('/home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar')
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
-cfgs=sorted(here.glob('*.cfg')) if len(sys.argv)<2 else [here/(n+'.cfg') for n in sys.argv[1:]]
-r={'inputs':{p.name:sha(p) for p in [here/'WriteSetChain.tla',here/'run_write_set.py',*sorted(here.glob('*.cfg'))]},'jar_sha256':sha(jar),'runs':[]}
+own=lambda: sorted(p for p in here.glob('*.cfg') if not p.name.startswith('gp_'))  # gp_*: GateProtocol.tla
+cfgs=own() if len(sys.argv)<2 else [here/(n+'.cfg') for n in sys.argv[1:]]
+r={'inputs':{p.name:sha(p) for p in [here/'WriteSetChain.tla',here/'run_write_set.py',*own()]},'jar_sha256':sha(jar),'runs':[]}
 for cfg in cfgs:
     name=cfg.stem; inv=re.search(r'^INVARIANT (\w+)',cfg.read_text(),re.M).group(1)
     expect=(0,'No error has been found') if name.startswith('safe') else (12,f'Invariant {inv} is violated')

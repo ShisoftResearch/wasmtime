@@ -955,3 +955,95 @@ fn scoped_certificate_keeps_exact_membership_and_a_fresh_shared_decision() -> Re
     );
     Ok(())
 }
+
+/// `UniqueStamps` (single-version clock): two commits that reserve before
+/// either publishes get distinct timestamps. The old `floor + 1` gave both
+/// the same one (`WriteSetChain.tla`, fault `floor-plus-one`).
+#[test]
+fn reserved_chain_timestamps_are_unique_before_any_commit() -> Result<()> {
+    let chain = DirectChain::default();
+    assert_eq!(chain.next_timestamp()?, 1);
+    assert_eq!(chain.reserve_timestamp()?, 1);
+    assert_eq!(chain.reserve_timestamp()?, 2);
+    assert_eq!(chain.timestamp_floor()?, 0);
+    assert_eq!(chain.next_timestamp()?, 3);
+    Ok(())
+}
+
+/// Commits of disjoint objects may publish out of timestamp order: the
+/// floor is the greatest committed timestamp, never lowered, and an aborted
+/// reservation is not handed out again.
+#[test]
+fn out_of_order_commits_keep_the_greatest_floor_and_burn_aborted_values() -> Result<()> {
+    let chain = DirectChain::default();
+    let first = chain.reserve_timestamp()?;
+    let second = chain.reserve_timestamp()?;
+    let aborted = chain.reserve_timestamp()?;
+    chain.observe_timestamp(second)?;
+    chain.observe_timestamp(first)?;
+    assert_eq!(chain.timestamp_floor()?, second);
+    assert_eq!(chain.reserve_timestamp()?, aborted + 1);
+    Ok(())
+}
+
+/// Reservations from many threads at once are distinct.
+#[test]
+fn concurrent_chain_reservations_are_unique() -> Result<()> {
+    let chain = Arc::new(DirectChain::default());
+    let threads = (0..8)
+        .map(|_| {
+            let chain = chain.clone();
+            std::thread::spawn(move || {
+                (0..500)
+                    .map(|_| chain.reserve_timestamp().unwrap())
+                    .collect::<Vec<_>>()
+            })
+        })
+        .collect::<Vec<_>>();
+    let mut all = threads
+        .into_iter()
+        .flat_map(|thread| thread.join().unwrap())
+        .collect::<Vec<_>>();
+    all.sort_unstable();
+    let count = all.len();
+    all.dedup();
+    assert_eq!(all.len(), count);
+    assert_eq!(*all.last().unwrap(), 4000);
+    Ok(())
+}
+
+/// Recovery: the clock is RAM and restarts at the recovered floor (the
+/// greatest durable committed timestamp), so every later timestamp is above
+/// every committed one. A live checkpoint install keeps the clock, so values
+/// reserved before it stay burned.
+#[test]
+fn the_chain_clock_restarts_at_the_recovered_floor_and_survives_checkpoints() -> Result<()> {
+    let chain = DirectChain::default();
+    for _ in 0..50 {
+        chain.reserve_timestamp()?;
+    }
+    install(&chain, DirectChain::prepare_recovered_state(30, Vec::<DirectChainPublication>::new())?)?;
+    assert_eq!(chain.timestamp_floor()?, 30);
+    assert_eq!(chain.reserve_timestamp()?, 31);
+    for _ in 0..9 {
+        chain.reserve_timestamp()?;
+    }
+    let prepared = DirectChain::prepare_recovered_state(35, Vec::<DirectChainPublication>::new())?;
+    let prepared = chain.preserve_uncovered_checkpoint_members(prepared, |_| Ok(true))?;
+    let displaced = chain.lock_recovered_install()?.install(prepared);
+    drop(displaced);
+    assert_eq!(chain.timestamp_floor()?, 35);
+    assert_eq!(chain.reserve_timestamp()?, 41);
+    Ok(())
+}
+
+/// The clock never hands out `u64::MAX`.
+#[test]
+fn the_chain_clock_refuses_exhaustion() -> Result<()> {
+    let chain = DirectChain::default();
+    install(&chain, DirectChain::prepare_recovered_state(u64::MAX - 2, Vec::<DirectChainPublication>::new())?)?;
+    assert_eq!(chain.reserve_timestamp()?, u64::MAX - 1);
+    assert!(chain.reserve_timestamp().is_err());
+    assert!(chain.reserve_timestamp().is_err());
+    Ok(())
+}

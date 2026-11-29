@@ -145,6 +145,7 @@ impl TransactionRegionRuntime {
         self.close_user_admission_fast();
         admission.durable_gc_pending = true;
         admission.direct_chain_recovery_required = true;
+        self.0.direct_object_gates.set_recovery_required(true);
         admission.retained_phase = None;
         Ok(())
     }

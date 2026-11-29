@@ -136,6 +136,7 @@ impl PreparedRecoveredRuntimeInstall {
         ensure!(
             !SELECTED_IS_OFFSET
                 || (!admission.direct_chain_publication_active
+                    && admission.direct_chain_shared_holders == 0
                     && !admission.direct_reference_relocation_active),
             "recovery installation requires old publication/relocation owners to unwind"
         );
@@ -193,6 +194,7 @@ impl PreparedRecoveredRuntimeInstall {
         let result = install_local();
         if SELECTED_IS_OFFSET {
             admission.direct_chain_recovery_required = false;
+            self.runtime.0.direct_object_gates.set_recovery_required(false);
         }
         drop(chain);
         drop(directory);

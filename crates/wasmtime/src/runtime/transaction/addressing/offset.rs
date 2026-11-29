@@ -172,27 +172,33 @@ impl HomeAddressing for PersistentOffset {
 /// nothing: identities make every reference survive a commit. Offsets must
 /// link each published record to its predecessor in the object's physical
 /// version chain and rewrite the stack, global, table and workspace words
-/// that name a newly published object, which costs a commit admission and,
-/// for a commit that publishes objects, serializes it with the others of the
-/// same region runtime.
+/// that name a newly published object, which costs a commit admission. A
+/// commit that appends versions to existing objects only excludes the other
+/// writers of those objects (per-object gates); one that births objects,
+/// relocates local handles or changes roots excludes every other chain
+/// publication of the region runtime.
 ///
 /// **State:** stateless marker. The commit's staged state lives in
 /// `DirectStateExt` (chain bases, source pins, the pending chain
 /// publication, a quarantined admission) and in the associated values:
 /// `PreparedDirectCommit` (mode `Volatile`, `NativeNoMove` or
 /// `NativeGraph`; the log's plan identity; the transaction; whether local
-/// handles are rewritten), `DirectChainPublicationGuard`, the targets map
+/// handles are rewritten; the gated objects of a per-object commit),
+/// `DirectChainPublicationGuard`, the targets map
 /// (object to the reference word of its new record) and
 /// `DirectPublicationPlan`.
 ///
 /// **Hot path:** on every Zero offset commit. A volatile-log or no-graph
 /// commit takes no admission and no plan. A `NativeGraph` commit does one
 /// directory lookup and source pin per written object (`BTreeMap` chain
-/// bases), waits at the direct-chain publication gate (GC-state mutex and
-/// condvar, one native-graph commit at a time per region runtime) with a
-/// user region permit, plans the batch's chain links, and, when it rewrites
-/// local handles, freezes Store attachment and relocates words around the
-/// commit point.
+/// bases) and takes the direct-chain publication gate with a user region
+/// permit: shared (one GC-state mutex entry) plus one sharded gate per
+/// written object when it only appends to existing chains, so commits of
+/// disjoint objects run in parallel; exclusive otherwise (one such commit per
+/// region runtime, and none beside a per-object holder). It plans the batch's
+/// chain links (reference tails of objects it does not write stop before
+/// pending members), and, when it rewrites local handles, freezes Store
+/// attachment and relocates words around the commit point.
 ///
 /// Manual: M04 4.5 (Addressing component, "Persistent offsets"); M02 2.3
 /// (The commit sequence).
@@ -712,6 +718,35 @@ impl ObjectAccessAddressing for PersistentOffset {
         _request: ObjectRead,
     ) -> Result<Option<ObjectReadResult>> {
         Ok(None)
+    }
+    /// Under MVCC the snapshot-visible member of the object's physical chain
+    /// (`read_durable_object_at_snapshot`); single-version builds compile to
+    /// `None`. Undo/Redo keep an object's later versions in the home version
+    /// store, which the visibility layer selects at the snapshot
+    /// (`in_place::select`), so they take the chain path only where that
+    /// layer is wrong: a snapshot older than the home's birth, or a volatile
+    /// history from before a promotion (`in_place_identity_read_needs_word`).
+    /// Taking the chain path for every Undo/Redo read cost an MVCC Undo
+    /// commit of the profile 50 % at 16 workers (2026-11-28 sweep,
+    /// `evidence/sweep-tip/`).
+    #[inline(always)]
+    fn read_durable_object(
+        state: &mut TransactionStateG<Self::Components>,
+        objects: &mut ObjectTable,
+        object: ObjectId,
+        request: ObjectRead,
+    ) -> Result<Option<ObjectReadResult>> {
+        use crate::runtime::transaction::visibility::{SelectedVisibility, Visibility};
+        use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
+        if !<SelectedVisibility as Visibility>::MULTIVERSION {
+            return Ok(None);
+        }
+        if <SelectedLoggingScheme as LoggingScheme>::IN_PLACE_OBJECTS
+            && !state.in_place_identity_read_needs_word(object)?
+        {
+            return Ok(None);
+        }
+        state.read_durable_object_at_snapshot(objects, object, request)
     }
 }
 

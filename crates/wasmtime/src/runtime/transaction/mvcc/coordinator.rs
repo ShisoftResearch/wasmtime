@@ -3,7 +3,7 @@ use super::super::object_gc::MvccGcMetadata;
 use super::super::visibility::CommitTimestamp;
 use super::{CommitRecord, CommitState};
 use crate::prelude::*;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Condvar;
@@ -24,7 +24,20 @@ struct CoordinatorState {
     #[cfg(test)]
     fail_finish_snapshot_once: bool,
     pending_commits: usize,
-    reserved_timestamp: Option<CommitTimestamp>,
+    /// The last timestamp handed out, by a reservation or a publication.
+    /// Never below `visible_timestamp`; every value in
+    /// `visible_timestamp + 1 ..= issued` is outstanding in `reserved` or
+    /// was aborted (burned: a timestamp is never handed out twice between
+    /// recoveries, so chain timestamps stay unique).
+    issued: CommitTimestamp,
+    /// Outstanding reservations (offset chain publications reserve before
+    /// their durable seal; a publication without one reserves when it
+    /// publishes while others are outstanding). Every member is above
+    /// `visible_timestamp`. A publication waits until its timestamp is the
+    /// smallest member, so `visible_timestamp` only passes decided
+    /// prefixes and a snapshot never changes (model `WriteSetChain.tla`,
+    /// `Advance` and `SnapshotStable`; `GateProtocol.tla`, `Publish`).
+    reserved: BTreeSet<CommitTimestamp>,
     recovery_required: bool,
     #[cfg(test)]
     reservation_waiting: Option<std::sync::mpsc::Sender<()>>,
@@ -180,6 +193,11 @@ impl PreparedRecoveredCoordinatorInstall<'_> {
         // Old application snapshots and reservations were excluded in prepare.
         self.state.visible_timestamp = self.floor;
         self.state.baseline_timestamp = self.floor;
+        // The RAM clock restarts at the durable floor (the greatest
+        // recovered committed timestamp), not at the old process's clock:
+        // only durable decisions survive, and every later timestamp is
+        // above every committed one (`GateProtocol.tla`, `Recover`).
+        self.state.issued = self.floor;
         self.state.recovery_required = false;
         self.state.publish_horizon();
     }
@@ -201,10 +219,7 @@ impl MvccCoordinator {
             state.active_snapshots.is_empty(),
             "MVCC snapshots are active"
         );
-        ensure!(
-            state.reserved_timestamp.is_none(),
-            "MVCC timestamp is reserved"
-        );
+        ensure!(state.reserved.is_empty(), "MVCC timestamp is reserved");
         Ok(PreparedRecoveredCoordinatorInstall { state, floor })
     }
 
@@ -248,12 +263,10 @@ impl MvccCoordinator {
             state.active_snapshots.is_empty(),
             "MVCC snapshots are active"
         );
-        ensure!(
-            state.reserved_timestamp.is_none(),
-            "MVCC timestamp is reserved"
-        );
+        ensure!(state.reserved.is_empty(), "MVCC timestamp is reserved");
         state.visible_timestamp = state.visible_timestamp.max(durable_max);
         state.baseline_timestamp = state.baseline_timestamp.max(durable_max);
+        state.issued = state.issued.max(state.visible_timestamp);
         state.recovery_required = false;
         state.publish_horizon();
         Ok(())
@@ -671,59 +684,69 @@ impl PendingCommitRegistration {
     ///
     /// This leaves both the record and snapshot watermark unchanged. Repeated
     /// calls retain the same reservation, including after a publication error.
-    /// Other reservations and publications wait until this registration is
-    /// published, explicitly aborted, or dropped. Waiting releases the
-    /// coordinator mutex; no coordinator lock survives this call. Callers must
-    /// not hold storage/domain locks needed by the current reservation owner.
-    /// An uncertain durable seal must retain this registration for recovery,
-    /// rather than cancel its reservation by ordinary abort or drop.
+    /// Reservations do not wait for each other: several commits may hold one
+    /// at once (offset chain publications on disjoint objects), each a
+    /// distinct timestamp above every published one. Their publications are
+    /// ordered instead (`publish`). An uncertain durable seal must retain this
+    /// registration for recovery, rather than cancel its reservation by
+    /// ordinary abort or drop.
     pub(crate) fn reserve_timestamp(&mut self) -> Result<CommitTimestamp> {
-        let mut state = self.lock_for_publication()?;
+        let state = self
+            .state
+            .as_ref()
+            .context("pending commit registration is no longer active")?;
+        let mut state = state
+            .lock()
+            .map_err(|_| crate::format_err!("MVCC coordinator lock is poisoned"))?;
+        state.check_admission()?;
         ensure!(
             matches!(self.commit.state(), CommitState::Pending),
             "commit record is no longer pending"
         );
-        let timestamp = match self.reserved_timestamp {
-            Some(timestamp) => return Ok(timestamp),
-            None => next_timestamp(&state)?,
-        };
-        debug_assert!(state.reserved_timestamp.is_none());
-        state.reserved_timestamp = Some(timestamp);
+        if let Some(timestamp) = self.reserved_timestamp {
+            return Ok(timestamp);
+        }
+        let timestamp = issue_timestamp(&mut state)?;
+        state.reserved.insert(timestamp);
         drop(state);
         self.reserved_timestamp = Some(timestamp);
         Ok(timestamp)
     }
 
-    /// Makes the pending record visible at its reserved timestamp, or assigns
-    /// the next consecutive timestamp if no reservation was made.
+    /// Makes the pending record visible at its reserved timestamp, or at a
+    /// fresh one if no reservation was made.
     ///
-    /// In offset builds every publication, including nonobject-only commits,
-    /// waits for another registration's outstanding reservation. Callers must
-    /// not hold storage/domain locks needed by that reservation's owner.
+    /// Publications happen in timestamp order: this waits until every smaller
+    /// outstanding reservation is published or aborted, then sets the record
+    /// and the visible timestamp together, so a snapshot sees exactly a
+    /// decided prefix. A publication without a reservation takes the next
+    /// timestamp; while others are outstanding it reserves it first and waits
+    /// like any other. Callers must not hold storage/domain locks needed by
+    /// the owner of a smaller reservation (every reservation is taken after
+    /// commit admission and certification, so its owner waits for nothing a
+    /// later publisher holds).
     pub(crate) fn publish(&mut self) -> Result<CommitTimestamp> {
-        let mut state = self.lock_for_publication()?;
-        ensure!(
-            matches!(self.commit.state(), CommitState::Pending),
-            "commit record is no longer pending"
-        );
-        #[cfg(feature = "transaction-address-offset")]
-        let timestamp = match self.reserved_timestamp {
-            Some(timestamp) => timestamp,
-            None => next_timestamp(&state)?,
-        };
-        #[cfg(not(feature = "transaction-address-offset"))]
-        let timestamp = next_timestamp(&state)?;
-        #[cfg(all(test, feature = "transaction-address-offset"))]
+        let shared = self
+            .state
+            .clone()
+            .context("pending commit registration is no longer active")?;
+        let (mut state, timestamp) = lock_for_publication(
+            &shared,
+            &self.commit,
+            &mut self.reserved_timestamp,
+            &self.reservation_released,
+        )?;
+        #[cfg(test)]
         if core::mem::take(&mut state.fail_publish_once) {
             bail!("injected commit publication failure");
         }
         self.commit.commit(timestamp)?;
+        debug_assert!(timestamp > state.visible_timestamp);
         state.visible_timestamp = timestamp;
         state.publish_horizon();
-        #[cfg(feature = "transaction-address-offset")]
-        if self.reserved_timestamp.is_some() {
-            debug_assert_eq!(state.reserved_timestamp, self.reserved_timestamp);
-            state.reserved_timestamp = None;
+        if self.reserved_timestamp.take().is_some() {
+            state.reserved.remove(&timestamp);
+            // Wake the next publication in timestamp order.
             self.reservation_released.notify_all();
         }
         state.pending_commits -= 1;
@@ -733,49 +756,12 @@ impl PendingCommitRegistration {
         }
         drop(state);
         self.state = None;
-        #[cfg(feature = "transaction-address-offset")]
-        {
-            self.reserved_timestamp = None;
-        }
         Ok(timestamp)
     }
 
-    fn lock_for_publication(&self) -> Result<MutexGuard<'_, CoordinatorState>> {
-        let state = self
-            .state
-            .as_ref()
-            .context("pending commit registration is no longer active")?;
-        let _timed =
-            crate::runtime::vm::block_region::wait_timer::Timed::new("w_mvcc_coordinator_publish");
-        let state = state
-            .lock()
-            .map_err(|_| crate::format_err!("MVCC coordinator lock is poisoned"))?;
-        #[cfg(feature = "transaction-address-offset")]
-        let state = {
-            let mut state = state;
-            loop {
-                state.check_admission()?;
-                if state.reserved_timestamp.is_none()
-                    || state.reserved_timestamp == self.reserved_timestamp
-                {
-                    break;
-                }
-                #[cfg(test)]
-                if let Some(waiting) = state.reservation_waiting.take() {
-                    let _ = waiting.send(());
-                }
-                state = self
-                    .reservation_released
-                    .wait(state)
-                    .map_err(|_| crate::format_err!("MVCC coordinator lock is poisoned"))?;
-            }
-            state
-        };
-        Ok(state)
-    }
-
-    /// Aborts the pending record and unregisters this pending commit. An offset
-    /// timestamp reservation is cancelled only after the record is aborted.
+    /// Aborts the pending record and unregisters this pending commit. A
+    /// timestamp reservation is released (burned, never reissued) only after
+    /// the record is aborted, which lets the next publication proceed.
     pub(crate) fn abort(&mut self) -> Result<()> {
         let state = self
             .state
@@ -785,10 +771,8 @@ impl PendingCommitRegistration {
             .lock()
             .map_err(|_| crate::format_err!("MVCC coordinator lock is poisoned"))?;
         self.commit.abort()?;
-        #[cfg(feature = "transaction-address-offset")]
-        if self.reserved_timestamp.is_some() {
-            debug_assert_eq!(state.reserved_timestamp, self.reserved_timestamp);
-            state.reserved_timestamp = None;
+        if let Some(timestamp) = self.reserved_timestamp.take() {
+            state.reserved.remove(&timestamp);
             self.reservation_released.notify_all();
         }
         state.pending_commits -= 1;
@@ -798,10 +782,6 @@ impl PendingCommitRegistration {
         }
         drop(state);
         self.state = None;
-        #[cfg(feature = "transaction-address-offset")]
-        {
-            self.reserved_timestamp = None;
-        }
         Ok(())
     }
 }
@@ -821,21 +801,73 @@ impl Drop for PendingCommitRegistration {
                 state.pending_commits_aborted += 1;
             }
         }
-        #[cfg(feature = "transaction-address-offset")]
-        if self.reserved_timestamp.take().is_some() {
-            state.reserved_timestamp = None;
+        if let Some(timestamp) = self.reserved_timestamp.take() {
+            state.reserved.remove(&timestamp);
             self.reservation_released.notify_all();
         }
         state.pending_commits -= 1;
     }
 }
 
-fn next_timestamp(state: &CoordinatorState) -> Result<CommitTimestamp> {
-    state
-        .visible_timestamp
+/// Lock the coordinator once this registration's timestamp is the next
+/// one to publish, and return it. Without a reservation and with none
+/// outstanding, that is the next timestamp at once (the object table's
+/// only case); otherwise the registration reserves one and waits.
+fn lock_for_publication<'a>(
+    state: &'a Mutex<CoordinatorState>,
+    commit: &CommitRecord,
+    reserved_timestamp: &mut Option<CommitTimestamp>,
+    reservation_released: &Condvar,
+) -> Result<(MutexGuard<'a, CoordinatorState>, CommitTimestamp)> {
+    let _timed =
+        crate::runtime::vm::block_region::wait_timer::Timed::new("w_mvcc_coordinator_publish");
+    let mut state = state
+        .lock()
+        .map_err(|_| crate::format_err!("MVCC coordinator lock is poisoned"))?;
+    state.check_admission()?;
+    ensure!(
+        matches!(commit.state(), CommitState::Pending),
+        "commit record is no longer pending"
+    );
+    let timestamp = match *reserved_timestamp {
+        Some(timestamp) => timestamp,
+        None if state.reserved.is_empty() => {
+            let timestamp = issue_timestamp(&mut state)?;
+            return Ok((state, timestamp));
+        }
+        None => {
+            // Kept on a wait error, like any reservation: a retry publishes
+            // the same timestamp, and abort or drop releases it.
+            let timestamp = issue_timestamp(&mut state)?;
+            state.reserved.insert(timestamp);
+            *reserved_timestamp = Some(timestamp);
+            timestamp
+        }
+    };
+    while state.reserved.first().is_some_and(|&first| first < timestamp) {
+        #[cfg(test)]
+        if let Some(waiting) = state.reservation_waiting.take() {
+            let _ = waiting.send(());
+        }
+        state = reservation_released
+            .wait(state)
+            .map_err(|_| crate::format_err!("MVCC coordinator lock is poisoned"))?;
+        state.check_admission()?;
+    }
+    Ok((state, timestamp))
+}
+
+/// Hand out the next timestamp (`issued + 1`); the caller reserves or
+/// publishes it. `u64::MAX` is never handed out.
+fn issue_timestamp(state: &mut CoordinatorState) -> Result<CommitTimestamp> {
+    let timestamp = state
+        .issued
+        .max(state.visible_timestamp)
         .checked_add(1)
         .filter(|timestamp| *timestamp != u64::MAX)
-        .ok_or_else(|| crate::format_err!("MVCC commit timestamp overflow"))
+        .ok_or_else(|| crate::format_err!("MVCC commit timestamp overflow"))?;
+    state.issued = timestamp;
+    Ok(timestamp)
 }
 
 /// A persistent-GC call's trace admission (`begin_gc_admission`). Dropping
@@ -878,6 +910,18 @@ impl Drop for MvccGcBarrierPermit {
 mod tests {
     use super::*;
     use alloc::sync::Arc;
+
+    /// The outstanding reservations, smallest first.
+    fn reserved(coordinator: &MvccCoordinator) -> Vec<CommitTimestamp> {
+        coordinator
+            .state
+            .lock()
+            .unwrap()
+            .reserved
+            .iter()
+            .copied()
+            .collect()
+    }
 
     fn snapshot_count(coordinator: &MvccCoordinator, timestamp: CommitTimestamp) -> usize {
         coordinator
@@ -1097,13 +1141,9 @@ mod tests {
         assert!(prepared.state.is_some());
         assert_eq!(commit.state(), CommitState::Committed(1));
         #[cfg(feature = "transaction-address-offset")]
-        assert_eq!(
-            coordinator.state.lock().unwrap().reserved_timestamp,
-            Some(1)
-        );
+        assert_eq!(reserved(&coordinator), [1]);
         drop(prepared);
-        #[cfg(feature = "transaction-address-offset")]
-        assert_eq!(coordinator.state.lock().unwrap().reserved_timestamp, None);
+        assert!(reserved(&coordinator).is_empty());
         coordinator.begin_gc_barrier().unwrap();
         assert_eq!(
             coordinator.commit_lifecycle_counts_for_test().unwrap(),
@@ -1160,8 +1200,12 @@ mod tests {
         use super::*;
         use std::sync::mpsc::{self, TryRecvError};
 
+        /// Quarantine wakes a publication waiting for a smaller reservation
+        /// with an error and keeps the uncertain owner's reservation. A
+        /// second reservation does not wait (several may be outstanding);
+        /// only its publication does.
         #[test]
-        fn quarantine_wakes_waiting_reservations_and_publications_with_owner_retained() {
+        fn quarantine_wakes_waiting_publications_with_owner_retained() {
             for reserves in [false, true] {
                 let coordinator = MvccCoordinator::default();
                 let first_record = Arc::new(CommitRecord::pending());
@@ -1174,18 +1218,17 @@ mod tests {
                 let mut second = coordinator
                     .register_pending_commit(second_record.clone())
                     .unwrap();
+                if reserves {
+                    assert_eq!(second.reserve_timestamp().unwrap(), 2);
+                    assert_eq!(reserved(&coordinator), [1, 2]);
+                }
                 let (waiting_tx, waiting_rx) = mpsc::channel();
                 coordinator.state.lock().unwrap().reservation_waiting = Some(waiting_tx);
                 let (done_tx, done_rx) = mpsc::channel();
                 let worker = std::thread::spawn(move || {
-                    let error = if reserves {
-                        second.reserve_timestamp()
-                    } else {
-                        second.publish()
-                    }
-                    .unwrap_err();
-                    // The cancelled waiter owns no uncertain reservation and
-                    // must still be able to perform ordinary abort cleanup.
+                    let error = second.publish().unwrap_err();
+                    // The cancelled waiter's reservation is not uncertain: it
+                    // never sealed, so ordinary abort cleanup releases it.
                     second.abort().unwrap();
                     done_tx.send(error.to_string()).unwrap();
                 });
@@ -1207,7 +1250,7 @@ mod tests {
                 assert_eq!(coordinator.visible_timestamp().unwrap(), 0);
                 {
                     let state = coordinator.state.lock().unwrap();
-                    assert_eq!(state.reserved_timestamp, Some(1));
+                    assert_eq!(state.reserved.iter().copied().collect::<Vec<_>>(), [1]);
                     assert_eq!(state.pending_commits, 1);
                 }
                 assert!(first.reserve_timestamp().is_err());
@@ -1260,10 +1303,7 @@ mod tests {
                 "injected commit publication failure"
             );
             assert_eq!(pending.reserve_timestamp().unwrap(), 1);
-            assert_eq!(
-                coordinator.state.lock().unwrap().reserved_timestamp,
-                Some(1)
-            );
+            assert_eq!(reserved(&coordinator), [1]);
             assert_eq!(coordinator.visible_timestamp().unwrap(), 0);
             assert_eq!(commit.state(), CommitState::Pending);
             assert_eq!(
@@ -1280,7 +1320,7 @@ mod tests {
             assert!(pending.abort().is_err());
             drop(pending);
             snapshot.finish().unwrap();
-            assert_eq!(coordinator.state.lock().unwrap().reserved_timestamp, None);
+            assert!(reserved(&coordinator).is_empty());
             assert_eq!(
                 coordinator.commit_lifecycle_counts_for_test().unwrap(),
                 (1, 1, 0)
@@ -1298,6 +1338,9 @@ mod tests {
         /// The notification is sent under the coordinator mutex immediately
         /// before waiting. Taking a snapshot after receiving it also proves
         /// that the waiter released that mutex, without a scheduling sleep.
+        /// The second commit always publishes at 2: a reservation is never
+        /// handed out twice, and an unreserved publication reserves the next
+        /// timestamp while another is outstanding.
         fn competing_commit_waits(release: Release, second_reserves: bool) {
             let coordinator = MvccCoordinator::default();
             let first_record = Arc::new(CommitRecord::pending());
@@ -1309,18 +1352,20 @@ mod tests {
             let mut second = coordinator
                 .register_pending_commit(second_record.clone())
                 .unwrap();
+            if second_reserves {
+                // No wait: both reservations are outstanding at once, and the
+                // second writer has a timestamp for its seal, but its runtime
+                // outcome and the watermark stay unpublished.
+                assert_eq!(second.reserve_timestamp().unwrap(), 2);
+                assert_eq!(reserved(&coordinator), [1, 2]);
+                assert_eq!(second_record.state(), CommitState::Pending);
+                assert_eq!(coordinator.visible_timestamp().unwrap(), 0);
+            }
 
             let (waiting_tx, waiting_rx) = mpsc::channel();
             coordinator.state.lock().unwrap().reservation_waiting = Some(waiting_tx);
-            let (reserved_tx, reserved_rx) = mpsc::channel();
-            let (publish_tx, publish_rx) = mpsc::channel();
             let (done_tx, done_rx) = mpsc::channel();
             let worker = std::thread::spawn(move || {
-                if second_reserves {
-                    let timestamp = second.reserve_timestamp().unwrap();
-                    reserved_tx.send(timestamp).unwrap();
-                    publish_rx.recv().unwrap();
-                }
                 done_tx.send(second.publish().unwrap()).unwrap();
             });
 
@@ -1332,15 +1377,14 @@ mod tests {
             assert_eq!(coordinator.visible_timestamp().unwrap(), 0);
             assert_eq!(first_record.state(), CommitState::Pending);
             assert_eq!(second_record.state(), CommitState::Pending);
+            assert_eq!(reserved(&coordinator), [1, 2]);
             assert_eq!(coordinator.state.lock().unwrap().pending_commits, 2);
             assert!(matches!(done_rx.try_recv(), Err(TryRecvError::Empty)));
-            assert!(matches!(reserved_rx.try_recv(), Err(TryRecvError::Empty)));
 
-            let first_visible = match release {
+            match release {
                 Release::Publish => {
                     assert_eq!(first.publish().unwrap(), 1);
                     assert_eq!(first_record.state(), CommitState::Committed(1));
-                    1
                 }
                 Release::Abort => {
                     first.abort().unwrap();
@@ -1348,43 +1392,24 @@ mod tests {
                     assert!(first.abort().is_err());
                     assert!(first.publish().is_err());
                     assert!(first.reserve_timestamp().is_err());
-                    0
                 }
-                Release::Drop => 0,
-            };
+                Release::Drop => {}
+            }
             drop(first);
             if matches!(release, Release::Drop) {
                 assert_eq!(first_record.state(), CommitState::Aborted);
-            }
-
-            if second_reserves {
-                assert_eq!(
-                    reserved_rx
-                        .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
-                        .unwrap(),
-                    first_visible + 1
-                );
-                // The second writer has a timestamp for its seal, but has not
-                // been allowed to publish its runtime outcome or watermark.
-                assert_eq!(second_record.state(), CommitState::Pending);
-                assert_eq!(coordinator.visible_timestamp().unwrap(), first_visible);
-                let snapshot = coordinator.begin_snapshot().unwrap();
-                assert_eq!(snapshot.timestamp(), first_visible);
-                snapshot.finish().unwrap();
-                assert!(matches!(done_rx.try_recv(), Err(TryRecvError::Empty)));
-                publish_tx.send(()).unwrap();
             }
 
             let timestamp = done_rx
                 .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
                 .unwrap();
             worker.join().unwrap();
-            assert_eq!(timestamp, first_visible + 1);
+            assert_eq!(timestamp, 2);
             assert_eq!(second_record.state(), CommitState::Committed(timestamp));
             assert_eq!(coordinator.visible_timestamp().unwrap(), timestamp);
             assert_eq!(old_snapshot.timestamp(), 0);
             old_snapshot.finish().unwrap();
-            assert_eq!(coordinator.state.lock().unwrap().reserved_timestamp, None);
+            assert!(reserved(&coordinator).is_empty());
             let expected = if matches!(release, Release::Publish) {
                 (2, 2, 0)
             } else {
@@ -1414,10 +1439,195 @@ mod tests {
         }
 
         #[test]
-        fn competing_reservations_wait_then_seal_before_publication() {
+        fn competing_reservations_coexist_and_publish_in_order() {
             for release in [Release::Publish, Release::Abort, Release::Drop] {
                 competing_commit_waits(release, true);
             }
+        }
+
+        /// `UniqueStamps`: reservations taken back to back, none decided,
+        /// are distinct and above every published timestamp, and publishing
+        /// them in order moves the watermark one decided value at a time.
+        #[test]
+        fn several_reservations_are_outstanding_and_distinct() {
+            let coordinator = MvccCoordinator::default();
+            let records = (0..3)
+                .map(|_| Arc::new(CommitRecord::pending()))
+                .collect::<Vec<_>>();
+            let mut pending = records
+                .iter()
+                .map(|record| coordinator.register_pending_commit(record.clone()).unwrap())
+                .collect::<Vec<_>>();
+            let stamps = pending
+                .iter_mut()
+                .map(|pending| pending.reserve_timestamp().unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(stamps, [1, 2, 3]);
+            assert_eq!(reserved(&coordinator), [1, 2, 3]);
+            assert_eq!(coordinator.visible_timestamp().unwrap(), 0);
+            for (index, pending) in pending.iter_mut().enumerate() {
+                let expected = u64::try_from(index).unwrap() + 1;
+                assert_eq!(pending.publish().unwrap(), expected);
+                assert_eq!(coordinator.visible_timestamp().unwrap(), expected);
+            }
+            assert!(reserved(&coordinator).is_empty());
+        }
+
+        /// `SnapshotStable`: a publication waits while ANY smaller
+        /// reservation is outstanding, not only the smallest; deciding one
+        /// of several keeps it waiting, and the watermark never passes an
+        /// undecided timestamp.
+        #[test]
+        fn publication_waits_for_every_smaller_reservation() {
+            let coordinator = MvccCoordinator::default();
+            let mut first = coordinator
+                .register_pending_commit(Arc::new(CommitRecord::pending()))
+                .unwrap();
+            let mut second = coordinator
+                .register_pending_commit(Arc::new(CommitRecord::pending()))
+                .unwrap();
+            let third_record = Arc::new(CommitRecord::pending());
+            let mut third = coordinator
+                .register_pending_commit(third_record.clone())
+                .unwrap();
+            assert_eq!(first.reserve_timestamp().unwrap(), 1);
+            assert_eq!(second.reserve_timestamp().unwrap(), 2);
+            assert_eq!(third.reserve_timestamp().unwrap(), 3);
+            let (waiting_tx, waiting_rx) = mpsc::channel();
+            coordinator.state.lock().unwrap().reservation_waiting = Some(waiting_tx);
+            let (done_tx, done_rx) = mpsc::channel();
+            let worker = std::thread::spawn(move || {
+                done_tx.send(third.publish().unwrap()).unwrap();
+            });
+            waiting_rx
+                .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
+                .unwrap();
+            first.abort().unwrap();
+            // 2 is still outstanding: 3 cannot be published.
+            let snapshot = coordinator.begin_snapshot().unwrap();
+            assert_eq!(snapshot.timestamp(), 0);
+            assert_eq!(third_record.state(), CommitState::Pending);
+            assert_eq!(reserved(&coordinator), [2, 3]);
+            assert!(matches!(done_rx.try_recv(), Err(TryRecvError::Empty)));
+            assert_eq!(second.publish().unwrap(), 2);
+            assert_eq!(
+                done_rx
+                    .recv_timeout(crate::runtime::transaction::TRANSACTION_TEST_GATE_TIMEOUT)
+                    .unwrap(),
+                3
+            );
+            worker.join().unwrap();
+            assert_eq!(coordinator.visible_timestamp().unwrap(), 3);
+            assert_eq!(snapshot.timestamp(), 0);
+            snapshot.finish().unwrap();
+        }
+
+        /// An aborted reservation is burned: the next publication takes a
+        /// fresh timestamp, never the aborted one.
+        #[test]
+        fn an_aborted_reservation_is_never_reissued() {
+            let coordinator = MvccCoordinator::default();
+            let mut aborted = coordinator
+                .register_pending_commit(Arc::new(CommitRecord::pending()))
+                .unwrap();
+            assert_eq!(aborted.reserve_timestamp().unwrap(), 1);
+            aborted.abort().unwrap();
+            let mut unreserved = coordinator
+                .register_pending_commit(Arc::new(CommitRecord::pending()))
+                .unwrap();
+            assert_eq!(unreserved.publish().unwrap(), 2);
+            let mut reserving = coordinator
+                .register_pending_commit(Arc::new(CommitRecord::pending()))
+                .unwrap();
+            assert_eq!(reserving.reserve_timestamp().unwrap(), 3);
+            drop(reserving);
+            let mut last = coordinator
+                .register_pending_commit(Arc::new(CommitRecord::pending()))
+                .unwrap();
+            assert_eq!(last.publish().unwrap(), 4);
+        }
+
+        /// Stress of `SnapshotStable` and `UniqueStamps`: workers reserve,
+        /// then publish or abort in any order (some publish unreserved, as
+        /// in-place commits do), while a reader checks that every timestamp
+        /// at or below each new snapshot is decided.
+        #[test]
+        fn snapshots_see_only_decided_prefixes_under_concurrent_publication() {
+            use std::sync::atomic::AtomicBool;
+            const WORKERS: u64 = 8;
+            const ROUNDS: u64 = 300;
+            let coordinator = Arc::new(MvccCoordinator::default());
+            let issued = Arc::new(Mutex::new(BTreeMap::<u64, Arc<CommitRecord>>::new()));
+            let stop = Arc::new(AtomicBool::new(false));
+            let reader = {
+                let (coordinator, issued, stop) = (coordinator.clone(), issued.clone(), stop.clone());
+                std::thread::spawn(move || {
+                    let mut snapshots = 0u64;
+                    while !stop.load(Ordering::Acquire) {
+                        let snapshot = coordinator.begin_snapshot().unwrap();
+                        let at = snapshot.timestamp();
+                        for (&timestamp, record) in issued.lock().unwrap().range(..=at) {
+                            match record.state() {
+                                CommitState::Committed(stamp) => assert_eq!(stamp, timestamp),
+                                CommitState::Aborted => {}
+                                CommitState::Pending => {
+                                    panic!("snapshot {at} passes undecided timestamp {timestamp}")
+                                }
+                            }
+                        }
+                        snapshot.finish().unwrap();
+                        snapshots += 1;
+                    }
+                    snapshots
+                })
+            };
+            let workers = (0..WORKERS)
+                .map(|worker| {
+                    let (coordinator, issued) = (coordinator.clone(), issued.clone());
+                    std::thread::spawn(move || {
+                        for round in 0..ROUNDS {
+                            let record = Arc::new(CommitRecord::pending());
+                            let mut pending =
+                                coordinator.register_pending_commit(record.clone()).unwrap();
+                            let unreserved = (worker + round) % 5 == 0;
+                            if unreserved {
+                                let timestamp = pending.publish().unwrap();
+                                assert!(issued.lock().unwrap().insert(timestamp, record).is_none());
+                                continue;
+                            }
+                            let timestamp = pending.reserve_timestamp().unwrap();
+                            assert!(
+                                issued.lock().unwrap().insert(timestamp, record.clone()).is_none(),
+                                "timestamp {timestamp} handed out twice"
+                            );
+                            if round % 3 == 0 {
+                                std::thread::yield_now();
+                            }
+                            if (worker * 7 + round) % 4 == 0 {
+                                pending.abort().unwrap();
+                            } else {
+                                assert_eq!(pending.publish().unwrap(), timestamp);
+                            }
+                        }
+                    })
+                })
+                .collect::<Vec<_>>();
+            for worker in workers {
+                worker.join().unwrap();
+            }
+            stop.store(true, Ordering::Release);
+            assert!(reader.join().unwrap() > 0);
+            let issued = issued.lock().unwrap();
+            assert_eq!(issued.len(), usize::try_from(WORKERS * ROUNDS).unwrap());
+            let last_committed = issued
+                .iter()
+                .filter(|(_, record)| matches!(record.state(), CommitState::Committed(_)))
+                .map(|(&timestamp, _)| timestamp)
+                .max()
+                .unwrap();
+            assert_eq!(coordinator.visible_timestamp().unwrap(), last_committed);
+            assert!(reserved(&coordinator).is_empty());
+            assert!(coordinator.metadata().unwrap().quiescent);
         }
 
         #[test]
@@ -1432,18 +1642,12 @@ mod tests {
             first.reserve_timestamp().unwrap();
             second.abort().unwrap();
             drop(second);
-            assert_eq!(
-                coordinator.state.lock().unwrap().reserved_timestamp,
-                Some(1)
-            );
+            assert_eq!(reserved(&coordinator), [1]);
             let third = coordinator
                 .register_pending_commit(Arc::new(CommitRecord::pending()))
                 .unwrap();
             drop(third);
-            assert_eq!(
-                coordinator.state.lock().unwrap().reserved_timestamp,
-                Some(1)
-            );
+            assert_eq!(reserved(&coordinator), [1]);
             assert_eq!(first.publish().unwrap(), 1);
             assert_eq!(
                 coordinator.commit_lifecycle_counts_for_test().unwrap(),
@@ -1517,7 +1721,7 @@ mod tests {
                 .register_pending_commit(Arc::new(CommitRecord::pending()))
                 .unwrap();
             assert!(exhausted.reserve_timestamp().is_err());
-            assert_eq!(coordinator.state.lock().unwrap().reserved_timestamp, None);
+            assert!(reserved(&coordinator).is_empty());
             assert!(exhausted.publish().is_err());
             exhausted.abort().unwrap();
             assert_eq!(

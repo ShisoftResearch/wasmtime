@@ -233,6 +233,50 @@ impl DirectAddressSpace {
         }
     }
 
+    /// The reference tail of an object a publication only references (rule
+    /// `RefDecided` of `WriteSetChain.tla`): as `tail`, but the walk stops
+    /// before the first member whose publication is still pending. Under
+    /// per-object gates another commit may be appending to this object; its
+    /// member is registered before its forward cell is installed, so a
+    /// reachable member always has an outcome to check. A pending member
+    /// found decided a moment later is merely skipped: the stop point is
+    /// still a decided member of the chain, and readers walk on from it.
+    /// Kept apart from `tail` (and cold) so the strict walk's code stays as
+    /// it was; it does not shorten forward cells.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn tail_before_pending(
+        &self,
+        reference: PersistentDirectRef,
+        admission: DirectSourceAdmission<'_>,
+    ) -> Result<PinnedPersistentRecord> {
+        let mut record = self.resolve(reference, admission)?;
+        let identity = record.identity();
+        let mut position = record.navigation_position()?;
+        ensure!(
+            position.ordinal().is_some(),
+            "detached E member cannot navigate a current chain"
+        );
+        loop {
+            let raw = record.successor()?;
+            let DirectRef::Persistent(next) = DirectRef::decode_durable(raw)? else {
+                ensure!(raw == 0, "non-object direct successor");
+                return Ok(record);
+            };
+            let successor = self.resolve_with_cached_identity(next, identity, admission)?;
+            if successor.publication_pending()? {
+                return Ok(record);
+            }
+            let successor_position = successor.navigation_position()?;
+            ensure!(
+                successor_position.strictly_after(&position)?,
+                "direct successor does not advance the authenticated chain"
+            );
+            record = successor;
+            position = successor_position;
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn select_version(
         &self,
@@ -589,6 +633,18 @@ pub(crate) struct PinnedPersistentRecord {
 }
 
 impl PinnedPersistentRecord {
+    /// Whether this member's publication is registered and still pending.
+    fn publication_pending(&self) -> Result<bool> {
+        use crate::runtime::transaction::commit_record::CommitState;
+        Ok(self
+            .space
+            .0
+            .runtime
+            .direct_chain()
+            .publication_outcome(self.version_metadata()?.publication)?
+            .is_some_and(|outcome| outcome.state() == CommitState::Pending))
+    }
+
     fn navigation_position(&self) -> Result<DirectChainPosition> {
         self.space.0.runtime.direct_chain().navigation_position(
             self.version_metadata()?.publication,

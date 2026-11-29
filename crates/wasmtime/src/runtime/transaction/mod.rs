@@ -654,6 +654,10 @@ mod in_place_home_tests;
 // Commits after a persistent GC skip the publication rescan (F4, 2026-11-28).
 #[cfg(all(test, feature = "cranelift", feature = "gc", feature = "wat", unix))]
 mod gc_after_commit_tests;
+// Reads of born and promoted objects at snapshots, by identity and by word,
+// every build (2026-11-28, follow-up of matrix finding F3).
+#[cfg(test)]
+mod graph_commit_read_tests;
 // In-place homes on persistent offsets with Undo or Redo logging (design
 // 2026-11-20, phases 1 and 2).
 #[cfg(all(
@@ -698,6 +702,16 @@ mod in_place_gc_tests;
 mod zero_nonmoving_gc_tests;
 #[cfg(all(test, target_os = "linux", feature = "transaction-storage-optane"))]
 mod optane_home_recovery_tests;
+// Per-object direct-chain gates end to end (2026-11-28), every scheme.
+#[cfg(all(
+    test,
+    unix,
+    feature = "transaction-address-offset",
+    feature = "cranelift",
+    feature = "gc",
+    feature = "wat"
+))]
+mod zero_offset_gate_tests;
 // Measurement-only object commit profile (logging cost model, 2026-11-27).
 #[cfg(all(
     test,

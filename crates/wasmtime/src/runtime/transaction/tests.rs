@@ -10719,7 +10719,13 @@ mod file_backed_object_layout_recovery {
         assert!(objects.current_record_is_persistent_mapped_for_test(object)?);
         let committed_handle = objects.current_record_handle_for_test(object)?;
 
-        let second_tx = state.begin()?;
+        // A state attached to a region begins on the region's coordinator, as
+        // every production entry does: under MVCC on offsets the read selects
+        // the chain member visible at that snapshot.
+        let second_tx = match state.shared_region_runtime.clone() {
+            Some(runtime) => state.begin_with_region_runtime(&runtime)?,
+            None => state.begin()?,
+        };
         state.acquire_object_write(&mut objects, object)?;
         state.stage_struct_field(&mut objects, object, 0, ObjectValue::I32(43))?;
         let mut publications = Vec::new();

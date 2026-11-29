@@ -33,7 +33,6 @@ pub(crate) enum DirectReferenceRead {
 }
 
 impl DirectReferenceRead {
-    #[cfg(test)]
     pub(crate) fn into_value_and_abi(self) -> Result<(ObjectValue, Option<ObjectValueAbi>)> {
         Ok(match self {
             Self::ScalarAbi(abi) => (abi.to_object_value()?, Some(abi)),
@@ -112,6 +111,109 @@ impl TransactionState {
             homes.as_deref(),
         )?;
         Ok(Some(DirectReferenceRead::Value(value.into_value()?, abi)))
+    }
+
+    /// A read by identity of a durable object under MVCC
+    /// (`ObjectAccessAddressing::read_durable_object`): the member of its
+    /// physical chain visible at the snapshot, selected exactly as a direct
+    /// read of the object's word selects it (walk to the chain's tail, then
+    /// back to the newest member committed at or before the snapshot).
+    /// `None` when the object has no member in the region's chain registry
+    /// (no physical chain holds its versions: a persistent record published
+    /// outside a chain, e.g. by the file-backed fixtures, or none yet) or no
+    /// persistent record; the visibility layer answers then, as before.
+    ///
+    /// Why the current record is not enough: it is the newest *installed*
+    /// member. An MVCC commit installs its directory entries before it
+    /// publishes its timestamp, one object at a time, and every later
+    /// commit replaces them again, so a reader at snapshot `s` could see a
+    /// version stamped above `s` for one object and the version at `s` for
+    /// another (one side of a transfer). Every member stamped at or below
+    /// `s` is decided and reachable from the record: ordered publication
+    /// sets the visible timestamp only past decided prefixes, a member is
+    /// installed (its forward cell set) before its decision, and GC keeps
+    /// what a live snapshot can select.
+    #[inline(never)]
+    pub(crate) fn read_durable_object_at_snapshot(
+        &mut self,
+        objects: &mut ObjectTable,
+        object: ObjectId,
+        request: ObjectRead,
+    ) -> Result<Option<ObjectReadResult>> {
+        // A Store whose own log does not map the region (an in-memory
+        // observer of a shared runtime in the fixtures) cannot navigate a
+        // physical chain; its commits keep their history in the domains.
+        if !self.has_native_direct_storage() {
+            return Ok(None);
+        }
+        let Some(runtime) = self.shared_region_runtime.as_ref() else {
+            return Ok(None);
+        };
+        if !runtime.direct_chain().has_object(object)? {
+            return Ok(None);
+        }
+        let Some(raw) = self.direct_persistent_reference_for_object(objects, object)? else {
+            return Ok(None);
+        };
+        Ok(match request {
+            ObjectRead::Payload => Some(ObjectReadResult::Payload(
+                self.read_payload_from_direct_reference(objects, raw)?,
+            )),
+            ObjectRead::ArrayLen => self
+                .read_direct_array_len(objects, raw)?
+                .map(ObjectReadResult::Len),
+            ObjectRead::StructField(_) | ObjectRead::ArrayElement(_) => self
+                .read_direct_reference_value(objects, raw, request)?
+                .map(|read| {
+                    read.into_value_and_abi()
+                        .map(|(value, _)| ObjectReadResult::Value(value))
+                })
+                .transpose()?,
+        })
+    }
+
+    /// Whether a read by identity of the in-place home `object` (MVCC with
+    /// Undo or Redo) must select through the object's word
+    /// (`read_durable_object_at_snapshot`) instead of the visibility layer.
+    ///
+    /// The visibility layer (`in_place::select`: the home version store,
+    /// the MVCC domains, else the home) does not know when the home was
+    /// born: a graph commit (birth or promotion) writes the home as a chain
+    /// record, which the domains drop. So it is wrong in exactly two cases,
+    /// both of which the word path's birth check gets right
+    /// (`graph_commit_read_tests`):
+    ///
+    /// - the snapshot is older than the home's birth: with no store chain it
+    ///   returns the home, and with one the first pre-image, stamped with the
+    ///   coordinator baseline, both versions the snapshot must not see;
+    /// - the domains hold a version visible at the snapshot, i.e. the
+    ///   object's volatile history before its promotion: it shadows the
+    ///   promotion's version and every later in-place one while the store
+    ///   has no chain for the object.
+    ///
+    /// Otherwise the visibility layer is right and cheaper (it needs no
+    /// leased source admission, `40e8372d6d`). Births and promotions are the
+    /// only chain members of an in-place home, so the registry's newest
+    /// committed timestamp of the object is its birth.
+    pub(crate) fn in_place_identity_read_needs_word(&mut self, object: ObjectId) -> Result<bool> {
+        if !self.has_native_direct_storage() {
+            return Ok(false);
+        }
+        let Some(runtime) = self.shared_region_runtime.clone() else {
+            return Ok(false);
+        };
+        let context = self.active_visibility_read_context()?;
+        if runtime
+            .direct_chain()
+            .latest_object_timestamp(object)?
+            .is_some_and(|born| born > context.snapshot)
+        {
+            return Ok(true);
+        }
+        Ok(context
+            .visibility
+            .read_object_history(context.snapshot, object, ObjectRead::Payload)?
+            .is_some())
     }
 
     /// Copies the snapshot-visible source into the transaction's write

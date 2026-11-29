@@ -16,6 +16,11 @@ pub(crate) struct DirectStateExt {
     pub(in crate::runtime::transaction) chain_bases:
         BTreeMap<ObjectId, super::super::direct_address::PersistentDirectRef>,
     pub(in crate::runtime::transaction) chain_source_pins: DirectSourcePins,
+    /// The written objects whose per-object gates this commit takes
+    /// (`PreparedDirectCommit::acquire`); `None` when it takes the
+    /// region-wide gate exclusively, or no gate. Set by
+    /// `prepare_direct_commit`, cleared with the chain bases.
+    pub(in crate::runtime::transaction) chain_gate_objects: Option<BTreeSet<ObjectId>>,
     /// Identities of persistent words converted into exception payload names
     /// (bounded). A word `(offset, generation)` names one immutable record
     /// for the life of the image: records are never rewritten in place, and a
@@ -222,7 +227,7 @@ impl TransactionState {
             #[cfg(not(feature = "transaction-mvcc"))]
             let (outcome, timestamp) = (
                 Arc::new(CommitRecord::pending()),
-                runtime.direct_chain().next_timestamp()?,
+                runtime.direct_chain().reserve_timestamp()?,
             );
             self.set_direct_chain_publication(stream, transaction, timestamp, outcome)?;
             let current = self.ext.chain_publication.as_mut().unwrap();
@@ -237,6 +242,14 @@ impl TransactionState {
                 return Ok(plan.clone());
             }
         }
+        // A per-object commit chooses tails only for objects whose gates it
+        // holds (`NoFork`): a written object outside them would fork.
+        if let Some(gated) = &self.ext.chain_gate_objects {
+            ensure!(
+                written.is_subset(gated),
+                "direct publication writes an object outside its gates"
+            );
+        }
         let space = self.durable_log.direct_address_space(runtime.clone())?;
         let permit = runtime.begin_user_transaction_region()?;
         let mut plan = persist::DirectPublicationPlan {
@@ -247,9 +260,23 @@ impl TransactionState {
             ..Default::default()
         };
         let mut sources = DirectSourcePins::default();
+        // A written object's tail is its true tail: its gate is held, so no
+        // other publication appends to it. An object the batch only
+        // references may meanwhile get a pending member from another
+        // per-object holder; its reference tail stops before the first
+        // pending member, so a committed record names only decided members
+        // (`RefDecided`; recovery may abort that member, and GC retention
+        // only knows decided ones).
+        let tail_of = |reference, object: &ObjectId| {
+            if written.contains(object) {
+                space.tail(reference, DirectSourceAdmission::User(&permit))
+            } else {
+                space.tail_before_pending(reference, DirectSourceAdmission::User(&permit))
+            }
+        };
         for object in required {
             if let Some(&base) = self.ext.chain_bases.get(&object) {
-                let tail = space.tail(base, DirectSourceAdmission::User(&permit))?;
+                let tail = tail_of(base, &object)?;
                 plan.existing.insert(object, tail.reference());
                 if written.contains(&object) {
                     plan.predecessors.insert(object, tail.reference());
@@ -282,7 +309,7 @@ impl TransactionState {
                 record.identity() == object,
                 "direct publication source identity mismatch"
             );
-            let tail = space.tail(record.reference(), DirectSourceAdmission::User(&permit))?;
+            let tail = tail_of(record.reference(), &object)?;
             plan.existing.insert(object, tail.reference());
             if written.contains(&object) {
                 plan.predecessors.insert(object, tail.reference());
@@ -429,6 +456,10 @@ impl TransactionState {
                     );
                 }
             }
+            // Nothing of the batch reached storage: abort like any commit
+            // that failed before its durable step (the chain plan registered
+            // nothing; the caller's abort releases the reservation).
+            Err(error) if error.is::<persist::DirectBatchNotWritten>() => {}
             Err(_) => {
                 self.quarantine_active_publication_for_recovery()?;
             }
@@ -456,6 +487,7 @@ impl TransactionState {
         }
         self.ext.chain_bases.clear();
         self.ext.chain_source_pins.clear();
+        self.ext.chain_gate_objects = None;
         Ok(())
     }
 
@@ -526,12 +558,16 @@ enum DirectCommitMode {
     NativeGraph,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct PreparedDirectCommit {
     mode: DirectCommitMode,
     backend: u64,
     transaction: TransactionId,
     rewrites_local_handles: bool,
+    /// A `NativeGraph` commit that only appends versions to existing
+    /// objects' chains: the written objects, whose gates it takes under a
+    /// shared hold of the region-wide gate. `None`: the exclusive gate.
+    gate_objects: Option<Arc<[ObjectId]>>,
 }
 
 impl PreparedDirectCommit {
@@ -548,19 +584,29 @@ impl PreparedDirectCommit {
     /// `NativeGraph` commit does any of that; an in-place commit runs like
     /// an object-table commit, under its concurrency policy's write
     /// exclusion alone.
+    ///
+    /// A `NativeGraph` commit that only appends versions to objects with a
+    /// chain base (`gate_objects`) needs the tail and forward cell of those
+    /// objects alone: it takes their gates, in ascending order, under a
+    /// shared hold of the region-wide gate. Its timestamp is reserved under
+    /// them (unique by reservation). Every other `NativeGraph` commit (a
+    /// birth, which registers a new chain root other commits could
+    /// reference; a relocation of local handles, which freezes Store
+    /// attachment; a root or table/global change) holds the region-wide
+    /// gate exclusively, as before the per-object gates.
     pub(crate) fn acquire(
         &self,
         state: &TransactionState,
         runtime: &TransactionRegionRuntime,
     ) -> Result<Option<region_runtime::DirectChainPublicationGuard>> {
         self.validate_backend(state)?;
-        if self.mode == DirectCommitMode::NativeGraph {
-            Ok(Some(runtime.begin_direct_chain_publication(
-                self.rewrites_local_handles,
-            )?))
-        } else {
-            Ok(None)
+        if self.mode != DirectCommitMode::NativeGraph {
+            return Ok(None);
         }
+        Ok(Some(match &self.gate_objects {
+            Some(objects) => runtime.begin_direct_object_publication(objects)?,
+            None => runtime.begin_direct_chain_publication(self.rewrites_local_handles)?,
+        }))
     }
 
     fn validate_backend(&self, state: &TransactionState) -> Result<()> {
@@ -603,6 +649,12 @@ impl PreparedDirectCommit {
                 || !state.direct_commit_rewrites_local_handles(objects)?,
             "direct commit gained promotion after admission was classified"
         );
+        if let Some(gated) = &self.gate_objects {
+            ensure!(
+                state.direct_commit_gate_objects(objects)?.as_deref() == Some(&gated[..]),
+                "per-object commit gained work outside its gates after admission was classified"
+            );
+        }
         Ok(())
     }
 
@@ -630,6 +682,28 @@ impl PreparedDirectCommit {
                                 == crate::runtime::vm::PackedGranuleDomain::TTable as u16),
                 "no-move commit acquired graph work after preparation"
             );
+        }
+        if let Some(gated) = &self.gate_objects {
+            // Checked before any durable effect: a per-object commit
+            // publishes versions of its gated objects only, and no root,
+            // table or global word.
+            ensure!(roots.roots.is_empty(), "per-object commit acquired a root change");
+            for publication in publications {
+                ensure!(
+                    publication.kind != crate::runtime::vm::PackedGranuleDomain::TGlobal as u16
+                        && publication.kind
+                            != crate::runtime::vm::PackedGranuleDomain::TTable as u16,
+                    "per-object commit acquired a global or table publication"
+                );
+                if persist::direct_graph::is_object(publication) {
+                    let (_, object_index) =
+                        crate::runtime::vm::unpack_object_granule_id(publication.logical_id)?;
+                    ensure!(
+                        gated.binary_search(&ObjectId { object_index }).is_ok(),
+                        "per-object commit publishes an object outside its gates"
+                    );
+                }
+            }
         }
         if self.mode == DirectCommitMode::NativeGraph {
             let runtime = state
@@ -745,12 +819,22 @@ impl TransactionState {
             self.ext.chain_bases = bases;
             self.ext.chain_source_pins = pins;
         }
+        let rewrites_local_handles = mode == DirectCommitMode::NativeGraph
+            && self.direct_commit_rewrites_local_handles(objects)?;
+        let gate_objects = if mode == DirectCommitMode::NativeGraph && !rewrites_local_handles {
+            self.direct_commit_gate_objects(objects)?
+        } else {
+            None
+        };
+        self.ext.chain_gate_objects = gate_objects
+            .as_ref()
+            .map(|objects| objects.iter().copied().collect());
         let prepared = PreparedDirectCommit {
             mode,
             backend: self.durable_log.publication_plan_identity(),
             transaction,
-            rewrites_local_handles: mode == DirectCommitMode::NativeGraph
-                && self.direct_commit_rewrites_local_handles(objects)?,
+            rewrites_local_handles,
+            gate_objects: gate_objects.map(Arc::from),
         };
         #[cfg(test)]
         super::cost_probe::mark("dc.rewrites");
@@ -785,6 +869,29 @@ impl TransactionState {
             }
         }
         Ok(self.staged_persistent_root_delta(objects)?.roots.is_empty())
+    }
+
+    /// The written objects (ascending) when the commit may take per-object
+    /// gates: every staged object has a chain base (a committed persistent
+    /// record, so it is an append, never a birth), and the commit has no
+    /// transaction-local, escaped or promoted object and changes no root,
+    /// global or table element. `None` otherwise (the exclusive gate).
+    fn direct_commit_gate_objects(&self, objects: &ObjectTable) -> Result<Option<Vec<ObjectId>>> {
+        if self.staged_objects.is_empty()
+            || !self.local_object_table.slots.is_empty()
+            || !self.escaped_objects.is_empty()
+            || !self.staged_globals.is_empty()
+            || !self.staged_table_elements.is_empty()
+            || !self.pending_in_place_promotions().is_empty()
+            || self
+                .staged_objects
+                .keys()
+                .any(|object| !self.ext.chain_bases.contains_key(object))
+            || !self.staged_persistent_root_delta(objects)?.roots.is_empty()
+        {
+            return Ok(None);
+        }
+        Ok(Some(self.staged_objects.keys().copied().collect()))
     }
 
     fn direct_commit_rewrites_local_handles(&self, objects: &ObjectTable) -> Result<bool> {
